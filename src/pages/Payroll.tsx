@@ -1,0 +1,250 @@
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { PayrollEventFormDialog } from "@/components/payroll/payroll-event-form-dialog";
+import {
+  CAN_REVIEW_PAYROLL,
+  PAYROLL_STATUS_LABELS,
+  PAYROLL_TYPE_LABELS,
+  type Employee,
+  type PayrollEvent,
+  type PayrollEventStatus,
+} from "@/lib/types";
+import { Loader2, Plus, Check, X, Download } from "lucide-react";
+
+const statusVariant: Record<PayrollEventStatus, "warning" | "success" | "destructive"> = {
+  pendiente: "warning",
+  aprobada: "success",
+  rechazada: "destructive",
+};
+
+const Payroll = () => {
+  const { profile } = useAuth();
+  const [events, setEvents] = useState<PayrollEvent[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<string>("pendiente");
+  const [formOpen, setFormOpen] = useState(false);
+
+  const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) : false;
+  const isEmployee = profile?.role === "empleado";
+
+  const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [eventsRes, employeesRes] = await Promise.all([
+      supabase.from("payroll_events").select("*").order("created_at", { ascending: false }),
+      supabase.from("employees").select("*").order("full_name"),
+    ]);
+    if (eventsRes.error) {
+      toast.error("No se pudieron cargar las novedades", { description: eventsRes.error.message });
+    } else {
+      setEvents(eventsRes.data ?? []);
+    }
+    setEmployees(employeesRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const filtered = useMemo(
+    () => events.filter((e) => statusFilter === "all" || e.status === statusFilter),
+    [events, statusFilter]
+  );
+
+  const handleReview = async (event: PayrollEvent, status: "aprobada" | "rechazada") => {
+    const { error } = await supabase
+      .from("payroll_events")
+      .update({ status, reviewed_by: profile?.id, reviewed_at: new Date().toISOString() })
+      .eq("id", event.id);
+    if (error) {
+      toast.error("No se pudo actualizar la novedad", { description: error.message });
+    } else {
+      toast.success(status === "aprobada" ? "Novedad aprobada" : "Novedad rechazada");
+      fetchData();
+    }
+  };
+
+  const exportCsv = () => {
+    const header = ["Empleado", "Tipo", "Fecha inicio", "Fecha fin", "Horas", "Estado", "Descripción"];
+    const rows = filtered.map((e) => [
+      employeesMap.get(e.employee_id)?.full_name ?? "",
+      PAYROLL_TYPE_LABELS[e.type],
+      e.start_date,
+      e.end_date ?? "",
+      e.hours != null ? String(e.hours) : "",
+      PAYROLL_STATUS_LABELS[e.status],
+      (e.description ?? "").replace(/\n/g, " "),
+    ]);
+    const csv = [header, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `novedades-nomina-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-foreground">
+            {isEmployee ? "Mis novedades" : "Novedades de nómina"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {isEmployee
+              ? "Registra tus ausencias, incapacidades, permisos y vacaciones."
+              : "Ausentismos, incapacidades, permisos, vacaciones, tardanzas y horas extra."}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {canReview && (
+            <Button variant="outline" onClick={exportCsv}>
+              <Download className="h-4 w-4" />
+              Exportar CSV
+            </Button>
+          )}
+          <Button
+            onClick={() => {
+              setFormOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Registrar novedad
+          </Button>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader className="gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">Novedades registradas</CardTitle>
+              <CardDescription>{filtered.length} de {events.length} registradas</CardDescription>
+            </div>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-full sm:w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value="pendiente">Pendientes</SelectItem>
+                <SelectItem value="aprobada">Aprobadas</SelectItem>
+                <SelectItem value="rechazada">Rechazadas</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No hay novedades para mostrar.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {!isEmployee && <TableHead>Empleado</TableHead>}
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Periodo</TableHead>
+                  <TableHead>Horas</TableHead>
+                  <TableHead>Estado</TableHead>
+                  {canReview && <TableHead className="w-32" />}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((e) => (
+                  <TableRow key={e.id}>
+                    {!isEmployee && (
+                      <TableCell className="font-medium">
+                        {employeesMap.get(e.employee_id)?.full_name ?? "—"}
+                      </TableCell>
+                    )}
+                    <TableCell>{PAYROLL_TYPE_LABELS[e.type]}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {e.start_date} {e.end_date ? `→ ${e.end_date}` : ""}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{e.hours ?? "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant={statusVariant[e.status]}>{PAYROLL_STATUS_LABELS[e.status]}</Badge>
+                    </TableCell>
+                    {canReview && (
+                      <TableCell>
+                        {e.status === "pendiente" && (
+                          <div className="flex gap-1">
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              className="h-8 w-8 text-success hover:text-success"
+                              onClick={() => handleReview(e, "aprobada")}
+                            >
+                              <Check className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => handleReview(e, "rechazada")}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <PayrollEventFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        employees={employees}
+        fixedEmployeeId={isEmployee ? profile?.employee_id ?? undefined : undefined}
+        onSaved={fetchData}
+      />
+    </div>
+  );
+};
+
+export default Payroll;

@@ -1,0 +1,50 @@
+-- Bootstrap-aware signup handling:
+-- - Users created via the create-employee-user edge function always include a "role" key in
+--   raw_user_meta_data (set by the trusted, permission-checked edge function) -> honor it.
+-- - Self-service sign ups (no "role" key) are only allowed to create the very first admin
+--   account (bootstrap). Any further self-service sign up is rejected.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  admin_exists boolean;
+begin
+  if new.raw_user_meta_data ? 'role' then
+    insert into public.profiles (id, full_name, role, employee_id)
+    values (
+      new.id,
+      coalesce(new.raw_user_meta_data->>'full_name', new.email),
+      (new.raw_user_meta_data->>'role')::public.app_role,
+      nullif(new.raw_user_meta_data->>'employee_id', '')::uuid
+    );
+    return new;
+  end if;
+
+  select exists(select 1 from public.profiles) into admin_exists;
+
+  if admin_exists then
+    raise exception 'Los registros públicos están deshabilitados. Contacta a tu administrador.';
+  end if;
+
+  insert into public.profiles (id, full_name, role)
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name', new.email), 'admin');
+  return new;
+end;
+$$;
+
+-- Lets the (unauthenticated) login screen know whether the initial admin setup is still pending,
+-- without exposing any profile data.
+create or replace function public.has_any_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists(select 1 from public.profiles);
+$$;
+
+grant execute on function public.has_any_admin() to anon, authenticated;

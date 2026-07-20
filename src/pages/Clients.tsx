@@ -1,0 +1,285 @@
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { ClientFormDialog } from "@/components/clients/client-form-dialog";
+import { SiteFormDialog } from "@/components/clients/site-form-dialog";
+import { CAN_MANAGE_CLIENTS, type Client, type ClientSite } from "@/lib/types";
+import {
+  Loader2,
+  MoreVertical,
+  Plus,
+  Search,
+  Pencil,
+  Trash2,
+  ChevronDown,
+  ChevronRight,
+  MapPin,
+  Building2,
+} from "lucide-react";
+
+const Clients = () => {
+  const { profile } = useAuth();
+  const [clients, setClients] = useState<Client[]>([]);
+  const [sites, setSites] = useState<Record<string, ClientSite[]>>({});
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [siteFormTarget, setSiteFormTarget] = useState<Client | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
+
+  const canManage = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) : false;
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [clientsRes, sitesRes] = await Promise.all([
+      supabase.from("clients").select("*").order("name"),
+      supabase.from("client_sites").select("*").order("name"),
+    ]);
+    if (clientsRes.error) {
+      toast.error("No se pudieron cargar los clientes", { description: clientsRes.error.message });
+    } else {
+      setClients(clientsRes.data ?? []);
+    }
+    if (!sitesRes.error) {
+      const grouped: Record<string, ClientSite[]> = {};
+      for (const site of sitesRes.data ?? []) {
+        grouped[site.client_id] = grouped[site.client_id] || [];
+        grouped[site.client_id].push(site);
+      }
+      setSites(grouped);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const filtered = useMemo(
+    () =>
+      clients.filter(
+        (c) =>
+          !search ||
+          c.name.toLowerCase().includes(search.toLowerCase()) ||
+          (c.city ?? "").toLowerCase().includes(search.toLowerCase())
+      ),
+    [clients, search]
+  );
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const { error } = await supabase.from("clients").delete().eq("id", deleteTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar", { description: error.message });
+    } else {
+      toast.success("Cliente eliminado");
+      fetchData();
+    }
+    setDeleteTarget(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-foreground">Clientes</h1>
+          <p className="text-sm text-muted-foreground">
+            Empresas donde se presta el servicio de personal en misión, con sus sedes.
+          </p>
+        </div>
+        {canManage && (
+          <Button
+            onClick={() => {
+              setEditingClient(null);
+              setFormOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Nuevo cliente
+          </Button>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader className="gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">Listado de clientes</CardTitle>
+              <CardDescription>{filtered.length} de {clients.length} registrados</CardDescription>
+            </div>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar por nombre o ciudad"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-8 sm:w-72"
+              />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No hay clientes que coincidan con la búsqueda.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {filtered.map((client) => {
+                const clientSites = sites[client.id] ?? [];
+                const isOpen = !!expanded[client.id];
+                return (
+                  <Collapsible key={client.id} open={isOpen} onOpenChange={(v) => setExpanded((s) => ({ ...s, [client.id]: v }))}>
+                    <div className="flex items-center justify-between gap-3 py-3">
+                      <button
+                        className="flex flex-1 items-center gap-3 text-left"
+                        onClick={() => setExpanded((s) => ({ ...s, [client.id]: !isOpen }))}
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        )}
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                          <Building2 className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium text-foreground">{client.name}</span>
+                            <Badge variant={client.status === "activo" ? "success" : "secondary"}>
+                              {client.status === "activo" ? "Activo" : "Inactivo"}
+                            </Badge>
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {client.city ?? "Sin ciudad"} · {clientSites.length} sede(s)
+                            {client.contact_name ? ` · ${client.contact_name}` : ""}
+                          </p>
+                        </div>
+                      </button>
+                      {canManage && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setSiteFormTarget(client)}>
+                              <MapPin className="h-4 w-4" />
+                              Agregar sede
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setEditingClient(client);
+                                setFormOpen(true);
+                              }}
+                            >
+                              <Pencil className="h-4 w-4" />
+                              Editar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeleteTarget(client)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              Eliminar
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
+                    <CollapsibleContent>
+                      <div className="ml-16 mb-3 space-y-2">
+                        {clientSites.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">Sin sedes registradas.</p>
+                        ) : (
+                          clientSites.map((site) => (
+                            <div
+                              key={site.id}
+                              className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
+                            >
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              <span className="font-medium">{site.name}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {[site.address, site.city].filter(Boolean).join(", ")}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <ClientFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        client={editingClient}
+        onSaved={fetchData}
+      />
+
+      <SiteFormDialog
+        open={!!siteFormTarget}
+        onOpenChange={(open) => !open && setSiteFormTarget(null)}
+        client={siteFormTarget}
+        onSaved={fetchData}
+      />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar cliente?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción eliminará a {deleteTarget?.name}, sus sedes y las asignaciones asociadas.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+};
+
+export default Clients;

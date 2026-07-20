@@ -1,0 +1,155 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Loader2 } from "lucide-react";
+import { ROLE_LABELS, type AppRole, type Employee } from "@/lib/types";
+
+interface CreateUserDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  employees: Employee[];
+  onCreated: () => void;
+}
+
+const ASSIGNABLE_ROLES: AppRole[] = [
+  "admin",
+  "director_operativo",
+  "coordinador_rrhh",
+  "supervisor",
+  "empleado",
+];
+
+export function CreateUserDialog({ open, onOpenChange, employees, onCreated }: CreateUserDialogProps) {
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<AppRole>("supervisor");
+  const [employeeId, setEmployeeId] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    const { data: sessionData } = await supabase.auth.getSession();
+    const { data, error } = await supabase.functions.invoke("create-employee-user", {
+      body: {
+        email,
+        password,
+        full_name: fullName,
+        role,
+        employee_id: role === "empleado" ? employeeId : undefined,
+      },
+      headers: {
+        Authorization: `Bearer ${sessionData.session?.access_token}`,
+      },
+    });
+    setSubmitting(false);
+
+    if (error || (data as { error?: string })?.error) {
+      toast.error("No se pudo crear el usuario", {
+        description: (data as { error?: string })?.error ?? error?.message,
+      });
+      return;
+    }
+
+    toast.success("Usuario creado correctamente");
+    setFullName("");
+    setEmail("");
+    setPassword("");
+    setEmployeeId("");
+    onOpenChange(false);
+    onCreated();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Nuevo usuario</DialogTitle>
+          <DialogDescription>
+            Crea el acceso para un miembro del equipo administrativo o un empleado.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="full-name">Nombre completo</Label>
+            <Input id="full-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="user-email">Correo electrónico</Label>
+            <Input id="user-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="user-password">Contraseña temporal</Label>
+            <Input
+              id="user-password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Rol</Label>
+            <Select value={role} onValueChange={(v) => setRole(v as AppRole)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ASSIGNABLE_ROLES.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {role === "empleado" && (
+            <div className="space-y-2">
+              <Label>Empleado vinculado</Label>
+              <Select value={employeeId} onValueChange={setEmployeeId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona un empleado" />
+                </SelectTrigger>
+                <SelectContent>
+                  {employees.map((e) => (
+                    <SelectItem key={e.id} value={e.id}>
+                      {e.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Crear usuario
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

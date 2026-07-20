@@ -3360,16 +3360,359 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      assignments: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          days_of_week: string[]
+          employee_id: string
+          end_date: string | null
+          id: string
+          notes: string | null
+          service_type: Database["public"]["Enums"]["employee_specialty"]
+          shift_end_time: string | null
+          shift_start_time: string | null
+          site_id: string | null
+          start_date: string
+          status: Database["public"]["Enums"]["assignment_status"]
+          updated_at: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          days_of_week?: string[]
+          employee_id: string
+          end_date?: string | null
+          id?: string
+          notes?: string | null
+          service_type?: Database["public"]["Enums"]["employee_specialty"]
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          site_id?: string | null
+          start_date: string
+          status?: Database["public"]["Enums"]["assignment_status"]
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          days_of_week?: string[]
+          employee_id?: string
+          end_date?: string | null
+          id?: string
+          notes?: string | null
+          service_type?: Database["public"]["Enums"]["employee_specialty"]
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          site_id?: string | null
+          start_date?: string
+          status?: Database["public"]["Enums"]["assignment_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assignments_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignments_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignments_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignments_site_id_fkey"
+            columns: ["site_id"]
+            referencedRelation: "client_sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_sites: {
+        Row: {
+          address: string | null
+          city: string | null
+          client_id: string
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          address?: string | null
+          city?: string | null
+          client_id: string
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          address?: string | null
+          city?: string | null
+          client_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_sites_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clients: {
+        Row: {
+          address: string | null
+          city: string | null
+          contact_name: string | null
+          contact_phone: string | null
+          created_at: string
+          id: string
+          name: string
+          nit: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          city?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          nit?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          city?: string | null
+          contact_name?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          nit?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      employees: {
+        Row: {
+          arl: string | null
+          base_salary: number | null
+          created_at: string
+          document_id: string
+          email: string | null
+          eps: string | null
+          full_name: string
+          hire_date: string | null
+          id: string
+          notes: string | null
+          phone: string | null
+          specialty: Database["public"]["Enums"]["employee_specialty"]
+          status: Database["public"]["Enums"]["employee_status"]
+          updated_at: string
+        }
+        Insert: {
+          arl?: string | null
+          base_salary?: number | null
+          created_at?: string
+          document_id: string
+          email?: string | null
+          eps?: string | null
+          full_name: string
+          hire_date?: string | null
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          specialty?: Database["public"]["Enums"]["employee_specialty"]
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Update: {
+          arl?: string | null
+          base_salary?: number | null
+          created_at?: string
+          document_id?: string
+          email?: string | null
+          eps?: string | null
+          full_name?: string
+          hire_date?: string | null
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          specialty?: Database["public"]["Enums"]["employee_specialty"]
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payroll_events: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          employee_id: string
+          end_date: string | null
+          hours: number | null
+          id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          start_date: string
+          status: Database["public"]["Enums"]["payroll_event_status"]
+          type: Database["public"]["Enums"]["payroll_event_type"]
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          employee_id: string
+          end_date?: string | null
+          hours?: number | null
+          id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          start_date: string
+          status?: Database["public"]["Enums"]["payroll_event_status"]
+          type: Database["public"]["Enums"]["payroll_event_type"]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          employee_id?: string
+          end_date?: string | null
+          hours?: number | null
+          id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          start_date?: string
+          status?: Database["public"]["Enums"]["payroll_event_status"]
+          type?: Database["public"]["Enums"]["payroll_event_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_events_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_events_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_events_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          employee_id: string | null
+          full_name: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Insert: {
+          created_at?: string
+          employee_id?: string | null
+          full_name: string
+          id: string
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Update: {
+          created_at?: string
+          employee_id?: string | null
+          full_name?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_current_employee_id: {
+        Args: { _user_id: string }
+        Returns: string
+      }
+      get_current_role: {
+        Args: { _user_id: string }
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
+      has_any_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_staff: {
+        Args: { _user_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role:
+        | "admin"
+        | "director_operativo"
+        | "coordinador_rrhh"
+        | "supervisor"
+        | "empleado"
+      assignment_status: "activa" | "finalizada"
+      employee_specialty:
+        | "aseo"
+        | "mantenimiento"
+        | "limpieza"
+        | "jardineria"
+        | "plomeria"
+        | "locativo_varios"
+        | "otro"
+      employee_status: "activo" | "inactivo"
+      payroll_event_status: "pendiente" | "aprobada" | "rechazada"
+      payroll_event_type:
+        | "ausencia_injustificada"
+        | "incapacidad"
+        | "permiso_remunerado"
+        | "permiso_no_remunerado"
+        | "vacaciones"
+        | "tardanza"
+        | "horas_extra"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -4672,7 +5015,36 @@ export const Constants = {
     Enums: {},
   },
   public: {
-    Enums: {},
+    Enums: {
+      app_role: [
+        "admin",
+        "director_operativo",
+        "coordinador_rrhh",
+        "supervisor",
+        "empleado",
+      ],
+      assignment_status: ["activa", "finalizada"],
+      employee_specialty: [
+        "aseo",
+        "mantenimiento",
+        "limpieza",
+        "jardineria",
+        "plomeria",
+        "locativo_varios",
+        "otro",
+      ],
+      employee_status: ["activo", "inactivo"],
+      payroll_event_status: ["pendiente", "aprobada", "rechazada"],
+      payroll_event_type: [
+        "ausencia_injustificada",
+        "incapacidad",
+        "permiso_remunerado",
+        "permiso_no_remunerado",
+        "vacaciones",
+        "tardanza",
+        "horas_extra",
+      ],
+    },
   },
   realtime: {
     Enums: {

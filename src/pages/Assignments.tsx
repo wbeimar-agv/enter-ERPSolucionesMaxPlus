@@ -1,0 +1,238 @@
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { AssignmentFormDialog } from "@/components/assignments/assignment-form-dialog";
+import {
+  CAN_MANAGE_ASSIGNMENTS,
+  DAYS_OF_WEEK,
+  SPECIALTY_LABELS,
+  type Assignment,
+  type Client,
+  type ClientSite,
+  type Employee,
+} from "@/lib/types";
+import { Loader2, MoreVertical, Plus, Pencil } from "lucide-react";
+
+const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
+
+const Assignments = () => {
+  const { profile } = useAuth();
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [sites, setSites] = useState<ClientSite[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<string>("activa");
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
+
+  const canManage = profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false;
+  const isEmployee = profile?.role === "empleado";
+
+  const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+  const sitesMap = useMemo(() => new Map(sites.map((s) => [s.id, s])), [sites]);
+  const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [assignmentsRes, employeesRes, clientsRes, sitesRes] = await Promise.all([
+      supabase.from("assignments").select("*").order("start_date", { ascending: false }),
+      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("clients").select("*").order("name"),
+      supabase.from("client_sites").select("*").order("name"),
+    ]);
+    if (assignmentsRes.error) {
+      toast.error("No se pudo cargar la programación", { description: assignmentsRes.error.message });
+    } else {
+      setAssignments(assignmentsRes.data ?? []);
+    }
+    setEmployees(employeesRes.data ?? []);
+    setClients(clientsRes.data ?? []);
+    setSites(sitesRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const filtered = useMemo(
+    () => assignments.filter((a) => statusFilter === "all" || a.status === statusFilter),
+    [assignments, statusFilter]
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-foreground">
+            {isEmployee ? "Mi programación" : "Programación y asignación"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {isEmployee
+              ? "Consulta el cliente, sede y horario donde estás asignado."
+              : "Asigna empleados a clientes y sedes, con su horario de servicio."}
+          </p>
+        </div>
+        {canManage && (
+          <Button
+            onClick={() => {
+              setEditingAssignment(null);
+              setFormOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Nueva asignación
+          </Button>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader className="gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">Asignaciones</CardTitle>
+              <CardDescription>{filtered.length} de {assignments.length} registradas</CardDescription>
+            </div>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-full sm:w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value="activa">Activas</SelectItem>
+                <SelectItem value="finalizada">Finalizadas</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No hay asignaciones para mostrar.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {!isEmployee && <TableHead>Empleado</TableHead>}
+                  <TableHead>Cliente / Sede</TableHead>
+                  <TableHead>Servicio</TableHead>
+                  <TableHead>Horario</TableHead>
+                  <TableHead>Días</TableHead>
+                  <TableHead>Vigencia</TableHead>
+                  <TableHead>Estado</TableHead>
+                  {canManage && <TableHead className="w-10" />}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((a) => {
+                  const client = clientsMap.get(a.client_id);
+                  const site = a.site_id ? sitesMap.get(a.site_id) : null;
+                  const employee = employeesMap.get(a.employee_id);
+                  return (
+                    <TableRow key={a.id}>
+                      {!isEmployee && (
+                        <TableCell className="font-medium">{employee?.full_name ?? "—"}</TableCell>
+                      )}
+                      <TableCell>
+                        <div className="font-medium">{client?.name ?? "—"}</div>
+                        {site && <div className="text-xs text-muted-foreground">{site.name}</div>}
+                      </TableCell>
+                      <TableCell>{SPECIALTY_LABELS[a.service_type]}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {a.shift_start_time && a.shift_end_time
+                          ? `${a.shift_start_time.slice(0, 5)} - ${a.shift_end_time.slice(0, 5)}`
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {a.days_of_week.length ? a.days_of_week.map(dayLabel).join(", ") : "—"}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {a.start_date} {a.end_date ? `→ ${a.end_date}` : "→ indefinido"}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={a.status === "activa" ? "success" : "secondary"}>
+                          {a.status === "activa" ? "Activa" : "Finalizada"}
+                        </Badge>
+                      </TableCell>
+                      {canManage && (
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  setEditingAssignment(a);
+                                  setFormOpen(true);
+                                }}
+                              >
+                                <Pencil className="h-4 w-4" />
+                                Editar
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <AssignmentFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        assignment={editingAssignment}
+        employees={employees}
+        clients={clients}
+        sites={sites}
+        onSaved={fetchData}
+      />
+    </div>
+  );
+};
+
+export default Assignments;
