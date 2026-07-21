@@ -41,7 +41,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: callerProfile } = await admin
       .from("profiles")
-      .select("role")
+      .select("role, company_id")
       .eq("id", userData.user.id)
       .maybeSingle();
 
@@ -97,6 +97,7 @@ Deno.serve(async (req: Request) => {
         full_name,
         role: finalRole,
         employee_id: finalRole === "empleado" ? employee_id : null,
+        company_id: callerProfile.company_id,
       },
     });
 

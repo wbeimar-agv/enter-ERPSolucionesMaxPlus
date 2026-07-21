@@ -1,0 +1,228 @@
+-- ============================================================
+-- DROP OLD RLS POLICIES (they didn't account for company_id)
+-- ============================================================
+drop policy if exists "profiles_select_own_or_staff" on public.profiles;
+drop policy if exists "profiles_update_admin" on public.profiles;
+drop policy if exists "profiles_insert_admin" on public.profiles;
+drop policy if exists "profiles_delete_admin" on public.profiles;
+
+drop policy if exists "employees_select_staff_or_self" on public.employees;
+drop policy if exists "employees_write_admin_rrhh" on public.employees;
+
+drop policy if exists "clients_select_authenticated" on public.clients;
+drop policy if exists "clients_write_admin_do_rrhh" on public.clients;
+
+drop policy if exists "client_sites_select_authenticated" on public.client_sites;
+drop policy if exists "client_sites_write_admin_do_rrhh" on public.client_sites;
+
+drop policy if exists "assignments_select_staff_or_self" on public.assignments;
+drop policy if exists "assignments_write_admin_do_sup" on public.assignments;
+
+drop policy if exists "payroll_select_staff_or_self" on public.payroll_events;
+drop policy if exists "payroll_insert_staff_or_self" on public.payroll_events;
+drop policy if exists "payroll_update_staff" on public.payroll_events;
+drop policy if exists "payroll_delete_admin" on public.payroll_events;
+
+-- ============================================================
+-- RECREATE RLS POLICIES SCOPED BY company_id
+-- ============================================================
+
+-- companies: a user can only ever see their own company row
+create policy "companies_select_own" on public.companies
+  for select using (id = public.get_current_company_id(auth.uid()));
+
+-- profiles
+create policy "profiles_select_own_or_staff" on public.profiles
+  for select using (
+    id = auth.uid()
+    or (public.is_staff(auth.uid()) and company_id = public.get_current_company_id(auth.uid()))
+  );
+
+create policy "profiles_update_admin" on public.profiles
+  for update using (public.has_role(auth.uid(), 'admin') and company_id = public.get_current_company_id(auth.uid()));
+
+create policy "profiles_insert_admin" on public.profiles
+  for insert with check (public.has_role(auth.uid(), 'admin') and company_id = public.get_current_company_id(auth.uid()));
+
+create policy "profiles_delete_admin" on public.profiles
+  for delete using (public.has_role(auth.uid(), 'admin') and company_id = public.get_current_company_id(auth.uid()));
+
+-- employees
+create policy "employees_select_staff_or_self" on public.employees
+  for select using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.is_staff(auth.uid()) or id = public.get_current_employee_id(auth.uid()))
+  );
+
+create policy "employees_write_admin_rrhh" on public.employees
+  for all using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  )
+  with check (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh'));
+
+-- clients
+create policy "clients_select_company" on public.clients
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy "clients_write_admin_do_rrhh" on public.clients
+  for all using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  )
+  with check (
+    public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh')
+  );
+
+-- client_sites
+create policy "client_sites_select_company" on public.client_sites
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy "client_sites_write_admin_do_rrhh" on public.client_sites
+  for all using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  )
+  with check (
+    public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh')
+  );
+
+-- assignments
+create policy "assignments_select_staff_or_self" on public.assignments
+  for select using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+  );
+
+create policy "assignments_write_admin_do_sup" on public.assignments
+  for all using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'supervisor'))
+  )
+  with check (
+    public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'supervisor')
+  );
+
+-- payroll_events
+create policy "payroll_select_staff_or_self" on public.payroll_events
+  for select using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+  );
+
+create policy "payroll_insert_staff_or_self" on public.payroll_events
+  for insert with check (
+    public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor')
+    or (employee_id = public.get_current_employee_id(auth.uid()) and status = 'pendiente')
+  );
+
+create policy "payroll_update_staff" on public.payroll_events
+  for update using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  );
+
+create policy "payroll_delete_admin" on public.payroll_events
+  for delete using (company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(), 'admin'));
+
+-- ============================================================
+-- RLS FOR NEW TABLES
+-- ============================================================
+alter table public.companies enable row level security;
+alter table public.eps_providers enable row level security;
+alter table public.pension_funds enable row level security;
+alter table public.arl_providers enable row level security;
+alter table public.severance_funds enable row level security;
+alter table public.wellness_funds enable row level security;
+alter table public.uniform_deliveries enable row level security;
+alter table public.memo_types enable row level security;
+alter table public.memos enable row level security;
+alter table public.client_contracts enable row level security;
+
+-- master data catalogs: staff can read/write, employees only read (needed for selects... but
+-- employees never query these directly from the app, so keep read to staff only for simplicity
+-- and to avoid leaking internal provider lists broadly). Read: any authenticated user in the
+-- company (needed so employee-facing forms that might reference them still work). Write: admin/rrhh.
+create policy "eps_select_company" on public.eps_providers for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy "eps_write_admin_rrhh" on public.eps_providers for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "pension_select_company" on public.pension_funds for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy "pension_write_admin_rrhh" on public.pension_funds for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "arl_select_company" on public.arl_providers for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy "arl_write_admin_rrhh" on public.arl_providers for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "severance_select_company" on public.severance_funds for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy "severance_write_admin_rrhh" on public.severance_funds for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "wellness_select_company" on public.wellness_funds for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy "wellness_write_admin_rrhh" on public.wellness_funds for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- uniform_deliveries: staff full access; employee can read + update (sign) their own pending ones
+create policy "uniform_select_staff_or_self" on public.uniform_deliveries for select using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+);
+create policy "uniform_write_staff" on public.uniform_deliveries for insert with check (
+  public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')
+);
+create policy "uniform_update_staff_or_self_sign" on public.uniform_deliveries for update using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (
+    public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')
+    or employee_id = public.get_current_employee_id(auth.uid())
+  )
+);
+create policy "uniform_delete_admin" on public.uniform_deliveries for delete using (
+  company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(),'admin')
+);
+
+-- memo_types: staff read/write
+create policy "memo_types_select_staff" on public.memo_types for select using (
+  company_id = public.get_current_company_id(auth.uid()) and public.is_staff(auth.uid())
+);
+create policy "memo_types_write_admin_rrhh" on public.memo_types for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- memos: staff full manage; employee reads own + can sign/submit descargos on own
+create policy "memos_select_staff_or_self" on public.memos for select using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+);
+create policy "memos_write_admin_rrhh_sup" on public.memos for insert with check (
+  public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')
+);
+create policy "memos_update_staff_or_self" on public.memos for update using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (
+    public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')
+    or employee_id = public.get_current_employee_id(auth.uid())
+  )
+);
+create policy "memos_delete_admin" on public.memos for delete using (
+  company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(),'admin')
+);
+
+-- client_contracts: same audience as clients
+create policy "contracts_select_company" on public.client_contracts for select using (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "contracts_write_admin_do_rrhh" on public.client_contracts for all
+  using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  )
+  with check (
+    public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')
+  );

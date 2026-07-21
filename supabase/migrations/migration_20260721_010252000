@@ -1,0 +1,40 @@
+-- Rework the new-user trigger for multi-tenant company registration:
+-- - Self-service sign ups (no "role" key in metadata) always register a BRAND NEW company and
+--   become that company's first admin. Company name comes from metadata "company_name".
+-- - Edge-function-created users (role present, created by an authenticated admin/rrhh) join the
+--   creator's existing company via metadata "company_id".
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_company_id uuid;
+begin
+  if new.raw_user_meta_data ? 'role' then
+    insert into public.profiles (id, full_name, role, employee_id, company_id)
+    values (
+      new.id,
+      coalesce(new.raw_user_meta_data->>'full_name', new.email),
+      (new.raw_user_meta_data->>'role')::public.app_role,
+      nullif(new.raw_user_meta_data->>'employee_id', '')::uuid,
+      (new.raw_user_meta_data->>'company_id')::uuid
+    );
+    return new;
+  end if;
+
+  insert into public.companies (name)
+  values (coalesce(nullif(new.raw_user_meta_data->>'company_name', ''), 'Mi Empresa'))
+  returning id into new_company_id;
+
+  insert into public.profiles (id, full_name, role, company_id)
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name', new.email), 'admin', new_company_id);
+
+  return new;
+end;
+$$;
+
+-- has_any_admin is no longer meaningful for a multi-tenant self-service model (every signup
+-- creates its own company), so it is removed to avoid confusing/incorrect gating on the login page.
+drop function if exists public.has_any_admin();

@@ -3360,9 +3360,44 @@ export type Database = {
   }
   public: {
     Tables: {
+      arl_providers: {
+        Row: {
+          code: string | null
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arl_providers_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assignments: {
         Row: {
           client_id: string
+          company_id: string
           created_at: string
           created_by: string | null
           days_of_week: string[]
@@ -3380,6 +3415,7 @@ export type Database = {
         }
         Insert: {
           client_id: string
+          company_id: string
           created_at?: string
           created_by?: string | null
           days_of_week?: string[]
@@ -3397,6 +3433,7 @@ export type Database = {
         }
         Update: {
           client_id?: string
+          company_id?: string
           created_at?: string
           created_by?: string | null
           days_of_week?: string[]
@@ -3420,6 +3457,12 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "assignments_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "assignments_created_by_fkey"
             columns: ["created_by"]
             referencedRelation: "profiles"
@@ -3439,11 +3482,82 @@ export type Database = {
           },
         ]
       }
+      client_contracts: {
+        Row: {
+          billing_terms: string | null
+          client_id: string
+          company_id: string
+          contract_number: string | null
+          created_at: string
+          days_of_week: string[]
+          end_date: string | null
+          id: string
+          monthly_rate: number | null
+          notes: string | null
+          service_type: Database["public"]["Enums"]["employee_specialty"]
+          shift_end_time: string | null
+          shift_start_time: string | null
+          staff_count: number | null
+          start_date: string
+          status: Database["public"]["Enums"]["contract_status"]
+        }
+        Insert: {
+          billing_terms?: string | null
+          client_id: string
+          company_id: string
+          contract_number?: string | null
+          created_at?: string
+          days_of_week?: string[]
+          end_date?: string | null
+          id?: string
+          monthly_rate?: number | null
+          notes?: string | null
+          service_type?: Database["public"]["Enums"]["employee_specialty"]
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          staff_count?: number | null
+          start_date: string
+          status?: Database["public"]["Enums"]["contract_status"]
+        }
+        Update: {
+          billing_terms?: string | null
+          client_id?: string
+          company_id?: string
+          contract_number?: string | null
+          created_at?: string
+          days_of_week?: string[]
+          end_date?: string | null
+          id?: string
+          monthly_rate?: number | null
+          notes?: string | null
+          service_type?: Database["public"]["Enums"]["employee_specialty"]
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          staff_count?: number | null
+          start_date?: string
+          status?: Database["public"]["Enums"]["contract_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_contracts_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_contracts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_sites: {
         Row: {
           address: string | null
           city: string | null
           client_id: string
+          company_id: string
           created_at: string
           id: string
           name: string
@@ -3452,6 +3566,7 @@ export type Database = {
           address?: string | null
           city?: string | null
           client_id: string
+          company_id: string
           created_at?: string
           id?: string
           name: string
@@ -3460,6 +3575,7 @@ export type Database = {
           address?: string | null
           city?: string | null
           client_id?: string
+          company_id?: string
           created_at?: string
           id?: string
           name?: string
@@ -3471,12 +3587,19 @@ export type Database = {
             referencedRelation: "clients"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "client_sites_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
         ]
       }
       clients: {
         Row: {
           address: string | null
           city: string | null
+          company_id: string
           contact_name: string | null
           contact_phone: string | null
           created_at: string
@@ -3489,6 +3612,7 @@ export type Database = {
         Insert: {
           address?: string | null
           city?: string | null
+          company_id: string
           contact_name?: string | null
           contact_phone?: string | null
           created_at?: string
@@ -3501,6 +3625,7 @@ export type Database = {
         Update: {
           address?: string | null
           city?: string | null
+          company_id?: string
           contact_name?: string | null
           contact_phone?: string | null
           created_at?: string
@@ -3510,61 +3635,310 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
         }
+        Relationships: [
+          {
+            foreignKeyName: "clients_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      companies: {
+        Row: {
+          city: string | null
+          created_at: string
+          id: string
+          name: string
+          nit: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          city?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          nit?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          city?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          nit?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
         Relationships: []
       }
       employees: {
         Row: {
-          arl: string | null
+          arl_id: string | null
           base_salary: number | null
+          company_id: string
           created_at: string
           document_id: string
           email: string | null
-          eps: string | null
+          eps_id: string | null
           full_name: string
           hire_date: string | null
           id: string
           notes: string | null
+          pension_fund_id: string | null
           phone: string | null
+          severance_fund_id: string | null
           specialty: Database["public"]["Enums"]["employee_specialty"]
           status: Database["public"]["Enums"]["employee_status"]
           updated_at: string
+          wellness_fund_id: string | null
         }
         Insert: {
-          arl?: string | null
+          arl_id?: string | null
           base_salary?: number | null
+          company_id: string
           created_at?: string
           document_id: string
           email?: string | null
-          eps?: string | null
+          eps_id?: string | null
           full_name: string
           hire_date?: string | null
           id?: string
           notes?: string | null
+          pension_fund_id?: string | null
           phone?: string | null
+          severance_fund_id?: string | null
           specialty?: Database["public"]["Enums"]["employee_specialty"]
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
+          wellness_fund_id?: string | null
         }
         Update: {
-          arl?: string | null
+          arl_id?: string | null
           base_salary?: number | null
+          company_id?: string
           created_at?: string
           document_id?: string
           email?: string | null
-          eps?: string | null
+          eps_id?: string | null
           full_name?: string
           hire_date?: string | null
           id?: string
           notes?: string | null
+          pension_fund_id?: string | null
           phone?: string | null
+          severance_fund_id?: string | null
           specialty?: Database["public"]["Enums"]["employee_specialty"]
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
+          wellness_fund_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "employees_arl_id_fkey"
+            columns: ["arl_id"]
+            referencedRelation: "arl_providers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_eps_id_fkey"
+            columns: ["eps_id"]
+            referencedRelation: "eps_providers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_pension_fund_id_fkey"
+            columns: ["pension_fund_id"]
+            referencedRelation: "pension_funds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_severance_fund_id_fkey"
+            columns: ["severance_fund_id"]
+            referencedRelation: "severance_funds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_wellness_fund_id_fkey"
+            columns: ["wellness_fund_id"]
+            referencedRelation: "wellness_funds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      eps_providers: {
+        Row: {
+          code: string | null
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eps_providers_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      memo_types: {
+        Row: {
+          body_template: string | null
+          company_id: string
+          created_at: string
+          description: string | null
+          id: string
+          legal_basis: string | null
+          name: string
+          requires_descargos: boolean
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          body_template?: string | null
+          company_id: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          legal_basis?: string | null
+          name: string
+          requires_descargos?: boolean
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          body_template?: string | null
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          legal_basis?: string | null
+          name?: string
+          requires_descargos?: boolean
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memo_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      memos: {
+        Row: {
+          body: string
+          company_id: string
+          created_at: string
+          descargos_submitted_at: string | null
+          descargos_text: string | null
+          email_sent_at: string | null
+          employee_id: string
+          id: string
+          issued_at: string
+          issued_by: string | null
+          memo_type_id: string | null
+          requires_descargos: boolean
+          signature_data: string | null
+          signed_at: string | null
+          signed_by_name: string | null
+          status: Database["public"]["Enums"]["memo_status"]
+          subject: string
+          whatsapp_sent_at: string | null
+        }
+        Insert: {
+          body: string
+          company_id: string
+          created_at?: string
+          descargos_submitted_at?: string | null
+          descargos_text?: string | null
+          email_sent_at?: string | null
+          employee_id: string
+          id?: string
+          issued_at?: string
+          issued_by?: string | null
+          memo_type_id?: string | null
+          requires_descargos?: boolean
+          signature_data?: string | null
+          signed_at?: string | null
+          signed_by_name?: string | null
+          status?: Database["public"]["Enums"]["memo_status"]
+          subject: string
+          whatsapp_sent_at?: string | null
+        }
+        Update: {
+          body?: string
+          company_id?: string
+          created_at?: string
+          descargos_submitted_at?: string | null
+          descargos_text?: string | null
+          email_sent_at?: string | null
+          employee_id?: string
+          id?: string
+          issued_at?: string
+          issued_by?: string | null
+          memo_type_id?: string | null
+          requires_descargos?: boolean
+          signature_data?: string | null
+          signed_at?: string | null
+          signed_by_name?: string | null
+          status?: Database["public"]["Enums"]["memo_status"]
+          subject?: string
+          whatsapp_sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memos_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memos_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memos_issued_by_fkey"
+            columns: ["issued_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memos_memo_type_id_fkey"
+            columns: ["memo_type_id"]
+            referencedRelation: "memo_types"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       payroll_events: {
         Row: {
+          company_id: string
           created_at: string
           created_by: string | null
           description: string | null
@@ -3579,6 +3953,7 @@ export type Database = {
           type: Database["public"]["Enums"]["payroll_event_type"]
         }
         Insert: {
+          company_id: string
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -3593,6 +3968,7 @@ export type Database = {
           type: Database["public"]["Enums"]["payroll_event_type"]
         }
         Update: {
+          company_id?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -3607,6 +3983,12 @@ export type Database = {
           type?: Database["public"]["Enums"]["payroll_event_type"]
         }
         Relationships: [
+          {
+            foreignKeyName: "payroll_events_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "payroll_events_created_by_fkey"
             columns: ["created_by"]
@@ -3627,8 +4009,43 @@ export type Database = {
           },
         ]
       }
+      pension_funds: {
+        Row: {
+          code: string | null
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pension_funds_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
+          company_id: string
           created_at: string
           employee_id: string | null
           full_name: string
@@ -3636,6 +4053,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
         }
         Insert: {
+          company_id: string
           created_at?: string
           employee_id?: string | null
           full_name: string
@@ -3643,6 +4061,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
         }
         Update: {
+          company_id?: string
           created_at?: string
           employee_id?: string | null
           full_name?: string
@@ -3651,9 +4070,150 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "profiles_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "profiles_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      severance_funds: {
+        Row: {
+          code: string | null
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "severance_funds_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      uniform_deliveries: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          delivered_date: string | null
+          employee_id: string
+          id: string
+          items_description: string | null
+          period_label: string
+          scheduled_date: string
+          signature_data: string | null
+          signed_at: string | null
+          signed_by_name: string | null
+          status: Database["public"]["Enums"]["delivery_status"]
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          delivered_date?: string | null
+          employee_id: string
+          id?: string
+          items_description?: string | null
+          period_label: string
+          scheduled_date: string
+          signature_data?: string | null
+          signed_at?: string | null
+          signed_by_name?: string | null
+          status?: Database["public"]["Enums"]["delivery_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          delivered_date?: string | null
+          employee_id?: string
+          id?: string
+          items_description?: string | null
+          period_label?: string
+          scheduled_date?: string
+          signature_data?: string | null
+          signed_at?: string | null
+          signed_by_name?: string | null
+          status?: Database["public"]["Enums"]["delivery_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "uniform_deliveries_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "uniform_deliveries_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "uniform_deliveries_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wellness_funds: {
+        Row: {
+          code: string | null
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wellness_funds_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -3663,6 +4223,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_current_company_id: {
+        Args: { _user_id: string }
+        Returns: string
+      }
       get_current_employee_id: {
         Args: { _user_id: string }
         Returns: string
@@ -3670,10 +4234,6 @@ export type Database = {
       get_current_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
-      }
-      has_any_admin: {
-        Args: Record<PropertyKey, never>
-        Returns: boolean
       }
       has_role: {
         Args: {
@@ -3695,6 +4255,8 @@ export type Database = {
         | "supervisor"
         | "empleado"
       assignment_status: "activa" | "finalizada"
+      contract_status: "vigente" | "vencido" | "terminado"
+      delivery_status: "pendiente" | "entregada"
       employee_specialty:
         | "aseo"
         | "mantenimiento"
@@ -3704,6 +4266,12 @@ export type Database = {
         | "locativo_varios"
         | "otro"
       employee_status: "activo" | "inactivo"
+      memo_status:
+        | "borrador"
+        | "enviado"
+        | "firmado"
+        | "con_descargos"
+        | "cerrado"
       payroll_event_status: "pendiente" | "aprobada" | "rechazada"
       payroll_event_type:
         | "ausencia_injustificada"
@@ -5024,6 +5592,8 @@ export const Constants = {
         "empleado",
       ],
       assignment_status: ["activa", "finalizada"],
+      contract_status: ["vigente", "vencido", "terminado"],
+      delivery_status: ["pendiente", "entregada"],
       employee_specialty: [
         "aseo",
         "mantenimiento",
@@ -5034,6 +5604,13 @@ export const Constants = {
         "otro",
       ],
       employee_status: ["activo", "inactivo"],
+      memo_status: [
+        "borrador",
+        "enviado",
+        "firmado",
+        "con_descargos",
+        "cerrado",
+      ],
       payroll_event_status: ["pendiente", "aprobada", "rechazada"],
       payroll_event_type: [
         "ausencia_injustificada",

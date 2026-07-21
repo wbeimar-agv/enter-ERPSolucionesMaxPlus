@@ -1,0 +1,326 @@
+-- ============================================================
+-- PART A: COMPANIES TABLE (multi-tenant) + company_id on existing tables
+-- ============================================================
+create table public.companies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  nit text,
+  city text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles add column company_id uuid references public.companies(id) on delete cascade;
+alter table public.employees add column company_id uuid references public.companies(id) on delete cascade;
+alter table public.clients add column company_id uuid references public.companies(id) on delete cascade;
+alter table public.client_sites add column company_id uuid references public.companies(id) on delete cascade;
+alter table public.assignments add column company_id uuid references public.companies(id) on delete cascade;
+alter table public.payroll_events add column company_id uuid references public.companies(id) on delete cascade;
+
+-- ============================================================
+-- PART B: NEW ENUMS
+-- ============================================================
+create type public.delivery_status as enum ('pendiente', 'entregada');
+create type public.memo_status as enum ('borrador', 'enviado', 'firmado', 'con_descargos', 'cerrado');
+create type public.contract_status as enum ('vigente', 'vencido', 'terminado');
+
+-- ============================================================
+-- PART C: NEW TABLES
+-- ============================================================
+
+-- Master data catalogs (5)
+create table public.eps_providers (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  name text not null,
+  code text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+create table public.pension_funds (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  name text not null,
+  code text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+create table public.arl_providers (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  name text not null,
+  code text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+create table public.severance_funds (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  name text not null,
+  code text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+create table public.wellness_funds (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  name text not null,
+  code text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+-- Dotación (uniform / EPP delivery scheduling + signature)
+create table public.uniform_deliveries (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  period_label text not null,
+  scheduled_date date not null,
+  delivered_date date,
+  items_description text,
+  status public.delivery_status not null default 'pendiente',
+  signature_data text,
+  signed_by_name text,
+  signed_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- Memorandos: tipos (tabla maestra propia) + instancias
+create table public.memo_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  name text not null,
+  description text,
+  legal_basis text,
+  requires_descargos boolean not null default true,
+  body_template text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+create table public.memos (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  memo_type_id uuid references public.memo_types(id) on delete set null,
+  subject text not null,
+  body text not null,
+  issued_by uuid references public.profiles(id) on delete set null,
+  issued_at timestamptz not null default now(),
+  requires_descargos boolean not null default false,
+  descargos_text text,
+  descargos_submitted_at timestamptz,
+  status public.memo_status not null default 'enviado',
+  signature_data text,
+  signed_by_name text,
+  signed_at timestamptz,
+  email_sent_at timestamptz,
+  whatsapp_sent_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- Proforma de contrato de cliente
+create table public.client_contracts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  contract_number text,
+  service_type public.employee_specialty not null default 'otro',
+  start_date date not null,
+  end_date date,
+  staff_count integer,
+  shift_start_time time,
+  shift_end_time time,
+  days_of_week text[] not null default '{}',
+  monthly_rate numeric,
+  billing_terms text,
+  status public.contract_status not null default 'vigente',
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+-- ============================================================
+-- New employee FK columns to master data (replacing free-text eps/arl)
+-- ============================================================
+alter table public.employees add column eps_id uuid references public.eps_providers(id) on delete set null;
+alter table public.employees add column pension_fund_id uuid references public.pension_funds(id) on delete set null;
+alter table public.employees add column arl_id uuid references public.arl_providers(id) on delete set null;
+alter table public.employees add column severance_fund_id uuid references public.severance_funds(id) on delete set null;
+alter table public.employees add column wellness_fund_id uuid references public.wellness_funds(id) on delete set null;
+
+-- ============================================================
+-- PART D/E: MULTI-TENANT HELPER + AUTO company_id TRIGGER
+-- ============================================================
+create or replace function public.get_current_company_id(_user_id uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select company_id from public.profiles where id = _user_id
+$$;
+
+-- Forces company_id to the caller's own company on every insert/update coming from an
+-- authenticated frontend session. When there is no authenticated user (migrations, seed
+-- scripts run with elevated privileges), it leaves the explicitly provided value untouched.
+create or replace function public.set_company_id()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid_company uuid;
+begin
+  uid_company := public.get_current_company_id(auth.uid());
+  if uid_company is not null then
+    new.company_id := uid_company;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger trg_set_company_id before insert or update on public.employees for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.clients for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.client_sites for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.assignments for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.payroll_events for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.eps_providers for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.pension_funds for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.arl_providers for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.severance_funds for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.wellness_funds for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.uniform_deliveries for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.memo_types for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.memos for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.client_contracts for each row execute function public.set_company_id();
+
+-- ============================================================
+-- PART F: BACKFILL EXISTING DATA INTO "Empresa Demo"
+-- ============================================================
+do $$
+declare
+  demo_company_id uuid;
+begin
+  insert into public.companies (name) values ('Empresa Demo') returning id into demo_company_id;
+
+  update public.profiles set company_id = demo_company_id where company_id is null;
+  update public.employees set company_id = demo_company_id where company_id is null;
+  update public.clients set company_id = demo_company_id where company_id is null;
+  update public.client_sites set company_id = demo_company_id where company_id is null;
+  update public.assignments set company_id = demo_company_id where company_id is null;
+  update public.payroll_events set company_id = demo_company_id where company_id is null;
+
+  -- Migrate existing free-text EPS/ARL values into the new master data catalogs
+  insert into public.eps_providers (company_id, name)
+  select distinct demo_company_id, eps from public.employees
+  where eps is not null and eps <> ''
+  on conflict (company_id, name) do nothing;
+
+  insert into public.arl_providers (company_id, name)
+  select distinct demo_company_id, arl from public.employees
+  where arl is not null and arl <> ''
+  on conflict (company_id, name) do nothing;
+
+  update public.employees e
+  set eps_id = ep.id
+  from public.eps_providers ep
+  where ep.company_id = demo_company_id and ep.name = e.eps;
+
+  update public.employees e
+  set arl_id = ap.id
+  from public.arl_providers ap
+  where ap.company_id = demo_company_id and ap.name = e.arl;
+
+  -- Seed baseline master data catalogs for the demo company
+  insert into public.pension_funds (company_id, name) values
+    (demo_company_id, 'Colpensiones'),
+    (demo_company_id, 'Porvenir'),
+    (demo_company_id, 'Protección'),
+    (demo_company_id, 'Colfondos');
+
+  insert into public.severance_funds (company_id, name) values
+    (demo_company_id, 'Porvenir Cesantías'),
+    (demo_company_id, 'Protección Cesantías'),
+    (demo_company_id, 'Colfondos Cesantías'),
+    (demo_company_id, 'FNA - Fondo Nacional del Ahorro');
+
+  insert into public.wellness_funds (company_id, name) values
+    (demo_company_id, 'Caja de Compensación Compensar'),
+    (demo_company_id, 'Caja de Compensación Colsubsidio'),
+    (demo_company_id, 'Caja de Compensación Comfama');
+
+  insert into public.eps_providers (company_id, name)
+  select demo_company_id, v.name
+  from (values ('Sura EPS'), ('Nueva EPS'), ('Sanitas'), ('Compensar EPS')) as v(name)
+  on conflict (company_id, name) do nothing;
+
+  insert into public.arl_providers (company_id, name)
+  select demo_company_id, v.name
+  from (values ('Sura ARL'), ('Positiva'), ('Colmena ARL')) as v(name)
+  on conflict (company_id, name) do nothing;
+
+  -- Seed example memo types grounded in Colombian labor law (Código Sustantivo del Trabajo)
+  insert into public.memo_types (company_id, name, description, legal_basis, requires_descargos, body_template) values
+  (
+    demo_company_id,
+    'Llamado de atención por incumplimiento de horario laboral',
+    'Se utiliza cuando el colaborador llega tarde o se ausenta de su puesto de trabajo sin autorización.',
+    'Artículo 58 (obligaciones del trabajador) y Artículo 60 (prohibiciones al trabajador) del Código Sustantivo del Trabajo; Reglamento Interno de Trabajo.',
+    true,
+    E'Por medio del presente memorando se hace un llamado de atención al colaborador {{empleado}}, identificado con documento {{documento}}, quien presta sus servicios como {{especialidad}} en las instalaciones del cliente {{cliente}}, en razón a los siguientes hechos:\n\n{{hechos}}\n\nLo anterior constituye un incumplimiento de las obligaciones del trabajador establecidas en el artículo 58 del Código Sustantivo del Trabajo y de las políticas internas de puntualidad y cumplimiento de horario de la compañía.\n\nDe conformidad con el Reglamento Interno de Trabajo, el colaborador cuenta con el derecho a presentar sus descargos por escrito antes de que la compañía adopte cualquier decisión disciplinaria adicional.\n\nEste llamado de atención quedará registrado en la hoja de vida del colaborador.'
+  ),
+  (
+    demo_company_id,
+    'Llamado de atención por incumplimiento de funciones',
+    'Se utiliza cuando el colaborador no ejecuta sus labores con la calidad, cuidado o intensidad requeridas.',
+    'Artículo 58 numeral 2 del Código Sustantivo del Trabajo (ejecución del trabajo con la intensidad, cuidado y esmero apropiados).',
+    true,
+    E'Por medio del presente memorando se hace un llamado de atención al colaborador {{empleado}}, identificado con documento {{documento}}, en razón a los siguientes hechos relacionados con el incumplimiento de sus funciones asignadas en el cliente {{cliente}}:\n\n{{hechos}}\n\nEsta conducta contraviene lo dispuesto en el artículo 58 numeral 2 del Código Sustantivo del Trabajo y el manual de funciones del cargo.\n\nSe le informa que cuenta con el derecho a presentar sus descargos por escrito. El presente documento quedará registrado en su hoja de vida.'
+  ),
+  (
+    demo_company_id,
+    'Llamado de atención por uso inadecuado de dotación o elementos de protección personal',
+    'Se utiliza cuando el colaborador no usa, usa incorrectamente o hace mal uso de la dotación o EPP entregados.',
+    'Artículos 230 y 231 del Código Sustantivo del Trabajo (suministro y uso del calzado y vestido de labor); Resolución 2400 de 1979 sobre uso de elementos de protección personal.',
+    true,
+    E'Por medio del presente memorando se hace un llamado de atención al colaborador {{empleado}}, identificado con documento {{documento}}, respecto al uso inadecuado de la dotación y/o elementos de protección personal suministrados por la compañía, en razón a los siguientes hechos:\n\n{{hechos}}\n\nEl uso adecuado de la dotación y los EPP es una obligación del trabajador conforme a los artículos 230 y 231 del Código Sustantivo del Trabajo y la Resolución 2400 de 1979.\n\nSe le informa que cuenta con el derecho a presentar sus descargos por escrito. El presente documento quedará registrado en su hoja de vida.'
+  ),
+  (
+    demo_company_id,
+    'Memorando por ausentismo injustificado',
+    'Se utiliza cuando el colaborador falta a su turno de trabajo sin justa causa ni autorización previa.',
+    'Artículo 60 numeral 1 (prohibición de faltar al trabajo sin justa causa) y Artículo 62 literal A numeral 6 del Código Sustantivo del Trabajo (justa causa de terminación por falta reiterada).',
+    true,
+    E'Por medio del presente memorando se hace un llamado de atención al colaborador {{empleado}}, identificado con documento {{documento}}, quien faltó a su turno de trabajo en el cliente {{cliente}} el día {{fecha}} sin justificación ni autorización previa.\n\nEsta conducta contraviene el artículo 60 numeral 1 del Código Sustantivo del Trabajo. Se le recuerda que la reiteración de esta conducta puede constituir justa causa de terminación del contrato de trabajo conforme al artículo 62 literal A numeral 6 del mismo código.\n\nSe le informa que cuenta con el derecho a presentar sus descargos por escrito. El presente documento quedará registrado en su hoja de vida.'
+  );
+end $$;
+
+-- ============================================================
+-- PART G: enforce NOT NULL now that backfill is complete
+-- ============================================================
+alter table public.profiles alter column company_id set not null;
+alter table public.employees alter column company_id set not null;
+alter table public.clients alter column company_id set not null;
+alter table public.client_sites alter column company_id set not null;
+alter table public.assignments alter column company_id set not null;
+alter table public.payroll_events alter column company_id set not null;
+
+-- ============================================================
+-- PART H: drop legacy free-text EPS/ARL columns (now normalized via FKs)
+-- ============================================================
+alter table public.employees drop column eps;
+alter table public.employees drop column arl;
