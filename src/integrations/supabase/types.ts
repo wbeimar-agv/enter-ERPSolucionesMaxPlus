@@ -3851,7 +3851,7 @@ export type Database = {
         Insert: {
           address?: string | null
           admin_phone?: string | null
-          company_id: string
+          company_id?: string
           company_legal_signature_url?: string | null
           created_at?: string
           email?: string | null
