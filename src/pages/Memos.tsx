@@ -1,0 +1,210 @@
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { MemoTypesPanel } from "@/components/memos/memo-types-panel";
+import { CreateMemoDialog } from "@/components/memos/create-memo-dialog";
+import { SignMemoDialog } from "@/components/memos/sign-memo-dialog";
+import {
+  CAN_MANAGE_MEMOS,
+  MEMO_STATUS_LABELS,
+  type Employee,
+  type Memo,
+  type MemoType,
+} from "@/lib/types";
+import { Loader2, Mail, MessageCircle, PenLine, Plus, ScrollText } from "lucide-react";
+
+const Memos = () => {
+  const { profile } = useAuth();
+  const [memos, setMemos] = useState<Memo[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [memoTypes, setMemoTypes] = useState<MemoType[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [signTarget, setSignTarget] = useState<Memo | null>(null);
+
+  const canManage = profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false;
+  const isEmployee = profile?.role === "empleado";
+
+  const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [memosRes, employeesRes, typesRes] = await Promise.all([
+      supabase.from("memos").select("*").order("issued_at", { ascending: false }),
+      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("memo_types").select("*").eq("status", "activo").order("name"),
+    ]);
+    if (memosRes.error) {
+      toast.error("No se pudieron cargar los memorandos", { description: memosRes.error.message });
+    } else {
+      setMemos(memosRes.data ?? []);
+    }
+    setEmployees(employeesRes.data ?? []);
+    setMemoTypes(typesRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const memoList = (
+    <Card className="border-module-border">
+      <CardHeader>
+        <CardTitle className="text-base">
+          {isEmployee ? "Mis memorandos" : "Memorandos emitidos"}
+        </CardTitle>
+        <CardDescription>{memos.length} registrados</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          </div>
+        ) : memos.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">No hay memorandos registrados.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {!isEmployee && <TableHead>Empleado</TableHead>}
+                <TableHead>Asunto</TableHead>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead>Seguimiento</TableHead>
+                <TableHead className="w-40" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {memos.map((m) => (
+                <TableRow key={m.id}>
+                  {!isEmployee && (
+                    <TableCell className="font-medium">{employeesMap.get(m.employee_id)?.full_name ?? "—"}</TableCell>
+                  )}
+                  <TableCell>{m.subject}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {new Date(m.issued_at).toLocaleDateString("es-CO")}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={m.status === "firmado" || m.status === "cerrado" ? "success" : "warning"}>
+                      {MEMO_STATUS_LABELS[m.status]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1" title="Correo electrónico">
+                        <Mail className={`h-3.5 w-3.5 ${m.email_sent_at ? "text-success" : ""}`} />
+                        {m.email_sent_at ? "Enviado" : "Pendiente"}
+                      </span>
+                      <span className="flex items-center gap-1 opacity-50" title="WhatsApp (próximamente)">
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        —
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {m.status === "enviado" && (isEmployee || canManage) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-module-border text-module hover:bg-module-soft"
+                        onClick={() => setSignTarget(m)}
+                      >
+                        <PenLine className="h-3.5 w-3.5" />
+                        Firmar
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="flex items-center gap-2 font-display text-2xl font-semibold text-foreground">
+            <ScrollText className="h-6 w-6 text-module" />
+            Memorandos
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Llamados de atención con base en la normatividad colombiana, firma digital y hoja de descargos.
+          </p>
+        </div>
+        {canManage && (
+          <Button onClick={() => setCreateOpen(true)} className="bg-module text-module-foreground hover:bg-module/90">
+            <Plus className="h-4 w-4" />
+            Nuevo memorando
+          </Button>
+        )}
+      </div>
+
+      {canManage ? (
+        <Tabs defaultValue="memos">
+          <TabsList>
+            <TabsTrigger value="memos">Memorandos</TabsTrigger>
+            <TabsTrigger value="types">Tipos de memorando</TabsTrigger>
+          </TabsList>
+          <TabsContent value="memos" className="pt-4">
+            {memoList}
+          </TabsContent>
+          <TabsContent value="types" className="pt-4">
+            <Card className="border-module-border">
+              <CardContent className="p-6">
+                <MemoTypesPanel />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      ) : (
+        memoList
+      )}
+
+      <CreateMemoDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        employees={employees}
+        memoTypes={memoTypes}
+        onSaved={fetchData}
+      />
+
+      <SignMemoDialog
+        open={!!signTarget}
+        onOpenChange={(open) => !open && setSignTarget(null)}
+        memo={signTarget}
+        defaultName={
+          isEmployee
+            ? profile?.full_name ?? ""
+            : employeesMap.get(signTarget?.employee_id ?? "")?.full_name ?? ""
+        }
+        onSigned={fetchData}
+      />
+    </div>
+  );
+};
+
+export default Memos;

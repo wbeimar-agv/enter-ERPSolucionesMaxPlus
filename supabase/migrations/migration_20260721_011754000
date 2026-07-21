@@ -1,0 +1,19 @@
+-- Give company_id a DB-level DEFAULT (in addition to the BEFORE trigger) so that:
+-- 1) Supabase's generated TypeScript types mark company_id as optional on Insert types,
+--    matching how the frontend actually uses these tables (never sends company_id manually).
+-- 2) It remains a safety net even if a trigger were ever bypassed.
+alter table public.profiles alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.employees alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.clients alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.client_sites alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.assignments alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.payroll_events alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.eps_providers alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.pension_funds alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.arl_providers alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.severance_funds alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.wellness_funds alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.uniform_deliveries alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.memo_types alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.memos alter column company_id set default public.get_current_company_id(auth.uid());
+alter table public.client_contracts alter column company_id set default public.get_current_company_id(auth.uid());

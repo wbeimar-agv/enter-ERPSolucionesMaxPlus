@@ -31,7 +31,8 @@ import {
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { SiteFormDialog } from "@/components/clients/site-form-dialog";
-import { CAN_MANAGE_CLIENTS, type Client, type ClientSite } from "@/lib/types";
+import { ContractFormDialog } from "@/components/clients/contract-form-dialog";
+import { CAN_MANAGE_CLIENTS, CONTRACT_STATUS_LABELS, type Client, type ClientContract, type ClientSite } from "@/lib/types";
 import {
   Loader2,
   MoreVertical,
@@ -43,27 +44,32 @@ import {
   ChevronRight,
   MapPin,
   Building2,
+  FileText,
 } from "lucide-react";
 
 const Clients = () => {
   const { profile } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [sites, setSites] = useState<Record<string, ClientSite[]>>({});
+  const [contracts, setContracts] = useState<Record<string, ClientContract[]>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [formOpen, setFormOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [siteFormTarget, setSiteFormTarget] = useState<Client | null>(null);
+  const [contractFormTarget, setContractFormTarget] = useState<Client | null>(null);
+  const [editingContract, setEditingContract] = useState<ClientContract | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
 
   const canManage = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) : false;
 
   const fetchData = async () => {
     setLoading(true);
-    const [clientsRes, sitesRes] = await Promise.all([
+    const [clientsRes, sitesRes, contractsRes] = await Promise.all([
       supabase.from("clients").select("*").order("name"),
       supabase.from("client_sites").select("*").order("name"),
+      supabase.from("client_contracts").select("*").order("start_date", { ascending: false }),
     ]);
     if (clientsRes.error) {
       toast.error("No se pudieron cargar los clientes", { description: clientsRes.error.message });
@@ -77,6 +83,14 @@ const Clients = () => {
         grouped[site.client_id].push(site);
       }
       setSites(grouped);
+    }
+    if (!contractsRes.error) {
+      const groupedContracts: Record<string, ClientContract[]> = {};
+      for (const contract of contractsRes.data ?? []) {
+        groupedContracts[contract.client_id] = groupedContracts[contract.client_id] || [];
+        groupedContracts[contract.client_id].push(contract);
+      }
+      setContracts(groupedContracts);
     }
     setLoading(false);
   };
@@ -204,6 +218,15 @@ const Clients = () => {
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => {
+                                setEditingContract(null);
+                                setContractFormTarget(client);
+                              }}
+                            >
+                              <FileText className="h-4 w-4" />
+                              Nuevo contrato
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
                                 setEditingClient(client);
                                 setFormOpen(true);
                               }}
@@ -223,22 +246,53 @@ const Clients = () => {
                       )}
                     </div>
                     <CollapsibleContent>
-                      <div className="ml-16 mb-3 space-y-2">
-                        {clientSites.length === 0 ? (
-                          <p className="text-xs text-muted-foreground">Sin sedes registradas.</p>
-                        ) : (
-                          clientSites.map((site) => (
-                            <div
-                              key={site.id}
-                              className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
-                            >
-                              <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                              <span className="font-medium">{site.name}</span>
-                              <span className="text-xs text-muted-foreground">
-                                {[site.address, site.city].filter(Boolean).join(", ")}
-                              </span>
-                            </div>
-                          ))
+                      <div className="ml-16 mb-3 space-y-3">
+                        <div className="space-y-2">
+                          {clientSites.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">Sin sedes registradas.</p>
+                          ) : (
+                            clientSites.map((site) => (
+                              <div
+                                key={site.id}
+                                className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
+                              >
+                                <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                <span className="font-medium">{site.name}</span>
+                                <span className="text-xs text-muted-foreground">
+                                  {[site.address, site.city].filter(Boolean).join(", ")}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                        {(contracts[client.id] ?? []).length > 0 && (
+                          <div className="space-y-2">
+                            <p className="text-xs font-medium text-muted-foreground">Contratos</p>
+                            {(contracts[client.id] ?? []).map((contract) => (
+                              <button
+                                key={contract.id}
+                                onClick={() => {
+                                  setEditingContract(contract);
+                                  setContractFormTarget(client);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-left text-sm hover:bg-muted"
+                              >
+                                <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                <span className="font-medium">
+                                  {contract.contract_number || "Sin número"}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  {contract.start_date} {contract.end_date ? `→ ${contract.end_date}` : ""}
+                                </span>
+                                <Badge
+                                  variant={contract.status === "vigente" ? "success" : "secondary"}
+                                  className="ml-auto"
+                                >
+                                  {CONTRACT_STATUS_LABELS[contract.status]}
+                                </Badge>
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
                     </CollapsibleContent>
@@ -261,6 +315,14 @@ const Clients = () => {
         open={!!siteFormTarget}
         onOpenChange={(open) => !open && setSiteFormTarget(null)}
         client={siteFormTarget}
+        onSaved={fetchData}
+      />
+
+      <ContractFormDialog
+        open={!!contractFormTarget}
+        onOpenChange={(open) => !open && setContractFormTarget(null)}
+        client={contractFormTarget}
+        contract={editingContract}
         onSaved={fetchData}
       />
 

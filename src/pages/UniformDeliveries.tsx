@@ -1,0 +1,230 @@
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { SignDeliveryDialog } from "@/components/uniform/sign-delivery-dialog";
+import {
+  CAN_MANAGE_UNIFORMS,
+  DELIVERY_STATUS_LABELS,
+  UNIFORM_PERIODS,
+  type Employee,
+  type UniformDelivery,
+} from "@/lib/types";
+import { Loader2, PenLine, Shirt, Sparkles } from "lucide-react";
+
+const currentYear = new Date().getFullYear();
+
+const UniformDeliveries = () => {
+  const { profile } = useAuth();
+  const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [signTarget, setSignTarget] = useState<UniformDelivery | null>(null);
+
+  const canManage = profile ? CAN_MANAGE_UNIFORMS.includes(profile.role) : false;
+  const isEmployee = profile?.role === "empleado";
+
+  const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [deliveriesRes, employeesRes] = await Promise.all([
+      supabase.from("uniform_deliveries").select("*").order("scheduled_date", { ascending: false }),
+      supabase.from("employees").select("*").order("full_name"),
+    ]);
+    if (deliveriesRes.error) {
+      toast.error("No se pudo cargar la dotación", { description: deliveriesRes.error.message });
+    } else {
+      setDeliveries(deliveriesRes.data ?? []);
+    }
+    setEmployees(employeesRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const filtered = useMemo(
+    () => deliveries.filter((d) => statusFilter === "all" || d.status === statusFilter),
+    [deliveries, statusFilter]
+  );
+
+  const handleGenerateSchedule = async () => {
+    setGenerating(true);
+    const activeEmployees = employees.filter((e) => e.status === "activo");
+    const existingKeys = new Set(
+      deliveries.map((d) => `${d.employee_id}__${d.period_label}`)
+    );
+
+    const rows = [];
+    for (const emp of activeEmployees) {
+      for (const period of UNIFORM_PERIODS) {
+        const periodLabel = `${period.label} ${currentYear}`;
+        const key = `${emp.id}__${periodLabel}`;
+        if (existingKeys.has(key)) continue;
+        const scheduledDate = new Date(currentYear, period.startMonth, 5).toISOString().slice(0, 10);
+        rows.push({
+          employee_id: emp.id,
+          period_label: periodLabel,
+          scheduled_date: scheduledDate,
+          items_description: "Uniforme completo y elementos de protección personal según especialidad",
+          status: "pendiente" as const,
+          created_by: profile?.id,
+        });
+      }
+    }
+
+    if (rows.length === 0) {
+      toast.info("La programación del año ya está generada para todos los empleados activos");
+      setGenerating(false);
+      return;
+    }
+
+    const { error } = await supabase.from("uniform_deliveries").insert(rows);
+    setGenerating(false);
+    if (error) {
+      toast.error("No se pudo generar la programación", { description: error.message });
+      return;
+    }
+    toast.success(`Se programaron ${rows.length} entregas de dotación para ${currentYear}`);
+    fetchData();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="flex items-center gap-2 font-display text-2xl font-semibold text-foreground">
+            <Shirt className="h-6 w-6 text-module" />
+            {isEmployee ? "Mi dotación" : "Dotación"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {isEmployee
+              ? "Consulta y firma el recibido de tu dotación entregada cuatrimestralmente."
+              : "Programación cuatrimestral (3 veces al año) de entrega de uniformes y elementos de protección."}
+          </p>
+        </div>
+        {canManage && (
+          <Button onClick={handleGenerateSchedule} disabled={generating} className="bg-module text-module-foreground hover:bg-module/90">
+            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            Generar programación del año
+          </Button>
+        )}
+      </div>
+
+      <Card className="border-module-border">
+        <CardHeader className="gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">Entregas de dotación</CardTitle>
+              <CardDescription>{filtered.length} de {deliveries.length} registradas</CardDescription>
+            </div>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-full sm:w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value="pendiente">Pendientes</SelectItem>
+                <SelectItem value="entregada">Entregadas</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No hay entregas de dotación para mostrar.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {!isEmployee && <TableHead>Empleado</TableHead>}
+                  <TableHead>Periodo</TableHead>
+                  <TableHead>Fecha programada</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="w-40" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((d) => (
+                  <TableRow key={d.id}>
+                    {!isEmployee && (
+                      <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
+                    )}
+                    <TableCell>{d.period_label}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
+                    <TableCell>
+                      <Badge variant={d.status === "entregada" ? "success" : "warning"}>
+                        {DELIVERY_STATUS_LABELS[d.status]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {d.status === "pendiente" && (isEmployee || canManage) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-module-border text-module hover:bg-module-soft"
+                          onClick={() => setSignTarget(d)}
+                        >
+                          <PenLine className="h-3.5 w-3.5" />
+                          Firmar recibido
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <SignDeliveryDialog
+        open={!!signTarget}
+        onOpenChange={(open) => !open && setSignTarget(null)}
+        delivery={signTarget}
+        defaultName={
+          isEmployee
+            ? profile?.full_name ?? ""
+            : employeesMap.get(signTarget?.employee_id ?? "")?.full_name ?? ""
+        }
+        onSigned={fetchData}
+      />
+    </div>
+  );
+};
+
+export default UniformDeliveries;

@@ -12,6 +12,23 @@ export type PayrollEvent = Tables<"payroll_events">;
 export type PayrollEventType = Tables<"payroll_events">["type"];
 export type PayrollEventStatus = Tables<"payroll_events">["status"];
 export type Profile = Tables<"profiles">;
+export type Company = Tables<"companies">;
+
+export type EpsProvider = Tables<"eps_providers">;
+export type PensionFund = Tables<"pension_funds">;
+export type ArlProvider = Tables<"arl_providers">;
+export type SeveranceFund = Tables<"severance_funds">;
+export type WellnessFund = Tables<"wellness_funds">;
+
+export type UniformDelivery = Tables<"uniform_deliveries">;
+export type DeliveryStatus = Tables<"uniform_deliveries">["status"];
+
+export type MemoType = Tables<"memo_types">;
+export type Memo = Tables<"memos">;
+export type MemoStatus = Tables<"memos">["status"];
+
+export type ClientContract = Tables<"client_contracts">;
+export type ContractStatus = Tables<"client_contracts">["status"];
 
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Administrador",
@@ -47,6 +64,25 @@ export const PAYROLL_STATUS_LABELS: Record<PayrollEventStatus, string> = {
   rechazada: "Rechazada",
 };
 
+export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
+  pendiente: "Pendiente",
+  entregada: "Entregada",
+};
+
+export const MEMO_STATUS_LABELS: Record<MemoStatus, string> = {
+  borrador: "Borrador",
+  enviado: "Enviado",
+  firmado: "Firmado",
+  con_descargos: "Con descargos",
+  cerrado: "Cerrado",
+};
+
+export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
+  vigente: "Vigente",
+  vencido: "Vencido",
+  terminado: "Terminado",
+};
+
 export const DAYS_OF_WEEK = [
   { value: "lun", label: "Lun" },
   { value: "mar", label: "Mar" },
@@ -62,4 +98,15 @@ export const CAN_MANAGE_CLIENTS: AppRole[] = ["admin", "director_operativo", "co
 export const CAN_MANAGE_ASSIGNMENTS: AppRole[] = ["admin", "director_operativo", "supervisor"];
 export const CAN_REVIEW_PAYROLL: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
 export const CAN_MANAGE_USERS: AppRole[] = ["admin"];
+export const CAN_MANAGE_MASTER_DATA: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_MANAGE_UNIFORMS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
+export const CAN_MANAGE_MEMOS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
+export const CAN_MANAGE_MEMO_TYPES: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_MANAGE_CONTRACTS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
+
+export const UNIFORM_PERIODS = [
+  { label: "Enero - Abril", startMonth: 0 },
+  { label: "Mayo - Agosto", startMonth: 4 },
+  { label: "Septiembre - Diciembre", startMonth: 8 },
+] as const;

@@ -51,10 +51,12 @@ import {
   type Employee,
   type EmployeeSpecialty,
 } from "@/lib/types";
-import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock } from "lucide-react";
 
 const Employees = () => {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -206,6 +208,10 @@ const Employees = () => {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => navigate(`/empleados/${emp.id}`)}>
+                              <FileClock className="h-4 w-4" />
+                              Ver hoja de vida
+                            </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => {
                                 setEditingEmployee(emp);

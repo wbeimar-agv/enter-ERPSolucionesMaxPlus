@@ -49,6 +49,12 @@
     --sidebar-accent-foreground: 150 30% 97%;
     --sidebar-border: 200 28% 18%;
     --sidebar-ring: 168 55% 38%;
+
+    /* Módulos nuevos (Dotación, Memorandos, Calendario): acento azul pastel */
+    --module-accent: 213 60% 60%;
+    --module-accent-foreground: 213 45% 18%;
+    --module-accent-soft: 213 65% 94%;
+    --module-accent-border: 213 45% 84%;
   }
 
   .dark {
@@ -94,6 +100,11 @@
     --sidebar-accent-foreground: 150 30% 97%;
     --sidebar-border: 200 24% 15%;
     --sidebar-ring: 168 55% 42%;
+
+    --module-accent: 213 55% 62%;
+    --module-accent-foreground: 213 40% 92%;
+    --module-accent-soft: 213 30% 18%;
+    --module-accent-border: 213 30% 26%;
   }
 }
 

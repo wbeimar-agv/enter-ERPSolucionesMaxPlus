@@ -9,6 +9,9 @@ import {
   ShieldCheck,
   LogOut,
   Loader2,
+  Database,
+  Shirt,
+  ScrollText,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -35,6 +38,7 @@ type NavItem = {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   roles: AppRole[];
+  moduleAccent?: boolean;
 };
 
 const NAV_ITEMS: NavItem[] = [
@@ -67,6 +71,26 @@ const NAV_ITEMS: NavItem[] = [
     label: "Novedades de nómina",
     icon: ClipboardList,
     roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+  },
+  {
+    to: "/dotacion",
+    label: "Dotación",
+    icon: Shirt,
+    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+    moduleAccent: true,
+  },
+  {
+    to: "/memorandos",
+    label: "Memorandos",
+    icon: ScrollText,
+    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+    moduleAccent: true,
+  },
+  {
+    to: "/tablas-maestras",
+    label: "Tablas maestras",
+    icon: Database,
+    roles: ["admin", "coordinador_rrhh"],
   },
   {
     to: "/reportes",
@@ -151,7 +175,7 @@ const AppLayout = () => {
                             data-active={isActive}
                             className="flex w-full items-center gap-2 data-[active=true]:font-medium"
                           >
-                            <item.icon className="h-4 w-4" />
+                            <item.icon className={`h-4 w-4 ${item.moduleAccent ? "text-module" : ""}`} />
                             <span>{item.label}</span>
                           </span>
                         )}

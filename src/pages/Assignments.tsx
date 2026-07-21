@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AssignmentFormDialog } from "@/components/assignments/assignment-form-dialog";
+import { MonthCalendar } from "@/components/assignments/month-calendar";
 import {
   CAN_MANAGE_ASSIGNMENTS,
   DAYS_OF_WEEK,
@@ -41,8 +42,9 @@ import {
   type Client,
   type ClientSite,
   type Employee,
+  type PayrollEvent,
 } from "@/lib/types";
-import { Loader2, MoreVertical, Plus, Pencil } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Pencil, List, CalendarDays } from "lucide-react";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
 
@@ -52,10 +54,12 @@ const Assignments = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [sites, setSites] = useState<ClientSite[]>([]);
+  const [payrollEvents, setPayrollEvents] = useState<PayrollEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("activa");
   const [formOpen, setFormOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
+  const [view, setView] = useState<"list" | "calendar">("list");
 
   const canManage = profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false;
   const isEmployee = profile?.role === "empleado";
@@ -66,11 +70,12 @@ const Assignments = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [assignmentsRes, employeesRes, clientsRes, sitesRes] = await Promise.all([
+    const [assignmentsRes, employeesRes, clientsRes, sitesRes, payrollRes] = await Promise.all([
       supabase.from("assignments").select("*").order("start_date", { ascending: false }),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("clients").select("*").order("name"),
       supabase.from("client_sites").select("*").order("name"),
+      supabase.from("payroll_events").select("*").eq("status", "aprobada"),
     ]);
     if (assignmentsRes.error) {
       toast.error("No se pudo cargar la programación", { description: assignmentsRes.error.message });
@@ -80,11 +85,24 @@ const Assignments = () => {
     setEmployees(employeesRes.data ?? []);
     setClients(clientsRes.data ?? []);
     setSites(sitesRes.data ?? []);
+    setPayrollEvents(payrollRes.data ?? []);
     setLoading(false);
   };
 
   useEffect(() => {
     fetchData();
+
+    // El calendario debe reflejar de inmediato cualquier novedad aprobada o cambio de
+    // asignación, sin que el usuario tenga que recargar la página.
+    const channel = supabase
+      .channel("assignments-calendar-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "payroll_events" }, fetchData)
+      .on("postgres_changes", { event: "*", schema: "public", table: "assignments" }, fetchData)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const filtered = useMemo(
@@ -105,19 +123,53 @@ const Assignments = () => {
               : "Asigna empleados a clientes y sedes, con su horario de servicio."}
           </p>
         </div>
-        {canManage && (
-          <Button
-            onClick={() => {
-              setEditingAssignment(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Nueva asignación
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-md border border-module-border p-0.5">
+            <Button
+              size="sm"
+              variant={view === "list" ? "default" : "ghost"}
+              className={view === "list" ? "bg-module text-module-foreground hover:bg-module/90" : ""}
+              onClick={() => setView("list")}
+            >
+              <List className="h-4 w-4" />
+              Lista
+            </Button>
+            <Button
+              size="sm"
+              variant={view === "calendar" ? "default" : "ghost"}
+              className={view === "calendar" ? "bg-module text-module-foreground hover:bg-module/90" : ""}
+              onClick={() => setView("calendar")}
+            >
+              <CalendarDays className="h-4 w-4" />
+              Calendario
+            </Button>
+          </div>
+          {canManage && (
+            <Button
+              onClick={() => {
+                setEditingAssignment(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Nueva asignación
+            </Button>
+          )}
+        </div>
       </div>
 
+      {view === "calendar" ? (
+        <Card className="border-module-border">
+          <CardContent className="p-6">
+            <MonthCalendar
+              assignments={assignments}
+              payrollEvents={payrollEvents}
+              employees={employees}
+              clients={clients}
+            />
+          </CardContent>
+        </Card>
+      ) : (
       <Card>
         <CardHeader className="gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -221,6 +273,7 @@ const Assignments = () => {
           )}
         </CardContent>
       </Card>
+      )}
 
       <AssignmentFormDialog
         open={formOpen}

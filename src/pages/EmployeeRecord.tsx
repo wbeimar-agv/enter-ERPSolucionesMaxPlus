@@ -1,0 +1,291 @@
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  ArrowLeft,
+  Loader2,
+  Mail,
+  Phone,
+  IdCard,
+  CalendarDays,
+} from "lucide-react";
+import {
+  DAYS_OF_WEEK,
+  DELIVERY_STATUS_LABELS,
+  MEMO_STATUS_LABELS,
+  PAYROLL_STATUS_LABELS,
+  PAYROLL_TYPE_LABELS,
+  SPECIALTY_LABELS,
+  type Assignment,
+  type Client,
+  type Employee,
+  type Memo,
+  type PayrollEvent,
+  type UniformDelivery,
+} from "@/lib/types";
+
+const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
+
+const EmployeeRecord = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [employee, setEmployee] = useState<Employee | null>(null);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [payrollEvents, setPayrollEvents] = useState<PayrollEvent[]>([]);
+  const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
+  const [memos, setMemos] = useState<Memo[]>([]);
+
+  const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+
+  useEffect(() => {
+    if (!id) return;
+    const load = async () => {
+      setLoading(true);
+      const [empRes, assignmentsRes, clientsRes, payrollRes, deliveriesRes, memosRes] = await Promise.all([
+        supabase.from("employees").select("*").eq("id", id).maybeSingle(),
+        supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
+        supabase.from("clients").select("*"),
+        supabase.from("payroll_events").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
+        supabase.from("uniform_deliveries").select("*").eq("employee_id", id).order("scheduled_date", { ascending: false }),
+        supabase.from("memos").select("*").eq("employee_id", id).order("issued_at", { ascending: false }),
+      ]);
+      if (empRes.error || !empRes.data) {
+        toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
+      } else {
+        setEmployee(empRes.data);
+      }
+      setAssignments(assignmentsRes.data ?? []);
+      setClients(clientsRes.data ?? []);
+      setPayrollEvents(payrollRes.data ?? []);
+      setDeliveries(deliveriesRes.data ?? []);
+      setMemos(memosRes.data ?? []);
+      setLoading(false);
+    };
+    load();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!employee) {
+    return (
+      <div className="py-24 text-center text-sm text-muted-foreground">
+        No se encontró el empleado solicitado.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/empleados")}>
+        <ArrowLeft className="h-4 w-4" />
+        Volver a empleados
+      </Button>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="font-display text-2xl">{employee.full_name}</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Hoja de vida — {SPECIALTY_LABELS[employee.specialty]}
+            </p>
+          </div>
+          <Badge variant={employee.status === "activo" ? "success" : "secondary"} className="w-fit">
+            {employee.status === "activo" ? "Activo" : "Inactivo"}
+          </Badge>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <IdCard className="h-4 w-4" /> {employee.document_id}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Phone className="h-4 w-4" /> {employee.phone || "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Mail className="h-4 w-4" /> {employee.email || "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CalendarDays className="h-4 w-4" /> Ingreso: {employee.hire_date || "—"}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-6">
+          <Tabs defaultValue="assignments">
+            <TabsList className="flex-wrap">
+              <TabsTrigger value="assignments">Asignaciones</TabsTrigger>
+              <TabsTrigger value="payroll">Novedades</TabsTrigger>
+              <TabsTrigger value="uniforms">Dotación</TabsTrigger>
+              <TabsTrigger value="memos">Memorandos</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="assignments" className="pt-4">
+              {assignments.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin asignaciones registradas.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Cliente</TableHead>
+                      <TableHead>Servicio</TableHead>
+                      <TableHead>Horario</TableHead>
+                      <TableHead>Días</TableHead>
+                      <TableHead>Vigencia</TableHead>
+                      <TableHead>Estado</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {assignments.map((a) => (
+                      <TableRow key={a.id}>
+                        <TableCell className="font-medium">{clientsMap.get(a.client_id)?.name ?? "—"}</TableCell>
+                        <TableCell>{SPECIALTY_LABELS[a.service_type]}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {a.shift_start_time && a.shift_end_time
+                            ? `${a.shift_start_time.slice(0, 5)} - ${a.shift_end_time.slice(0, 5)}`
+                            : "—"}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {a.days_of_week.length ? a.days_of_week.map(dayLabel).join(", ") : "—"}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {a.start_date} {a.end_date ? `→ ${a.end_date}` : "→ indefinido"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={a.status === "activa" ? "success" : "secondary"}>
+                            {a.status === "activa" ? "Activa" : "Finalizada"}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
+
+            <TabsContent value="payroll" className="pt-4">
+              {payrollEvents.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin novedades registradas.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Periodo</TableHead>
+                      <TableHead>Estado</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {payrollEvents.map((e) => (
+                      <TableRow key={e.id}>
+                        <TableCell className="font-medium">{PAYROLL_TYPE_LABELS[e.type]}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {e.start_date} {e.end_date ? `→ ${e.end_date}` : ""}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              e.status === "aprobada" ? "success" : e.status === "rechazada" ? "destructive" : "warning"
+                            }
+                          >
+                            {PAYROLL_STATUS_LABELS[e.status]}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
+
+            <TabsContent value="uniforms" className="pt-4">
+              {deliveries.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin entregas de dotación registradas.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Periodo</TableHead>
+                      <TableHead>Fecha programada</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead>Firmado</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {deliveries.map((d) => (
+                      <TableRow key={d.id}>
+                        <TableCell className="font-medium">{d.period_label}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
+                        <TableCell>
+                          <Badge variant={d.status === "entregada" ? "success" : "warning"}>
+                            {DELIVERY_STATUS_LABELS[d.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {d.signed_at ? new Date(d.signed_at).toLocaleDateString("es-CO") : "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
+
+            <TabsContent value="memos" className="pt-4">
+              {memos.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin memorandos registrados.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Asunto</TableHead>
+                      <TableHead>Fecha</TableHead>
+                      <TableHead>Estado</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {memos.map((m) => (
+                      <TableRow key={m.id}>
+                        <TableCell className="font-medium">{m.subject}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {new Date(m.issued_at).toLocaleDateString("es-CO")}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={m.status === "firmado" || m.status === "cerrado" ? "success" : "warning"}>
+                            {MEMO_STATUS_LABELS[m.status]}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default EmployeeRecord;

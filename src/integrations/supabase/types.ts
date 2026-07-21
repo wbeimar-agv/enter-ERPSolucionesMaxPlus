@@ -3371,7 +3371,7 @@ export type Database = {
         }
         Insert: {
           code?: string | null
-          company_id: string
+          company_id?: string
           created_at?: string
           id?: string
           name: string
@@ -3415,7 +3415,7 @@ export type Database = {
         }
         Insert: {
           client_id: string
-          company_id: string
+          company_id?: string
           created_at?: string
           created_by?: string | null
           days_of_week?: string[]
@@ -3504,7 +3504,7 @@ export type Database = {
         Insert: {
           billing_terms?: string | null
           client_id: string
-          company_id: string
+          company_id?: string
           contract_number?: string | null
           created_at?: string
           days_of_week?: string[]
@@ -3566,7 +3566,7 @@ export type Database = {
           address?: string | null
           city?: string | null
           client_id: string
-          company_id: string
+          company_id?: string
           created_at?: string
           id?: string
           name: string
@@ -3612,7 +3612,7 @@ export type Database = {
         Insert: {
           address?: string | null
           city?: string | null
-          company_id: string
+          company_id?: string
           contact_name?: string | null
           contact_phone?: string | null
           created_at?: string
@@ -3695,7 +3695,7 @@ export type Database = {
         Insert: {
           arl_id?: string | null
           base_salary?: number | null
-          company_id: string
+          company_id?: string
           created_at?: string
           document_id: string
           email?: string | null
@@ -3782,7 +3782,7 @@ export type Database = {
         }
         Insert: {
           code?: string | null
-          company_id: string
+          company_id?: string
           created_at?: string
           id?: string
           name: string
@@ -3819,7 +3819,7 @@ export type Database = {
         }
         Insert: {
           body_template?: string | null
-          company_id: string
+          company_id?: string
           created_at?: string
           description?: string | null
           id?: string
@@ -3871,7 +3871,7 @@ export type Database = {
         }
         Insert: {
           body: string
-          company_id: string
+          company_id?: string
           created_at?: string
           descargos_submitted_at?: string | null
           descargos_text?: string | null
@@ -3953,7 +3953,7 @@ export type Database = {
           type: Database["public"]["Enums"]["payroll_event_type"]
         }
         Insert: {
-          company_id: string
+          company_id?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -4020,7 +4020,7 @@ export type Database = {
         }
         Insert: {
           code?: string | null
-          company_id: string
+          company_id?: string
           created_at?: string
           id?: string
           name: string
@@ -4053,7 +4053,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
         }
         Insert: {
-          company_id: string
+          company_id?: string
           created_at?: string
           employee_id?: string | null
           full_name: string
@@ -4094,7 +4094,7 @@ export type Database = {
         }
         Insert: {
           code?: string | null
-          company_id: string
+          company_id?: string
           created_at?: string
           id?: string
           name: string
@@ -4134,7 +4134,7 @@ export type Database = {
           status: Database["public"]["Enums"]["delivery_status"]
         }
         Insert: {
-          company_id: string
+          company_id?: string
           created_at?: string
           created_by?: string | null
           delivered_date?: string | null
@@ -4195,7 +4195,7 @@ export type Database = {
         }
         Insert: {
           code?: string | null
-          company_id: string
+          company_id?: string
           created_at?: string
           id?: string
           name: string

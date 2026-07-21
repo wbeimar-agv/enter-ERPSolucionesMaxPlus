@@ -1,0 +1,226 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Loader2 } from "lucide-react";
+import { DAYS_OF_WEEK, SPECIALTY_LABELS, type Client, type ClientContract } from "@/lib/types";
+
+const schema = z.object({
+  contract_number: z.string().optional(),
+  service_type: z.enum(["aseo", "mantenimiento", "limpieza", "jardineria", "plomeria", "locativo_varios", "otro"]),
+  start_date: z.string().min(1, "Ingresa la fecha de inicio"),
+  end_date: z.string().optional(),
+  staff_count: z.string().optional(),
+  shift_start_time: z.string().optional(),
+  shift_end_time: z.string().optional(),
+  monthly_rate: z.string().optional(),
+  billing_terms: z.string().optional(),
+  status: z.enum(["vigente", "vencido", "terminado"]),
+  notes: z.string().optional(),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+interface ContractFormDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  client: Client | null;
+  contract?: ClientContract | null;
+  onSaved: () => void;
+}
+
+export function ContractFormDialog({ open, onOpenChange, client, contract, onSaved }: ContractFormDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
+  const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
+  const isEdit = !!contract;
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    values: {
+      contract_number: contract?.contract_number ?? "",
+      service_type: contract?.service_type ?? "otro",
+      start_date: contract?.start_date ?? "",
+      end_date: contract?.end_date ?? "",
+      staff_count: contract?.staff_count != null ? String(contract.staff_count) : "",
+      shift_start_time: contract?.shift_start_time ?? "",
+      shift_end_time: contract?.shift_end_time ?? "",
+      monthly_rate: contract?.monthly_rate != null ? String(contract.monthly_rate) : "",
+      billing_terms: contract?.billing_terms ?? "",
+      status: contract?.status ?? "vigente",
+      notes: contract?.notes ?? "",
+    },
+  });
+
+  const toggleDay = (day: string) => {
+    setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
+  };
+
+  const onSubmit = async (values: FormValues) => {
+    if (!client) return;
+    setSubmitting(true);
+    const payload = {
+      client_id: client.id,
+      contract_number: values.contract_number || null,
+      service_type: values.service_type,
+      start_date: values.start_date,
+      end_date: values.end_date || null,
+      staff_count: values.staff_count ? Number(values.staff_count) : null,
+      shift_start_time: values.shift_start_time || null,
+      shift_end_time: values.shift_end_time || null,
+      days_of_week: selectedDays,
+      monthly_rate: values.monthly_rate ? Number(values.monthly_rate) : null,
+      billing_terms: values.billing_terms || null,
+      status: values.status,
+      notes: values.notes || null,
+    };
+
+    const { error } = isEdit
+      ? await supabase.from("client_contracts").update(payload).eq("id", contract!.id)
+      : await supabase.from("client_contracts").insert(payload);
+
+    setSubmitting(false);
+    if (error) {
+      toast.error("No se pudo guardar el contrato", { description: error.message });
+      return;
+    }
+    toast.success(isEdit ? "Contrato actualizado" : "Contrato creado");
+    onOpenChange(false);
+    onSaved();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "Editar contrato" : "Nueva proforma de contrato"}</DialogTitle>
+          <DialogDescription>
+            {client ? `Contrato con ${client.name}. ` : ""}Estos datos se sugieren automáticamente al crear una
+            nueva asignación para este cliente, pero se pueden editar libremente.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="contract_number">Número de contrato</Label>
+              <Input id="contract_number" {...form.register("contract_number")} />
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de servicio</Label>
+              <Select
+                value={form.watch("service_type")}
+                onValueChange={(v) => form.setValue("service_type", v as FormValues["service_type"])}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(SPECIALTY_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="start_date">Fecha inicio</Label>
+              <Input id="start_date" type="date" {...form.register("start_date")} />
+              {form.formState.errors.start_date && (
+                <p className="text-xs text-destructive">{form.formState.errors.start_date.message}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="end_date">Fecha fin</Label>
+              <Input id="end_date" type="date" {...form.register("end_date")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="staff_count">Cantidad de personal pactado</Label>
+              <Input id="staff_count" type="number" min="0" {...form.register("staff_count")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="monthly_rate">Tarifa mensual (COP)</Label>
+              <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="shift_start_time">Hora inicio turno</Label>
+              <Input id="shift_start_time" type="time" {...form.register("shift_start_time")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="shift_end_time">Hora fin turno</Label>
+              <Input id="shift_end_time" type="time" {...form.register("shift_end_time")} />
+            </div>
+            <div className="space-y-2">
+              <Label>Estado</Label>
+              <Select
+                value={form.watch("status")}
+                onValueChange={(v) => form.setValue("status", v as FormValues["status"])}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="vigente">Vigente</SelectItem>
+                  <SelectItem value="vencido">Vencido</SelectItem>
+                  <SelectItem value="terminado">Terminado</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Días de la semana pactados</Label>
+            <div className="flex flex-wrap gap-3">
+              {DAYS_OF_WEEK.map((day) => (
+                <label key={day.value} className="flex items-center gap-1.5 text-sm">
+                  <Checkbox
+                    checked={selectedDays.includes(day.value)}
+                    onCheckedChange={() => toggleDay(day.value)}
+                  />
+                  {day.label}
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="billing_terms">Condiciones de facturación</Label>
+            <Textarea id="billing_terms" rows={2} {...form.register("billing_terms")} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="notes">Notas</Label>
+            <Textarea id="notes" rows={2} {...form.register("notes")} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isEdit ? "Guardar cambios" : "Crear contrato"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

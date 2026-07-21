@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,24 +7,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, ShieldCheck } from "lucide-react";
 
 const Login = () => {
   const { session, signIn, loading } = useAuth();
   const navigate = useNavigate();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [checkingSetup, setCheckingSetup] = useState(true);
-  const [needsSetup, setNeedsSetup] = useState(false);
 
-  useEffect(() => {
-    supabase.rpc("has_any_admin").then(({ data, error }) => {
-      if (!error) setNeedsSetup(!data);
-      setCheckingSetup(false);
-    });
-  }, []);
+  const [companyName, setCompanyName] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
+  const [signingUp, setSigningUp] = useState(false);
 
   if (!loading && session) {
     return <Navigate to="/" replace />;
@@ -42,30 +40,22 @@ const Login = () => {
     navigate("/");
   };
 
-  const handleSetup = async (e: React.FormEvent) => {
+  const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
+    setSigningUp(true);
     const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName } },
+      email: signupEmail,
+      password: signupPassword,
+      options: { data: { full_name: fullName, company_name: companyName } },
     });
-    setSubmitting(false);
+    setSigningUp(false);
     if (error) {
-      toast.error("No se pudo crear la cuenta de administrador", { description: error.message });
+      toast.error("No se pudo registrar la empresa", { description: error.message });
       return;
     }
-    toast.success("Cuenta de administrador creada");
+    toast.success("Empresa registrada correctamente");
     navigate("/");
   };
-
-  if (checkingSetup) {
-    return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-sidebar">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-      </div>
-    );
-  }
 
   return (
     <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-sidebar px-4">
@@ -79,80 +69,100 @@ const Login = () => {
           </div>
           <CardTitle className="font-display text-2xl">Personal en Misión</CardTitle>
           <CardDescription>
-            {needsSetup
-              ? "Configura la primera cuenta de administrador para comenzar."
-              : "Ingresa con tu cuenta para gestionar empleados, clientes, programación y novedades."}
+            Plataforma multiempresa para gestión de personal, clientes, programación y novedades.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {needsSetup ? (
-            <form onSubmit={handleSetup} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="full-name">Nombre completo</Label>
-                <Input id="full-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="email">Correo electrónico</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@empresa.com"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Contraseña</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                Crear cuenta de administrador
-              </Button>
-            </form>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Correo electrónico</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nombre@empresa.com"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Contraseña</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                Iniciar sesión
-              </Button>
-            </form>
-          )}
+          <Tabs defaultValue="login">
+            <TabsList className="mb-4 w-full">
+              <TabsTrigger value="login" className="flex-1">Iniciar sesión</TabsTrigger>
+              <TabsTrigger value="signup" className="flex-1">Registrar mi empresa</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="login">
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="email">Correo electrónico</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nombre@empresa.com"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Contraseña</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                  />
+                </div>
+                <Button type="submit" className="w-full" disabled={submitting}>
+                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Iniciar sesión
+                </Button>
+              </form>
+            </TabsContent>
+
+            <TabsContent value="signup">
+              <form onSubmit={handleSignup} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="company-name">Nombre de la empresa</Label>
+                  <Input
+                    id="company-name"
+                    required
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Servicios Generales S.A.S."
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="signup-full-name">Tu nombre completo</Label>
+                  <Input
+                    id="signup-full-name"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="signup-email">Correo electrónico</Label>
+                  <Input
+                    id="signup-email"
+                    type="email"
+                    required
+                    value={signupEmail}
+                    onChange={(e) => setSignupEmail(e.target.value)}
+                    placeholder="admin@empresa.com"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="signup-password">Contraseña</Label>
+                  <Input
+                    id="signup-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={signupPassword}
+                    onChange={(e) => setSignupPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                  />
+                </div>
+                <Button type="submit" className="w-full" disabled={signingUp}>
+                  {signingUp && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Crear mi empresa
+                </Button>
+              </form>
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
     </div>

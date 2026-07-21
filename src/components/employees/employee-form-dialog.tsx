@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,7 +24,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import { SPECIALTY_LABELS, type Employee } from "@/lib/types";
+import {
+  SPECIALTY_LABELS,
+  type ArlProvider,
+  type Employee,
+  type EpsProvider,
+  type PensionFund,
+  type SeveranceFund,
+  type WellnessFund,
+} from "@/lib/types";
 
 const schema = z.object({
   full_name: z.string().min(2, "Ingresa el nombre completo"),
@@ -34,8 +42,11 @@ const schema = z.object({
   specialty: z.enum(["aseo", "mantenimiento", "limpieza", "jardineria", "plomeria", "locativo_varios", "otro"]),
   hire_date: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
-  eps: z.string().optional(),
-  arl: z.string().optional(),
+  eps_id: z.string().optional(),
+  pension_fund_id: z.string().optional(),
+  arl_id: z.string().optional(),
+  severance_fund_id: z.string().optional(),
+  wellness_fund_id: z.string().optional(),
   base_salary: z.string().optional(),
   notes: z.string().optional(),
 });
@@ -49,9 +60,36 @@ interface EmployeeFormDialogProps {
   onSaved: () => void;
 }
 
+const NONE = "none";
+
 export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: EmployeeFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const isEdit = !!employee;
+
+  const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
+  const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
+  const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
+  const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
+  const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const load = async () => {
+      const [eps, pension, arl, severance, wellness] = await Promise.all([
+        supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
+        supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
+        supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
+        supabase.from("severance_funds").select("*").eq("status", "activo").order("name"),
+        supabase.from("wellness_funds").select("*").eq("status", "activo").order("name"),
+      ]);
+      setEpsOptions(eps.data ?? []);
+      setPensionOptions(pension.data ?? []);
+      setArlOptions(arl.data ?? []);
+      setSeveranceOptions(severance.data ?? []);
+      setWellnessOptions(wellness.data ?? []);
+    };
+    load();
+  }, [open]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -63,8 +101,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       specialty: employee?.specialty ?? "otro",
       hire_date: employee?.hire_date ?? "",
       status: employee?.status ?? "activo",
-      eps: employee?.eps ?? "",
-      arl: employee?.arl ?? "",
+      eps_id: employee?.eps_id ?? "",
+      pension_fund_id: employee?.pension_fund_id ?? "",
+      arl_id: employee?.arl_id ?? "",
+      severance_fund_id: employee?.severance_fund_id ?? "",
+      wellness_fund_id: employee?.wellness_fund_id ?? "",
       base_salary: employee?.base_salary != null ? String(employee.base_salary) : "",
       notes: employee?.notes ?? "",
     },
@@ -80,8 +121,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       specialty: values.specialty,
       hire_date: values.hire_date || null,
       status: values.status,
-      eps: values.eps || null,
-      arl: values.arl || null,
+      eps_id: values.eps_id || null,
+      pension_fund_id: values.pension_fund_id || null,
+      arl_id: values.arl_id || null,
+      severance_fund_id: values.severance_fund_id || null,
+      wellness_fund_id: values.wellness_fund_id || null,
       base_salary: values.base_salary ? Number(values.base_salary) : null,
       notes: values.notes || null,
     };
@@ -178,12 +222,99 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
               <Input id="base_salary" type="number" step="1000" {...form.register("base_salary")} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="eps">EPS</Label>
-              <Input id="eps" {...form.register("eps")} />
+              <Label>EPS</Label>
+              <Select
+                value={form.watch("eps_id") || NONE}
+                onValueChange={(v) => form.setValue("eps_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona la EPS" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {epsOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="arl">ARL</Label>
-              <Input id="arl" {...form.register("arl")} />
+              <Label>ARL</Label>
+              <Select
+                value={form.watch("arl_id") || NONE}
+                onValueChange={(v) => form.setValue("arl_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona la ARL" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {arlOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Fondo de pensión</Label>
+              <Select
+                value={form.watch("pension_fund_id") || NONE}
+                onValueChange={(v) => form.setValue("pension_fund_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el fondo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {pensionOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Fondo de cesantías</Label>
+              <Select
+                value={form.watch("severance_fund_id") || NONE}
+                onValueChange={(v) => form.setValue("severance_fund_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el fondo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {severanceOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Fondo de bienestar</Label>
+              <Select
+                value={form.watch("wellness_fund_id") || NONE}
+                onValueChange={(v) => form.setValue("wellness_fund_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el fondo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {wellnessOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
           <div className="space-y-2">

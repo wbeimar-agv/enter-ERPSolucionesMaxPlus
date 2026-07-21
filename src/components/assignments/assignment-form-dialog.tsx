@@ -97,6 +97,32 @@ export function AssignmentFormDialog({
   const selectedClientId = form.watch("client_id");
   const filteredSites = sites.filter((s) => s.client_id === selectedClientId);
 
+  // Al crear una nueva asignación, si el cliente tiene un contrato vigente, se sugieren sus
+  // datos (servicio, horario, días) como valores por defecto editables — no se bloquea nada.
+  useEffect(() => {
+    if (isEdit || !selectedClientId) return;
+    const loadContractDefaults = async () => {
+      const { data } = await supabase
+        .from("client_contracts")
+        .select("*")
+        .eq("client_id", selectedClientId)
+        .eq("status", "vigente")
+        .order("start_date", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!data) return;
+      form.setValue("service_type", data.service_type);
+      if (data.shift_start_time) form.setValue("shift_start_time", data.shift_start_time);
+      if (data.shift_end_time) form.setValue("shift_end_time", data.shift_end_time);
+      if (data.days_of_week.length) setSelectedDays(data.days_of_week);
+      toast.info("Se sugirieron horario y servicio según el contrato vigente del cliente", {
+        description: "Puedes editarlos libremente.",
+      });
+    };
+    loadContractDefaults();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedClientId, isEdit]);
+
   const toggleDay = (day: string) => {
     setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
   };

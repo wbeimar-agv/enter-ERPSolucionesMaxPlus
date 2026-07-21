@@ -3,9 +3,13 @@ import RoleGuard from "./components/layout/role-guard";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Employees from "./pages/Employees";
+import EmployeeRecord from "./pages/EmployeeRecord";
 import Clients from "./pages/Clients";
 import Assignments from "./pages/Assignments";
 import Payroll from "./pages/Payroll";
+import UniformDeliveries from "./pages/UniformDeliveries";
+import Memos from "./pages/Memos";
+import MasterData from "./pages/MasterData";
 import Reports from "./pages/Reports";
 import Users from "./pages/Users";
 import NotFound from "./pages/NotFound";
@@ -32,6 +36,15 @@ export const routers = [
         ),
       },
       {
+        path: "empleados/:id",
+        name: "employee-record",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}>
+            <EmployeeRecord />
+          </RoleGuard>
+        ),
+      },
+      {
         path: "clientes",
         name: "clients",
         element: (
@@ -49,6 +62,25 @@ export const routers = [
         path: "novedades",
         name: "payroll",
         element: <Payroll />,
+      },
+      {
+        path: "dotacion",
+        name: "uniform-deliveries",
+        element: <UniformDeliveries />,
+      },
+      {
+        path: "memorandos",
+        name: "memos",
+        element: <Memos />,
+      },
+      {
+        path: "tablas-maestras",
+        name: "master-data",
+        element: (
+          <RoleGuard allow={["admin", "coordinador_rrhh"]}>
+            <MasterData />
+          </RoleGuard>
+        ),
       },
       {
         path: "reportes",
