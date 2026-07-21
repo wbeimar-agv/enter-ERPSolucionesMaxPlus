@@ -124,7 +124,7 @@ const Payroll = () => {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="font-display text-2xl font-semibold text-foreground">
-            {isEmployee ? "Mis novedades" : "Novedades de nómina"}
+            {isEmployee ? "Mis novedades" : "Novedades"}
           </h1>
           <p className="text-sm text-muted-foreground">
             {isEmployee

@@ -1,7 +1,8 @@
-import { NavLink, Outlet, Navigate } from "react-router-dom";
+import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Users,
+  Briefcase,
   Building2,
   CalendarClock,
   ClipboardList,
@@ -13,6 +14,9 @@ import {
   Shirt,
   ScrollText,
   ClipboardCheck,
+  IdCard,
+  Wallet,
+  ChevronRight,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -27,14 +31,19 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ROLE_LABELS, type AppRole } from "@/lib/types";
 
-type NavItem = {
+type LinkItem = {
+  type: "link";
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -42,71 +51,113 @@ type NavItem = {
   moduleAccent?: boolean;
 };
 
-const NAV_ITEMS: NavItem[] = [
+type GroupItem = {
+  type: "group";
+  key: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  children: LinkItem[];
+};
+
+type NavEntry = LinkItem | GroupItem;
+
+const NAV_ENTRIES: NavEntry[] = [
   {
+    type: "link",
     to: "/",
     label: "Panel principal",
     icon: LayoutDashboard,
     roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
   },
   {
-    to: "/empleados",
-    label: "Empleados",
+    type: "group",
+    key: "negocios",
+    label: "Negocios",
+    icon: Briefcase,
+    children: [
+      {
+        type: "link",
+        to: "/clientes",
+        label: "Clientes",
+        icon: Building2,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
+    ],
+  },
+  {
+    type: "group",
+    key: "personal",
+    label: "Personal",
     icon: Users,
-    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+    children: [
+      {
+        type: "link",
+        to: "/entrevistas",
+        label: "Entrevistas",
+        icon: ClipboardCheck,
+        roles: ["admin", "director_operativo", "coordinador_rrhh"],
+      },
+      {
+        type: "link",
+        to: "/empleados",
+        label: "Empleados",
+        icon: IdCard,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
+      {
+        type: "link",
+        to: "/dotacion",
+        label: "Dotación",
+        icon: Shirt,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        to: "/memorandos",
+        label: "Memorandos",
+        icon: ScrollText,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+    ],
   },
   {
-    to: "/clientes",
-    label: "Clientes",
-    icon: Building2,
-    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+    type: "group",
+    key: "nomina",
+    label: "Nómina",
+    icon: Wallet,
+    children: [
+      {
+        type: "link",
+        to: "/programacion",
+        label: "Programación",
+        icon: CalendarClock,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        to: "/novedades",
+        label: "Novedades",
+        icon: ClipboardList,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+    ],
   },
   {
-    to: "/programacion",
-    label: "Programación",
-    icon: CalendarClock,
-    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
-  },
-  {
-    to: "/novedades",
-    label: "Novedades de nómina",
-    icon: ClipboardList,
-    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
-  },
-  {
-    to: "/dotacion",
-    label: "Dotación",
-    icon: Shirt,
-    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
-    moduleAccent: true,
-  },
-  {
-    to: "/memorandos",
-    label: "Memorandos",
-    icon: ScrollText,
-    roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
-    moduleAccent: true,
-  },
-  {
-    to: "/tablas-maestras",
-    label: "Tablas maestras",
-    icon: Database,
-    roles: ["admin", "director_operativo", "coordinador_rrhh"],
-  },
-  {
+    type: "link",
     to: "/reportes",
     label: "Reportes",
     icon: BarChart3,
     roles: ["admin", "director_operativo", "coordinador_rrhh"],
   },
   {
-    to: "/entrevistas",
-    label: "Entrevistas",
-    icon: ClipboardCheck,
+    type: "link",
+    to: "/tablas-maestras",
+    label: "Tablas maestras",
+    icon: Database,
     roles: ["admin", "director_operativo", "coordinador_rrhh"],
-    moduleAccent: true,
   },
   {
+    type: "link",
     to: "/usuarios",
     label: "Usuarios y accesos",
     icon: ShieldCheck,
@@ -124,6 +175,7 @@ const initialsOf = (name: string) =>
 
 const AppLayout = () => {
   const { session, profile, loading, signOut } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -145,7 +197,13 @@ const AppLayout = () => {
     );
   }
 
-  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(profile.role));
+  const visibleEntries = NAV_ENTRIES.map((entry) => {
+    if (entry.type === "link") {
+      return entry.roles.includes(profile.role) ? entry : null;
+    }
+    const children = entry.children.filter((child) => child.roles.includes(profile.role));
+    return children.length > 0 ? { ...entry, children } : null;
+  }).filter((entry): entry is NavEntry => entry !== null);
 
   return (
     <SidebarProvider>
@@ -168,29 +226,77 @@ const AppLayout = () => {
             <SidebarGroupLabel>Navegación</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {visibleItems.map((item) => (
-                  <SidebarMenuItem key={item.to}>
-                    <SidebarMenuButton asChild tooltip={item.label}>
-                      <NavLink
-                        to={item.to}
-                        end={item.to === "/"}
-                        className={({ isActive }) =>
-                          isActive ? "data-[active=true]:bg-sidebar-accent" : ""
-                        }
-                      >
-                        {({ isActive }) => (
-                          <span
-                            data-active={isActive}
-                            className="flex w-full items-center gap-2 data-[active=true]:font-medium"
+                {visibleEntries.map((entry) => {
+                  if (entry.type === "link") {
+                    return (
+                      <SidebarMenuItem key={entry.to}>
+                        <SidebarMenuButton asChild tooltip={entry.label}>
+                          <NavLink
+                            to={entry.to}
+                            end={entry.to === "/"}
+                            className={({ isActive }) =>
+                              isActive ? "data-[active=true]:bg-sidebar-accent" : ""
+                            }
                           >
-                            <item.icon className={`h-4 w-4 ${item.moduleAccent ? "text-module" : ""}`} />
-                            <span>{item.label}</span>
-                          </span>
-                        )}
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
+                            {({ isActive }) => (
+                              <span
+                                data-active={isActive}
+                                className="flex w-full items-center gap-2 data-[active=true]:font-medium"
+                              >
+                                <entry.icon className="h-4 w-4" />
+                                <span>{entry.label}</span>
+                              </span>
+                            )}
+                          </NavLink>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  }
+
+                  const isGroupActive = entry.children.some((child) =>
+                    child.to === "/" ? location.pathname === "/" : location.pathname.startsWith(child.to)
+                  );
+
+                  return (
+                    <Collapsible key={entry.key} defaultOpen={isGroupActive} className="group/collapsible">
+                      <SidebarMenuItem>
+                        <CollapsibleTrigger asChild>
+                          <SidebarMenuButton tooltip={entry.label}>
+                            <entry.icon className="h-4 w-4" />
+                            <span>{entry.label}</span>
+                            <ChevronRight className="ml-auto h-4 w-4 transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                          </SidebarMenuButton>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <SidebarMenuSub>
+                            {entry.children.map((child) => (
+                              <SidebarMenuSubItem key={child.to}>
+                                <SidebarMenuSubButton asChild>
+                                  <NavLink
+                                    to={child.to}
+                                    className={({ isActive }) =>
+                                      isActive ? "data-[active=true]:bg-sidebar-accent" : ""
+                                    }
+                                  >
+                                    {({ isActive }) => (
+                                      <span
+                                        data-active={isActive}
+                                        className="flex w-full items-center gap-2 data-[active=true]:font-medium"
+                                      >
+                                        <child.icon className="h-4 w-4" />
+                                        <span>{child.label}</span>
+                                      </span>
+                                    )}
+                                  </NavLink>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
+                          </SidebarMenuSub>
+                        </CollapsibleContent>
+                      </SidebarMenuItem>
+                    </Collapsible>
+                  );
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
