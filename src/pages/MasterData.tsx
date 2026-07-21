@@ -1,7 +1,14 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
-import { CAN_MANAGE_CONTRACTS, CAN_MANAGE_INVENTORY, CAN_MANAGE_LOCATIONS } from "@/lib/types";
+import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
+import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
+import {
+  CAN_MANAGE_CLIENTS,
+  CAN_MANAGE_CONTRACTS,
+  CAN_MANAGE_INVENTORY,
+  CAN_MANAGE_LOCATIONS,
+} from "@/lib/types";
 
 const MasterData = () => {
   return (
@@ -19,8 +26,11 @@ const MasterData = () => {
             <TabsList className="flex-wrap">
               <TabsTrigger value="seguridad-social">Seguridad social</TabsTrigger>
               <TabsTrigger value="ubicacion">Ubicación</TabsTrigger>
+              <TabsTrigger value="clientes">Clientes</TabsTrigger>
               <TabsTrigger value="contratos">Contratos</TabsTrigger>
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
+              <TabsTrigger value="tarifas">Tarifas laborales</TabsTrigger>
+              <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
 
             <TabsContent value="seguridad-social" className="pt-4">
@@ -109,6 +119,16 @@ const MasterData = () => {
               </Tabs>
             </TabsContent>
 
+            <TabsContent value="clientes" className="pt-4">
+              <MasterCatalogPanel
+                table="client_business_types"
+                title="Categoría / tipo de empresa"
+                description="Clasificación del cliente según su tipo de empresa, seleccionable al crear un cliente."
+                hasCode={false}
+                allowedRoles={CAN_MANAGE_CLIENTS}
+              />
+            </TabsContent>
+
             <TabsContent value="contratos" className="pt-4">
               <MasterCatalogPanel
                 table="contract_addon_options"
@@ -164,6 +184,14 @@ const MasterData = () => {
                   />
                 </TabsContent>
               </Tabs>
+            </TabsContent>
+
+            <TabsContent value="tarifas" className="pt-4">
+              <WageRatePanel />
+            </TabsContent>
+
+            <TabsContent value="mi-empresa" className="pt-4">
+              <CompanyProfilePanel />
             </TabsContent>
           </Tabs>
         </CardContent>

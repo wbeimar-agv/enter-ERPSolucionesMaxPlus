@@ -1,0 +1,527 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import QRCode from "qrcode";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { CAN_MANAGE_COMPANY_PROFILE, type CompanyBankAccount, type CompanyProfile } from "@/lib/types";
+import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon } from "lucide-react";
+
+async function uploadAsset(file: File, prefix: string): Promise<string | null> {
+  const ext = file.name.split(".").pop() || "png";
+  const path = `${prefix}-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from("company-assets").upload(path, file, { upsert: true });
+  if (error) {
+    toast.error("No se pudo subir el archivo", { description: error.message });
+    return null;
+  }
+  const { data } = supabase.storage.from("company-assets").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+function ImageUploadField({
+  label,
+  value,
+  onUploaded,
+  canManage,
+}: {
+  label: string;
+  value: string | null | undefined;
+  onUploaded: (url: string) => void;
+  canManage: boolean;
+}) {
+  const [uploading, setUploading] = useState(false);
+
+  const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    const url = await uploadAsset(file, label.toLowerCase().replace(/\s+/g, "-"));
+    setUploading(false);
+    if (url) onUploaded(url);
+  };
+
+  return (
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <div className="flex items-center gap-3">
+        {value ? (
+          <img src={value} alt={label} className="h-16 w-16 rounded-md border border-border object-contain bg-white" />
+        ) : (
+          <div className="flex h-16 w-16 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground">
+            <ImageIcon className="h-5 w-5" />
+          </div>
+        )}
+        {canManage && (
+          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm hover:bg-accent">
+            {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            Subir imagen
+            <input type="file" accept="image/*" className="hidden" onChange={handleChange} />
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CompanyProfilePanel() {
+  const { profile } = useAuth();
+  const canManage = profile ? CAN_MANAGE_COMPANY_PROFILE.includes(profile.role) : false;
+
+  const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    legal_name: "",
+    nit: "",
+    website_url: "",
+    address: "",
+    email: "",
+    mobile_phone: "",
+    office_phone: "",
+    hr_phone: "",
+    admin_phone: "",
+    operations_phone: "",
+    legal_rep_name: "",
+    logo_url: "",
+    legal_rep_signature_url: "",
+    company_legal_signature_url: "",
+  });
+
+  const [accounts, setAccounts] = useState<CompanyBankAccount[]>([]);
+  const [accountFormOpen, setAccountFormOpen] = useState(false);
+  const [bankName, setBankName] = useState("");
+  const [accountType, setAccountType] = useState("ahorros");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [qrData, setQrData] = useState("");
+  const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
+  const [deleteAccountTarget, setDeleteAccountTarget] = useState<CompanyBankAccount | null>(null);
+
+  const fetchAll = async () => {
+    setLoading(true);
+    const [profileRes, accountsRes] = await Promise.all([
+      supabase.from("company_profile").select("*").maybeSingle(),
+      supabase.from("company_bank_accounts").select("*").order("created_at"),
+    ]);
+    if (profileRes.data) {
+      setCompanyProfile(profileRes.data);
+      setForm({
+        legal_name: profileRes.data.legal_name ?? "",
+        nit: profileRes.data.nit ?? "",
+        website_url: profileRes.data.website_url ?? "",
+        address: profileRes.data.address ?? "",
+        email: profileRes.data.email ?? "",
+        mobile_phone: profileRes.data.mobile_phone ?? "",
+        office_phone: profileRes.data.office_phone ?? "",
+        hr_phone: profileRes.data.hr_phone ?? "",
+        admin_phone: profileRes.data.admin_phone ?? "",
+        operations_phone: profileRes.data.operations_phone ?? "",
+        legal_rep_name: profileRes.data.legal_rep_name ?? "",
+        logo_url: profileRes.data.logo_url ?? "",
+        legal_rep_signature_url: profileRes.data.legal_rep_signature_url ?? "",
+        company_legal_signature_url: profileRes.data.company_legal_signature_url ?? "",
+      });
+    }
+    setAccounts(accountsRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchAll();
+  }, []);
+
+  useEffect(() => {
+    accounts.forEach((acc) => {
+      if (acc.qr_data && !qrPreviews[acc.id]) {
+        QRCode.toDataURL(acc.qr_data, { width: 160 }).then((url) => {
+          setQrPreviews((prev) => ({ ...prev, [acc.id]: url }));
+        });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accounts]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    const payload = {
+      legal_name: form.legal_name || null,
+      nit: form.nit || null,
+      website_url: form.website_url || null,
+      address: form.address || null,
+      email: form.email || null,
+      mobile_phone: form.mobile_phone || null,
+      office_phone: form.office_phone || null,
+      hr_phone: form.hr_phone || null,
+      admin_phone: form.admin_phone || null,
+      operations_phone: form.operations_phone || null,
+      legal_rep_name: form.legal_rep_name || null,
+      logo_url: form.logo_url || null,
+      legal_rep_signature_url: form.legal_rep_signature_url || null,
+      company_legal_signature_url: form.company_legal_signature_url || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = companyProfile
+      ? await supabase.from("company_profile").update(payload).eq("id", companyProfile.id)
+      : await supabase.from("company_profile").insert(payload);
+
+    setSubmitting(false);
+    if (error) {
+      toast.error("No se pudo guardar la configuración", { description: error.message });
+      return;
+    }
+    toast.success("Configuración de la empresa guardada");
+    fetchAll();
+  };
+
+  const handleAddAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { error } = await supabase.from("company_bank_accounts").insert({
+      bank_name: bankName,
+      account_type: accountType,
+      account_number: accountNumber,
+      qr_data: qrData || null,
+    });
+    if (error) {
+      toast.error("No se pudo agregar la cuenta", { description: error.message });
+      return;
+    }
+    toast.success("Cuenta bancaria agregada");
+    setBankName("");
+    setAccountType("ahorros");
+    setAccountNumber("");
+    setQrData("");
+    setAccountFormOpen(false);
+    fetchAll();
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!deleteAccountTarget) return;
+    const { error } = await supabase.from("company_bank_accounts").delete().eq("id", deleteAccountTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar la cuenta", { description: error.message });
+    } else {
+      toast.success("Cuenta eliminada");
+      fetchAll();
+    }
+    setDeleteAccountTarget(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-5 w-5 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Building2 className="h-4 w-4" />
+            Datos de la empresa
+          </CardTitle>
+          <CardDescription>
+            Esta información se usa para personalizar los documentos PDF generados (contratos, recibos, reportes).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Razón social</Label>
+                <Input
+                  required
+                  disabled={!canManage}
+                  value={form.legal_name}
+                  onChange={(e) => setForm((f) => ({ ...f, legal_name: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>NIT</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.nit}
+                  onChange={(e) => setForm((f) => ({ ...f, nit: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Dirección</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.address}
+                  onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Sitio web</Label>
+                <Input
+                  disabled={!canManage}
+                  placeholder="https://..."
+                  value={form.website_url}
+                  onChange={(e) => setForm((f) => ({ ...f, website_url: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Correo electrónico</Label>
+                <Input
+                  type="email"
+                  disabled={!canManage}
+                  value={form.email}
+                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Celular</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.mobile_phone}
+                  onChange={(e) => setForm((f) => ({ ...f, mobile_phone: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Teléfono oficina</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.office_phone}
+                  onChange={(e) => setForm((f) => ({ ...f, office_phone: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Teléfono Recursos Humanos</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.hr_phone}
+                  onChange={(e) => setForm((f) => ({ ...f, hr_phone: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Teléfono Administrador</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.admin_phone}
+                  onChange={(e) => setForm((f) => ({ ...f, admin_phone: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Teléfono área operativa</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.operations_phone}
+                  onChange={(e) => setForm((f) => ({ ...f, operations_phone: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Representante legal</Label>
+                <Input
+                  disabled={!canManage}
+                  value={form.legal_rep_name}
+                  onChange={(e) => setForm((f) => ({ ...f, legal_rep_name: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <ImageUploadField
+                label="Logo de la empresa"
+                value={form.logo_url}
+                canManage={canManage}
+                onUploaded={(url) => setForm((f) => ({ ...f, logo_url: url }))}
+              />
+              <ImageUploadField
+                label="Firma representante legal"
+                value={form.legal_rep_signature_url}
+                canManage={canManage}
+                onUploaded={(url) => setForm((f) => ({ ...f, legal_rep_signature_url: url }))}
+              />
+              <ImageUploadField
+                label="Firma jurídica de la empresa"
+                value={form.company_legal_signature_url}
+                canManage={canManage}
+                onUploaded={(url) => setForm((f) => ({ ...f, company_legal_signature_url: url }))}
+              />
+            </div>
+
+            {canManage && (
+              <Button type="submit" disabled={submitting}>
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Guardar configuración
+              </Button>
+            )}
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <div>
+            <CardTitle className="text-base">Cuentas bancarias</CardTitle>
+            <CardDescription>Registra al menos 3 cuentas con su código QR de pago.</CardDescription>
+          </div>
+          {canManage && (
+            <Button size="sm" onClick={() => setAccountFormOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Agregar cuenta
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent>
+          {accounts.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">No hay cuentas bancarias registradas.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Banco</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Número</TableHead>
+                  <TableHead>QR</TableHead>
+                  {canManage && <TableHead className="w-16" />}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {accounts.map((acc) => (
+                  <TableRow key={acc.id}>
+                    <TableCell className="font-medium">{acc.bank_name}</TableCell>
+                    <TableCell className="capitalize text-sm text-muted-foreground">{acc.account_type}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{acc.account_number}</TableCell>
+                    <TableCell>
+                      {qrPreviews[acc.id] ? (
+                        <a href={qrPreviews[acc.id]} download={`qr-${acc.bank_name}.png`}>
+                          <img src={qrPreviews[acc.id]} alt="QR" className="h-14 w-14" />
+                        </a>
+                      ) : acc.qr_data ? (
+                        <QrCode className="h-5 w-5 text-muted-foreground" />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    {canManage && (
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteAccountTarget(acc)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={accountFormOpen} onOpenChange={setAccountFormOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nueva cuenta bancaria</DialogTitle>
+            <DialogDescription>
+              El QR se genera automáticamente a partir del texto o enlace de pago que ingreses.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAddAccount} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Banco</Label>
+              <Input required value={bankName} onChange={(e) => setBankName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de cuenta</Label>
+              <Select value={accountType} onValueChange={setAccountType}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ahorros">Ahorros</SelectItem>
+                  <SelectItem value="corriente">Corriente</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Número de cuenta</Label>
+              <Input required value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Enlace o datos de pago para el QR (opcional)</Label>
+              <Input
+                placeholder="https://... o datos de la cuenta"
+                value={qrData}
+                onChange={(e) => setQrData(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAccountFormOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit">Guardar cuenta</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteAccountTarget} onOpenChange={(open) => !open && setDeleteAccountTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar cuenta bancaria?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará la cuenta de {deleteAccountTarget?.bank_name}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteAccount}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

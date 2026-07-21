@@ -1,12 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -21,32 +17,88 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  ResponsiveContainer,
   Tooltip,
 } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
-import { Loader2 } from "lucide-react";
-import { PAYROLL_TYPE_LABELS, type Client, type Employee, type PayrollEvent } from "@/lib/types";
+import { exportToExcel } from "@/lib/excel";
+import { Loader2, Download, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
+import {
+  PAYROLL_STATUS_LABELS,
+  PAYROLL_TYPE_LABELS,
+  SPECIALTY_LABELS,
+  type ArlProvider,
+  type City,
+  type Client,
+  type ClientContract,
+  type Employee,
+  type EpsProvider,
+  type PayrollEvent,
+  type PensionFund,
+  type SeveranceFund,
+  type UniformDelivery,
+  type WellnessFund,
+} from "@/lib/types";
 
 const Reports = () => {
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<PayrollEvent[]>([]);
+  const [allEvents, setAllEvents] = useState<PayrollEvent[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [contracts, setContracts] = useState<ClientContract[]>([]);
+  const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [assignmentCounts, setAssignmentCounts] = useState<Record<string, number>>({});
+  const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
+  const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
+  const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
+  const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
+  const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [eventsRes, employeesRes, clientsRes, assignmentsRes] = await Promise.all([
+      const [
+        eventsRes,
+        allEventsRes,
+        employeesRes,
+        clientsRes,
+        citiesRes,
+        assignmentsRes,
+        contractsRes,
+        deliveriesRes,
+        epsRes,
+        arlRes,
+        pensionRes,
+        severanceRes,
+        wellnessRes,
+      ] = await Promise.all([
         supabase.from("payroll_events").select("*").eq("status", "aprobada"),
+        supabase.from("payroll_events").select("*"),
         supabase.from("employees").select("*"),
         supabase.from("clients").select("*"),
+        supabase.from("cities").select("*"),
         supabase.from("assignments").select("client_id").eq("status", "activa"),
+        supabase.from("client_contracts").select("*"),
+        supabase.from("uniform_deliveries").select("*"),
+        supabase.from("eps_providers").select("*"),
+        supabase.from("arl_providers").select("*"),
+        supabase.from("pension_funds").select("*"),
+        supabase.from("severance_funds").select("*"),
+        supabase.from("wellness_funds").select("*"),
       ]);
       setEvents(eventsRes.data ?? []);
+      setAllEvents(allEventsRes.data ?? []);
       setEmployees(employeesRes.data ?? []);
       setClients(clientsRes.data ?? []);
+      setCities(citiesRes.data ?? []);
+      setContracts(contractsRes.data ?? []);
+      setDeliveries(deliveriesRes.data ?? []);
+      setEpsOptions(epsRes.data ?? []);
+      setArlOptions(arlRes.data ?? []);
+      setPensionOptions(pensionRes.data ?? []);
+      setSeveranceOptions(severanceRes.data ?? []);
+      setWellnessOptions(wellnessRes.data ?? []);
       const counts: Record<string, number> = {};
       for (const a of assignmentsRes.data ?? []) {
         counts[a.client_id] = (counts[a.client_id] ?? 0) + 1;
@@ -56,6 +108,15 @@ const Reports = () => {
     };
     load();
   }, []);
+
+  const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
+  const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+  const epsMap = useMemo(() => new Map(epsOptions.map((o) => [o.id, o.name])), [epsOptions]);
+  const arlMap = useMemo(() => new Map(arlOptions.map((o) => [o.id, o.name])), [arlOptions]);
+  const pensionMap = useMemo(() => new Map(pensionOptions.map((o) => [o.id, o.name])), [pensionOptions]);
+  const severanceMap = useMemo(() => new Map(severanceOptions.map((o) => [o.id, o.name])), [severanceOptions]);
+  const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
 
   const byType = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -77,6 +138,183 @@ const Reports = () => {
     [clients, assignmentCounts]
   );
 
+  const pendingDeliveries = useMemo(
+    () => deliveries.filter((d) => d.status === "pendiente"),
+    [deliveries]
+  );
+
+  const today = new Date().toISOString().slice(0, 10);
+  const in15Days = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const deliveryDueStats = useMemo(() => {
+    let overdue = 0;
+    let dueSoon = 0;
+    let onTrack = 0;
+    for (const d of pendingDeliveries) {
+      if (d.scheduled_date < today) overdue++;
+      else if (d.scheduled_date <= in15Days) dueSoon++;
+      else onTrack++;
+    }
+    return { overdue, dueSoon, onTrack };
+  }, [pendingDeliveries, today, in15Days]);
+
+  const sortedPendingDeliveries = useMemo(
+    () => [...pendingDeliveries].sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date)),
+    [pendingDeliveries]
+  );
+
+  // ============ Excel export handlers ============
+
+  const exportPayrollByEmployee = () => {
+    const grouped = new Map<string, { total: number; byType: Record<string, number> }>();
+    for (const e of allEvents) {
+      const entry = grouped.get(e.employee_id) ?? { total: 0, byType: {} };
+      entry.total += 1;
+      entry.byType[e.type] = (entry.byType[e.type] ?? 0) + 1;
+      grouped.set(e.employee_id, entry);
+    }
+    const rows = Array.from(grouped.entries()).map(([employeeId, data]) => ({
+      empleado: employeesMap.get(employeeId)?.full_name ?? "—",
+      documento: employeesMap.get(employeeId)?.document_id ?? "—",
+      total_novedades: data.total,
+      ...Object.fromEntries(
+        Object.entries(PAYROLL_TYPE_LABELS).map(([key, label]) => [label, data.byType[key] ?? 0])
+      ),
+    }));
+    exportToExcel(
+      "Novedades por empleado",
+      [
+        { header: "Empleado", key: "empleado", width: 28 },
+        { header: "Documento", key: "documento", width: 16 },
+        { header: "Total novedades", key: "total_novedades", width: 16 },
+        ...Object.values(PAYROLL_TYPE_LABELS).map((label) => ({ header: label, key: label, width: 20 })),
+      ],
+      rows,
+      "novedades-por-empleado"
+    );
+  };
+
+  const exportPayrollByType = () => {
+    const rows = allEvents.map((e) => ({
+      tipo: PAYROLL_TYPE_LABELS[e.type],
+      empleado: employeesMap.get(e.employee_id)?.full_name ?? "—",
+      fecha_inicio: e.start_date,
+      fecha_fin: e.end_date ?? "",
+      horas: e.hours ?? "",
+      estado: PAYROLL_STATUS_LABELS[e.status],
+    }));
+    exportToExcel(
+      "Novedades por tipo",
+      [
+        { header: "Tipo", key: "tipo", width: 26 },
+        { header: "Empleado", key: "empleado", width: 26 },
+        { header: "Fecha inicio", key: "fecha_inicio", width: 14 },
+        { header: "Fecha fin", key: "fecha_fin", width: 14 },
+        { header: "Horas", key: "horas", width: 10 },
+        { header: "Estado", key: "estado", width: 14 },
+      ],
+      rows,
+      "novedades-por-tipo"
+    );
+  };
+
+  const exportContractsByTypeAndCity = () => {
+    const rows = contracts.map((c) => {
+      const client = clientsMap.get(c.client_id);
+      const city = client?.city_id ? citiesMap.get(client.city_id)?.name : "—";
+      return {
+        cliente: client?.name ?? "—",
+        municipio: city ?? "—",
+        tipo_servicio: SPECIALTY_LABELS[c.service_type],
+        numero_contrato: c.contract_number ?? "",
+        vigencia_inicio: c.start_date,
+        vigencia_fin: c.end_date ?? "",
+        personal_pactado: c.staff_count ?? "",
+        tarifa_mensual: c.monthly_rate ?? "",
+        estado: c.status,
+      };
+    });
+    exportToExcel(
+      "Contratos por tipo y municipio",
+      [
+        { header: "Cliente", key: "cliente", width: 26 },
+        { header: "Municipio", key: "municipio", width: 18 },
+        { header: "Tipo de servicio", key: "tipo_servicio", width: 18 },
+        { header: "N.º Contrato", key: "numero_contrato", width: 16 },
+        { header: "Inicio", key: "vigencia_inicio", width: 12 },
+        { header: "Fin", key: "vigencia_fin", width: 12 },
+        { header: "Personal pactado", key: "personal_pactado", width: 16 },
+        { header: "Tarifa mensual", key: "tarifa_mensual", width: 16 },
+        { header: "Estado", key: "estado", width: 12 },
+      ],
+      rows,
+      "contratos-por-tipo-municipio"
+    );
+  };
+
+  const exportPendingDeliveries = () => {
+    const rows = sortedPendingDeliveries.map((d) => ({
+      empleado: employeesMap.get(d.employee_id)?.full_name ?? "—",
+      documento: employeesMap.get(d.employee_id)?.document_id ?? "—",
+      periodo: d.period_label,
+      fecha_programada: d.scheduled_date,
+      dias_atraso: d.scheduled_date < today
+        ? Math.floor((Date.now() - new Date(d.scheduled_date).getTime()) / 86400000)
+        : 0,
+    }));
+    exportToExcel(
+      "Dotación pendiente",
+      [
+        { header: "Empleado", key: "empleado", width: 26 },
+        { header: "Documento", key: "documento", width: 16 },
+        { header: "Periodo", key: "periodo", width: 22 },
+        { header: "Fecha programada", key: "fecha_programada", width: 16 },
+        { header: "Días de atraso", key: "dias_atraso", width: 14 },
+      ],
+      rows,
+      "dotacion-pendiente"
+    );
+  };
+
+  const exportEmployeesList = (status: "activo" | "inactivo" | "all") => {
+    const list = status === "all" ? employees : employees.filter((e) => e.status === status);
+    const rows = list.map((e) => ({
+      nombre: e.full_name,
+      documento: e.document_id,
+      especialidad: SPECIALTY_LABELS[e.specialty],
+      telefono: e.phone ?? "",
+      correo: e.email ?? "",
+      fecha_ingreso: e.hire_date ?? "",
+      estado: e.status,
+      eps: e.eps_id ? epsMap.get(e.eps_id) ?? "" : "",
+      arl: e.arl_id ? arlMap.get(e.arl_id) ?? "" : "",
+      fondo_pension: e.pension_fund_id ? pensionMap.get(e.pension_fund_id) ?? "" : "",
+      fondo_cesantias: e.severance_fund_id ? severanceMap.get(e.severance_fund_id) ?? "" : "",
+      fondo_bienestar: e.wellness_fund_id ? wellnessMap.get(e.wellness_fund_id) ?? "" : "",
+      salario_base: e.base_salary ?? "",
+    }));
+    exportToExcel(
+      status === "activo" ? "Empleados activos" : status === "inactivo" ? "Empleados retirados" : "Todos los empleados",
+      [
+        { header: "Nombre", key: "nombre", width: 26 },
+        { header: "Documento", key: "documento", width: 16 },
+        { header: "Especialidad", key: "especialidad", width: 16 },
+        { header: "Teléfono", key: "telefono", width: 14 },
+        { header: "Correo", key: "correo", width: 24 },
+        { header: "Fecha ingreso", key: "fecha_ingreso", width: 14 },
+        { header: "Estado", key: "estado", width: 12 },
+        { header: "EPS", key: "eps", width: 18 },
+        { header: "ARL", key: "arl", width: 18 },
+        { header: "Fondo de pensión", key: "fondo_pension", width: 20 },
+        { header: "Fondo de cesantías", key: "fondo_cesantias", width: 20 },
+        { header: "Fondo de bienestar", key: "fondo_bienestar", width: 20 },
+        { header: "Salario base", key: "salario_base", width: 14 },
+      ],
+      rows,
+      status === "activo" ? "empleados-activos" : status === "inactivo" ? "empleados-retirados" : "empleados-todos"
+    );
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -90,9 +328,82 @@ const Reports = () => {
       <div>
         <h1 className="font-display text-2xl font-semibold text-foreground">Reportes</h1>
         <p className="text-sm text-muted-foreground">
-          Indicadores de ausentismo aprobado y distribución de personal por cliente.
+          Indicadores operativos y reportes exportables a Excel.
         </p>
       </div>
+
+      {/* Dashboard de vencimientos de dotación */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Vencimientos de dotación</CardTitle>
+          <CardDescription>Estado de las entregas de dotación pendientes</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+              <AlertTriangle className="h-8 w-8 text-destructive" />
+              <div>
+                <p className="text-xs text-muted-foreground">Vencidas</p>
+                <p className="font-display text-2xl font-semibold text-destructive">{deliveryDueStats.overdue}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
+              <Clock className="h-8 w-8 text-warning" />
+              <div>
+                <p className="text-xs text-muted-foreground">Por vencer (15 días)</p>
+                <p className="font-display text-2xl font-semibold text-warning">{deliveryDueStats.dueSoon}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
+              <CheckCircle2 className="h-8 w-8 text-success" />
+              <div>
+                <p className="text-xs text-muted-foreground">Al día</p>
+                <p className="font-display text-2xl font-semibold text-success">{deliveryDueStats.onTrack}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-foreground">Personas pendientes de entrega</p>
+            <Button size="sm" variant="outline" onClick={exportPendingDeliveries}>
+              <Download className="h-3.5 w-3.5" />
+              Exportar Excel
+            </Button>
+          </div>
+          {sortedPendingDeliveries.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">No hay entregas pendientes.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Empleado</TableHead>
+                  <TableHead>Periodo</TableHead>
+                  <TableHead>Fecha programada</TableHead>
+                  <TableHead>Estado</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sortedPendingDeliveries.map((d) => {
+                  const isOverdue = d.scheduled_date < today;
+                  const isDueSoon = !isOverdue && d.scheduled_date <= in15Days;
+                  return (
+                    <TableRow key={d.id}>
+                      <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
+                      <TableCell>{d.period_label}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
+                      <TableCell>
+                        <Badge variant={isOverdue ? "destructive" : isDueSoon ? "warning" : "secondary"}>
+                          {isOverdue ? "Vencida" : isDueSoon ? "Por vencer" : "Al día"}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
@@ -179,6 +490,42 @@ const Reports = () => {
                 {clients.filter((c) => c.status === "activo").length}
               </p>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Reportes exportables a Excel */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Reportes exportables</CardTitle>
+          <CardDescription>Descarga cada reporte en formato Excel (.xlsx)</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Button variant="outline" className="justify-start" onClick={exportPayrollByEmployee}>
+              <Download className="h-4 w-4" />
+              Novedades por empleado
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={exportPayrollByType}>
+              <Download className="h-4 w-4" />
+              Novedades por tipo
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={exportContractsByTypeAndCity}>
+              <Download className="h-4 w-4" />
+              Contratos por tipo y municipio
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("activo")}>
+              <Download className="h-4 w-4" />
+              Empleados activos
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("inactivo")}>
+              <Download className="h-4 w-4" />
+              Empleados retirados
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("all")}>
+              <Download className="h-4 w-4" />
+              Todos los empleados
+            </Button>
           </div>
         </CardContent>
       </Card>

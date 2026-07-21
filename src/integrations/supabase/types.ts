@@ -3522,6 +3522,37 @@ export type Database = {
           },
         ]
       }
+      client_business_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_business_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_contracts: {
         Row: {
           billing_terms: string | null
@@ -3641,6 +3672,7 @@ export type Database = {
       clients: {
         Row: {
           address: string | null
+          business_type_id: string | null
           city: string | null
           city_id: string | null
           company_id: string
@@ -3660,6 +3692,7 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          business_type_id?: string | null
           city?: string | null
           city_id?: string | null
           company_id?: string
@@ -3679,6 +3712,7 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          business_type_id?: string | null
           city?: string | null
           city_id?: string | null
           company_id?: string
@@ -3697,6 +3731,12 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "clients_business_type_id_fkey"
+            columns: ["business_type_id"]
+            referencedRelation: "client_business_types"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "clients_city_id_fkey"
             columns: ["city_id"]
@@ -3749,6 +3789,113 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: []
+      }
+      company_bank_accounts: {
+        Row: {
+          account_number: string
+          account_type: string
+          bank_name: string
+          company_id: string
+          created_at: string
+          id: string
+          qr_data: string | null
+        }
+        Insert: {
+          account_number: string
+          account_type?: string
+          bank_name: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          qr_data?: string | null
+        }
+        Update: {
+          account_number?: string
+          account_type?: string
+          bank_name?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          qr_data?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_bank_accounts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      company_profile: {
+        Row: {
+          address: string | null
+          admin_phone: string | null
+          company_id: string
+          company_legal_signature_url: string | null
+          created_at: string
+          email: string | null
+          hr_phone: string | null
+          id: string
+          legal_name: string | null
+          legal_rep_name: string | null
+          legal_rep_signature_url: string | null
+          logo_url: string | null
+          mobile_phone: string | null
+          nit: string | null
+          office_phone: string | null
+          operations_phone: string | null
+          updated_at: string
+          website_url: string | null
+        }
+        Insert: {
+          address?: string | null
+          admin_phone?: string | null
+          company_id: string
+          company_legal_signature_url?: string | null
+          created_at?: string
+          email?: string | null
+          hr_phone?: string | null
+          id?: string
+          legal_name?: string | null
+          legal_rep_name?: string | null
+          legal_rep_signature_url?: string | null
+          logo_url?: string | null
+          mobile_phone?: string | null
+          nit?: string | null
+          office_phone?: string | null
+          operations_phone?: string | null
+          updated_at?: string
+          website_url?: string | null
+        }
+        Update: {
+          address?: string | null
+          admin_phone?: string | null
+          company_id?: string
+          company_legal_signature_url?: string | null
+          created_at?: string
+          email?: string | null
+          hr_phone?: string | null
+          id?: string
+          legal_name?: string | null
+          legal_rep_name?: string | null
+          legal_rep_signature_url?: string | null
+          logo_url?: string | null
+          mobile_phone?: string | null
+          nit?: string | null
+          office_phone?: string | null
+          operations_phone?: string | null
+          updated_at?: string
+          website_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_profile_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       contract_addon_options: {
         Row: {
@@ -3836,6 +3983,46 @@ export type Database = {
             foreignKeyName: "departments_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_wage_selections: {
+        Row: {
+          applies: boolean
+          created_at: string
+          employee_id: string
+          id: string
+          parameter_id: string
+          quantity: number
+        }
+        Insert: {
+          applies?: boolean
+          created_at?: string
+          employee_id: string
+          id?: string
+          parameter_id: string
+          quantity?: number
+        }
+        Update: {
+          applies?: boolean
+          created_at?: string
+          employee_id?: string
+          id?: string
+          parameter_id?: string
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_wage_selections_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_wage_selections_parameter_id_fkey"
+            columns: ["parameter_id"]
+            referencedRelation: "wage_rate_parameters"
             referencedColumns: ["id"]
           },
         ]
@@ -4611,6 +4798,49 @@ export type Database = {
           },
         ]
       }
+      wage_rate_parameters: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+          unit: Database["public"]["Enums"]["wage_unit"]
+          value: number
+        }
+        Insert: {
+          code: string
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          unit?: Database["public"]["Enums"]["wage_unit"]
+          value?: number
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          unit?: Database["public"]["Enums"]["wage_unit"]
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wage_rate_parameters_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wellness_funds: {
         Row: {
           code: string | null
@@ -4708,6 +4938,7 @@ export type Database = {
         | "vacaciones"
         | "tardanza"
         | "horas_extra"
+      wage_unit: "cop" | "percent"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -6048,6 +6279,7 @@ export const Constants = {
         "tardanza",
         "horas_extra",
       ],
+      wage_unit: ["cop", "percent"],
     },
   },
   realtime: {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -51,6 +52,7 @@ const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?
 
 const Assignments = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -182,7 +184,7 @@ const Assignments = () => {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => generateAssignmentsPdf(filtered, employeesMap, clientsMap)}
+                onClick={() => generateAssignmentsPdf(filtered, employeesMap, clientsMap, companyProfile)}
               >
                 <Download className="h-4 w-4" />
                 Descargar PDF

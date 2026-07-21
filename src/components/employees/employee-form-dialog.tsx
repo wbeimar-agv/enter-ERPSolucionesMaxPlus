@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -31,6 +32,7 @@ import {
   type EpsProvider,
   type PensionFund,
   type SeveranceFund,
+  type WageRateParameter,
   type WellnessFund,
 } from "@/lib/types";
 
@@ -71,25 +73,72 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
   const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
+  const [wageRates, setWageRates] = useState<WageRateParameter[]>([]);
+  const [wageSelections, setWageSelections] = useState<Record<string, { applies: boolean; quantity: string }>>({});
 
   useEffect(() => {
     if (!open) return;
     const load = async () => {
-      const [eps, pension, arl, severance, wellness] = await Promise.all([
+      const [eps, pension, arl, severance, wellness, rates] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("severance_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("wellness_funds").select("*").eq("status", "activo").order("name"),
+        supabase.from("wage_rate_parameters").select("*").eq("status", "activo").order("name"),
       ]);
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
       setArlOptions(arl.data ?? []);
       setSeveranceOptions(severance.data ?? []);
       setWellnessOptions(wellness.data ?? []);
+      setWageRates(rates.data ?? []);
+
+      if (employee?.id) {
+        const { data: selections } = await supabase
+          .from("employee_wage_selections")
+          .select("*")
+          .eq("employee_id", employee.id);
+        const map: Record<string, { applies: boolean; quantity: string }> = {};
+        for (const s of selections ?? []) {
+          map[s.parameter_id] = { applies: s.applies, quantity: String(s.quantity) };
+        }
+        setWageSelections(map);
+      } else {
+        setWageSelections({});
+      }
     };
     load();
-  }, [open]);
+  }, [open, employee?.id]);
+
+  const toggleWageParameter = (parameterId: string, checked: boolean) => {
+    setWageSelections((prev) => ({
+      ...prev,
+      [parameterId]: { applies: checked, quantity: prev[parameterId]?.quantity ?? "1" },
+    }));
+  };
+
+  const setWageQuantity = (parameterId: string, quantity: string) => {
+    setWageSelections((prev) => ({
+      ...prev,
+      [parameterId]: { applies: prev[parameterId]?.applies ?? false, quantity },
+    }));
+  };
+
+  const estimatedTotal = wageRates.reduce((total, rate) => {
+    const selection = wageSelections[rate.id];
+    if (!selection?.applies) return total;
+    const quantity = Number(selection.quantity) || 0;
+    if (rate.unit === "cop") {
+      return total + rate.value * quantity;
+    }
+    // Percent-based concepts (overtime/surcharges) are expressed as a % of the ordinary hourly
+    // rate, if that parameter exists in the same catalog; otherwise they're informational only.
+    const hourlyRate = wageRates.find((r) => r.code === "hora_ordinaria");
+    if (!hourlyRate) return total;
+    const hourValue = hourlyRate.value * (1 + rate.value / 100);
+    return total + hourValue * quantity;
+  }, 0);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -130,15 +179,31 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       notes: values.notes || null,
     };
 
-    const { error } = isEdit
-      ? await supabase.from("employees").update(payload).eq("id", employee!.id)
-      : await supabase.from("employees").insert(payload);
+    const { data: savedEmployee, error } = isEdit
+      ? await supabase.from("employees").update(payload).eq("id", employee!.id).select().single()
+      : await supabase.from("employees").insert(payload).select().single();
 
-    setSubmitting(false);
-    if (error) {
-      toast.error("No se pudo guardar el empleado", { description: error.message });
+    if (error || !savedEmployee) {
+      setSubmitting(false);
+      toast.error("No se pudo guardar el empleado", { description: error?.message });
       return;
     }
+
+    // Sync wage parameter selections (checklist) against the join table.
+    await supabase.from("employee_wage_selections").delete().eq("employee_id", savedEmployee.id);
+    const selectedRows = Object.entries(wageSelections)
+      .filter(([, sel]) => sel.applies)
+      .map(([parameter_id, sel]) => ({
+        employee_id: savedEmployee.id,
+        parameter_id,
+        applies: true,
+        quantity: Number(sel.quantity) || 0,
+      }));
+    if (selectedRows.length > 0) {
+      await supabase.from("employee_wage_selections").insert(selectedRows);
+    }
+
+    setSubmitting(false);
     toast.success(isEdit ? "Empleado actualizado" : "Empleado creado");
     onOpenChange(false);
     onSaved();
@@ -317,6 +382,57 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
               </Select>
             </div>
           </div>
+
+          {wageRates.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <Label>Parámetros salariales aplicables</Label>
+              <p className="text-xs text-muted-foreground">
+                Marca los conceptos que aplican a este empleado e indica la cantidad (horas, veces al mes,
+                etc.). El sistema suma el valor estimado a cancelar usando las tarifas vigentes.
+              </p>
+              <div className="space-y-2 pt-1">
+                {wageRates.map((rate) => {
+                  const selection = wageSelections[rate.id];
+                  return (
+                    <div key={rate.id} className="flex items-center gap-3 rounded-md bg-muted/40 px-2 py-1.5">
+                      <Checkbox
+                        checked={selection?.applies ?? false}
+                        onCheckedChange={(checked) => toggleWageParameter(rate.id, !!checked)}
+                      />
+                      <div className="flex-1 text-sm">
+                        <span className="font-medium">{rate.name}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {rate.unit === "cop"
+                            ? `$ ${rate.value.toLocaleString("es-CO")}`
+                            : `${rate.value}% recargo`}
+                        </span>
+                      </div>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        disabled={!selection?.applies}
+                        value={selection?.quantity ?? "1"}
+                        onChange={(e) => setWageQuantity(rate.id, e.target.value)}
+                        className="h-8 w-24"
+                        placeholder="Cantidad"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+                <span>Valor estimado a cancelar (salario base + parámetros marcados)</span>
+                <span>
+                  ${" "}
+                  {(
+                    (Number(form.watch("base_salary")) || 0) + estimatedTotal
+                  ).toLocaleString("es-CO")}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="notes">Notas</Label>
             <Textarea id="notes" rows={3} {...form.register("notes")} />

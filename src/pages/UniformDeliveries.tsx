@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -43,6 +44,7 @@ const currentYear = new Date().getFullYear();
 
 const UniformDeliveries = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -156,6 +158,7 @@ const UniformDeliveries = () => {
                 {!isEmployee && <TableHead>Empleado</TableHead>}
                 <TableHead>Periodo</TableHead>
                 <TableHead>Fecha programada</TableHead>
+                <TableHead>Foto</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="w-48" />
               </TableRow>
@@ -168,6 +171,19 @@ const UniformDeliveries = () => {
                   )}
                   <TableCell>{d.period_label}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
+                  <TableCell>
+                    {d.photo_url ? (
+                      <a href={d.photo_url} target="_blank" rel="noreferrer">
+                        <img
+                          src={d.photo_url}
+                          alt="Foto de la entrega"
+                          className="h-10 w-10 rounded-md border border-module-border object-cover"
+                        />
+                      </a>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <Badge variant={d.status === "entregada" ? "success" : "warning"}>
                       {DELIVERY_STATUS_LABELS[d.status]}
@@ -192,7 +208,7 @@ const UniformDeliveries = () => {
                           variant="ghost"
                           onClick={() => {
                             const employee = employeesMap.get(d.employee_id);
-                            if (employee) generateDeliveryPdf(d, employee);
+                            if (employee) generateDeliveryPdf(d, employee, companyProfile);
                           }}
                         >
                           <Download className="h-3.5 w-3.5" />

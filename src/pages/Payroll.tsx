@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -46,6 +47,7 @@ const statusVariant: Record<PayrollEventStatus, "warning" | "success" | "destruc
 
 const Payroll = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [events, setEvents] = useState<PayrollEvent[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,7 +139,7 @@ const Payroll = () => {
                 <Download className="h-4 w-4" />
                 Exportar CSV
               </Button>
-              <Button variant="outline" onClick={() => generatePayrollPdf(filtered, employeesMap)}>
+              <Button variant="outline" onClick={() => generatePayrollPdf(filtered, employeesMap, companyProfile)}>
                 <FileDown className="h-4 w-4" />
                 Descargar PDF
               </Button>

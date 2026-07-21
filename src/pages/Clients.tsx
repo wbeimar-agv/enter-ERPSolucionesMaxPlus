@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -59,6 +60,7 @@ import {
 
 const Clients = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [clients, setClients] = useState<Client[]>([]);
   const [sites, setSites] = useState<Record<string, ClientSite[]>>({});
   const [contracts, setContracts] = useState<Record<string, ClientContract[]>>({});
@@ -324,7 +326,7 @@ const Clients = () => {
                                     const addonNames = (addonRows ?? [])
                                       .map((r) => addonsMap.get(r.addon_id))
                                       .filter((n): n is string => !!n);
-                                    generateContractPdf(contract, client, addonNames);
+                                    generateContractPdf(contract, client, addonNames, companyProfile);
                                   }}
                                 >
                                   <Download className="h-3.5 w-3.5" />

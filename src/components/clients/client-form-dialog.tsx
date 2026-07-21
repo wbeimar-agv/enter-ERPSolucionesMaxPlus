@@ -23,11 +23,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import type { City, Client, Department, Neighborhood } from "@/lib/types";
+import type { City, Client, ClientBusinessType, Department, Neighborhood } from "@/lib/types";
 
 const schema = z.object({
   name: z.string().min(2, "Ingresa el nombre del cliente"),
   nit: z.string().optional(),
+  business_type_id: z.string().optional(),
   address: z.string().optional(),
   location_url: z.string().optional(),
   department_id: z.string().optional(),
@@ -58,6 +59,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
   const [departments, setDepartments] = useState<Department[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
+  const [businessTypes, setBusinessTypes] = useState<ClientBusinessType[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +69,12 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       .eq("status", "activo")
       .order("name")
       .then(({ data }) => setDepartments(data ?? []));
+    supabase
+      .from("client_business_types")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setBusinessTypes(data ?? []));
   }, [open]);
 
   const form = useForm<FormValues>({
@@ -74,6 +82,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
     values: {
       name: client?.name ?? "",
       nit: client?.nit ?? "",
+      business_type_id: client?.business_type_id ?? "",
       address: client?.address ?? "",
       location_url: client?.location_url ?? "",
       department_id: client?.department_id ?? "",
@@ -123,6 +132,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
     const payload = {
       name: values.name,
       nit: values.nit || null,
+      business_type_id: values.business_type_id || null,
       address: values.address || null,
       location_url: values.location_url || null,
       department_id: values.department_id || null,
@@ -170,6 +180,25 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
             <div className="space-y-2">
               <Label htmlFor="nit">NIT</Label>
               <Input id="nit" {...form.register("nit")} />
+            </div>
+            <div className="space-y-2">
+              <Label>Categoría / tipo de empresa</Label>
+              <Select
+                value={form.watch("business_type_id") || NONE}
+                onValueChange={(v) => form.setValue("business_type_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el tipo de empresa" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {businessTypes.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Estado</Label>

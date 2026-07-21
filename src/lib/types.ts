@@ -41,6 +41,15 @@ export type InventoryResponsible = Tables<"inventory_responsibles">;
 export type GarmentSize = Tables<"garment_sizes">;
 export type InventoryItem = Tables<"inventory_items">;
 
+export type ClientBusinessType = Tables<"client_business_types">;
+
+export type WageUnit = Tables<"wage_rate_parameters">["unit"];
+export type WageRateParameter = Tables<"wage_rate_parameters">;
+export type EmployeeWageSelection = Tables<"employee_wage_selections">;
+
+export type CompanyProfile = Tables<"company_profile">;
+export type CompanyBankAccount = Tables<"company_bank_accounts">;
+
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Administrador",
   director_operativo: "Director Operativo",
@@ -94,6 +103,11 @@ export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   terminado: "Terminado",
 };
 
+export const WAGE_UNIT_LABELS: Record<WageUnit, string> = {
+  cop: "Pesos (COP)",
+  percent: "Porcentaje (%)",
+};
+
 export const DAYS_OF_WEEK = [
   { value: "lun", label: "Lun" },
   { value: "mar", label: "Mar" },
@@ -116,6 +130,8 @@ export const CAN_MANAGE_MEMO_TYPES: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_CONTRACTS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_LOCATIONS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_INVENTORY: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
+export const CAN_MANAGE_WAGE_RATES: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [
