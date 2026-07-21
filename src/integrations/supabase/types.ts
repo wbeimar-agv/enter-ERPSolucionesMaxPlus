@@ -3862,6 +3862,7 @@ export type Database = {
           company_legal_signature_url: string | null
           created_at: string
           email: string | null
+          header_color: string | null
           hr_phone: string | null
           id: string
           legal_name: string | null
@@ -3882,6 +3883,7 @@ export type Database = {
           company_legal_signature_url?: string | null
           created_at?: string
           email?: string | null
+          header_color?: string | null
           hr_phone?: string | null
           id?: string
           legal_name?: string | null
@@ -3902,6 +3904,7 @@ export type Database = {
           company_legal_signature_url?: string | null
           created_at?: string
           email?: string | null
+          header_color?: string | null
           hr_phone?: string | null
           id?: string
           legal_name?: string | null

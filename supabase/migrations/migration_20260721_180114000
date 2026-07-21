@@ -1,0 +1,1 @@
+alter table public.company_profile add column header_color text default '#12433F';

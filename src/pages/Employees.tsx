@@ -45,7 +45,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
-import { generateEmployeeFullRecordPdf } from "@/lib/pdf";
+import { generateEmployeeRecordsBatchPdf, type EmployeeFullRecordInput } from "@/lib/pdf";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
   CAN_MANAGE_EMPLOYEES,
@@ -145,6 +145,7 @@ const Employees = () => {
       const severanceMap = new Map((severanceRes.data ?? []).map((o: SeveranceFund) => [o.id, o.name]));
       const wellnessMap = new Map((wellnessRes.data ?? []).map((o: WellnessFund) => [o.id, o.name]));
 
+      const inputs: EmployeeFullRecordInput[] = [];
       for (const emp of filtered) {
         const [assignmentsRes, payrollRes, deliveriesRes, memosRes, contractsRes] = await Promise.all([
           supabase.from("assignments").select("*").eq("employee_id", emp.id),
@@ -153,7 +154,7 @@ const Employees = () => {
           supabase.from("memos").select("*").eq("employee_id", emp.id),
           supabase.from("employee_contracts").select("*").eq("employee_id", emp.id),
         ]);
-        await generateEmployeeFullRecordPdf({
+        inputs.push({
           employee: emp,
           assignments: (assignmentsRes.data ?? []) as Assignment[],
           payrollEvents: (payrollRes.data ?? []) as PayrollEvent[],
@@ -169,7 +170,8 @@ const Employees = () => {
           company: companyProfile,
         });
       }
-      toast.success(`Se generaron ${filtered.length} hojas de vida en PDF`);
+      await generateEmployeeRecordsBatchPdf(inputs);
+      toast.success(`Se generó un PDF combinado con ${filtered.length} hojas de vida`);
     } finally {
       setPrintingAll(false);
     }
@@ -188,7 +190,7 @@ const Employees = () => {
           <div className="flex gap-2">
             <Button variant="outline" onClick={handlePrintFilteredRecords} disabled={printingAll || filtered.length === 0}>
               {printingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-              Imprimir hojas de vida ({filtered.length})
+              Imprimir hojas de vida agrupadas ({filtered.length})
             </Button>
             <Button
               onClick={() => {

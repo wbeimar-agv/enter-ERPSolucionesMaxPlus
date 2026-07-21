@@ -6,6 +6,8 @@ import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
   SPECIALTY_LABELS,
+  CONTRACT_STATUS_LABELS,
+  DELIVERY_STATUS_LABELS,
   type Assignment,
   type Client,
   type ClientContract,
@@ -17,9 +19,9 @@ import {
   type UniformDelivery,
 } from "@/lib/types";
 
-const BRAND_COLOR: [number, number, number] = [18, 67, 63]; // matches --primary (green) in HSL->RGB approx
-const BRAND_SOFT: [number, number, number] = [235, 242, 240];
-const ZEBRA_COLOR: [number, number, number] = [246, 248, 247];
+type RGB = [number, number, number];
+
+const DEFAULT_BRAND_COLOR: RGB = [18, 67, 63]; // matches --primary (green) in HSL->RGB approx
 
 function dayLabel(value: string) {
   return DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
@@ -27,6 +29,36 @@ function dayLabel(value: string) {
 
 function saveDoc(doc: jsPDF, fileName: string) {
   doc.save(fileName);
+}
+
+function hexToRgb(hex: string): RGB | null {
+  const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex.trim());
+  if (!match) return null;
+  return [parseInt(match[1], 16), parseInt(match[2], 16), parseInt(match[3], 16)];
+}
+
+function lighten([r, g, b]: RGB, amount: number): RGB {
+  return [
+    Math.round(r + (255 - r) * amount),
+    Math.round(g + (255 - g) * amount),
+    Math.round(b + (255 - b) * amount),
+  ];
+}
+
+interface DocColors {
+  brand: RGB;
+  soft: RGB;
+  zebra: RGB;
+}
+
+/** Resolves the document color palette from the company's configured header color, if any. */
+function resolveColors(company?: CompanyProfile | null): DocColors {
+  const brand = (company?.header_color && hexToRgb(company.header_color)) || DEFAULT_BRAND_COLOR;
+  return {
+    brand,
+    soft: lighten(brand, 0.9),
+    zebra: lighten(brand, 0.95),
+  };
 }
 
 /** Loads an image URL (Supabase Storage public URL, etc.) into a base64 data URL usable by jsPDF. */
@@ -48,17 +80,19 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
 /**
  * Draws the shared branded header. When a CompanyProfile is provided, renders the real company
  * name/NIT/logo instead of the generic document title only, so every generated document looks
- * like it belongs to the client's own company.
+ * like it belongs to the client's own company. The header background uses the company's
+ * configured color when set.
  */
 function addHeader(
   doc: jsPDF,
   title: string,
   subtitle: string | undefined,
+  colors: DocColors,
   company?: CompanyProfile | null,
   logoDataUrl?: string | null
 ) {
   const pageWidth = doc.internal.pageSize.getWidth();
-  doc.setFillColor(...BRAND_COLOR);
+  doc.setFillColor(...colors.brand);
   doc.rect(0, 0, pageWidth, 30, "F");
 
   let textX = 14;
@@ -108,7 +142,7 @@ function addFooter(doc: jsPDF, company?: CompanyProfile | null) {
 }
 
 /** Renders a list of [label, value] pairs as a tidy 2-column-per-row matrix (grid theme). */
-function drawMatrix(doc: jsPDF, startY: number, pairs: [string, string][]) {
+function drawMatrix(doc: jsPDF, startY: number, pairs: [string, string][], colors: DocColors) {
   const body: string[][] = [];
   for (let i = 0; i < pairs.length; i += 2) {
     const [l1, v1] = pairs[i];
@@ -117,13 +151,14 @@ function drawMatrix(doc: jsPDF, startY: number, pairs: [string, string][]) {
   }
   autoTable(doc, {
     startY,
+    body,
     theme: "grid",
     styles: { fontSize: 9, cellPadding: 3, lineColor: [225, 225, 225], lineWidth: 0.2 },
     columnStyles: {
-      0: { fontStyle: "bold", cellWidth: 42, fillColor: BRAND_SOFT },
-      1: { cellWidth: 53 },
-      2: { fontStyle: "bold", cellWidth: 42, fillColor: BRAND_SOFT },
-      3: { cellWidth: 53 },
+      0: { fontStyle: "bold", cellWidth: 40, fillColor: colors.soft },
+      1: { cellWidth: 51 },
+      2: { fontStyle: "bold", cellWidth: 40, fillColor: colors.soft },
+      3: { cellWidth: 51 },
     },
     didParseCell: (data) => {
       if (data.column.index === 2 && data.cell.raw === "") {
@@ -134,9 +169,9 @@ function drawMatrix(doc: jsPDF, startY: number, pairs: [string, string][]) {
   return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
 }
 
-function addSectionTitle(doc: jsPDF, text: string, y: number) {
+function addSectionTitle(doc: jsPDF, text: string, y: number, colors: DocColors) {
   doc.setFontSize(11);
-  doc.setTextColor(...BRAND_COLOR);
+  doc.setTextColor(...colors.brand);
   doc.text(text, 14, y);
   doc.setTextColor(20, 20, 20);
   return y + 5;
@@ -152,9 +187,10 @@ function drawContractSignatures(
   repSignedAt: string | null,
   counterpartSignature: string | null,
   counterpartName: string | null,
-  counterpartSignedAt: string | null
+  counterpartSignedAt: string | null,
+  colors: DocColors
 ) {
-  y = addSectionTitle(doc, "Firmas", y);
+  y = addSectionTitle(doc, "Firmas", y, colors);
   const colWidth = 85;
   const boxHeight = 32;
 
@@ -195,49 +231,100 @@ function drawContractSignatures(
   return y + boxHeight + 20;
 }
 
+/** Draws a signature box and, when present, a photo box side by side (used by deliveries). */
+async function drawSignatureAndPhotoRow(doc: jsPDF, y: number, delivery: UniformDelivery): Promise<number> {
+  if (!delivery.signature_data && !delivery.photo_url) return y;
+  const photoData = delivery.photo_url ? await loadImageAsDataUrl(delivery.photo_url) : null;
+  const boxW = 60;
+  const boxH = 28;
+  if (delivery.signature_data) {
+    doc.setFontSize(7.5);
+    doc.text("Firma:", 14, y);
+    doc.setDrawColor(210, 210, 210);
+    doc.rect(14, y + 2, boxW, boxH);
+    try {
+      doc.addImage(delivery.signature_data, "PNG", 15, y + 3, boxW - 2, boxH - 2);
+    } catch {
+      // ignore
+    }
+  }
+  if (photoData) {
+    const photoX = 14 + boxW + 6;
+    doc.setFontSize(7.5);
+    doc.text("Foto de entrega:", photoX, y);
+    doc.rect(photoX, y + 2, boxW, boxH);
+    try {
+      doc.addImage(photoData, "JPEG", photoX + 1, y + 3, boxW - 2, boxH - 2);
+    } catch {
+      // ignore
+    }
+  }
+  return y + boxH + 8;
+}
+
+function ensureSpace(doc: jsPDF, y: number, needed = 50) {
+  const pageHeight = doc.internal.pageSize.getHeight();
+  if (y + needed > pageHeight - 18) {
+    doc.addPage();
+    return 20;
+  }
+  return y;
+}
+
 export async function generateContractPdf(
   contract: ClientContract,
   client: Client,
   addonNames: string[],
   company?: CompanyProfile | null
 ) {
+  const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
-  let y = addHeader(doc, "Proforma de Contrato de Servicios", client.name, company, logo);
+  let y = addHeader(doc, "Proforma de Contrato de Servicios", client.name, colors, company, logo);
 
-  y = addSectionTitle(doc, "Datos del cliente", y + 2);
-  y = drawMatrix(doc, y, [
-    ["Cliente", client.name],
-    ["NIT", client.nit ?? "—"],
-    ["Contacto directo", client.contact_name ?? "—"],
-    ["Celular", client.contact_mobile ?? "—"],
-    ["Correo", client.contact_email ?? "—"],
-    ["Dirección", client.address ?? "—"],
-  ]);
+  y = addSectionTitle(doc, "Datos del cliente", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Cliente", client.name],
+      ["NIT", client.nit ?? "—"],
+      ["Contacto directo", client.contact_name ?? "—"],
+      ["Celular", client.contact_mobile ?? "—"],
+      ["Correo", client.contact_email ?? "—"],
+      ["Dirección", client.address ?? "—"],
+    ],
+    colors
+  );
 
-  y = addSectionTitle(doc, "Condiciones del contrato", y + 8);
-  y = drawMatrix(doc, y, [
-    ["N.º de contrato", contract.contract_number ?? "—"],
-    ["Tipo de servicio", SPECIALTY_LABELS[contract.service_type]],
-    ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
-    ["Personal pactado", contract.staff_count != null ? String(contract.staff_count) : "—"],
+  y = addSectionTitle(doc, "Condiciones del contrato", y + 8, colors);
+  y = drawMatrix(
+    doc,
+    y,
     [
-      "Horario",
-      contract.shift_start_time && contract.shift_end_time
-        ? `${contract.shift_start_time.slice(0, 5)} - ${contract.shift_end_time.slice(0, 5)}`
-        : "—",
+      ["N.º de contrato", contract.contract_number ?? "—"],
+      ["Tipo de servicio", SPECIALTY_LABELS[contract.service_type]],
+      ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
+      ["Personal pactado", contract.staff_count != null ? String(contract.staff_count) : "—"],
+      [
+        "Horario",
+        contract.shift_start_time && contract.shift_end_time
+          ? `${contract.shift_start_time.slice(0, 5)} - ${contract.shift_end_time.slice(0, 5)}`
+          : "—",
+      ],
+      ["Días pactados", contract.days_of_week.length ? contract.days_of_week.map(dayLabel).join(", ") : "—"],
+      [
+        "Tarifa mensual",
+        contract.monthly_rate != null ? `$ ${contract.monthly_rate.toLocaleString("es-CO")} COP` : "—",
+      ],
+      ["Estado", contract.status],
     ],
-    ["Días pactados", contract.days_of_week.length ? contract.days_of_week.map(dayLabel).join(", ") : "—"],
-    [
-      "Tarifa mensual",
-      contract.monthly_rate != null ? `$ ${contract.monthly_rate.toLocaleString("es-CO")} COP` : "—",
-    ],
-    ["Estado", contract.status],
-  ]);
+    colors
+  );
 
   y += 8;
   if (addonNames.length > 0) {
-    y = addSectionTitle(doc, "Valores agregados incluidos", y);
+    y = addSectionTitle(doc, "Valores agregados incluidos", y, colors);
     autoTable(doc, {
       startY: y,
       theme: "grid",
@@ -248,7 +335,7 @@ export async function generateContractPdf(
   }
 
   if (contract.billing_terms) {
-    y = addSectionTitle(doc, "Condiciones de facturación", y);
+    y = addSectionTitle(doc, "Condiciones de facturación", y, colors);
     doc.setFontSize(9);
     const lines = doc.splitTextToSize(contract.billing_terms, 180);
     doc.text(lines, 14, y);
@@ -256,17 +343,14 @@ export async function generateContractPdf(
   }
 
   if (contract.custom_clause_text) {
-    y = addSectionTitle(doc, "Cláusulas particulares", y);
+    y = addSectionTitle(doc, "Cláusulas particulares", y, colors);
     doc.setFontSize(9);
     const lines = doc.splitTextToSize(contract.custom_clause_text, 180);
     doc.text(lines, 14, y);
     y += lines.length * 4.5 + 10;
   }
 
-  if (
-    contract.company_rep_signature_data ||
-    contract.counterpart_signature_data
-  ) {
+  if (contract.company_rep_signature_data || contract.counterpart_signature_data) {
     if (y > 220) {
       doc.addPage();
       y = 20;
@@ -280,7 +364,8 @@ export async function generateContractPdf(
       contract.company_rep_signed_at,
       contract.counterpart_signature_data,
       contract.counterpart_signed_by_name,
-      contract.counterpart_signed_at
+      contract.counterpart_signed_at,
+      colors
     );
   }
 
@@ -293,41 +378,52 @@ export async function generateEmployeeContractPdf(
   employee: Employee,
   company?: CompanyProfile | null
 ) {
+  const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
-  let y = addHeader(doc, "Contrato de Empleado", employee.full_name, company, logo);
+  let y = addHeader(doc, "Contrato de Empleado", employee.full_name, colors, company, logo);
 
-  y = addSectionTitle(doc, "Datos del empleado", y + 2);
-  y = drawMatrix(doc, y, [
-    ["Empleado", employee.full_name],
-    ["Documento", employee.document_id],
-    ["Especialidad", SPECIALTY_LABELS[employee.specialty]],
-    ["Teléfono", employee.phone ?? "—"],
-    ["Correo", employee.email ?? "—"],
-    ["Cargo", contract.position_title ?? "—"],
-  ]);
+  y = addSectionTitle(doc, "Datos del empleado", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Empleado", employee.full_name],
+      ["Documento", employee.document_id],
+      ["Especialidad", SPECIALTY_LABELS[employee.specialty]],
+      ["Teléfono", employee.phone ?? "—"],
+      ["Correo", employee.email ?? "—"],
+      ["Cargo", contract.position_title ?? "—"],
+    ],
+    colors
+  );
 
-  y = addSectionTitle(doc, "Condiciones del contrato", y + 8);
-  y = drawMatrix(doc, y, [
-    ["N.º de contrato", contract.contract_number ?? "—"],
-    ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
+  y = addSectionTitle(doc, "Condiciones del contrato", y + 8, colors);
+  y = drawMatrix(
+    doc,
+    y,
     [
-      "Salario mensual",
-      contract.monthly_rate != null ? `$ ${contract.monthly_rate.toLocaleString("es-CO")} COP` : "—",
+      ["N.º de contrato", contract.contract_number ?? "—"],
+      ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
+      [
+        "Salario mensual",
+        contract.monthly_rate != null ? `$ ${contract.monthly_rate.toLocaleString("es-CO")} COP` : "—",
+      ],
+      [
+        "Horario",
+        contract.shift_start_time && contract.shift_end_time
+          ? `${contract.shift_start_time.slice(0, 5)} - ${contract.shift_end_time.slice(0, 5)}`
+          : "—",
+      ],
+      ["Días pactados", contract.days_of_week.length ? contract.days_of_week.map(dayLabel).join(", ") : "—"],
+      ["Estado", contract.status],
     ],
-    [
-      "Horario",
-      contract.shift_start_time && contract.shift_end_time
-        ? `${contract.shift_start_time.slice(0, 5)} - ${contract.shift_end_time.slice(0, 5)}`
-        : "—",
-    ],
-    ["Días pactados", contract.days_of_week.length ? contract.days_of_week.map(dayLabel).join(", ") : "—"],
-    ["Estado", contract.status],
-  ]);
+    colors
+  );
 
   y += 8;
   if (contract.billing_terms) {
-    y = addSectionTitle(doc, "Condiciones", y);
+    y = addSectionTitle(doc, "Condiciones", y, colors);
     doc.setFontSize(9);
     const lines = doc.splitTextToSize(contract.billing_terms, 180);
     doc.text(lines, 14, y);
@@ -335,7 +431,7 @@ export async function generateEmployeeContractPdf(
   }
 
   if (contract.custom_clause_text) {
-    y = addSectionTitle(doc, "Cláusulas particulares", y);
+    y = addSectionTitle(doc, "Cláusulas particulares", y, colors);
     doc.setFontSize(9);
     const lines = doc.splitTextToSize(contract.custom_clause_text, 180);
     doc.text(lines, 14, y);
@@ -356,7 +452,8 @@ export async function generateEmployeeContractPdf(
       contract.company_rep_signed_at,
       contract.counterpart_signature_data,
       contract.counterpart_signed_by_name,
-      contract.counterpart_signed_at
+      contract.counterpart_signed_at,
+      colors
     );
   }
 
@@ -369,24 +466,30 @@ export async function generateDeliveryPdf(
   employee: Employee,
   company?: CompanyProfile | null
 ) {
+  const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
-  let y = addHeader(doc, "Recibo de Entrega de Dotación", employee.full_name, company, logo);
+  let y = addHeader(doc, "Recibo de Entrega de Dotación", employee.full_name, colors, company, logo);
 
-  y = addSectionTitle(doc, "Datos de la entrega", y + 2);
-  y = drawMatrix(doc, y, [
-    ["Empleado", employee.full_name],
-    ["Documento", employee.document_id],
-    ["Periodo", delivery.period_label],
-    ["Fecha programada", delivery.scheduled_date],
-    ["Fecha de entrega", delivery.delivered_date ?? "—"],
-    ["Cantidad", String(delivery.quantity)],
-    ["Elementos entregados", delivery.items_description ?? "—"],
-    ["Estado", delivery.status],
-  ]);
+  y = addSectionTitle(doc, "Datos de la entrega", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Empleado", employee.full_name],
+      ["Documento", employee.document_id],
+      ["Periodo", delivery.period_label],
+      ["Fecha programada", delivery.scheduled_date],
+      ["Fecha de entrega", delivery.delivered_date ?? "—"],
+      ["Cantidad", String(delivery.quantity)],
+      ["Elementos entregados", delivery.items_description ?? "—"],
+      ["Estado", delivery.status],
+    ],
+    colors
+  );
 
   y += 10;
-  y = addSectionTitle(doc, "Constancia de recibido", y);
+  y = addSectionTitle(doc, "Constancia de recibido", y, colors);
 
   const [signatureData, photoData] = await Promise.all([
     delivery.signature_data,
@@ -438,11 +541,13 @@ export function generateAssignmentsPdf(
   clientsMap: Map<string, Client>,
   company?: CompanyProfile | null
 ) {
+  const colors = resolveColors(company);
   const doc = new jsPDF({ orientation: "landscape" });
   const y = addHeader(
     doc,
     "Programación de Personal",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
+    colors,
     company
   );
 
@@ -461,8 +566,8 @@ export function generateAssignmentsPdf(
       a.status,
     ]),
     theme: "grid",
-    headStyles: { fillColor: BRAND_COLOR, textColor: 255 },
-    alternateRowStyles: { fillColor: ZEBRA_COLOR },
+    headStyles: { fillColor: colors.brand, textColor: 255 },
+    alternateRowStyles: { fillColor: colors.zebra },
     styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
   });
 
@@ -475,11 +580,13 @@ export function generatePayrollPdf(
   employeesMap: Map<string, Employee>,
   company?: CompanyProfile | null
 ) {
+  const colors = resolveColors(company);
   const doc = new jsPDF();
   const y = addHeader(
     doc,
     "Novedades de Nómina",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
+    colors,
     company
   );
 
@@ -494,8 +601,8 @@ export function generatePayrollPdf(
       PAYROLL_STATUS_LABELS[e.status],
     ]),
     theme: "grid",
-    headStyles: { fillColor: BRAND_COLOR, textColor: 255 },
-    alternateRowStyles: { fillColor: ZEBRA_COLOR },
+    headStyles: { fillColor: colors.brand, textColor: 255 },
+    alternateRowStyles: { fillColor: colors.zebra },
     styles: { fontSize: 9, lineColor: [225, 225, 225], lineWidth: 0.2 },
   });
 
@@ -503,7 +610,7 @@ export function generatePayrollPdf(
   saveDoc(doc, `novedades-nomina-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
-interface EmployeeFullRecordInput {
+export interface EmployeeFullRecordInput {
   employee: Employee;
   assignments: Assignment[];
   payrollEvents: PayrollEvent[];
@@ -519,22 +626,12 @@ interface EmployeeFullRecordInput {
   company?: CompanyProfile | null;
 }
 
-function ensureSpace(doc: jsPDF, y: number, needed = 50) {
-  const pageHeight = doc.internal.pageSize.getHeight();
-  if (y + needed > pageHeight - 18) {
-    doc.addPage();
-    return 20;
-  }
-  return y;
-}
-
 /**
- * Builds the employee's complete printable "hoja de vida" (life record): a matrix of personal
- * data followed by one grouped section per history type (assignments, payroll events, uniform
- * deliveries with signature+photo, memos with signature, and employment contracts with
- * signatures) — everything a supervisor needs to review in one document.
+ * Draws one employee's complete "hoja de vida" section (header + all grouped history) into an
+ * already-created document, WITHOUT saving it — so it can be reused both for a single-employee
+ * download and for a combined multi-employee batch document (one per page).
  */
-export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInput) {
+async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordInput, colors: DocColors) {
   const {
     employee,
     assignments,
@@ -551,36 +648,40 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
     company,
   } = input;
 
-  const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
-  let y = addHeader(doc, "Hoja de Vida del Empleado", employee.full_name, company, logo);
+  let y = addHeader(doc, "Hoja de Vida del Empleado", employee.full_name, colors, company, logo);
 
-  y = addSectionTitle(doc, "Datos generales", y + 2);
-  y = drawMatrix(doc, y, [
-    ["Nombre completo", employee.full_name],
-    ["Documento", employee.document_id],
-    ["Especialidad", SPECIALTY_LABELS[employee.specialty]],
-    ["Estado", employee.status === "activo" ? "Activo" : "Retirado"],
-    ["Teléfono", employee.phone ?? "—"],
-    ["Correo", employee.email ?? "—"],
-    ["Fecha de ingreso", employee.hire_date ?? "—"],
-    ["Salario base", employee.base_salary != null ? `$ ${employee.base_salary.toLocaleString("es-CO")}` : "—"],
-    ["EPS", employee.eps_id ? epsMap.get(employee.eps_id) ?? "—" : "—"],
-    ["ARL", employee.arl_id ? arlMap.get(employee.arl_id) ?? "—" : "—"],
-    ["Fondo de pensión", employee.pension_fund_id ? pensionMap.get(employee.pension_fund_id) ?? "—" : "—"],
+  y = addSectionTitle(doc, "Datos generales", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
     [
-      "Fondo de cesantías",
-      employee.severance_fund_id ? severanceMap.get(employee.severance_fund_id) ?? "—" : "—",
+      ["Nombre completo", employee.full_name],
+      ["Documento", employee.document_id],
+      ["Especialidad", SPECIALTY_LABELS[employee.specialty]],
+      ["Estado", employee.status === "activo" ? "Activo" : "Retirado"],
+      ["Teléfono", employee.phone ?? "—"],
+      ["Correo", employee.email ?? "—"],
+      ["Fecha de ingreso", employee.hire_date ?? "—"],
+      ["Salario base", employee.base_salary != null ? `$ ${employee.base_salary.toLocaleString("es-CO")}` : "—"],
+      ["EPS", employee.eps_id ? epsMap.get(employee.eps_id) ?? "—" : "—"],
+      ["ARL", employee.arl_id ? arlMap.get(employee.arl_id) ?? "—" : "—"],
+      ["Fondo de pensión", employee.pension_fund_id ? pensionMap.get(employee.pension_fund_id) ?? "—" : "—"],
+      [
+        "Fondo de cesantías",
+        employee.severance_fund_id ? severanceMap.get(employee.severance_fund_id) ?? "—" : "—",
+      ],
+      [
+        "Fondo de bienestar",
+        employee.wellness_fund_id ? wellnessMap.get(employee.wellness_fund_id) ?? "—" : "—",
+      ],
     ],
-    [
-      "Fondo de bienestar",
-      employee.wellness_fund_id ? wellnessMap.get(employee.wellness_fund_id) ?? "—" : "—",
-    ],
-  ]);
+    colors
+  );
 
   // ---------- Asignaciones ----------
   y = ensureSpace(doc, y + 10, 30);
-  y = addSectionTitle(doc, `Asignaciones (${assignments.length})`, y);
+  y = addSectionTitle(doc, `Asignaciones (${assignments.length})`, y, colors);
   if (assignments.length === 0) {
     doc.setFontSize(9);
     doc.text("Sin asignaciones registradas.", 14, y);
@@ -600,8 +701,8 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
         a.status,
       ]),
       theme: "grid",
-      headStyles: { fillColor: BRAND_COLOR, textColor: 255 },
-      alternateRowStyles: { fillColor: ZEBRA_COLOR },
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
       styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
@@ -609,7 +710,7 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
 
   // ---------- Novedades de nómina ----------
   y = ensureSpace(doc, y, 30);
-  y = addSectionTitle(doc, `Novedades de nómina (${payrollEvents.length})`, y);
+  y = addSectionTitle(doc, `Novedades de nómina (${payrollEvents.length})`, y, colors);
   if (payrollEvents.length === 0) {
     doc.setFontSize(9);
     doc.text("Sin novedades registradas.", 14, y);
@@ -625,8 +726,8 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
         PAYROLL_STATUS_LABELS[e.status],
       ]),
       theme: "grid",
-      headStyles: { fillColor: BRAND_COLOR, textColor: 255 },
-      alternateRowStyles: { fillColor: ZEBRA_COLOR },
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
       styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
@@ -634,7 +735,7 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
 
   // ---------- Dotación (con firma y foto) ----------
   y = ensureSpace(doc, y, 30);
-  y = addSectionTitle(doc, `Dotación (${deliveries.length})`, y);
+  y = addSectionTitle(doc, `Dotación (${deliveries.length})`, y, colors);
   if (deliveries.length === 0) {
     doc.setFontSize(9);
     doc.text("Sin entregas de dotación registradas.", 14, y);
@@ -651,47 +752,19 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
           ["Cantidad", String(d.quantity), "Estado", d.status],
         ],
         columnStyles: {
-          0: { fontStyle: "bold", fillColor: BRAND_SOFT, cellWidth: 32 },
-          2: { fontStyle: "bold", fillColor: BRAND_SOFT, cellWidth: 32 },
+          0: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 32 },
+          2: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 32 },
         },
       });
       y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
-
-      if (d.signature_data || d.photo_url) {
-        const photoData = d.photo_url ? await loadImageAsDataUrl(d.photo_url) : null;
-        const boxW = 60;
-        const boxH = 28;
-        if (d.signature_data) {
-          doc.setFontSize(7.5);
-          doc.text("Firma:", 14, y);
-          doc.setDrawColor(210, 210, 210);
-          doc.rect(14, y + 2, boxW, boxH);
-          try {
-            doc.addImage(d.signature_data, "PNG", 15, y + 3, boxW - 2, boxH - 2);
-          } catch {
-            // ignore
-          }
-        }
-        if (photoData) {
-          const photoX = 14 + boxW + 6;
-          doc.setFontSize(7.5);
-          doc.text("Foto de entrega:", photoX, y);
-          doc.rect(photoX, y + 2, boxW, boxH);
-          try {
-            doc.addImage(photoData, "JPEG", photoX + 1, y + 3, boxW - 2, boxH - 2);
-          } catch {
-            // ignore
-          }
-        }
-        y += boxH + 8;
-      }
+      y = await drawSignatureAndPhotoRow(doc, y, d);
       y += 4;
     }
   }
 
   // ---------- Memorandos (con firma) ----------
   y = ensureSpace(doc, y, 30);
-  y = addSectionTitle(doc, `Memorandos (${memos.length})`, y);
+  y = addSectionTitle(doc, `Memorandos (${memos.length})`, y, colors);
   if (memos.length === 0) {
     doc.setFontSize(9);
     doc.text("Sin memorandos registrados.", 14, y);
@@ -708,7 +781,7 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
           ["Fecha", new Date(m.issued_at).toLocaleDateString("es-CO")],
           ["Estado", MEMO_STATUS_LABELS[m.status]],
         ],
-        columnStyles: { 0: { fontStyle: "bold", fillColor: BRAND_SOFT, cellWidth: 32 } },
+        columnStyles: { 0: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 32 } },
       });
       y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
 
@@ -739,7 +812,7 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
 
   // ---------- Contratos de empleado (con firmas) ----------
   y = ensureSpace(doc, y, 30);
-  y = addSectionTitle(doc, `Contratos (${contracts.length})`, y);
+  y = addSectionTitle(doc, `Contratos (${contracts.length})`, y, colors);
   if (contracts.length === 0) {
     doc.setFontSize(9);
     doc.text("Sin contratos registrados.", 14, y);
@@ -761,8 +834,8 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
           ["Estado", c.status, "", ""],
         ],
         columnStyles: {
-          0: { fontStyle: "bold", fillColor: BRAND_SOFT, cellWidth: 32 },
-          2: { fontStyle: "bold", fillColor: BRAND_SOFT, cellWidth: 32 },
+          0: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 32 },
+          2: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 32 },
         },
       });
       y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
@@ -778,13 +851,228 @@ export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInp
           c.company_rep_signed_at,
           c.counterpart_signature_data,
           c.counterpart_signed_by_name,
-          c.counterpart_signed_at
+          c.counterpart_signed_at,
+          colors
         );
       }
       y += 4;
     }
   }
+}
+
+/**
+ * Builds a single employee's complete printable "hoja de vida" (life record) as its own PDF
+ * download: a matrix of personal data followed by one grouped section per history type.
+ */
+export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInput) {
+  const colors = resolveColors(input.company);
+  const doc = new jsPDF();
+  await drawEmployeeRecordSection(doc, input, colors);
+  addFooter(doc, input.company);
+  saveDoc(doc, `hoja-de-vida-${input.employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+/**
+ * Builds ONE combined PDF containing every filtered employee's full "hoja de vida", each starting
+ * on its own page with the company header repeated — used for bulk printing from the Employees
+ * list (e.g. "print all active employees").
+ */
+export async function generateEmployeeRecordsBatchPdf(inputs: EmployeeFullRecordInput[]) {
+  if (inputs.length === 0) return;
+  const colors = resolveColors(inputs[0].company);
+  const doc = new jsPDF();
+  for (let i = 0; i < inputs.length; i++) {
+    if (i > 0) doc.addPage();
+    await drawEmployeeRecordSection(doc, inputs[i], colors);
+  }
+  addFooter(doc, inputs[0].company);
+  saveDoc(doc, `hojas-de-vida-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+/**
+ * Builds one combined PDF with ALL contracts (client contracts + employee contracts), grouped
+ * first by client and then by employee, using the matrix/table style shared across the app.
+ */
+export function generateAllContractsPdf(
+  clientContracts: ClientContract[],
+  employeeContracts: EmployeeContract[],
+  clientsMap: Map<string, Client>,
+  employeesMap: Map<string, Employee>,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  let y = addHeader(
+    doc,
+    "Reporte General de Contratos",
+    `Generado el ${new Date().toLocaleDateString("es-CO")}`,
+    colors,
+    company
+  );
+
+  y = addSectionTitle(doc, `Contratos con clientes (${clientContracts.length})`, y + 2, colors);
+  if (clientContracts.length === 0) {
+    doc.setFontSize(9);
+    doc.text("Sin contratos de clientes registrados.", 14, y);
+    y += 8;
+  } else {
+    autoTable(doc, {
+      startY: y,
+      head: [["Cliente", "N.º contrato", "Servicio", "Vigencia", "Tarifa mensual", "Estado"]],
+      body: clientContracts.map((c) => [
+        clientsMap.get(c.client_id)?.name ?? "—",
+        c.contract_number ?? "—",
+        SPECIALTY_LABELS[c.service_type],
+        `${c.start_date} → ${c.end_date ?? "indefinido"}`,
+        c.monthly_rate != null ? `$ ${c.monthly_rate.toLocaleString("es-CO")}` : "—",
+        CONTRACT_STATUS_LABELS[c.status],
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+  }
+
+  y = ensureSpace(doc, y, 30);
+  y = addSectionTitle(doc, `Contratos de empleados (${employeeContracts.length})`, y, colors);
+  if (employeeContracts.length === 0) {
+    doc.setFontSize(9);
+    doc.text("Sin contratos de empleados registrados.", 14, y);
+  } else {
+    autoTable(doc, {
+      startY: y,
+      head: [["Empleado", "N.º contrato", "Cargo", "Vigencia", "Salario mensual", "Estado"]],
+      body: employeeContracts.map((c) => [
+        employeesMap.get(c.employee_id)?.full_name ?? "—",
+        c.contract_number ?? "—",
+        c.position_title ?? "—",
+        `${c.start_date} → ${c.end_date ?? "indefinido"}`,
+        c.monthly_rate != null ? `$ ${c.monthly_rate.toLocaleString("es-CO")}` : "—",
+        CONTRACT_STATUS_LABELS[c.status],
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+  }
 
   addFooter(doc, company);
-  saveDoc(doc, `hoja-de-vida-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+  saveDoc(doc, `contratos-general-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+/** Builds one combined PDF with ALL payroll events, grouped by employee, in matrix/table style. */
+export function generateAllPayrollPdf(
+  events: PayrollEvent[],
+  employeesMap: Map<string, Employee>,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  let y = addHeader(
+    doc,
+    "Reporte General de Novedades de Nómina",
+    `Generado el ${new Date().toLocaleDateString("es-CO")}`,
+    colors,
+    company
+  );
+
+  const byEmployee = new Map<string, PayrollEvent[]>();
+  for (const e of events) {
+    const list = byEmployee.get(e.employee_id) ?? [];
+    list.push(e);
+    byEmployee.set(e.employee_id, list);
+  }
+
+  if (byEmployee.size === 0) {
+    doc.setFontSize(9);
+    doc.text("No hay novedades registradas.", 14, y);
+  }
+
+  for (const [employeeId, list] of byEmployee.entries()) {
+    y = ensureSpace(doc, y, 30);
+    const employeeName = employeesMap.get(employeeId)?.full_name ?? "Empleado desconocido";
+    y = addSectionTitle(doc, `${employeeName} (${list.length})`, y, colors);
+    autoTable(doc, {
+      startY: y,
+      head: [["Tipo", "Periodo", "Horas", "Estado"]],
+      body: list.map((e) => [
+        PAYROLL_TYPE_LABELS[e.type],
+        `${e.start_date}${e.end_date ? ` → ${e.end_date}` : ""}`,
+        e.hours != null ? String(e.hours) : "—",
+        PAYROLL_STATUS_LABELS[e.status],
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `novedades-general-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+/**
+ * Builds one combined PDF with ALL uniform deliveries, grouped by employee, including signature
+ * and photo for each delivered item, in matrix/table style.
+ */
+export async function generateAllDeliveriesPdf(
+  deliveries: UniformDelivery[],
+  employeesMap: Map<string, Employee>,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  let y = addHeader(
+    doc,
+    "Reporte General de Dotación",
+    `Generado el ${new Date().toLocaleDateString("es-CO")}`,
+    colors,
+    company
+  );
+
+  const byEmployee = new Map<string, UniformDelivery[]>();
+  for (const d of deliveries) {
+    const list = byEmployee.get(d.employee_id) ?? [];
+    list.push(d);
+    byEmployee.set(d.employee_id, list);
+  }
+
+  if (byEmployee.size === 0) {
+    doc.setFontSize(9);
+    doc.text("No hay entregas de dotación registradas.", 14, y);
+  }
+
+  for (const [employeeId, list] of byEmployee.entries()) {
+    y = ensureSpace(doc, y, 30);
+    const employeeName = employeesMap.get(employeeId)?.full_name ?? "Empleado desconocido";
+    y = addSectionTitle(doc, `${employeeName} (${list.length})`, y, colors);
+
+    for (const d of list) {
+      y = ensureSpace(doc, y, 55);
+      autoTable(doc, {
+        startY: y,
+        theme: "grid",
+        styles: { fontSize: 8, cellPadding: 2.5 },
+        body: [
+          ["Periodo", d.period_label, "Fecha programada", d.scheduled_date],
+          ["Cantidad", String(d.quantity), "Estado", DELIVERY_STATUS_LABELS[d.status]],
+        ],
+        columnStyles: {
+          0: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 32 },
+          2: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 32 },
+        },
+      });
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+      y = await drawSignatureAndPhotoRow(doc, y, d);
+      y += 6;
+    }
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `dotacion-general-${new Date().toISOString().slice(0, 10)}.pdf`);
 }

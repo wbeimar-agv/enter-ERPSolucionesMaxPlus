@@ -21,7 +21,9 @@ import {
 } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { exportToExcel } from "@/lib/excel";
-import { Loader2, Download, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
+import { generateAllContractsPdf, generateAllPayrollPdf, generateAllDeliveriesPdf } from "@/lib/pdf";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from "lucide-react";
 import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
@@ -31,6 +33,7 @@ import {
   type Client,
   type ClientContract,
   type Employee,
+  type EmployeeContract,
   type EpsProvider,
   type PayrollEvent,
   type PensionFund,
@@ -40,6 +43,7 @@ import {
 } from "@/lib/types";
 
 const Reports = () => {
+  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<PayrollEvent[]>([]);
   const [allEvents, setAllEvents] = useState<PayrollEvent[]>([]);
@@ -47,6 +51,7 @@ const Reports = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const [contracts, setContracts] = useState<ClientContract[]>([]);
+  const [employeeContracts, setEmployeeContracts] = useState<EmployeeContract[]>([]);
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [assignmentCounts, setAssignmentCounts] = useState<Record<string, number>>({});
   const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
@@ -54,6 +59,7 @@ const Reports = () => {
   const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
+  const [generatingPdf, setGeneratingPdf] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -66,6 +72,7 @@ const Reports = () => {
         citiesRes,
         assignmentsRes,
         contractsRes,
+        employeeContractsRes,
         deliveriesRes,
         epsRes,
         arlRes,
@@ -80,6 +87,7 @@ const Reports = () => {
         supabase.from("cities").select("*"),
         supabase.from("assignments").select("client_id").eq("status", "activa"),
         supabase.from("client_contracts").select("*"),
+        supabase.from("employee_contracts").select("*"),
         supabase.from("uniform_deliveries").select("*"),
         supabase.from("eps_providers").select("*"),
         supabase.from("arl_providers").select("*"),
@@ -93,6 +101,7 @@ const Reports = () => {
       setClients(clientsRes.data ?? []);
       setCities(citiesRes.data ?? []);
       setContracts(contractsRes.data ?? []);
+      setEmployeeContracts(employeeContractsRes.data ?? []);
       setDeliveries(deliveriesRes.data ?? []);
       setEpsOptions(epsRes.data ?? []);
       setArlOptions(arlRes.data ?? []);
@@ -315,6 +324,35 @@ const Reports = () => {
     );
   };
 
+  // ============ Bulk PDF export handlers (matricial, grouped) ============
+
+  const handlePrintAllContracts = async () => {
+    setGeneratingPdf("contracts");
+    try {
+      generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile);
+    } finally {
+      setGeneratingPdf(null);
+    }
+  };
+
+  const handlePrintAllPayroll = async () => {
+    setGeneratingPdf("payroll");
+    try {
+      generateAllPayrollPdf(allEvents, employeesMap, companyProfile);
+    } finally {
+      setGeneratingPdf(null);
+    }
+  };
+
+  const handlePrintAllDeliveries = async () => {
+    setGeneratingPdf("deliveries");
+    try {
+      await generateAllDeliveriesPdf(deliveries, employeesMap, companyProfile);
+    } finally {
+      setGeneratingPdf(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -525,6 +563,59 @@ const Reports = () => {
             <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("all")}>
               <Download className="h-4 w-4" />
               Todos los empleados
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Impresión masiva matricial en PDF */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Impresión masiva (PDF)</CardTitle>
+          <CardDescription>
+            Genera un solo PDF matricial con toda la información, agrupada por cliente y por empleado.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Button
+              variant="outline"
+              className="justify-start"
+              onClick={handlePrintAllContracts}
+              disabled={generatingPdf === "contracts"}
+            >
+              {generatingPdf === "contracts" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileDown className="h-4 w-4" />
+              )}
+              Todos los contratos
+            </Button>
+            <Button
+              variant="outline"
+              className="justify-start"
+              onClick={handlePrintAllPayroll}
+              disabled={generatingPdf === "payroll"}
+            >
+              {generatingPdf === "payroll" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileDown className="h-4 w-4" />
+              )}
+              Todas las novedades
+            </Button>
+            <Button
+              variant="outline"
+              className="justify-start"
+              onClick={handlePrintAllDeliveries}
+              disabled={generatingPdf === "deliveries"}
+            >
+              {generatingPdf === "deliveries" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileDown className="h-4 w-4" />
+              )}
+              Toda la dotación
             </Button>
           </div>
         </CardContent>

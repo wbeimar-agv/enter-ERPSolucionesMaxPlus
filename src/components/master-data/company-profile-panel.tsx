@@ -139,6 +139,7 @@ export function CompanyProfilePanel() {
     logo_url: "",
     legal_rep_signature_url: "",
     company_legal_signature_url: "",
+    header_color: "#12433F",
   });
 
   const [accounts, setAccounts] = useState<CompanyBankAccount[]>([]);
@@ -173,6 +174,7 @@ export function CompanyProfilePanel() {
         logo_url: profileRes.data.logo_url ?? "",
         legal_rep_signature_url: profileRes.data.legal_rep_signature_url ?? "",
         company_legal_signature_url: profileRes.data.company_legal_signature_url ?? "",
+        header_color: profileRes.data.header_color ?? "#12433F",
       });
     }
     setAccounts(accountsRes.data ?? []);
@@ -212,6 +214,7 @@ export function CompanyProfilePanel() {
       logo_url: form.logo_url || null,
       legal_rep_signature_url: form.legal_rep_signature_url || null,
       company_legal_signature_url: form.company_legal_signature_url || null,
+      header_color: form.header_color || null,
       updated_at: new Date().toISOString(),
     };
 
@@ -374,6 +377,25 @@ export function CompanyProfilePanel() {
                   value={form.legal_rep_name}
                   onChange={(e) => setForm((f) => ({ ...f, legal_rep_name: e.target.value }))}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Color de encabezado de documentos PDF</Label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    disabled={!canManage}
+                    value={form.header_color}
+                    onChange={(e) => setForm((f) => ({ ...f, header_color: e.target.value }))}
+                    className="h-10 w-14 cursor-pointer rounded-md border border-input bg-background p-1 disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                  <div
+                    className="h-10 flex-1 rounded-md border border-border"
+                    style={{ backgroundColor: form.header_color }}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Se usa como color de fondo del encabezado en contratos, dotación, hoja de vida y reportes.
+                </p>
               </div>
             </div>
 
