@@ -31,6 +31,10 @@ export type ClientContract = Tables<"client_contracts">;
 export type ContractStatus = Tables<"client_contracts">["status"];
 export type ContractAddonOption = Tables<"contract_addon_options">;
 
+export type ContractType = Tables<"contract_types">;
+export type ContractAppliesTo = ContractType["applies_to"];
+export type EmployeeContract = Tables<"employee_contracts">;
+
 export type Department = Tables<"departments">;
 export type City = Tables<"cities">;
 export type Neighborhood = Tables<"neighborhoods">;
@@ -132,6 +136,8 @@ export const CAN_MANAGE_LOCATIONS: AppRole[] = ["admin", "director_operativo", "
 export const CAN_MANAGE_INVENTORY: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
 export const CAN_MANAGE_WAGE_RATES: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
+export const CAN_MANAGE_CONTRACT_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [

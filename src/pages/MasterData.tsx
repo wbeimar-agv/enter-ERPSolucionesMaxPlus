@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
 import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
+import { ContractTypesPanel } from "@/components/master-data/contract-types-panel";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_CONTRACTS,
@@ -130,13 +131,24 @@ const MasterData = () => {
             </TabsContent>
 
             <TabsContent value="contratos" className="pt-4">
-              <MasterCatalogPanel
-                table="contract_addon_options"
-                title="Valores agregados de contrato"
-                description="Servicios o beneficios adicionales seleccionables al crear un contrato de cliente."
-                hasCode={false}
-                allowedRoles={CAN_MANAGE_CONTRACTS}
-              />
+              <Tabs defaultValue="tipos-contrato">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="tipos-contrato">Tipos de contrato</TabsTrigger>
+                  <TabsTrigger value="valores-agregados">Valores agregados</TabsTrigger>
+                </TabsList>
+                <TabsContent value="tipos-contrato" className="pt-4">
+                  <ContractTypesPanel />
+                </TabsContent>
+                <TabsContent value="valores-agregados" className="pt-4">
+                  <MasterCatalogPanel
+                    table="contract_addon_options"
+                    title="Valores agregados de contrato"
+                    description="Servicios o beneficios adicionales seleccionables al crear un contrato de cliente."
+                    hasCode={false}
+                    allowedRoles={CAN_MANAGE_CONTRACTS}
+                  />
+                </TabsContent>
+              </Tabs>
             </TabsContent>
 
             <TabsContent value="inventario" className="pt-4">

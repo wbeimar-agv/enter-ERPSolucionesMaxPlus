@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -24,16 +25,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Plus } from "lucide-react";
+import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
+import { Loader2, Plus, PenLine, CheckCircle2 } from "lucide-react";
 import {
   DAYS_OF_WEEK,
   SPECIALTY_LABELS,
   type Client,
   type ClientContract,
   type ContractAddonOption,
+  type ContractType,
 } from "@/lib/types";
 
 const schema = z.object({
+  contract_type_id: z.string().optional(),
   contract_number: z.string().optional(),
   service_type: z.enum(["aseo", "mantenimiento", "limpieza", "jardineria", "plomeria", "locativo_varios", "otro"]),
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
@@ -58,6 +62,8 @@ interface ContractFormDialogProps {
   onSaved: () => void;
 }
 
+const NONE = "none";
+
 export function ContractFormDialog({ open, onOpenChange, client, contract, onSaved }: ContractFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
@@ -65,11 +71,19 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [newAddonName, setNewAddonName] = useState("");
   const [creatingAddon, setCreatingAddon] = useState(false);
+  const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
+  const [signDialogOpen, setSignDialogOpen] = useState(false);
+  const [currentContract, setCurrentContract] = useState<ClientContract | null | undefined>(contract);
   const isEdit = !!contract;
+
+  useEffect(() => {
+    setCurrentContract(contract);
+  }, [contract]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     values: {
+      contract_type_id: contract?.contract_type_id ?? "",
       contract_number: contract?.contract_number ?? "",
       service_type: contract?.service_type ?? "otro",
       start_date: contract?.start_date ?? "",
@@ -101,6 +115,13 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   useEffect(() => {
     if (!open) return;
     fetchAddonOptions();
+    supabase
+      .from("contract_types")
+      .select("*")
+      .eq("status", "activo")
+      .eq("applies_to", "cliente")
+      .order("name")
+      .then(({ data }) => setContractTypes(data ?? []));
     if (contract) {
       supabase
         .from("contract_addons")
@@ -112,6 +133,17 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, contract?.id]);
+
+  const selectedTypeId = form.watch("contract_type_id");
+  const selectedType = contractTypes.find((t) => t.id === selectedTypeId);
+  // With no type selected, show every scope field as before (non-breaking default behavior).
+  const scope = selectedType ?? {
+    requires_staff_count: true,
+    requires_shift_times: true,
+    requires_days_of_week: true,
+    requires_monthly_rate: true,
+    requires_billing_terms: true,
+  };
 
   const toggleDay = (day: string) => {
     setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
@@ -144,23 +176,24 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     setSubmitting(true);
     const payload = {
       client_id: client.id,
+      contract_type_id: values.contract_type_id || null,
       contract_number: values.contract_number || null,
       service_type: values.service_type,
       start_date: values.start_date,
       end_date: values.end_date || null,
-      staff_count: values.staff_count ? Number(values.staff_count) : null,
-      shift_start_time: values.shift_start_time || null,
-      shift_end_time: values.shift_end_time || null,
-      days_of_week: selectedDays,
-      monthly_rate: values.monthly_rate ? Number(values.monthly_rate) : null,
-      billing_terms: values.billing_terms || null,
+      staff_count: scope.requires_staff_count && values.staff_count ? Number(values.staff_count) : null,
+      shift_start_time: scope.requires_shift_times ? values.shift_start_time || null : null,
+      shift_end_time: scope.requires_shift_times ? values.shift_end_time || null : null,
+      days_of_week: scope.requires_days_of_week ? selectedDays : [],
+      monthly_rate: scope.requires_monthly_rate && values.monthly_rate ? Number(values.monthly_rate) : null,
+      billing_terms: scope.requires_billing_terms ? values.billing_terms || null : null,
       status: values.status,
       notes: values.notes || null,
       custom_clause_text: values.custom_clause_text || null,
     };
 
-    const { data: savedContract, error } = isEdit
-      ? await supabase.from("client_contracts").update(payload).eq("id", contract!.id).select().single()
+    const { data: savedContract, error } = currentContract
+      ? await supabase.from("client_contracts").update(payload).eq("id", currentContract.id).select().single()
       : await supabase.from("client_contracts").insert(payload).select().single();
 
     if (error || !savedContract) {
@@ -177,11 +210,19 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
         .insert(selectedAddons.map((addon_id) => ({ contract_id: savedContract.id, addon_id })));
     }
 
+    const wasNew = !currentContract;
     setSubmitting(false);
-    toast.success(isEdit ? "Contrato actualizado" : "Contrato creado");
-    onOpenChange(false);
+    setCurrentContract(savedContract);
+    toast.success(wasNew ? "Contrato creado" : "Contrato actualizado");
     onSaved();
+    if (wasNew) {
+      // Keep the dialog open right after creation so the user can immediately sign it if desired.
+      return;
+    }
+    onOpenChange(false);
   };
+
+  const isSigned = !!currentContract?.company_rep_signature_data || !!currentContract?.counterpart_signature_data;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -195,6 +236,25 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2 sm:col-span-2">
+              <Label>Tipo de contrato</Label>
+              <Select
+                value={form.watch("contract_type_id") || NONE}
+                onValueChange={(v) => form.setValue("contract_type_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el tipo de contrato" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir (mostrar todos los campos)</SelectItem>
+                  {contractTypes.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="contract_number">Número de contrato</Label>
               <Input id="contract_number" {...form.register("contract_number")} />
@@ -228,22 +288,30 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               <Label htmlFor="end_date">Fecha fin</Label>
               <Input id="end_date" type="date" {...form.register("end_date")} />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="staff_count">Cantidad de personal pactado</Label>
-              <Input id="staff_count" type="number" min="0" {...form.register("staff_count")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="monthly_rate">Tarifa mensual (COP)</Label>
-              <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="shift_start_time">Hora inicio turno</Label>
-              <Input id="shift_start_time" type="time" {...form.register("shift_start_time")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="shift_end_time">Hora fin turno</Label>
-              <Input id="shift_end_time" type="time" {...form.register("shift_end_time")} />
-            </div>
+            {scope.requires_staff_count && (
+              <div className="space-y-2">
+                <Label htmlFor="staff_count">Cantidad de personal pactado</Label>
+                <Input id="staff_count" type="number" min="0" {...form.register("staff_count")} />
+              </div>
+            )}
+            {scope.requires_monthly_rate && (
+              <div className="space-y-2">
+                <Label htmlFor="monthly_rate">Tarifa mensual (COP)</Label>
+                <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
+              </div>
+            )}
+            {scope.requires_shift_times && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="shift_start_time">Hora inicio turno</Label>
+                  <Input id="shift_start_time" type="time" {...form.register("shift_start_time")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shift_end_time">Hora fin turno</Label>
+                  <Input id="shift_end_time" type="time" {...form.register("shift_end_time")} />
+                </div>
+              </>
+            )}
             <div className="space-y-2">
               <Label>Estado</Label>
               <Select
@@ -261,20 +329,23 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               </Select>
             </div>
           </div>
-          <div className="space-y-2">
-            <Label>Días de la semana pactados</Label>
-            <div className="flex flex-wrap gap-3">
-              {DAYS_OF_WEEK.map((day) => (
-                <label key={day.value} className="flex items-center gap-1.5 text-sm">
-                  <Checkbox
-                    checked={selectedDays.includes(day.value)}
-                    onCheckedChange={() => toggleDay(day.value)}
-                  />
-                  {day.label}
-                </label>
-              ))}
+
+          {scope.requires_days_of_week && (
+            <div className="space-y-2">
+              <Label>Días de la semana pactados</Label>
+              <div className="flex flex-wrap gap-3">
+                {DAYS_OF_WEEK.map((day) => (
+                  <label key={day.value} className="flex items-center gap-1.5 text-sm">
+                    <Checkbox
+                      checked={selectedDays.includes(day.value)}
+                      onCheckedChange={() => toggleDay(day.value)}
+                    />
+                    {day.label}
+                  </label>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="space-y-2 rounded-lg border border-border p-3">
             <Label>Valores agregados</Label>
@@ -313,10 +384,12 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="billing_terms">Condiciones de facturación</Label>
-            <Textarea id="billing_terms" rows={2} {...form.register("billing_terms")} />
-          </div>
+          {scope.requires_billing_terms && (
+            <div className="space-y-2">
+              <Label htmlFor="billing_terms">Condiciones de facturación</Label>
+              <Textarea id="billing_terms" rows={2} {...form.register("billing_terms")} />
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="custom_clause_text">Cláusulas particulares / texto parametrizado</Label>
             <Textarea
@@ -330,17 +403,57 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
             <Label htmlFor="notes">Notas</Label>
             <Textarea id="notes" rows={2} {...form.register("notes")} />
           </div>
+
+          {currentContract && (
+            <div className="flex items-center justify-between rounded-lg border border-border p-3">
+              <div className="flex items-center gap-2 text-sm">
+                <PenLine className="h-4 w-4 text-muted-foreground" />
+                <span>Firmas del contrato</span>
+                {isSigned && (
+                  <Badge variant="success">
+                    <CheckCircle2 className="mr-1 h-3 w-3" />
+                    Firmado
+                  </Badge>
+                )}
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={() => setSignDialogOpen(true)}>
+                <PenLine className="h-3.5 w-3.5" />
+                {isSigned ? "Ver / actualizar firmas" : "Firmar contrato"}
+              </Button>
+            </div>
+          )}
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
+              {currentContract ? "Cerrar" : "Cancelar"}
             </Button>
             <Button type="submit" disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isEdit ? "Guardar cambios" : "Crear contrato"}
+              {currentContract ? "Guardar cambios" : "Crear contrato"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
+
+      <SignContractDialog
+        open={signDialogOpen}
+        onOpenChange={setSignDialogOpen}
+        table="client_contracts"
+        contractId={currentContract?.id ?? null}
+        counterpartLabel="Cliente"
+        defaultCounterpartName={client?.contact_name ?? ""}
+        onSigned={() => {
+          onSaved();
+          if (currentContract) {
+            supabase
+              .from("client_contracts")
+              .select("*")
+              .eq("id", currentContract.id)
+              .single()
+              .then(({ data }) => data && setCurrentContract(data));
+          }
+        }}
+      />
     </Dialog>
   );
 }

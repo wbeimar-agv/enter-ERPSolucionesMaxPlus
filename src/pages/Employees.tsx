@@ -45,26 +45,42 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
+import { generateEmployeeFullRecordPdf } from "@/lib/pdf";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
   CAN_MANAGE_EMPLOYEES,
   SPECIALTY_LABELS,
+  type ArlProvider,
+  type Assignment,
+  type Client,
   type Employee,
+  type EmployeeContract,
   type EmployeeSpecialty,
+  type EpsProvider,
+  type Memo,
+  type PayrollEvent,
+  type PensionFund,
+  type SeveranceFund,
+  type UniformDelivery,
+  type WellnessFund,
 } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
-import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer } from "lucide-react";
 
 const Employees = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [specialtyFilter, setSpecialtyFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [accessTarget, setAccessTarget] = useState<Employee | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
+  const [printingAll, setPrintingAll] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
 
@@ -93,9 +109,10 @@ const Employees = () => {
         emp.full_name.toLowerCase().includes(search.toLowerCase()) ||
         emp.document_id.toLowerCase().includes(search.toLowerCase());
       const matchesSpecialty = specialtyFilter === "all" || emp.specialty === specialtyFilter;
-      return matchesSearch && matchesSpecialty;
+      const matchesStatus = statusFilter === "all" || emp.status === statusFilter;
+      return matchesSearch && matchesSpecialty && matchesStatus;
     });
-  }, [employees, search, specialtyFilter]);
+  }, [employees, search, specialtyFilter, statusFilter]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -109,6 +126,55 @@ const Employees = () => {
     setDeleteTarget(null);
   };
 
+  const handlePrintFilteredRecords = async () => {
+    if (filtered.length === 0) return;
+    setPrintingAll(true);
+    try {
+      const [clientsRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes] = await Promise.all([
+        supabase.from("clients").select("*"),
+        supabase.from("eps_providers").select("*"),
+        supabase.from("arl_providers").select("*"),
+        supabase.from("pension_funds").select("*"),
+        supabase.from("severance_funds").select("*"),
+        supabase.from("wellness_funds").select("*"),
+      ]);
+      const clientsMap = new Map((clientsRes.data ?? []).map((c: Client) => [c.id, c]));
+      const epsMap = new Map((epsRes.data ?? []).map((o: EpsProvider) => [o.id, o.name]));
+      const arlMap = new Map((arlRes.data ?? []).map((o: ArlProvider) => [o.id, o.name]));
+      const pensionMap = new Map((pensionRes.data ?? []).map((o: PensionFund) => [o.id, o.name]));
+      const severanceMap = new Map((severanceRes.data ?? []).map((o: SeveranceFund) => [o.id, o.name]));
+      const wellnessMap = new Map((wellnessRes.data ?? []).map((o: WellnessFund) => [o.id, o.name]));
+
+      for (const emp of filtered) {
+        const [assignmentsRes, payrollRes, deliveriesRes, memosRes, contractsRes] = await Promise.all([
+          supabase.from("assignments").select("*").eq("employee_id", emp.id),
+          supabase.from("payroll_events").select("*").eq("employee_id", emp.id),
+          supabase.from("uniform_deliveries").select("*").eq("employee_id", emp.id),
+          supabase.from("memos").select("*").eq("employee_id", emp.id),
+          supabase.from("employee_contracts").select("*").eq("employee_id", emp.id),
+        ]);
+        await generateEmployeeFullRecordPdf({
+          employee: emp,
+          assignments: (assignmentsRes.data ?? []) as Assignment[],
+          payrollEvents: (payrollRes.data ?? []) as PayrollEvent[],
+          deliveries: (deliveriesRes.data ?? []) as UniformDelivery[],
+          memos: (memosRes.data ?? []) as Memo[],
+          contracts: (contractsRes.data ?? []) as EmployeeContract[],
+          clientsMap,
+          epsMap,
+          arlMap,
+          pensionMap,
+          severanceMap,
+          wellnessMap,
+          company: companyProfile,
+        });
+      }
+      toast.success(`Se generaron ${filtered.length} hojas de vida en PDF`);
+    } finally {
+      setPrintingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -119,15 +185,21 @@ const Employees = () => {
           </p>
         </div>
         {canManage && (
-          <Button
-            onClick={() => {
-              setEditingEmployee(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo empleado
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handlePrintFilteredRecords} disabled={printingAll || filtered.length === 0}>
+              {printingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+              Imprimir hojas de vida ({filtered.length})
+            </Button>
+            <Button
+              onClick={() => {
+                setEditingEmployee(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo empleado
+            </Button>
+          </div>
         )}
       </div>
 
@@ -148,6 +220,16 @@ const Employees = () => {
                   className="w-full pl-8 sm:w-64"
                 />
               </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full sm:w-40">
+                  <SelectValue placeholder="Estado" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Activos y retirados</SelectItem>
+                  <SelectItem value="activo">Solo activos</SelectItem>
+                  <SelectItem value="inactivo">Solo retirados</SelectItem>
+                </SelectContent>
+              </Select>
               <Select value={specialtyFilter} onValueChange={setSpecialtyFilter}>
                 <SelectTrigger className="w-full sm:w-48">
                   <SelectValue placeholder="Especialidad" />

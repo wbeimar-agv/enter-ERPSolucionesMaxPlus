@@ -3558,7 +3558,14 @@ export type Database = {
           billing_terms: string | null
           client_id: string
           company_id: string
+          company_rep_signature_data: string | null
+          company_rep_signed_at: string | null
+          company_rep_signed_by_name: string | null
           contract_number: string | null
+          contract_type_id: string | null
+          counterpart_signature_data: string | null
+          counterpart_signed_at: string | null
+          counterpart_signed_by_name: string | null
           created_at: string
           custom_clause_text: string | null
           days_of_week: string[]
@@ -3577,7 +3584,14 @@ export type Database = {
           billing_terms?: string | null
           client_id: string
           company_id?: string
+          company_rep_signature_data?: string | null
+          company_rep_signed_at?: string | null
+          company_rep_signed_by_name?: string | null
           contract_number?: string | null
+          contract_type_id?: string | null
+          counterpart_signature_data?: string | null
+          counterpart_signed_at?: string | null
+          counterpart_signed_by_name?: string | null
           created_at?: string
           custom_clause_text?: string | null
           days_of_week?: string[]
@@ -3596,7 +3610,14 @@ export type Database = {
           billing_terms?: string | null
           client_id?: string
           company_id?: string
+          company_rep_signature_data?: string | null
+          company_rep_signed_at?: string | null
+          company_rep_signed_by_name?: string | null
           contract_number?: string | null
+          contract_type_id?: string | null
+          counterpart_signature_data?: string | null
+          counterpart_signed_at?: string | null
+          counterpart_signed_by_name?: string | null
           created_at?: string
           custom_clause_text?: string | null
           days_of_week?: string[]
@@ -3622,6 +3643,12 @@ export type Database = {
             foreignKeyName: "client_contracts_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_contracts_contract_type_id_fkey"
+            columns: ["contract_type_id"]
+            referencedRelation: "contract_types"
             referencedColumns: ["id"]
           },
         ]
@@ -3956,6 +3983,55 @@ export type Database = {
           },
         ]
       }
+      contract_types: {
+        Row: {
+          applies_to: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          requires_billing_terms: boolean
+          requires_days_of_week: boolean
+          requires_monthly_rate: boolean
+          requires_shift_times: boolean
+          requires_staff_count: boolean
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          applies_to?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          requires_billing_terms?: boolean
+          requires_days_of_week?: boolean
+          requires_monthly_rate?: boolean
+          requires_shift_times?: boolean
+          requires_staff_count?: boolean
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          applies_to?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          requires_billing_terms?: boolean
+          requires_days_of_week?: boolean
+          requires_monthly_rate?: boolean
+          requires_shift_times?: boolean
+          requires_staff_count?: boolean
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       departments: {
         Row: {
           company_id: string
@@ -3983,6 +4059,103 @@ export type Database = {
             foreignKeyName: "departments_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_contracts: {
+        Row: {
+          billing_terms: string | null
+          company_id: string
+          company_rep_signature_data: string | null
+          company_rep_signed_at: string | null
+          company_rep_signed_by_name: string | null
+          contract_number: string | null
+          contract_type_id: string | null
+          counterpart_signature_data: string | null
+          counterpart_signed_at: string | null
+          counterpart_signed_by_name: string | null
+          created_at: string
+          custom_clause_text: string | null
+          days_of_week: string[]
+          employee_id: string
+          end_date: string | null
+          id: string
+          monthly_rate: number | null
+          notes: string | null
+          position_title: string | null
+          shift_end_time: string | null
+          shift_start_time: string | null
+          start_date: string
+          status: Database["public"]["Enums"]["contract_status"]
+        }
+        Insert: {
+          billing_terms?: string | null
+          company_id?: string
+          company_rep_signature_data?: string | null
+          company_rep_signed_at?: string | null
+          company_rep_signed_by_name?: string | null
+          contract_number?: string | null
+          contract_type_id?: string | null
+          counterpart_signature_data?: string | null
+          counterpart_signed_at?: string | null
+          counterpart_signed_by_name?: string | null
+          created_at?: string
+          custom_clause_text?: string | null
+          days_of_week?: string[]
+          employee_id: string
+          end_date?: string | null
+          id?: string
+          monthly_rate?: number | null
+          notes?: string | null
+          position_title?: string | null
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          start_date: string
+          status?: Database["public"]["Enums"]["contract_status"]
+        }
+        Update: {
+          billing_terms?: string | null
+          company_id?: string
+          company_rep_signature_data?: string | null
+          company_rep_signed_at?: string | null
+          company_rep_signed_by_name?: string | null
+          contract_number?: string | null
+          contract_type_id?: string | null
+          counterpart_signature_data?: string | null
+          counterpart_signed_at?: string | null
+          counterpart_signed_by_name?: string | null
+          created_at?: string
+          custom_clause_text?: string | null
+          days_of_week?: string[]
+          employee_id?: string
+          end_date?: string | null
+          id?: string
+          monthly_rate?: number | null
+          notes?: string | null
+          position_title?: string | null
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          start_date?: string
+          status?: Database["public"]["Enums"]["contract_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_contracts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_contracts_contract_type_id_fkey"
+            columns: ["contract_type_id"]
+            referencedRelation: "contract_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_contracts_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
             referencedColumns: ["id"]
           },
         ]

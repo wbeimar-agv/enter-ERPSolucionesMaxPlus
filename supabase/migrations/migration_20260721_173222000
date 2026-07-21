@@ -1,0 +1,118 @@
+-- ============================================================
+-- PART A: CONTRACT TYPES (master data) — applies to employee or client, defines scope fields
+-- ============================================================
+create table public.contract_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  applies_to text not null default 'cliente' check (applies_to in ('empleado', 'cliente')),
+  requires_staff_count boolean not null default true,
+  requires_shift_times boolean not null default true,
+  requires_days_of_week boolean not null default true,
+  requires_monthly_rate boolean not null default true,
+  requires_billing_terms boolean not null default true,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+create trigger trg_set_company_id before insert or update on public.contract_types for each row execute function public.set_company_id();
+
+alter table public.contract_types enable row level security;
+create policy "contract_types_select_company" on public.contract_types for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy "contract_types_write_admin_do_rrhh" on public.contract_types for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- ============================================================
+-- PART B: client_contracts — link to contract_type + signature fields
+-- ============================================================
+alter table public.client_contracts add column contract_type_id uuid references public.contract_types(id) on delete set null;
+alter table public.client_contracts add column company_rep_signature_data text;
+alter table public.client_contracts add column company_rep_signed_by_name text;
+alter table public.client_contracts add column company_rep_signed_at timestamptz;
+alter table public.client_contracts add column counterpart_signature_data text;
+alter table public.client_contracts add column counterpart_signed_by_name text;
+alter table public.client_contracts add column counterpart_signed_at timestamptz;
+
+-- ============================================================
+-- PART C: employee_contracts (same "scope fields" as client_contracts, adapted to an employee)
+-- ============================================================
+create table public.employee_contracts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  contract_type_id uuid references public.contract_types(id) on delete set null,
+  contract_number text,
+  position_title text,
+  start_date date not null,
+  end_date date,
+  monthly_rate numeric,
+  shift_start_time time,
+  shift_end_time time,
+  days_of_week text[] not null default '{}',
+  billing_terms text,
+  custom_clause_text text,
+  status public.contract_status not null default 'vigente',
+  notes text,
+  company_rep_signature_data text,
+  company_rep_signed_by_name text,
+  company_rep_signed_at timestamptz,
+  counterpart_signature_data text,
+  counterpart_signed_by_name text,
+  counterpart_signed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.employee_contracts for each row execute function public.set_company_id();
+
+alter table public.employee_contracts enable row level security;
+create policy "employee_contracts_select_staff_or_self" on public.employee_contracts for select using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+);
+create policy "employee_contracts_write_admin_rrhh" on public.employee_contracts for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+-- Allow the employee to sign their own contract (update only the counterpart signature fields is
+-- enforced at the application layer; RLS grants row-level access, column-level trust is via app).
+create policy "employee_contracts_self_sign" on public.employee_contracts for update using (
+  employee_id = public.get_current_employee_id(auth.uid())
+) with check (
+  employee_id = public.get_current_employee_id(auth.uid())
+);
+
+-- ============================================================
+-- PART D: seed example contract types
+-- ============================================================
+do $$
+declare
+  comp record;
+begin
+  for comp in select id from public.companies loop
+    insert into public.contract_types (company_id, name, applies_to, requires_staff_count, requires_shift_times, requires_days_of_week, requires_monthly_rate, requires_billing_terms) values
+      (comp.id, 'Contrato de prestación de servicios', 'cliente', true, true, true, true, true),
+      (comp.id, 'Contrato laboral a término indefinido', 'empleado', false, true, true, true, false),
+      (comp.id, 'Contrato laboral a término fijo', 'empleado', false, true, true, true, false)
+    on conflict (company_id, name) do nothing;
+  end loop;
+end $$;
+
+create or replace function public.seed_company_contract_types()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.contract_types (company_id, name, applies_to, requires_staff_count, requires_shift_times, requires_days_of_week, requires_monthly_rate, requires_billing_terms) values
+    (new.id, 'Contrato de prestación de servicios', 'cliente', true, true, true, true, true),
+    (new.id, 'Contrato laboral a término indefinido', 'empleado', false, true, true, true, false),
+    (new.id, 'Contrato laboral a término fijo', 'empleado', false, true, true, true, false);
+  return new;
+end;
+$$;
+
+create trigger trg_seed_company_contract_types
+  after insert on public.companies
+  for each row execute function public.seed_company_contract_types();

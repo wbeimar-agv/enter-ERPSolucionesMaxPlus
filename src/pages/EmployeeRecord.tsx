@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
+import { generateEmployeeFullRecordPdf } from "@/lib/pdf";
 import {
   ArrowLeft,
   Loader2,
@@ -21,20 +25,32 @@ import {
   Phone,
   IdCard,
   CalendarDays,
+  Download,
+  Plus,
+  PenLine,
+  CheckCircle2,
 } from "lucide-react";
 import {
+  CAN_MANAGE_EMPLOYEE_CONTRACTS,
+  CONTRACT_STATUS_LABELS,
   DAYS_OF_WEEK,
   DELIVERY_STATUS_LABELS,
   MEMO_STATUS_LABELS,
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
   SPECIALTY_LABELS,
+  type ArlProvider,
   type Assignment,
   type Client,
   type Employee,
+  type EmployeeContract,
+  type EpsProvider,
   type Memo,
   type PayrollEvent,
+  type PensionFund,
+  type SeveranceFund,
   type UniformDelivery,
+  type WellnessFund,
 } from "@/lib/types";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
@@ -42,6 +58,8 @@ const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?
 const EmployeeRecord = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -49,35 +67,102 @@ const EmployeeRecord = () => {
   const [payrollEvents, setPayrollEvents] = useState<PayrollEvent[]>([]);
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [memos, setMemos] = useState<Memo[]>([]);
+  const [contracts, setContracts] = useState<EmployeeContract[]>([]);
+  const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
+  const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
+  const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
+  const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
+  const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
+  const [contractFormOpen, setContractFormOpen] = useState(false);
+  const [editingContract, setEditingContract] = useState<EmployeeContract | null>(null);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+
+  const canManageContracts = profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false;
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+  const epsMap = useMemo(() => new Map(epsOptions.map((o) => [o.id, o.name])), [epsOptions]);
+  const arlMap = useMemo(() => new Map(arlOptions.map((o) => [o.id, o.name])), [arlOptions]);
+  const pensionMap = useMemo(() => new Map(pensionOptions.map((o) => [o.id, o.name])), [pensionOptions]);
+  const severanceMap = useMemo(() => new Map(severanceOptions.map((o) => [o.id, o.name])), [severanceOptions]);
+  const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
+
+  const load = async () => {
+    if (!id) return;
+    setLoading(true);
+    const [
+      empRes,
+      assignmentsRes,
+      clientsRes,
+      payrollRes,
+      deliveriesRes,
+      memosRes,
+      contractsRes,
+      epsRes,
+      arlRes,
+      pensionRes,
+      severanceRes,
+      wellnessRes,
+    ] = await Promise.all([
+      supabase.from("employees").select("*").eq("id", id).maybeSingle(),
+      supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
+      supabase.from("clients").select("*"),
+      supabase.from("payroll_events").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
+      supabase.from("uniform_deliveries").select("*").eq("employee_id", id).order("scheduled_date", { ascending: false }),
+      supabase.from("memos").select("*").eq("employee_id", id).order("issued_at", { ascending: false }),
+      supabase.from("employee_contracts").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
+      supabase.from("eps_providers").select("*"),
+      supabase.from("arl_providers").select("*"),
+      supabase.from("pension_funds").select("*"),
+      supabase.from("severance_funds").select("*"),
+      supabase.from("wellness_funds").select("*"),
+    ]);
+    if (empRes.error || !empRes.data) {
+      toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
+    } else {
+      setEmployee(empRes.data);
+    }
+    setAssignments(assignmentsRes.data ?? []);
+    setClients(clientsRes.data ?? []);
+    setPayrollEvents(payrollRes.data ?? []);
+    setDeliveries(deliveriesRes.data ?? []);
+    setMemos(memosRes.data ?? []);
+    setContracts(contractsRes.data ?? []);
+    setEpsOptions(epsRes.data ?? []);
+    setArlOptions(arlRes.data ?? []);
+    setPensionOptions(pensionRes.data ?? []);
+    setSeveranceOptions(severanceRes.data ?? []);
+    setWellnessOptions(wellnessRes.data ?? []);
+    setLoading(false);
+  };
 
   useEffect(() => {
-    if (!id) return;
-    const load = async () => {
-      setLoading(true);
-      const [empRes, assignmentsRes, clientsRes, payrollRes, deliveriesRes, memosRes] = await Promise.all([
-        supabase.from("employees").select("*").eq("id", id).maybeSingle(),
-        supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
-        supabase.from("clients").select("*"),
-        supabase.from("payroll_events").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
-        supabase.from("uniform_deliveries").select("*").eq("employee_id", id).order("scheduled_date", { ascending: false }),
-        supabase.from("memos").select("*").eq("employee_id", id).order("issued_at", { ascending: false }),
-      ]);
-      if (empRes.error || !empRes.data) {
-        toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
-      } else {
-        setEmployee(empRes.data);
-      }
-      setAssignments(assignmentsRes.data ?? []);
-      setClients(clientsRes.data ?? []);
-      setPayrollEvents(payrollRes.data ?? []);
-      setDeliveries(deliveriesRes.data ?? []);
-      setMemos(memosRes.data ?? []);
-      setLoading(false);
-    };
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const handleDownloadRecord = async () => {
+    if (!employee) return;
+    setGeneratingPdf(true);
+    try {
+      await generateEmployeeFullRecordPdf({
+        employee,
+        assignments,
+        payrollEvents,
+        deliveries,
+        memos,
+        contracts,
+        clientsMap,
+        epsMap,
+        arlMap,
+        pensionMap,
+        severanceMap,
+        wellnessMap,
+        company: companyProfile,
+      });
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -97,10 +182,16 @@ const EmployeeRecord = () => {
 
   return (
     <div className="space-y-6">
-      <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/empleados")}>
-        <ArrowLeft className="h-4 w-4" />
-        Volver a empleados
-      </Button>
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/empleados")}>
+          <ArrowLeft className="h-4 w-4" />
+          Volver a empleados
+        </Button>
+        <Button size="sm" variant="outline" onClick={handleDownloadRecord} disabled={generatingPdf}>
+          {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          Descargar hoja de vida (PDF)
+        </Button>
+      </div>
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -138,6 +229,7 @@ const EmployeeRecord = () => {
               <TabsTrigger value="payroll">Novedades</TabsTrigger>
               <TabsTrigger value="uniforms">Dotación</TabsTrigger>
               <TabsTrigger value="memos">Memorandos</TabsTrigger>
+              <TabsTrigger value="contracts">Contratos</TabsTrigger>
             </TabsList>
 
             <TabsContent value="assignments" className="pt-4">
@@ -281,9 +373,84 @@ const EmployeeRecord = () => {
                 </Table>
               )}
             </TabsContent>
+
+            <TabsContent value="contracts" className="pt-4">
+              <div className="mb-3 flex justify-end">
+                {canManageContracts && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setEditingContract(null);
+                      setContractFormOpen(true);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Nuevo contrato
+                  </Button>
+                )}
+              </div>
+              {contracts.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin contratos registrados.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>N.º contrato</TableHead>
+                      <TableHead>Cargo</TableHead>
+                      <TableHead>Vigencia</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead>Firmado</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {contracts.map((c) => (
+                      <TableRow
+                        key={c.id}
+                        className="cursor-pointer"
+                        onClick={() => {
+                          setEditingContract(c);
+                          setContractFormOpen(true);
+                        }}
+                      >
+                        <TableCell className="font-medium">{c.contract_number || "Sin número"}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{c.position_title ?? "—"}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {c.start_date} {c.end_date ? `→ ${c.end_date}` : ""}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={c.status === "vigente" ? "success" : "secondary"}>
+                            {CONTRACT_STATUS_LABELS[c.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {c.company_rep_signature_data || c.counterpart_signature_data ? (
+                            <Badge variant="success">
+                              <CheckCircle2 className="mr-1 h-3 w-3" />
+                              Firmado
+                            </Badge>
+                          ) : (
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                              <PenLine className="h-3 w-3" /> Pendiente
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
           </Tabs>
         </CardContent>
       </Card>
+
+      <EmployeeContractFormDialog
+        open={contractFormOpen}
+        onOpenChange={setContractFormOpen}
+        employee={employee}
+        contract={editingContract}
+        onSaved={load}
+      />
     </div>
   );
 };

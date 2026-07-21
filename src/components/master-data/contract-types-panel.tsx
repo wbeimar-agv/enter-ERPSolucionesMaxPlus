@@ -1,0 +1,290 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { CAN_MANAGE_CONTRACT_TYPES, type ContractAppliesTo, type ContractType } from "@/lib/types";
+import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+
+const EMPTY_SCOPE = {
+  requires_staff_count: true,
+  requires_shift_times: true,
+  requires_days_of_week: true,
+  requires_monthly_rate: true,
+  requires_billing_terms: true,
+};
+
+export function ContractTypesPanel() {
+  const { profile } = useAuth();
+  const [types, setTypes] = useState<ContractType[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<ContractType | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ContractType | null>(null);
+
+  const [name, setName] = useState("");
+  const [appliesTo, setAppliesTo] = useState<ContractAppliesTo>("cliente");
+  const [scope, setScope] = useState(EMPTY_SCOPE);
+  const [status, setStatus] = useState<"activo" | "inactivo">("activo");
+  const [submitting, setSubmitting] = useState(false);
+
+  const canManage = profile ? CAN_MANAGE_CONTRACT_TYPES.includes(profile.role) : false;
+
+  const fetchTypes = async () => {
+    setLoading(true);
+    const { data, error } = await supabase.from("contract_types").select("*").order("name");
+    if (error) {
+      toast.error("No se pudieron cargar los tipos de contrato", { description: error.message });
+    } else {
+      setTypes(data ?? []);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchTypes();
+  }, []);
+
+  const openCreate = () => {
+    setEditing(null);
+    setName("");
+    setAppliesTo("cliente");
+    setScope(EMPTY_SCOPE);
+    setStatus("activo");
+    setFormOpen(true);
+  };
+
+  const openEdit = (type: ContractType) => {
+    setEditing(type);
+    setName(type.name);
+    setAppliesTo(type.applies_to);
+    setScope({
+      requires_staff_count: type.requires_staff_count,
+      requires_shift_times: type.requires_shift_times,
+      requires_days_of_week: type.requires_days_of_week,
+      requires_monthly_rate: type.requires_monthly_rate,
+      requires_billing_terms: type.requires_billing_terms,
+    });
+    setStatus(type.status);
+    setFormOpen(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    const payload = { name, applies_to: appliesTo, status, ...scope };
+    const { error } = editing
+      ? await supabase.from("contract_types").update(payload).eq("id", editing.id)
+      : await supabase.from("contract_types").insert(payload);
+    setSubmitting(false);
+    if (error) {
+      toast.error("No se pudo guardar el tipo de contrato", { description: error.message });
+      return;
+    }
+    toast.success(editing ? "Tipo de contrato actualizado" : "Tipo de contrato creado");
+    setFormOpen(false);
+    fetchTypes();
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const { error } = await supabase.from("contract_types").delete().eq("id", deleteTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar", { description: error.message });
+    } else {
+      toast.success("Tipo de contrato eliminado");
+      fetchTypes();
+    }
+    setDeleteTarget(null);
+  };
+
+  const scopeFields: { key: keyof typeof EMPTY_SCOPE; label: string }[] = [
+    { key: "requires_staff_count", label: "Cantidad de personal pactado" },
+    { key: "requires_shift_times", label: "Horario (hora inicio/fin)" },
+    { key: "requires_days_of_week", label: "Días de la semana" },
+    { key: "requires_monthly_rate", label: "Tarifa / salario mensual" },
+    { key: "requires_billing_terms", label: "Condiciones de facturación" },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <p className="text-sm text-muted-foreground">
+          Define los tipos de contrato disponibles y a quién aplican (cliente o empleado). Cada tipo
+          controla qué campos de alcance se piden al crear el contrato.
+        </p>
+        {canManage && (
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Nuevo tipo
+          </Button>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        </div>
+      ) : types.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">No hay tipos de contrato registrados.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nombre</TableHead>
+              <TableHead>Aplica a</TableHead>
+              <TableHead>Estado</TableHead>
+              {canManage && <TableHead className="w-20" />}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {types.map((type) => (
+              <TableRow key={type.id}>
+                <TableCell className="font-medium">{type.name}</TableCell>
+                <TableCell>
+                  <Badge variant="secondary">{type.applies_to === "cliente" ? "Cliente" : "Empleado"}</Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={type.status === "activo" ? "success" : "secondary"}>
+                    {type.status === "activo" ? "Activo" : "Inactivo"}
+                  </Badge>
+                </TableCell>
+                {canManage && (
+                  <TableCell>
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(type)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        onClick={() => setDeleteTarget(type)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Editar tipo de contrato" : "Nuevo tipo de contrato"}</DialogTitle>
+            <DialogDescription>
+              Los campos marcados abajo serán obligatorios/visibles al crear un contrato de este tipo.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="contract-type-name">Nombre</Label>
+              <Input id="contract-type-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Aplica a</Label>
+              <Select value={appliesTo} onValueChange={(v) => setAppliesTo(v as ContractAppliesTo)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cliente">Contrato con clientes</SelectItem>
+                  <SelectItem value="empleado">Contrato de empleados</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <Label>Campos de alcance requeridos</Label>
+              <div className="space-y-2 pt-1">
+                {scopeFields.map((field) => (
+                  <label key={field.key} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={scope[field.key]}
+                      onCheckedChange={(checked) =>
+                        setScope((s) => ({ ...s, [field.key]: !!checked }))
+                      }
+                    />
+                    {field.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="contract-type-status">Activo</Label>
+              <input
+                id="contract-type-status"
+                type="checkbox"
+                checked={status === "activo"}
+                onChange={(e) => setStatus(e.target.checked ? "activo" : "inactivo")}
+                className="h-4 w-4 accent-primary"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Guardar
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar tipo de contrato?</AlertDialogTitle>
+            <AlertDialogDescription>Se eliminará "{deleteTarget?.name}".</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
