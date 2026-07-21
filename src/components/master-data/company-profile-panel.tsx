@@ -49,9 +49,20 @@ import {
 import { CAN_MANAGE_COMPANY_PROFILE, type CompanyBankAccount, type CompanyProfile } from "@/lib/types";
 import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon } from "lucide-react";
 
+/** Storage object keys must be ASCII-safe: strip accents/diacritics and any other unsafe chars. */
+function sanitizeStorageKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 async function uploadAsset(file: File, prefix: string): Promise<string | null> {
-  const ext = file.name.split(".").pop() || "png";
-  const path = `${prefix}-${Date.now()}.${ext}`;
+  const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = `${sanitizeStorageKey(prefix)}-${Date.now()}.${ext || "png"}`;
   const { error } = await supabase.storage.from("company-assets").upload(path, file, { upsert: true });
   if (error) {
     toast.error("No se pudo subir el archivo", { description: error.message });
@@ -78,7 +89,7 @@ function ImageUploadField({
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
-    const url = await uploadAsset(file, label.toLowerCase().replace(/\s+/g, "-"));
+    const url = await uploadAsset(file, label);
     setUploading(false);
     if (url) onUploaded(url);
   };
