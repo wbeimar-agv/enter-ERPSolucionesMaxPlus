@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -27,6 +28,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SignDeliveryDialog } from "@/components/uniform/sign-delivery-dialog";
+import { InventoryPanel } from "@/components/uniform/inventory-panel";
+import { generateDeliveryPdf } from "@/lib/pdf";
 import {
   CAN_MANAGE_UNIFORMS,
   DELIVERY_STATUS_LABELS,
@@ -34,7 +37,7 @@ import {
   type Employee,
   type UniformDelivery,
 } from "@/lib/types";
-import { Loader2, PenLine, Shirt, Sparkles } from "lucide-react";
+import { Loader2, PenLine, Shirt, Sparkles, Download } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 
@@ -117,6 +120,96 @@ const UniformDeliveries = () => {
     fetchData();
   };
 
+  const deliveriesTab = (
+    <Card className="border-module-border">
+      <CardHeader className="gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base">Entregas de dotación</CardTitle>
+            <CardDescription>{filtered.length} de {deliveries.length} registradas</CardDescription>
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-full sm:w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas</SelectItem>
+              <SelectItem value="pendiente">Pendientes</SelectItem>
+              <SelectItem value="entregada">Entregadas</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">
+            No hay entregas de dotación para mostrar.
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {!isEmployee && <TableHead>Empleado</TableHead>}
+                <TableHead>Periodo</TableHead>
+                <TableHead>Fecha programada</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="w-48" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((d) => (
+                <TableRow key={d.id}>
+                  {!isEmployee && (
+                    <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
+                  )}
+                  <TableCell>{d.period_label}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
+                  <TableCell>
+                    <Badge variant={d.status === "entregada" ? "success" : "warning"}>
+                      {DELIVERY_STATUS_LABELS[d.status]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      {d.status === "pendiente" && (isEmployee || canManage) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-module-border text-module hover:bg-module-soft"
+                          onClick={() => setSignTarget(d)}
+                        >
+                          <PenLine className="h-3.5 w-3.5" />
+                          Firmar recibido
+                        </Button>
+                      )}
+                      {d.status === "entregada" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            const employee = employeesMap.get(d.employee_id);
+                            if (employee) generateDeliveryPdf(d, employee);
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          PDF
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -139,78 +232,26 @@ const UniformDeliveries = () => {
         )}
       </div>
 
-      <Card className="border-module-border">
-        <CardHeader className="gap-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle className="text-base">Entregas de dotación</CardTitle>
-              <CardDescription>{filtered.length} de {deliveries.length} registradas</CardDescription>
-            </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas</SelectItem>
-                <SelectItem value="pendiente">Pendientes</SelectItem>
-                <SelectItem value="entregada">Entregadas</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-5 w-5 animate-spin text-primary" />
-            </div>
-          ) : filtered.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">
-              No hay entregas de dotación para mostrar.
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {!isEmployee && <TableHead>Empleado</TableHead>}
-                  <TableHead>Periodo</TableHead>
-                  <TableHead>Fecha programada</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead className="w-40" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((d) => (
-                  <TableRow key={d.id}>
-                    {!isEmployee && (
-                      <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
-                    )}
-                    <TableCell>{d.period_label}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
-                    <TableCell>
-                      <Badge variant={d.status === "entregada" ? "success" : "warning"}>
-                        {DELIVERY_STATUS_LABELS[d.status]}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {d.status === "pendiente" && (isEmployee || canManage) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="border-module-border text-module hover:bg-module-soft"
-                          onClick={() => setSignTarget(d)}
-                        >
-                          <PenLine className="h-3.5 w-3.5" />
-                          Firmar recibido
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      {isEmployee ? (
+        deliveriesTab
+      ) : (
+        <Tabs defaultValue="entregas">
+          <TabsList>
+            <TabsTrigger value="entregas">Entregas</TabsTrigger>
+            <TabsTrigger value="inventario">Inventario</TabsTrigger>
+          </TabsList>
+          <TabsContent value="entregas" className="pt-4">
+            {deliveriesTab}
+          </TabsContent>
+          <TabsContent value="inventario" className="pt-4">
+            <Card className="border-module-border">
+              <CardContent className="p-6">
+                <InventoryPanel />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      )}
 
       <SignDeliveryDialog
         open={!!signTarget}

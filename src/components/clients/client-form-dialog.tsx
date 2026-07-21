@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -23,15 +23,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import type { Client } from "@/lib/types";
+import type { City, Client, Department, Neighborhood } from "@/lib/types";
 
 const schema = z.object({
   name: z.string().min(2, "Ingresa el nombre del cliente"),
   nit: z.string().optional(),
-  city: z.string().optional(),
   address: z.string().optional(),
+  location_url: z.string().optional(),
+  department_id: z.string().optional(),
+  city_id: z.string().optional(),
+  neighborhood_id: z.string().optional(),
   contact_name: z.string().optional(),
   contact_phone: z.string().optional(),
+  contact_mobile: z.string().optional(),
+  contact_email: z.string().email("Correo inválido").optional().or(z.literal("")),
   status: z.enum(["activo", "inactivo"]),
 });
 
@@ -44,32 +49,89 @@ interface ClientFormDialogProps {
   onSaved: () => void;
 }
 
+const NONE = "none";
+
 export function ClientFormDialog({ open, onOpenChange, client, onSaved }: ClientFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const isEdit = !!client;
+
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    supabase
+      .from("departments")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setDepartments(data ?? []));
+  }, [open]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     values: {
       name: client?.name ?? "",
       nit: client?.nit ?? "",
-      city: client?.city ?? "",
       address: client?.address ?? "",
+      location_url: client?.location_url ?? "",
+      department_id: client?.department_id ?? "",
+      city_id: client?.city_id ?? "",
+      neighborhood_id: client?.neighborhood_id ?? "",
       contact_name: client?.contact_name ?? "",
       contact_phone: client?.contact_phone ?? "",
+      contact_mobile: client?.contact_mobile ?? "",
+      contact_email: client?.contact_email ?? "",
       status: client?.status ?? "activo",
     },
   });
+
+  const departmentId = form.watch("department_id");
+  const cityId = form.watch("city_id");
+
+  useEffect(() => {
+    if (!departmentId) {
+      setCities([]);
+      return;
+    }
+    supabase
+      .from("cities")
+      .select("*")
+      .eq("department_id", departmentId)
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setCities(data ?? []));
+  }, [departmentId]);
+
+  useEffect(() => {
+    if (!cityId) {
+      setNeighborhoods([]);
+      return;
+    }
+    supabase
+      .from("neighborhoods")
+      .select("*")
+      .eq("city_id", cityId)
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setNeighborhoods(data ?? []));
+  }, [cityId]);
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
     const payload = {
       name: values.name,
       nit: values.nit || null,
-      city: values.city || null,
       address: values.address || null,
+      location_url: values.location_url || null,
+      department_id: values.department_id || null,
+      city_id: values.city_id || null,
+      neighborhood_id: values.neighborhood_id || null,
       contact_name: values.contact_name || null,
       contact_phone: values.contact_phone || null,
+      contact_mobile: values.contact_mobile || null,
+      contact_email: values.contact_email || null,
       status: values.status,
     };
 
@@ -89,11 +151,11 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar cliente" : "Nuevo cliente"}</DialogTitle>
           <DialogDescription>
-            Información de la empresa cliente donde se presta el servicio.
+            Información de la empresa cliente donde se presta el servicio, con sus datos de contacto y ubicación.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -110,22 +172,6 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
               <Input id="nit" {...form.register("nit")} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="city">Ciudad</Label>
-              <Input id="city" {...form.register("city")} />
-            </div>
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="address">Dirección</Label>
-              <Input id="address" {...form.register("address")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="contact_name">Contacto</Label>
-              <Input id="contact_name" {...form.register("contact_name")} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="contact_phone">Teléfono de contacto</Label>
-              <Input id="contact_phone" {...form.register("contact_phone")} />
-            </div>
-            <div className="space-y-2">
               <Label>Estado</Label>
               <Select
                 value={form.watch("status")}
@@ -139,6 +185,106 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
                   <SelectItem value="inactivo">Inactivo</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Departamento</Label>
+              <Select
+                value={form.watch("department_id") || NONE}
+                onValueChange={(v) => {
+                  form.setValue("department_id", v === NONE ? "" : v);
+                  form.setValue("city_id", "");
+                  form.setValue("neighborhood_id", "");
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el departamento" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {departments.map((d) => (
+                    <SelectItem key={d.id} value={d.id}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Ciudad</Label>
+              <Select
+                value={form.watch("city_id") || NONE}
+                onValueChange={(v) => {
+                  form.setValue("city_id", v === NONE ? "" : v);
+                  form.setValue("neighborhood_id", "");
+                }}
+                disabled={!departmentId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona la ciudad" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {cities.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Barrio</Label>
+              <Select
+                value={form.watch("neighborhood_id") || NONE}
+                onValueChange={(v) => form.setValue("neighborhood_id", v === NONE ? "" : v)}
+                disabled={!cityId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el barrio" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {neighborhoods.map((n) => (
+                    <SelectItem key={n.id} value={n.id}>
+                      {n.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="address">Dirección</Label>
+              <Input id="address" {...form.register("address")} />
+            </div>
+
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="location_url">Ubicación (enlace de mapa)</Label>
+              <Input
+                id="location_url"
+                placeholder="https://maps.google.com/..."
+                {...form.register("location_url")}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="contact_name">Contacto directo</Label>
+              <Input id="contact_name" {...form.register("contact_name")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contact_phone">Teléfono fijo</Label>
+              <Input id="contact_phone" {...form.register("contact_phone")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contact_mobile">Celular</Label>
+              <Input id="contact_mobile" {...form.register("contact_mobile")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contact_email">Correo electrónico</Label>
+              <Input id="contact_email" type="email" {...form.register("contact_email")} />
+              {form.formState.errors.contact_email && (
+                <p className="text-xs text-destructive">{form.formState.errors.contact_email.message}</p>
+              )}
             </div>
           </div>
           <DialogFooter>

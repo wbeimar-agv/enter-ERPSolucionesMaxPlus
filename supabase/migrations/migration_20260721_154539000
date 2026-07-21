@@ -1,0 +1,1 @@
+comment on table public.departments is 'Departamentos de Colombia usados en la ubicación de clientes.';

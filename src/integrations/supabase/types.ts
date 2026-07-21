@@ -3482,6 +3482,46 @@ export type Database = {
           },
         ]
       }
+      cities: {
+        Row: {
+          company_id: string
+          created_at: string
+          department_id: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          department_id: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          department_id?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cities_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cities_department_id_fkey"
+            columns: ["department_id"]
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_contracts: {
         Row: {
           billing_terms: string | null
@@ -3489,6 +3529,7 @@ export type Database = {
           company_id: string
           contract_number: string | null
           created_at: string
+          custom_clause_text: string | null
           days_of_week: string[]
           end_date: string | null
           id: string
@@ -3507,6 +3548,7 @@ export type Database = {
           company_id?: string
           contract_number?: string | null
           created_at?: string
+          custom_clause_text?: string | null
           days_of_week?: string[]
           end_date?: string | null
           id?: string
@@ -3525,6 +3567,7 @@ export type Database = {
           company_id?: string
           contract_number?: string | null
           created_at?: string
+          custom_clause_text?: string | null
           days_of_week?: string[]
           end_date?: string | null
           id?: string
@@ -3599,12 +3642,18 @@ export type Database = {
         Row: {
           address: string | null
           city: string | null
+          city_id: string | null
           company_id: string
+          contact_email: string | null
+          contact_mobile: string | null
           contact_name: string | null
           contact_phone: string | null
           created_at: string
+          department_id: string | null
           id: string
+          location_url: string | null
           name: string
+          neighborhood_id: string | null
           nit: string | null
           status: Database["public"]["Enums"]["employee_status"]
           updated_at: string
@@ -3612,12 +3661,18 @@ export type Database = {
         Insert: {
           address?: string | null
           city?: string | null
+          city_id?: string | null
           company_id?: string
+          contact_email?: string | null
+          contact_mobile?: string | null
           contact_name?: string | null
           contact_phone?: string | null
           created_at?: string
+          department_id?: string | null
           id?: string
+          location_url?: string | null
           name: string
+          neighborhood_id?: string | null
           nit?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
@@ -3625,21 +3680,45 @@ export type Database = {
         Update: {
           address?: string | null
           city?: string | null
+          city_id?: string | null
           company_id?: string
+          contact_email?: string | null
+          contact_mobile?: string | null
           contact_name?: string | null
           contact_phone?: string | null
           created_at?: string
+          department_id?: string | null
           id?: string
+          location_url?: string | null
           name?: string
+          neighborhood_id?: string | null
           nit?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
         }
         Relationships: [
           {
+            foreignKeyName: "clients_city_id_fkey"
+            columns: ["city_id"]
+            referencedRelation: "cities"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "clients_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clients_department_id_fkey"
+            columns: ["department_id"]
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clients_neighborhood_id_fkey"
+            columns: ["neighborhood_id"]
+            referencedRelation: "neighborhoods"
             referencedColumns: ["id"]
           },
         ]
@@ -3670,6 +3749,96 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: []
+      }
+      contract_addon_options: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_addon_options_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contract_addons: {
+        Row: {
+          addon_id: string
+          contract_id: string
+        }
+        Insert: {
+          addon_id: string
+          contract_id: string
+        }
+        Update: {
+          addon_id?: string
+          contract_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_addons_addon_id_fkey"
+            columns: ["addon_id"]
+            referencedRelation: "contract_addon_options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_addons_contract_id_fkey"
+            columns: ["contract_id"]
+            referencedRelation: "client_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      departments: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "departments_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       employees: {
         Row: {
@@ -3805,6 +3974,209 @@ export type Database = {
           },
         ]
       }
+      garment_sizes: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "garment_sizes_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_categories: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_categories_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_item_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_item_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_items: {
+        Row: {
+          category_id: string | null
+          company_id: string
+          created_at: string
+          id: string
+          location: string | null
+          min_stock: number | null
+          name: string
+          responsible_id: string | null
+          size_id: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+          stock_quantity: number
+          type_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          category_id?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          location?: string | null
+          min_stock?: number | null
+          name: string
+          responsible_id?: string | null
+          size_id?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          stock_quantity?: number
+          type_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          location?: string | null
+          min_stock?: number | null
+          name?: string
+          responsible_id?: string | null
+          size_id?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          stock_quantity?: number
+          type_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_items_category_id_fkey"
+            columns: ["category_id"]
+            referencedRelation: "inventory_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_items_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_items_responsible_id_fkey"
+            columns: ["responsible_id"]
+            referencedRelation: "inventory_responsibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_items_size_id_fkey"
+            columns: ["size_id"]
+            referencedRelation: "garment_sizes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_items_type_id_fkey"
+            columns: ["type_id"]
+            referencedRelation: "inventory_item_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_responsibles: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_responsibles_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       memo_types: {
         Row: {
           body_template: string | null
@@ -3932,6 +4304,46 @@ export type Database = {
             foreignKeyName: "memos_memo_type_id_fkey"
             columns: ["memo_type_id"]
             referencedRelation: "memo_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      neighborhoods: {
+        Row: {
+          city_id: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          city_id: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          city_id?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "neighborhoods_city_id_fkey"
+            columns: ["city_id"]
+            referencedRelation: "cities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "neighborhoods_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -4125,8 +4537,11 @@ export type Database = {
           delivered_date: string | null
           employee_id: string
           id: string
+          inventory_item_id: string | null
           items_description: string | null
           period_label: string
+          photo_url: string | null
+          quantity: number
           scheduled_date: string
           signature_data: string | null
           signed_at: string | null
@@ -4140,8 +4555,11 @@ export type Database = {
           delivered_date?: string | null
           employee_id: string
           id?: string
+          inventory_item_id?: string | null
           items_description?: string | null
           period_label: string
+          photo_url?: string | null
+          quantity?: number
           scheduled_date: string
           signature_data?: string | null
           signed_at?: string | null
@@ -4155,8 +4573,11 @@ export type Database = {
           delivered_date?: string | null
           employee_id?: string
           id?: string
+          inventory_item_id?: string | null
           items_description?: string | null
           period_label?: string
+          photo_url?: string | null
+          quantity?: number
           scheduled_date?: string
           signature_data?: string | null
           signed_at?: string | null
@@ -4180,6 +4601,12 @@ export type Database = {
             foreignKeyName: "uniform_deliveries_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "uniform_deliveries_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            referencedRelation: "inventory_items"
             referencedColumns: ["id"]
           },
         ]
@@ -4289,39 +4716,6 @@ export type Database = {
   realtime: {
     Tables: {
       messages: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_17: {
         Row: {
           event: string | null
           extension: string
@@ -4520,6 +4914,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_07_23: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_07_24: {
         Row: {
           event: string | null
           extension: string

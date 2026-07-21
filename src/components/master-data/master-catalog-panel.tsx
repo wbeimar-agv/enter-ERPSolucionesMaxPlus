@@ -14,6 +14,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -32,42 +39,69 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_MANAGE_MASTER_DATA } from "@/lib/types";
+import { CAN_MANAGE_MASTER_DATA, type AppRole } from "@/lib/types";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
-type CatalogTable =
+export type CatalogTable =
   | "eps_providers"
   | "pension_funds"
   | "arl_providers"
   | "severance_funds"
-  | "wellness_funds";
+  | "wellness_funds"
+  | "departments"
+  | "cities"
+  | "neighborhoods"
+  | "contract_addon_options"
+  | "inventory_categories"
+  | "inventory_item_types"
+  | "inventory_responsibles"
+  | "garment_sizes";
 
 interface CatalogRow {
   id: string;
   name: string;
-  code: string | null;
+  code?: string | null;
   status: "activo" | "inactivo";
+  [key: string]: unknown;
+}
+
+interface ParentConfig {
+  table: "departments" | "cities";
+  fkField: string;
+  label: string;
 }
 
 interface MasterCatalogPanelProps {
   table: CatalogTable;
   title: string;
   description: string;
+  hasCode?: boolean;
+  parent?: ParentConfig;
+  allowedRoles?: AppRole[];
 }
 
-export function MasterCatalogPanel({ table, title, description }: MasterCatalogPanelProps) {
+export function MasterCatalogPanel({
+  table,
+  title,
+  description,
+  hasCode = true,
+  parent,
+  allowedRoles,
+}: MasterCatalogPanelProps) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<CatalogRow[]>([]);
+  const [parentOptions, setParentOptions] = useState<CatalogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CatalogRow | null>(null);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [parentId, setParentId] = useState("");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CatalogRow | null>(null);
 
-  const canManage = profile ? CAN_MANAGE_MASTER_DATA.includes(profile.role) : false;
+  const canManage = profile ? (allowedRoles ?? CAN_MANAGE_MASTER_DATA).includes(profile.role) : false;
 
   const fetchRows = async () => {
     setLoading(true);
@@ -80,15 +114,29 @@ export function MasterCatalogPanel({ table, title, description }: MasterCatalogP
     setLoading(false);
   };
 
+  const fetchParentOptions = async () => {
+    if (!parent) return;
+    const { data } = await supabase.from(parent.table).select("*").eq("status", "activo").order("name");
+    setParentOptions((data as CatalogRow[]) ?? []);
+  };
+
   useEffect(() => {
     fetchRows();
+    fetchParentOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table]);
+
+  const parentName = (row: CatalogRow) => {
+    if (!parent) return null;
+    const parentRow = parentOptions.find((p) => p.id === row[parent.fkField]);
+    return parentRow?.name ?? "—";
+  };
 
   const openCreate = () => {
     setEditing(null);
     setName("");
     setCode("");
+    setParentId("");
     setStatus("activo");
     setFormOpen(true);
   };
@@ -97,14 +145,22 @@ export function MasterCatalogPanel({ table, title, description }: MasterCatalogP
     setEditing(row);
     setName(row.name);
     setCode(row.code ?? "");
+    setParentId(parent ? String(row[parent.fkField] ?? "") : "");
     setStatus(row.status);
     setFormOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (parent && !parentId) {
+      toast.error(`Selecciona ${parent.label.toLowerCase()}`);
+      return;
+    }
     setSubmitting(true);
-    const payload = { name, code: code || null, status };
+    const payload: Record<string, unknown> = { name, status };
+    if (hasCode) payload.code = code || null;
+    if (parent) payload[parent.fkField] = parentId;
+
     const { error } = editing
       ? await supabase.from(table).update(payload).eq("id", editing.id)
       : await supabase.from(table).insert(payload);
@@ -156,7 +212,8 @@ export function MasterCatalogPanel({ table, title, description }: MasterCatalogP
           <TableHeader>
             <TableRow>
               <TableHead>Nombre</TableHead>
-              <TableHead>Código</TableHead>
+              {parent && <TableHead>{parent.label}</TableHead>}
+              {hasCode && <TableHead>Código</TableHead>}
               <TableHead>Estado</TableHead>
               {canManage && <TableHead className="w-20" />}
             </TableRow>
@@ -165,7 +222,8 @@ export function MasterCatalogPanel({ table, title, description }: MasterCatalogP
             {rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="font-medium">{row.name}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">{row.code || "—"}</TableCell>
+                {parent && <TableCell className="text-sm text-muted-foreground">{parentName(row)}</TableCell>}
+                {hasCode && <TableCell className="text-sm text-muted-foreground">{row.code || "—"}</TableCell>}
                 <TableCell>
                   <Badge variant={row.status === "activo" ? "success" : "secondary"}>
                     {row.status === "activo" ? "Activo" : "Inactivo"}
@@ -201,14 +259,33 @@ export function MasterCatalogPanel({ table, title, description }: MasterCatalogP
             <DialogDescription>{title}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
+            {parent && (
+              <div className="space-y-2">
+                <Label>{parent.label}</Label>
+                <Select value={parentId} onValueChange={setParentId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={`Selecciona ${parent.label.toLowerCase()}`} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {parentOptions.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="catalog-name">Nombre</Label>
               <Input id="catalog-name" required value={name} onChange={(e) => setName(e.target.value)} />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="catalog-code">Código (opcional)</Label>
-              <Input id="catalog-code" value={code} onChange={(e) => setCode(e.target.value)} />
-            </div>
+            {hasCode && (
+              <div className="space-y-2">
+                <Label htmlFor="catalog-code">Código (opcional)</Label>
+                <Input id="catalog-code" value={code} onChange={(e) => setCode(e.target.value)} />
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <Label htmlFor="catalog-status">Activo</Label>
               <input
@@ -237,7 +314,7 @@ export function MasterCatalogPanel({ table, title, description }: MasterCatalogP
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar registro?</AlertDialogTitle>
             <AlertDialogDescription>
-              Se eliminará "{deleteTarget?.name}". Los empleados que lo tengan asignado quedarán sin este dato.
+              Se eliminará "{deleteTarget?.name}". Los registros relacionados quedarán sin este dato.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

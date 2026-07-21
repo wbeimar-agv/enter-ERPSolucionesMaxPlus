@@ -32,7 +32,16 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { SiteFormDialog } from "@/components/clients/site-form-dialog";
 import { ContractFormDialog } from "@/components/clients/contract-form-dialog";
-import { CAN_MANAGE_CLIENTS, CONTRACT_STATUS_LABELS, type Client, type ClientContract, type ClientSite } from "@/lib/types";
+import { generateContractPdf } from "@/lib/pdf";
+import {
+  CAN_MANAGE_CLIENTS,
+  CONTRACT_STATUS_LABELS,
+  type City,
+  type Client,
+  type ClientContract,
+  type ClientSite,
+  type ContractAddonOption,
+} from "@/lib/types";
 import {
   Loader2,
   MoreVertical,
@@ -45,6 +54,7 @@ import {
   MapPin,
   Building2,
   FileText,
+  Download,
 } from "lucide-react";
 
 const Clients = () => {
@@ -52,6 +62,8 @@ const Clients = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [sites, setSites] = useState<Record<string, ClientSite[]>>({});
   const [contracts, setContracts] = useState<Record<string, ClientContract[]>>({});
+  const [cities, setCities] = useState<City[]>([]);
+  const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -63,13 +75,16 @@ const Clients = () => {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
 
   const canManage = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) : false;
+  const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
 
   const fetchData = async () => {
     setLoading(true);
-    const [clientsRes, sitesRes, contractsRes] = await Promise.all([
+    const [clientsRes, sitesRes, contractsRes, citiesRes, addonsRes] = await Promise.all([
       supabase.from("clients").select("*").order("name"),
       supabase.from("client_sites").select("*").order("name"),
       supabase.from("client_contracts").select("*").order("start_date", { ascending: false }),
+      supabase.from("cities").select("*"),
+      supabase.from("contract_addon_options").select("*"),
     ]);
     if (clientsRes.error) {
       toast.error("No se pudieron cargar los clientes", { description: clientsRes.error.message });
@@ -92,6 +107,8 @@ const Clients = () => {
       }
       setContracts(groupedContracts);
     }
+    setCities(citiesRes.data ?? []);
+    setAddonOptions(addonsRes.data ?? []);
     setLoading(false);
   };
 
@@ -105,9 +122,9 @@ const Clients = () => {
         (c) =>
           !search ||
           c.name.toLowerCase().includes(search.toLowerCase()) ||
-          (c.city ?? "").toLowerCase().includes(search.toLowerCase())
+          (citiesMap.get(c.city_id ?? "")?.name ?? "").toLowerCase().includes(search.toLowerCase())
       ),
-    [clients, search]
+    [clients, search, citiesMap]
   );
 
   const handleDelete = async () => {
@@ -199,7 +216,7 @@ const Clients = () => {
                             </Badge>
                           </div>
                           <p className="truncate text-xs text-muted-foreground">
-                            {client.city ?? "Sin ciudad"} · {clientSites.length} sede(s)
+                            {citiesMap.get(client.city_id ?? "")?.name ?? "Sin ciudad"} · {clientSites.length} sede(s)
                             {client.contact_name ? ` · ${client.contact_name}` : ""}
                           </p>
                         </div>
@@ -269,28 +286,50 @@ const Clients = () => {
                           <div className="space-y-2">
                             <p className="text-xs font-medium text-muted-foreground">Contratos</p>
                             {(contracts[client.id] ?? []).map((contract) => (
-                              <button
+                              <div
                                 key={contract.id}
-                                onClick={() => {
-                                  setEditingContract(contract);
-                                  setContractFormTarget(client);
-                                }}
-                                className="flex w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-left text-sm hover:bg-muted"
+                                className="flex w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
                               >
-                                <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                <span className="font-medium">
-                                  {contract.contract_number || "Sin número"}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                  {contract.start_date} {contract.end_date ? `→ ${contract.end_date}` : ""}
-                                </span>
-                                <Badge
-                                  variant={contract.status === "vigente" ? "success" : "secondary"}
-                                  className="ml-auto"
+                                <button
+                                  onClick={() => {
+                                    setEditingContract(contract);
+                                    setContractFormTarget(client);
+                                  }}
+                                  className="flex flex-1 items-center gap-2 text-left hover:opacity-80"
                                 >
-                                  {CONTRACT_STATUS_LABELS[contract.status]}
-                                </Badge>
-                              </button>
+                                  <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                  <span className="font-medium">
+                                    {contract.contract_number || "Sin número"}
+                                  </span>
+                                  <span className="text-xs text-muted-foreground">
+                                    {contract.start_date} {contract.end_date ? `→ ${contract.end_date}` : ""}
+                                  </span>
+                                  <Badge
+                                    variant={contract.status === "vigente" ? "success" : "secondary"}
+                                    className="ml-auto"
+                                  >
+                                    {CONTRACT_STATUS_LABELS[contract.status]}
+                                  </Badge>
+                                </button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 shrink-0"
+                                  onClick={async () => {
+                                    const { data: addonRows } = await supabase
+                                      .from("contract_addons")
+                                      .select("addon_id")
+                                      .eq("contract_id", contract.id);
+                                    const addonsMap = new Map(addonOptions.map((a) => [a.id, a.name]));
+                                    const addonNames = (addonRows ?? [])
+                                      .map((r) => addonsMap.get(r.addon_id))
+                                      .filter((n): n is string => !!n);
+                                    generateContractPdf(contract, client, addonNames);
+                                  }}
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
                             ))}
                           </div>
                         )}

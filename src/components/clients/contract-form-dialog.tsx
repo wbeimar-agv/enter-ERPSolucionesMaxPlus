@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,8 +24,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
-import { DAYS_OF_WEEK, SPECIALTY_LABELS, type Client, type ClientContract } from "@/lib/types";
+import { Loader2, Plus } from "lucide-react";
+import {
+  DAYS_OF_WEEK,
+  SPECIALTY_LABELS,
+  type Client,
+  type ClientContract,
+  type ContractAddonOption,
+} from "@/lib/types";
 
 const schema = z.object({
   contract_number: z.string().optional(),
@@ -39,6 +45,7 @@ const schema = z.object({
   billing_terms: z.string().optional(),
   status: z.enum(["vigente", "vencido", "terminado"]),
   notes: z.string().optional(),
+  custom_clause_text: z.string().optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -54,6 +61,10 @@ interface ContractFormDialogProps {
 export function ContractFormDialog({ open, onOpenChange, client, contract, onSaved }: ContractFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
+  const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
+  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [newAddonName, setNewAddonName] = useState("");
+  const [creatingAddon, setCreatingAddon] = useState(false);
   const isEdit = !!contract;
 
   const form = useForm<FormValues>({
@@ -70,11 +81,62 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       billing_terms: contract?.billing_terms ?? "",
       status: contract?.status ?? "vigente",
       notes: contract?.notes ?? "",
+      custom_clause_text: contract?.custom_clause_text ?? "",
     },
   });
 
+  useEffect(() => {
+    setSelectedDays(contract?.days_of_week ?? []);
+  }, [contract]);
+
+  const fetchAddonOptions = async () => {
+    const { data } = await supabase
+      .from("contract_addon_options")
+      .select("*")
+      .eq("status", "activo")
+      .order("name");
+    setAddonOptions(data ?? []);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    fetchAddonOptions();
+    if (contract) {
+      supabase
+        .from("contract_addons")
+        .select("addon_id")
+        .eq("contract_id", contract.id)
+        .then(({ data }) => setSelectedAddons((data ?? []).map((r) => r.addon_id)));
+    } else {
+      setSelectedAddons([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, contract?.id]);
+
   const toggleDay = (day: string) => {
     setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
+  };
+
+  const toggleAddon = (id: string) => {
+    setSelectedAddons((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]));
+  };
+
+  const handleCreateAddon = async () => {
+    if (!newAddonName.trim()) return;
+    setCreatingAddon(true);
+    const { data, error } = await supabase
+      .from("contract_addon_options")
+      .insert({ name: newAddonName.trim() })
+      .select()
+      .single();
+    setCreatingAddon(false);
+    if (error) {
+      toast.error("No se pudo crear el valor agregado", { description: error.message });
+      return;
+    }
+    setAddonOptions((prev) => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)));
+    setSelectedAddons((prev) => [...prev, data.id]);
+    setNewAddonName("");
   };
 
   const onSubmit = async (values: FormValues) => {
@@ -94,17 +156,28 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       billing_terms: values.billing_terms || null,
       status: values.status,
       notes: values.notes || null,
+      custom_clause_text: values.custom_clause_text || null,
     };
 
-    const { error } = isEdit
-      ? await supabase.from("client_contracts").update(payload).eq("id", contract!.id)
-      : await supabase.from("client_contracts").insert(payload);
+    const { data: savedContract, error } = isEdit
+      ? await supabase.from("client_contracts").update(payload).eq("id", contract!.id).select().single()
+      : await supabase.from("client_contracts").insert(payload).select().single();
 
-    setSubmitting(false);
-    if (error) {
-      toast.error("No se pudo guardar el contrato", { description: error.message });
+    if (error || !savedContract) {
+      setSubmitting(false);
+      toast.error("No se pudo guardar el contrato", { description: error?.message });
       return;
     }
+
+    // Sync selected value-added options against the join table.
+    await supabase.from("contract_addons").delete().eq("contract_id", savedContract.id);
+    if (selectedAddons.length > 0) {
+      await supabase
+        .from("contract_addons")
+        .insert(selectedAddons.map((addon_id) => ({ contract_id: savedContract.id, addon_id })));
+    }
+
+    setSubmitting(false);
     toast.success(isEdit ? "Contrato actualizado" : "Contrato creado");
     onOpenChange(false);
     onSaved();
@@ -202,9 +275,56 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               ))}
             </div>
           </div>
+
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <Label>Valores agregados</Label>
+            {addonOptions.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Aún no hay valores agregados registrados.</p>
+            ) : (
+              <div className="flex flex-wrap gap-3">
+                {addonOptions.map((addon) => (
+                  <label key={addon.id} className="flex items-center gap-1.5 text-sm">
+                    <Checkbox
+                      checked={selectedAddons.includes(addon.id)}
+                      onCheckedChange={() => toggleAddon(addon.id)}
+                    />
+                    {addon.name}
+                  </label>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2 pt-1">
+              <Input
+                placeholder="Nuevo valor agregado (ej. Supervisión nocturna)"
+                value={newAddonName}
+                onChange={(e) => setNewAddonName(e.target.value)}
+                className="h-8 text-sm"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={creatingAddon || !newAddonName.trim()}
+                onClick={handleCreateAddon}
+              >
+                {creatingAddon ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                Agregar
+              </Button>
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label htmlFor="billing_terms">Condiciones de facturación</Label>
             <Textarea id="billing_terms" rows={2} {...form.register("billing_terms")} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="custom_clause_text">Cláusulas particulares / texto parametrizado</Label>
+            <Textarea
+              id="custom_clause_text"
+              rows={5}
+              placeholder="Redacta aquí condiciones específicas de este contrato que se incluirán en el PDF..."
+              {...form.register("custom_clause_text")}
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="notes">Notas</Label>

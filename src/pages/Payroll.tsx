@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PayrollEventFormDialog } from "@/components/payroll/payroll-event-form-dialog";
+import { generatePayrollPdf } from "@/lib/pdf";
 import {
   CAN_REVIEW_PAYROLL,
   PAYROLL_STATUS_LABELS,
@@ -35,7 +36,7 @@ import {
   type PayrollEvent,
   type PayrollEventStatus,
 } from "@/lib/types";
-import { Loader2, Plus, Check, X, Download } from "lucide-react";
+import { Loader2, Plus, Check, X, Download, FileDown } from "lucide-react";
 
 const statusVariant: Record<PayrollEventStatus, "warning" | "success" | "destructive"> = {
   pendiente: "warning",
@@ -131,10 +132,16 @@ const Payroll = () => {
         </div>
         <div className="flex gap-2">
           {canReview && (
-            <Button variant="outline" onClick={exportCsv}>
-              <Download className="h-4 w-4" />
-              Exportar CSV
-            </Button>
+            <>
+              <Button variant="outline" onClick={exportCsv}>
+                <Download className="h-4 w-4" />
+                Exportar CSV
+              </Button>
+              <Button variant="outline" onClick={() => generatePayrollPdf(filtered, employeesMap)}>
+                <FileDown className="h-4 w-4" />
+                Descargar PDF
+              </Button>
+            </>
           )}
           <Button
             onClick={() => {

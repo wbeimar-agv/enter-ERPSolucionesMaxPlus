@@ -29,6 +29,17 @@ export type MemoStatus = Tables<"memos">["status"];
 
 export type ClientContract = Tables<"client_contracts">;
 export type ContractStatus = Tables<"client_contracts">["status"];
+export type ContractAddonOption = Tables<"contract_addon_options">;
+
+export type Department = Tables<"departments">;
+export type City = Tables<"cities">;
+export type Neighborhood = Tables<"neighborhoods">;
+
+export type InventoryCategory = Tables<"inventory_categories">;
+export type InventoryItemType = Tables<"inventory_item_types">;
+export type InventoryResponsible = Tables<"inventory_responsibles">;
+export type GarmentSize = Tables<"garment_sizes">;
+export type InventoryItem = Tables<"inventory_items">;
 
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Administrador",
@@ -103,6 +114,8 @@ export const CAN_MANAGE_UNIFORMS: AppRole[] = ["admin", "coordinador_rrhh", "sup
 export const CAN_MANAGE_MEMOS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
 export const CAN_MANAGE_MEMO_TYPES: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_CONTRACTS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_LOCATIONS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_INVENTORY: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [

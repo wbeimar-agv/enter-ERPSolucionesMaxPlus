@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AssignmentFormDialog } from "@/components/assignments/assignment-form-dialog";
 import { MonthCalendar } from "@/components/assignments/month-calendar";
+import { generateAssignmentsPdf } from "@/lib/pdf";
 import {
   CAN_MANAGE_ASSIGNMENTS,
   DAYS_OF_WEEK,
@@ -44,7 +45,7 @@ import {
   type Employee,
   type PayrollEvent,
 } from "@/lib/types";
-import { Loader2, MoreVertical, Plus, Pencil, List, CalendarDays } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Pencil, List, CalendarDays, Download } from "lucide-react";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
 
@@ -177,16 +178,26 @@ const Assignments = () => {
               <CardTitle className="text-base">Asignaciones</CardTitle>
               <CardDescription>{filtered.length} de {assignments.length} registradas</CardDescription>
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas</SelectItem>
-                <SelectItem value="activa">Activas</SelectItem>
-                <SelectItem value="finalizada">Finalizadas</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => generateAssignmentsPdf(filtered, employeesMap, clientsMap)}
+              >
+                <Download className="h-4 w-4" />
+                Descargar PDF
+              </Button>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full sm:w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas</SelectItem>
+                  <SelectItem value="activa">Activas</SelectItem>
+                  <SelectItem value="finalizada">Finalizadas</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
