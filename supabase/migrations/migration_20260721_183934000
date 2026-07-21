@@ -1,0 +1,1 @@
+update public.profiles set role = 'admin' where id = 'faa7e42f-b48e-4aa4-b807-b9216b7c19cb';

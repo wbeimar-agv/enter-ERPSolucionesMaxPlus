@@ -91,7 +91,7 @@ const NAV_ITEMS: NavItem[] = [
     to: "/tablas-maestras",
     label: "Tablas maestras",
     icon: Database,
-    roles: ["admin", "coordinador_rrhh"],
+    roles: ["admin", "director_operativo", "coordinador_rrhh"],
   },
   {
     to: "/reportes",
