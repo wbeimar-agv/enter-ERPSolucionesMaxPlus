@@ -8,12 +8,17 @@ import {
   SPECIALTY_LABELS,
   CONTRACT_STATUS_LABELS,
   DELIVERY_STATUS_LABELS,
+  INTERVIEW_STATUS_LABELS,
   type Assignment,
   type Client,
   type ClientContract,
   type CompanyProfile,
   type Employee,
   type EmployeeContract,
+  type Interview,
+  type InterviewAnswer,
+  type InterviewQuestion,
+  type InterviewQuestionOption,
   type Memo,
   type PayrollEvent,
   type UniformDelivery,
@@ -1075,4 +1080,92 @@ export async function generateAllDeliveriesPdf(
 
   addFooter(doc, company);
   saveDoc(doc, `dotacion-general-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+interface InterviewReportInput {
+  interview: Interview;
+  questions: InterviewQuestion[];
+  optionsByQuestion: Record<string, InterviewQuestionOption[]>;
+  answers: InterviewAnswer[];
+  company?: CompanyProfile | null;
+}
+
+/**
+ * Builds the interview/evaluation report: candidate data, per-question option chosen with score,
+ * evidence images when attached, and the total score highlighted — matrix style throughout.
+ */
+export async function generateInterviewReportPdf(input: InterviewReportInput) {
+  const { interview, questions, optionsByQuestion, answers, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Informe de Entrevista / Evaluación", interview.candidate_name, colors, company, logo);
+
+  const pct =
+    interview.max_possible_score > 0
+      ? Math.round((interview.total_score / interview.max_possible_score) * 100)
+      : 0;
+
+  y = addSectionTitle(doc, "Datos del candidato", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Nombre", interview.candidate_name],
+      ["Documento", interview.candidate_document ?? "—"],
+      ["Teléfono", interview.candidate_phone ?? "—"],
+      ["Cargo aspirado", interview.position_applied ?? "—"],
+      ["Fecha de entrevista", interview.interview_date],
+      ["Estado", INTERVIEW_STATUS_LABELS[interview.status]],
+      ["Puntaje obtenido", `${interview.total_score} / ${interview.max_possible_score} (${pct}%)`],
+    ],
+    colors
+  );
+
+  const answersByQuestion = new Map(answers.map((a) => [a.question_id, a]));
+
+  y = ensureSpace(doc, y + 8, 30);
+  y = addSectionTitle(doc, "Detalle de respuestas", y, colors);
+  autoTable(doc, {
+    startY: y,
+    head: [["Pregunta", "Respuesta seleccionada", "Puntaje", "Evidencia"]],
+    body: questions.map((q) => {
+      const answer = answersByQuestion.get(q.id);
+      const options = optionsByQuestion[q.id] ?? [];
+      const chosen = answer ? options.find((o) => o.id === answer.option_id) : null;
+      return [q.question_text, chosen?.option_label ?? "Sin responder", chosen ? String(chosen.score) : "—", answer?.evidence_url ? "Sí" : "—"];
+    }),
+    theme: "grid",
+    headStyles: { fillColor: colors.brand, textColor: 255 },
+    alternateRowStyles: { fillColor: colors.zebra },
+    styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    columnStyles: { 0: { cellWidth: 80 } },
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+
+  const withEvidence = answers.filter((a) => a.evidence_url);
+  if (withEvidence.length > 0) {
+    y = ensureSpace(doc, y, 30);
+    y = addSectionTitle(doc, "Imágenes de evidencia", y, colors);
+    for (const answer of withEvidence) {
+      const question = questions.find((q) => q.id === answer.question_id);
+      y = ensureSpace(doc, y, 55);
+      doc.setFontSize(8);
+      doc.text(question?.question_text ?? "", 14, y);
+      const photoData = answer.evidence_url ? await loadImageAsDataUrl(answer.evidence_url) : null;
+      if (photoData) {
+        try {
+          doc.addImage(photoData, "JPEG", 14, y + 3, 60, 40);
+          doc.setDrawColor(210, 210, 210);
+          doc.rect(14, y + 3, 60, 40);
+        } catch {
+          // ignore malformed image
+        }
+      }
+      y += 50;
+    }
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `entrevista-${interview.candidate_name.replace(/\s+/g, "_")}.pdf`);
 }

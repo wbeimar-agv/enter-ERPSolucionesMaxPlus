@@ -1,0 +1,257 @@
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
+import { InterviewAnswerRow } from "@/components/interviews/interview-answer-row";
+import { generateInterviewReportPdf } from "@/lib/pdf";
+import {
+  ArrowLeft,
+  Loader2,
+  CheckCircle2,
+  Download,
+  IdCard,
+  Phone,
+  Briefcase,
+  CalendarDays,
+} from "lucide-react";
+import {
+  CAN_MANAGE_INTERVIEWS,
+  INTERVIEW_STATUS_LABELS,
+  type Interview,
+  type InterviewAnswer,
+  type InterviewQuestion,
+  type InterviewQuestionOption,
+} from "@/lib/types";
+
+const InterviewDetail = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
+  const [loading, setLoading] = useState(true);
+  const [interview, setInterview] = useState<Interview | null>(null);
+  const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
+  const [optionsByQuestion, setOptionsByQuestion] = useState<Record<string, InterviewQuestionOption[]>>({});
+  const [answers, setAnswers] = useState<InterviewAnswer[]>([]);
+  const [completing, setCompleting] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+
+  const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
+  const answersByQuestion = useMemo(() => new Map(answers.map((a) => [a.question_id, a])), [answers]);
+
+  const load = async () => {
+    if (!id) return;
+    setLoading(true);
+    const [interviewRes, questionsRes, optionsRes, answersRes] = await Promise.all([
+      supabase.from("interviews").select("*").eq("id", id).maybeSingle(),
+      supabase.from("interview_questions").select("*").eq("status", "activo").order("sort_order"),
+      supabase.from("interview_question_options").select("*").order("sort_order"),
+      supabase.from("interview_answers").select("*").eq("interview_id", id),
+    ]);
+    if (interviewRes.error || !interviewRes.data) {
+      toast.error("No se pudo cargar la entrevista", { description: interviewRes.error?.message });
+    } else {
+      setInterview(interviewRes.data);
+    }
+    setQuestions(questionsRes.data ?? []);
+    const grouped: Record<string, InterviewQuestionOption[]> = {};
+    for (const opt of optionsRes.data ?? []) {
+      grouped[opt.question_id] = grouped[opt.question_id] || [];
+      grouped[opt.question_id].push(opt);
+    }
+    setOptionsByQuestion(grouped);
+    setAnswers(answersRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const chartData = useMemo(
+    () =>
+      questions.map((q) => {
+        const answer = answersByQuestion.get(q.id);
+        const options = optionsByQuestion[q.id] ?? [];
+        const maxScore = options.reduce((max, o) => Math.max(max, o.score), 0);
+        const obtained = answer ? options.find((o) => o.id === answer.option_id)?.score ?? 0 : 0;
+        return {
+          question: q.question_text.length > 30 ? `${q.question_text.slice(0, 30)}…` : q.question_text,
+          obtenido: obtained,
+          maximo: maxScore,
+        };
+      }),
+    [questions, answersByQuestion, optionsByQuestion]
+  );
+
+  const handleMarkCompleted = async () => {
+    if (!interview) return;
+    setCompleting(true);
+    const { error } = await supabase.from("interviews").update({ status: "completada" }).eq("id", interview.id);
+    setCompleting(false);
+    if (error) {
+      toast.error("No se pudo marcar como completada", { description: error.message });
+      return;
+    }
+    toast.success("Entrevista marcada como completada");
+    load();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!interview) return;
+    setGeneratingPdf(true);
+    try {
+      await generateInterviewReportPdf({
+        interview,
+        questions,
+        optionsByQuestion,
+        answers,
+        company: companyProfile,
+      });
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!interview) {
+    return (
+      <div className="py-24 text-center text-sm text-muted-foreground">No se encontró la entrevista solicitada.</div>
+    );
+  }
+
+  const pct = interview.max_possible_score > 0 ? (interview.total_score / interview.max_possible_score) * 100 : 0;
+  const answeredCount = answers.length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/entrevistas")}>
+          <ArrowLeft className="h-4 w-4" />
+          Volver a entrevistas
+        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={generatingPdf}>
+            {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Descargar PDF
+          </Button>
+          {canManage && interview.status === "en_progreso" && (
+            <Button
+              size="sm"
+              onClick={handleMarkCompleted}
+              disabled={completing || answeredCount < questions.length}
+            >
+              {completing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              Marcar como completada
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="font-display text-2xl">{interview.candidate_name}</CardTitle>
+            <CardDescription>Entrevista / evaluación</CardDescription>
+          </div>
+          <Badge variant={interview.status === "completada" ? "success" : "warning"} className="w-fit">
+            {INTERVIEW_STATUS_LABELS[interview.status]}
+          </Badge>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <IdCard className="h-4 w-4" /> {interview.candidate_document || "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Phone className="h-4 w-4" /> {interview.candidate_phone || "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Briefcase className="h-4 w-4" /> {interview.position_applied || "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CalendarDays className="h-4 w-4" /> {interview.interview_date}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Resultado</CardTitle>
+          <CardDescription>
+            {answeredCount} de {questions.length} preguntas respondidas
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-4">
+            <Progress value={pct} className="h-3 flex-1" />
+            <span className="whitespace-nowrap text-sm font-medium text-foreground">
+              {interview.total_score} / {interview.max_possible_score} ({Math.round(pct)}%)
+            </span>
+          </div>
+          {chartData.length > 0 && (
+            <ChartContainer
+              config={{
+                obtenido: { label: "Puntaje obtenido", color: "hsl(var(--primary))" },
+                maximo: { label: "Puntaje máximo", color: "hsl(var(--muted-foreground))" },
+              }}
+              className="h-72 w-full"
+            >
+              <BarChart data={chartData} layout="vertical" margin={{ left: 16 }}>
+                <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+                <XAxis type="number" allowDecimals={false} />
+                <YAxis type="category" dataKey="question" width={160} tick={{ fontSize: 11 }} />
+                <Tooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="maximo" fill="var(--color-maximo)" radius={4} opacity={0.3} />
+                <Bar dataKey="obtenido" fill="var(--color-obtenido)" radius={4} />
+              </BarChart>
+            </ChartContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="space-y-3">
+        <h2 className="font-display text-lg font-semibold text-foreground">Preguntas</h2>
+        {questions.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            No hay preguntas activas configuradas. Ve a Tablas Maestras → Preguntas de entrevista.
+          </p>
+        ) : (
+          questions.map((q) => (
+            <InterviewAnswerRow
+              key={q.id}
+              interviewId={interview.id}
+              question={q}
+              options={optionsByQuestion[q.id] ?? []}
+              existingAnswer={answersByQuestion.get(q.id)}
+              onSaved={load}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default InterviewDetail;

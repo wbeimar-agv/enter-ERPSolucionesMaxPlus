@@ -4368,6 +4368,211 @@ export type Database = {
           },
         ]
       }
+      interview_answers: {
+        Row: {
+          created_at: string
+          evidence_url: string | null
+          id: string
+          interview_id: string
+          notes: string | null
+          option_id: string
+          question_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          evidence_url?: string | null
+          id?: string
+          interview_id: string
+          notes?: string | null
+          option_id: string
+          question_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          evidence_url?: string | null
+          id?: string
+          interview_id?: string
+          notes?: string | null
+          option_id?: string
+          question_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interview_answers_interview_id_fkey"
+            columns: ["interview_id"]
+            referencedRelation: "interviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interview_answers_option_id_fkey"
+            columns: ["option_id"]
+            referencedRelation: "interview_question_options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interview_answers_question_id_fkey"
+            columns: ["question_id"]
+            referencedRelation: "interview_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      interview_question_options: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          option_label: string
+          question_id: string
+          score: number
+          sort_order: number
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          option_label: string
+          question_id: string
+          score?: number
+          sort_order?: number
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          option_label?: string
+          question_id?: string
+          score?: number
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interview_question_options_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interview_question_options_question_id_fkey"
+            columns: ["question_id"]
+            referencedRelation: "interview_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      interview_questions: {
+        Row: {
+          category: string | null
+          company_id: string
+          created_at: string
+          id: string
+          question_text: string
+          sort_order: number
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          category?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          question_text: string
+          sort_order?: number
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          category?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          question_text?: string
+          sort_order?: number
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interview_questions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      interviews: {
+        Row: {
+          candidate_document: string | null
+          candidate_name: string
+          candidate_phone: string | null
+          company_id: string
+          created_at: string
+          employee_id: string | null
+          id: string
+          interview_date: string
+          interviewer_id: string | null
+          max_possible_score: number
+          notes: string | null
+          position_applied: string | null
+          status: Database["public"]["Enums"]["interview_status"]
+          total_score: number
+          updated_at: string
+        }
+        Insert: {
+          candidate_document?: string | null
+          candidate_name: string
+          candidate_phone?: string | null
+          company_id?: string
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          interview_date?: string
+          interviewer_id?: string | null
+          max_possible_score?: number
+          notes?: string | null
+          position_applied?: string | null
+          status?: Database["public"]["Enums"]["interview_status"]
+          total_score?: number
+          updated_at?: string
+        }
+        Update: {
+          candidate_document?: string | null
+          candidate_name?: string
+          candidate_phone?: string | null
+          company_id?: string
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          interview_date?: string
+          interviewer_id?: string | null
+          max_possible_score?: number
+          notes?: string | null
+          position_applied?: string | null
+          status?: Database["public"]["Enums"]["interview_status"]
+          total_score?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interviews_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interviews_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interviews_interviewer_id_fkey"
+            columns: ["interviewer_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inventory_categories: {
         Row: {
           company_id: string
@@ -5099,6 +5304,7 @@ export type Database = {
         | "locativo_varios"
         | "otro"
       employee_status: "activo" | "inactivo"
+      interview_status: "en_progreso" | "completada"
       memo_status:
         | "borrador"
         | "enviado"
@@ -6438,6 +6644,7 @@ export const Constants = {
         "otro",
       ],
       employee_status: ["activo", "inactivo"],
+      interview_status: ["en_progreso", "completada"],
       memo_status: [
         "borrador",
         "enviado",

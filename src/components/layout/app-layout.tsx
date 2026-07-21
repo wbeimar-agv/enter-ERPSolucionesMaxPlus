@@ -12,6 +12,7 @@ import {
   Database,
   Shirt,
   ScrollText,
+  ClipboardCheck,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -97,6 +98,13 @@ const NAV_ITEMS: NavItem[] = [
     label: "Reportes",
     icon: BarChart3,
     roles: ["admin", "director_operativo", "coordinador_rrhh"],
+  },
+  {
+    to: "/entrevistas",
+    label: "Entrevistas",
+    icon: ClipboardCheck,
+    roles: ["admin", "director_operativo", "coordinador_rrhh"],
+    moduleAccent: true,
   },
   {
     to: "/usuarios",

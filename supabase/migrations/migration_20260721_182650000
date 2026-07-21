@@ -1,0 +1,206 @@
+-- ============================================================
+-- PART A: INTERVIEW QUESTIONS CATALOG (single reusable bank) + scored options
+-- ============================================================
+create table public.interview_questions (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  question_text text not null,
+  category text,
+  status public.employee_status not null default 'activo',
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.interview_questions for each row execute function public.set_company_id();
+
+create table public.interview_question_options (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  question_id uuid not null references public.interview_questions(id) on delete cascade,
+  option_label text not null,
+  score numeric not null default 0,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.interview_question_options for each row execute function public.set_company_id();
+
+-- ============================================================
+-- PART B: INTERVIEWS (candidate/employee) + ANSWERS
+-- ============================================================
+create type public.interview_status as enum ('en_progreso', 'completada');
+
+create table public.interviews (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  candidate_name text not null,
+  candidate_document text,
+  candidate_phone text,
+  position_applied text,
+  employee_id uuid references public.employees(id) on delete set null,
+  interview_date date not null default current_date,
+  interviewer_id uuid references public.profiles(id) on delete set null,
+  total_score numeric not null default 0,
+  max_possible_score numeric not null default 0,
+  status public.interview_status not null default 'en_progreso',
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.interviews for each row execute function public.set_company_id();
+
+create table public.interview_answers (
+  id uuid primary key default gen_random_uuid(),
+  interview_id uuid not null references public.interviews(id) on delete cascade,
+  question_id uuid not null references public.interview_questions(id) on delete cascade,
+  option_id uuid not null references public.interview_question_options(id) on delete cascade,
+  evidence_url text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (interview_id, question_id)
+);
+
+-- ============================================================
+-- PART C: score recalculation trigger
+-- ============================================================
+create or replace function public.recalculate_interview_score()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target_interview_id uuid;
+  new_total numeric;
+  new_max numeric;
+begin
+  target_interview_id := coalesce(new.interview_id, old.interview_id);
+
+  select coalesce(sum(o.score), 0) into new_total
+  from public.interview_answers a
+  join public.interview_question_options o on o.id = a.option_id
+  where a.interview_id = target_interview_id;
+
+  select coalesce(sum(best.max_score), 0) into new_max
+  from (
+    select a.question_id, max(o2.score) as max_score
+    from public.interview_answers a
+    join public.interview_question_options o2 on o2.question_id = a.question_id
+    where a.interview_id = target_interview_id
+    group by a.question_id
+  ) best;
+
+  update public.interviews
+  set total_score = new_total, max_possible_score = new_max, updated_at = now()
+  where id = target_interview_id;
+
+  return null;
+end;
+$$;
+
+create trigger trg_recalculate_interview_score_ins
+  after insert on public.interview_answers
+  for each row execute function public.recalculate_interview_score();
+
+create trigger trg_recalculate_interview_score_upd
+  after update on public.interview_answers
+  for each row execute function public.recalculate_interview_score();
+
+create trigger trg_recalculate_interview_score_del
+  after delete on public.interview_answers
+  for each row execute function public.recalculate_interview_score();
+
+-- ============================================================
+-- PART D: RLS
+-- ============================================================
+alter table public.interview_questions enable row level security;
+alter table public.interview_question_options enable row level security;
+alter table public.interviews enable row level security;
+alter table public.interview_answers enable row level security;
+
+create policy "interview_questions_select_company" on public.interview_questions for select using (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "interview_questions_write_admin_do_rrhh" on public.interview_questions for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "interview_question_options_select_company" on public.interview_question_options for select using (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "interview_question_options_write_admin_do_rrhh" on public.interview_question_options for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "interviews_select_staff" on public.interviews for select using (
+  company_id = public.get_current_company_id(auth.uid()) and public.is_staff(auth.uid())
+);
+create policy "interviews_write_admin_do_rrhh" on public.interviews for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "interview_answers_select_staff" on public.interview_answers for select using (
+  exists (
+    select 1 from public.interviews i
+    where i.id = interview_id
+    and i.company_id = public.get_current_company_id(auth.uid())
+    and public.is_staff(auth.uid())
+  )
+);
+create policy "interview_answers_write_admin_do_rrhh" on public.interview_answers for all
+  using (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- ============================================================
+-- PART E: Storage bucket for evidence photos
+-- ============================================================
+insert into storage.buckets (id, name, public)
+values ('interview-evidence', 'interview-evidence', true)
+on conflict (id) do nothing;
+
+create policy "interview_evidence_read" on storage.objects for select using (bucket_id = 'interview-evidence');
+create policy "interview_evidence_insert" on storage.objects for insert with check (bucket_id = 'interview-evidence' and auth.uid() is not null);
+create policy "interview_evidence_update" on storage.objects for update using (bucket_id = 'interview-evidence' and auth.uid() is not null);
+
+-- ============================================================
+-- PART F: seed example questions with scored options (Colombia service-staff context)
+-- ============================================================
+do $$
+declare
+  comp record;
+  q1 uuid; q2 uuid; q3 uuid; q4 uuid;
+begin
+  for comp in select id from public.companies loop
+    insert into public.interview_questions (company_id, question_text, category, sort_order) values
+      (comp.id, '¿Cómo califica la experiencia previa del aspirante en labores similares?', 'Experiencia', 1) returning id into q1;
+    insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+      (comp.id, q1, 'Sin experiencia', 1, 1),
+      (comp.id, q1, 'Menos de 1 año', 2, 2),
+      (comp.id, q1, '1 a 3 años', 3, 3),
+      (comp.id, q1, 'Más de 3 años', 5, 4);
+
+    insert into public.interview_questions (company_id, question_text, category, sort_order) values
+      (comp.id, '¿Cómo se presentó el aspirante a la entrevista (puntualidad y presentación personal)?', 'Actitud', 2) returning id into q2;
+    insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+      (comp.id, q2, 'Deficiente', 1, 1),
+      (comp.id, q2, 'Regular', 3, 2),
+      (comp.id, q2, 'Buena', 4, 3),
+      (comp.id, q2, 'Excelente', 5, 4);
+
+    insert into public.interview_questions (company_id, question_text, category, sort_order) values
+      (comp.id, '¿Qué nivel de conocimiento técnico demuestra en el oficio (aseo/mantenimiento/jardinería/plomería)?', 'Conocimiento técnico', 3) returning id into q3;
+    insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+      (comp.id, q3, 'Bajo', 1, 1),
+      (comp.id, q3, 'Medio', 3, 2),
+      (comp.id, q3, 'Alto', 5, 3);
+
+    insert into public.interview_questions (company_id, question_text, category, sort_order) values
+      (comp.id, '¿Cómo evalúa la disponibilidad de horario del aspirante?', 'Disponibilidad', 4) returning id into q4;
+    insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+      (comp.id, q4, 'Muy limitada', 1, 1),
+      (comp.id, q4, 'Parcial', 3, 2),
+      (comp.id, q4, 'Total', 5, 3);
+  end loop;
+end $$;

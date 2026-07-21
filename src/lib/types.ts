@@ -54,6 +54,12 @@ export type EmployeeWageSelection = Tables<"employee_wage_selections">;
 export type CompanyProfile = Tables<"company_profile">;
 export type CompanyBankAccount = Tables<"company_bank_accounts">;
 
+export type InterviewQuestion = Tables<"interview_questions">;
+export type InterviewQuestionOption = Tables<"interview_question_options">;
+export type Interview = Tables<"interviews">;
+export type InterviewStatus = Tables<"interviews">["status"];
+export type InterviewAnswer = Tables<"interview_answers">;
+
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Administrador",
   director_operativo: "Director Operativo",
@@ -107,6 +113,11 @@ export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   terminado: "Terminado",
 };
 
+export const INTERVIEW_STATUS_LABELS: Record<InterviewStatus, string> = {
+  en_progreso: "En progreso",
+  completada: "Completada",
+};
+
 export const WAGE_UNIT_LABELS: Record<WageUnit, string> = {
   cop: "Pesos (COP)",
   percent: "Porcentaje (%)",
@@ -138,6 +149,7 @@ export const CAN_MANAGE_WAGE_RATES: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
 export const CAN_MANAGE_CONTRACT_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_MANAGE_INTERVIEWS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [

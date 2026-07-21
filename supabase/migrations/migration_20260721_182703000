@@ -1,0 +1,46 @@
+create or replace function public.seed_company_interview_questions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  q1 uuid; q2 uuid; q3 uuid; q4 uuid;
+begin
+  insert into public.interview_questions (company_id, question_text, category, sort_order) values
+    (new.id, '¿Cómo califica la experiencia previa del aspirante en labores similares?', 'Experiencia', 1) returning id into q1;
+  insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+    (new.id, q1, 'Sin experiencia', 1, 1),
+    (new.id, q1, 'Menos de 1 año', 2, 2),
+    (new.id, q1, '1 a 3 años', 3, 3),
+    (new.id, q1, 'Más de 3 años', 5, 4);
+
+  insert into public.interview_questions (company_id, question_text, category, sort_order) values
+    (new.id, '¿Cómo se presentó el aspirante a la entrevista (puntualidad y presentación personal)?', 'Actitud', 2) returning id into q2;
+  insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+    (new.id, q2, 'Deficiente', 1, 1),
+    (new.id, q2, 'Regular', 3, 2),
+    (new.id, q2, 'Buena', 4, 3),
+    (new.id, q2, 'Excelente', 5, 4);
+
+  insert into public.interview_questions (company_id, question_text, category, sort_order) values
+    (new.id, '¿Qué nivel de conocimiento técnico demuestra en el oficio (aseo/mantenimiento/jardinería/plomería)?', 'Conocimiento técnico', 3) returning id into q3;
+  insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+    (new.id, q3, 'Bajo', 1, 1),
+    (new.id, q3, 'Medio', 3, 2),
+    (new.id, q3, 'Alto', 5, 3);
+
+  insert into public.interview_questions (company_id, question_text, category, sort_order) values
+    (new.id, '¿Cómo evalúa la disponibilidad de horario del aspirante?', 'Disponibilidad', 4) returning id into q4;
+  insert into public.interview_question_options (company_id, question_id, option_label, score, sort_order) values
+    (new.id, q4, 'Muy limitada', 1, 1),
+    (new.id, q4, 'Parcial', 3, 2),
+    (new.id, q4, 'Total', 5, 3);
+
+  return new;
+end;
+$$;
+
+create trigger trg_seed_company_interview_questions
+  after insert on public.companies
+  for each row execute function public.seed_company_interview_questions();

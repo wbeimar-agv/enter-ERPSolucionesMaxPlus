@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { InterviewFormDialog } from "@/components/interviews/interview-form-dialog";
+import { exportToExcel } from "@/lib/excel";
+import {
+  CAN_MANAGE_INTERVIEWS,
+  INTERVIEW_STATUS_LABELS,
+  type Interview,
+  type Profile,
+} from "@/lib/types";
+import { Loader2, Plus, Download, ClipboardCheck } from "lucide-react";
+
+const Interviews = () => {
+  const { profile } = useAuth();
+  const navigate = useNavigate();
+  const [interviews, setInterviews] = useState<Interview[]>([]);
+  const [interviewers, setInterviewers] = useState<Profile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+
+  const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
+  const interviewersMap = useMemo(() => new Map(interviewers.map((p) => [p.id, p.full_name])), [interviewers]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [interviewsRes, profilesRes] = await Promise.all([
+      supabase.from("interviews").select("*").order("interview_date", { ascending: false }),
+      supabase.from("profiles").select("*"),
+    ]);
+    if (interviewsRes.error) {
+      toast.error("No se pudieron cargar las entrevistas", { description: interviewsRes.error.message });
+    } else {
+      setInterviews(interviewsRes.data ?? []);
+    }
+    setInterviewers(profilesRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const handleExport = () => {
+    const rows = interviews.map((i) => ({
+      candidato: i.candidate_name,
+      documento: i.candidate_document ?? "",
+      cargo_aspirado: i.position_applied ?? "",
+      fecha: i.interview_date,
+      entrevistador: i.interviewer_id ? interviewersMap.get(i.interviewer_id) ?? "" : "",
+      puntaje: i.total_score,
+      puntaje_maximo: i.max_possible_score,
+      porcentaje: i.max_possible_score > 0 ? `${Math.round((i.total_score / i.max_possible_score) * 100)}%` : "0%",
+      estado: INTERVIEW_STATUS_LABELS[i.status],
+    }));
+    exportToExcel(
+      "Entrevistas",
+      [
+        { header: "Candidato", key: "candidato", width: 26 },
+        { header: "Documento", key: "documento", width: 16 },
+        { header: "Cargo aspirado", key: "cargo_aspirado", width: 20 },
+        { header: "Fecha", key: "fecha", width: 14 },
+        { header: "Entrevistador", key: "entrevistador", width: 22 },
+        { header: "Puntaje", key: "puntaje", width: 12 },
+        { header: "Puntaje máximo", key: "puntaje_maximo", width: 14 },
+        { header: "Porcentaje", key: "porcentaje", width: 12 },
+        { header: "Estado", key: "estado", width: 14 },
+      ],
+      rows,
+      "entrevistas"
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="flex items-center gap-2 font-display text-2xl font-semibold text-foreground">
+            <ClipboardCheck className="h-6 w-6 text-module" />
+            Entrevistas y evaluaciones
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Aplica entrevistas parametrizadas a aspirantes o empleados y consulta su resultado.
+          </p>
+        </div>
+        {canManage && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleExport} disabled={interviews.length === 0}>
+              <Download className="h-4 w-4" />
+              Exportar Excel
+            </Button>
+            <Button onClick={() => setFormOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Nueva entrevista
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Entrevistas registradas</CardTitle>
+          <CardDescription>{interviews.length} registradas</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : interviews.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">No hay entrevistas registradas.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Candidato</TableHead>
+                  <TableHead>Cargo aspirado</TableHead>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Puntaje</TableHead>
+                  <TableHead>Estado</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {interviews.map((i) => {
+                  const pct = i.max_possible_score > 0 ? (i.total_score / i.max_possible_score) * 100 : 0;
+                  return (
+                    <TableRow
+                      key={i.id}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/entrevistas/${i.id}`)}
+                    >
+                      <TableCell className="font-medium">{i.candidate_name}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{i.position_applied ?? "—"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{i.interview_date}</TableCell>
+                      <TableCell className="w-48">
+                        <div className="flex items-center gap-2">
+                          <Progress value={pct} className="h-2 flex-1" />
+                          <span className="text-xs text-muted-foreground">
+                            {i.total_score}/{i.max_possible_score} ({Math.round(pct)}%)
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={i.status === "completada" ? "success" : "warning"}>
+                          {INTERVIEW_STATUS_LABELS[i.status]}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <InterviewFormDialog open={formOpen} onOpenChange={setFormOpen} />
+    </div>
+  );
+};
+
+export default Interviews;

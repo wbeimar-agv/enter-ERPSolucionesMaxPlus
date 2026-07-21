@@ -11,6 +11,8 @@ import UniformDeliveries from "./pages/UniformDeliveries";
 import Memos from "./pages/Memos";
 import MasterData from "./pages/MasterData";
 import Reports from "./pages/Reports";
+import Interviews from "./pages/Interviews";
+import InterviewDetail from "./pages/InterviewDetail";
 import Users from "./pages/Users";
 import NotFound from "./pages/NotFound";
 
@@ -88,6 +90,24 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]}>
             <Reports />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "entrevistas",
+        name: "interviews",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]}>
+            <Interviews />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "entrevistas/:id",
+        name: "interview-detail",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]}>
+            <InterviewDetail />
           </RoleGuard>
         ),
       },
