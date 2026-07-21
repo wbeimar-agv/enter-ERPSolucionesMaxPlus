@@ -1,0 +1,32 @@
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_company_id uuid;
+begin
+  if new.raw_user_meta_data ? 'role' then
+    insert into public.profiles (id, full_name, role, employee_id, company_id, access_profile_id)
+    values (
+      new.id,
+      coalesce(new.raw_user_meta_data->>'full_name', new.email),
+      (new.raw_user_meta_data->>'role')::public.app_role,
+      nullif(new.raw_user_meta_data->>'employee_id', '')::uuid,
+      (new.raw_user_meta_data->>'company_id')::uuid,
+      nullif(new.raw_user_meta_data->>'access_profile_id', '')::uuid
+    );
+    return new;
+  end if;
+
+  insert into public.companies (name)
+  values (coalesce(nullif(new.raw_user_meta_data->>'company_name', ''), 'Mi Empresa'))
+  returning id into new_company_id;
+
+  insert into public.profiles (id, full_name, role, company_id)
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name', new.email), 'admin', new_company_id);
+
+  return new;
+end;
+$$;

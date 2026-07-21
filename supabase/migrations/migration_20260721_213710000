@@ -1,0 +1,34 @@
+-- Perfiles de acceso por módulo (capa adicional a los roles base)
+create table public.access_profiles (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  description text,
+  modules jsonb not null default '{
+    "dashboard": true,
+    "negocios": true,
+    "personal": true,
+    "nomina": true,
+    "reportes": true,
+    "tablas_maestras": true,
+    "usuarios": true
+  }'::jsonb,
+  status public.employee_status not null default 'activo',
+  created_at timestamp with time zone not null default now(),
+  constraint access_profiles_company_id_name_key unique (company_id, name)
+);
+
+alter table public.access_profiles enable row level security;
+
+create policy access_profiles_select_company on public.access_profiles
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy access_profiles_write_admin on public.access_profiles
+  for all
+  using (company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(), 'admin'))
+  with check (company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(), 'admin'));
+
+-- Vincular perfil de acceso (opcional) a cada usuario
+alter table public.profiles
+  add column access_profile_id uuid references public.access_profiles(id) on delete set null;

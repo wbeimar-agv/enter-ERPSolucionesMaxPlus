@@ -26,12 +26,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CreateUserDialog } from "@/components/users/create-user-dialog";
-import { ROLE_LABELS, type Employee, type Profile } from "@/lib/types";
+import { ROLE_LABELS, type AccessProfile, type Employee, type ProfileWithAccess } from "@/lib/types";
 import { Loader2, Plus } from "lucide-react";
 
+const NO_PROFILE_VALUE = "none";
+
 const Users = () => {
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profiles, setProfiles] = useState<ProfileWithAccess[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [accessProfiles, setAccessProfiles] = useState<AccessProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
 
@@ -39,16 +42,18 @@ const Users = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [profilesRes, employeesRes] = await Promise.all([
-      supabase.from("profiles").select("*").order("full_name"),
+    const [profilesRes, employeesRes, accessProfilesRes] = await Promise.all([
+      supabase.from("profiles").select("*, access_profile:access_profile_id(*)").order("full_name"),
       supabase.from("employees").select("*").order("full_name"),
+      supabase.from("access_profiles").select("*").order("name"),
     ]);
     if (profilesRes.error) {
       toast.error("No se pudieron cargar los usuarios", { description: profilesRes.error.message });
     } else {
-      setProfiles(profilesRes.data ?? []);
+      setProfiles((profilesRes.data as ProfileWithAccess[]) ?? []);
     }
     setEmployees(employeesRes.data ?? []);
+    setAccessProfiles(accessProfilesRes.data ?? []);
     setLoading(false);
   };
 
@@ -56,12 +61,23 @@ const Users = () => {
     fetchData();
   }, []);
 
-  const handleRoleChange = async (profileId: string, role: Profile["role"]) => {
+  const handleRoleChange = async (profileId: string, role: ProfileWithAccess["role"]) => {
     const { error } = await supabase.from("profiles").update({ role }).eq("id", profileId);
     if (error) {
       toast.error("No se pudo actualizar el rol", { description: error.message });
     } else {
       toast.success("Rol actualizado");
+      fetchData();
+    }
+  };
+
+  const handleAccessProfileChange = async (profileId: string, value: string) => {
+    const access_profile_id = value === NO_PROFILE_VALUE ? null : value;
+    const { error } = await supabase.from("profiles").update({ access_profile_id }).eq("id", profileId);
+    if (error) {
+      toast.error("No se pudo actualizar el perfil de acceso", { description: error.message });
+    } else {
+      toast.success("Perfil de acceso actualizado");
       fetchData();
     }
   };
@@ -98,6 +114,7 @@ const Users = () => {
                   <TableHead>Nombre</TableHead>
                   <TableHead>Empleado vinculado</TableHead>
                   <TableHead>Rol</TableHead>
+                  <TableHead>Perfil de acceso</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -108,7 +125,7 @@ const Users = () => {
                       {p.employee_id ? employeesMap.get(p.employee_id)?.full_name ?? "—" : "—"}
                     </TableCell>
                     <TableCell>
-                      <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as Profile["role"])}>
+                      <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
                         <SelectTrigger className="w-52">
                           <SelectValue />
                         </SelectTrigger>
@@ -116,6 +133,24 @@ const Users = () => {
                           {Object.entries(ROLE_LABELS).map(([value, label]) => (
                             <SelectItem key={value} value={value}>
                               {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={p.access_profile_id ?? NO_PROFILE_VALUE}
+                        onValueChange={(v) => handleAccessProfileChange(p.id, v)}
+                      >
+                        <SelectTrigger className="w-52">
+                          <SelectValue placeholder="Todos los módulos de su rol" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_PROFILE_VALUE}>Todos los módulos de su rol</SelectItem>
+                          {accessProfiles.map((ap) => (
+                            <SelectItem key={ap.id} value={ap.id}>
+                              {ap.name}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -133,6 +168,7 @@ const Users = () => {
         open={formOpen}
         onOpenChange={setFormOpen}
         employees={employees}
+        accessProfiles={accessProfiles}
         onCreated={fetchData}
       />
     </div>

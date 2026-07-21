@@ -3360,6 +3360,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_profiles: {
+        Row: {
+          company_id: string
+          created_at: string
+          description: string | null
+          id: string
+          modules: Json
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          modules?: Json
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          modules?: Json
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_profiles_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       arl_providers: {
         Row: {
           code: string | null
@@ -5025,6 +5062,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          access_profile_id: string | null
           company_id: string
           created_at: string
           employee_id: string | null
@@ -5033,6 +5071,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
         }
         Insert: {
+          access_profile_id?: string | null
           company_id?: string
           created_at?: string
           employee_id?: string | null
@@ -5041,6 +5080,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
         }
         Update: {
+          access_profile_id?: string | null
           company_id?: string
           created_at?: string
           employee_id?: string | null
@@ -5049,6 +5089,12 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
         }
         Relationships: [
+          {
+            foreignKeyName: "profiles_access_profile_id_fkey"
+            columns: ["access_profile_id"]
+            referencedRelation: "access_profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "profiles_company_id_fkey"
             columns: ["company_id"]

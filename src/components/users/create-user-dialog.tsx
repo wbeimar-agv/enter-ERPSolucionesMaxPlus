@@ -20,12 +20,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import { ROLE_LABELS, type AppRole, type Employee } from "@/lib/types";
+import { ROLE_LABELS, type AccessProfile, type AppRole, type Employee } from "@/lib/types";
 
 interface CreateUserDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   employees: Employee[];
+  accessProfiles: AccessProfile[];
   onCreated: () => void;
 }
 
@@ -37,12 +38,15 @@ const ASSIGNABLE_ROLES: AppRole[] = [
   "empleado",
 ];
 
-export function CreateUserDialog({ open, onOpenChange, employees, onCreated }: CreateUserDialogProps) {
+const NO_PROFILE_VALUE = "none";
+
+export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles, onCreated }: CreateUserDialogProps) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<AppRole>("supervisor");
   const [employeeId, setEmployeeId] = useState("");
+  const [accessProfileId, setAccessProfileId] = useState(NO_PROFILE_VALUE);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,6 +60,7 @@ export function CreateUserDialog({ open, onOpenChange, employees, onCreated }: C
         full_name: fullName,
         role,
         employee_id: role === "empleado" ? employeeId : undefined,
+        access_profile_id: accessProfileId === NO_PROFILE_VALUE ? undefined : accessProfileId,
       },
       headers: {
         Authorization: `Bearer ${sessionData.session?.access_token}`,
@@ -75,6 +80,7 @@ export function CreateUserDialog({ open, onOpenChange, employees, onCreated }: C
     setEmail("");
     setPassword("");
     setEmployeeId("");
+    setAccessProfileId(NO_PROFILE_VALUE);
     onOpenChange(false);
     onCreated();
   };
@@ -139,6 +145,22 @@ export function CreateUserDialog({ open, onOpenChange, employees, onCreated }: C
               </Select>
             </div>
           )}
+          <div className="space-y-2">
+            <Label>Perfil de acceso (opcional)</Label>
+            <Select value={accessProfileId} onValueChange={setAccessProfileId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Todos los módulos de su rol" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_PROFILE_VALUE}>Todos los módulos de su rol</SelectItem>
+                {accessProfiles.map((ap) => (
+                  <SelectItem key={ap.id} value={ap.id}>
+                    {ap.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar

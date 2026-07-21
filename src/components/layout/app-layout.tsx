@@ -40,7 +40,8 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { ROLE_LABELS, type AppRole } from "@/lib/types";
+import { ROLE_LABELS, type AppRole, type ModuleKey } from "@/lib/types";
+import { canViewModule } from "@/lib/access";
 
 type LinkItem = {
   type: "link";
@@ -59,11 +60,12 @@ type GroupItem = {
   children: LinkItem[];
 };
 
-type NavEntry = LinkItem | GroupItem;
+type NavEntry = (LinkItem | GroupItem) & { moduleKey: ModuleKey };
 
 const NAV_ENTRIES: NavEntry[] = [
   {
     type: "link",
+    moduleKey: "dashboard",
     to: "/",
     label: "Panel principal",
     icon: LayoutDashboard,
@@ -71,6 +73,7 @@ const NAV_ENTRIES: NavEntry[] = [
   },
   {
     type: "group",
+    moduleKey: "negocios",
     key: "negocios",
     label: "Negocios",
     icon: Briefcase,
@@ -86,6 +89,7 @@ const NAV_ENTRIES: NavEntry[] = [
   },
   {
     type: "group",
+    moduleKey: "personal",
     key: "personal",
     label: "Personal",
     icon: Users,
@@ -122,6 +126,7 @@ const NAV_ENTRIES: NavEntry[] = [
   },
   {
     type: "group",
+    moduleKey: "nomina",
     key: "nomina",
     label: "Nómina",
     icon: Wallet,
@@ -144,6 +149,7 @@ const NAV_ENTRIES: NavEntry[] = [
   },
   {
     type: "link",
+    moduleKey: "reportes",
     to: "/reportes",
     label: "Reportes",
     icon: BarChart3,
@@ -151,6 +157,7 @@ const NAV_ENTRIES: NavEntry[] = [
   },
   {
     type: "link",
+    moduleKey: "tablas_maestras",
     to: "/tablas-maestras",
     label: "Tablas maestras",
     icon: Database,
@@ -158,6 +165,7 @@ const NAV_ENTRIES: NavEntry[] = [
   },
   {
     type: "link",
+    moduleKey: "usuarios",
     to: "/usuarios",
     label: "Usuarios y accesos",
     icon: ShieldCheck,
@@ -197,13 +205,15 @@ const AppLayout = () => {
     );
   }
 
-  const visibleEntries = NAV_ENTRIES.map((entry) => {
-    if (entry.type === "link") {
-      return entry.roles.includes(profile.role) ? entry : null;
-    }
-    const children = entry.children.filter((child) => child.roles.includes(profile.role));
-    return children.length > 0 ? { ...entry, children } : null;
-  }).filter((entry): entry is NavEntry => entry !== null);
+  const visibleEntries = NAV_ENTRIES.filter((entry) => canViewModule(profile, entry.moduleKey))
+    .map((entry) => {
+      if (entry.type === "link") {
+        return entry.roles.includes(profile.role) ? entry : null;
+      }
+      const children = entry.children.filter((child) => child.roles.includes(profile.role));
+      return children.length > 0 ? { ...entry, children } : null;
+    })
+    .filter((entry): entry is NavEntry => entry !== null);
 
   return (
     <SidebarProvider>

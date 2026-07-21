@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { Profile } from "@/lib/types";
+import type { ProfileWithAccess } from "@/lib/types";
 
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
-  profile: Profile | null;
+  profile: ProfileWithAccess | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -18,16 +18,16 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<ProfileWithAccess | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadProfile = async (userId: string) => {
     const { data } = await supabase
       .from("profiles")
-      .select("*")
+      .select("*, access_profile:access_profile_id(*)")
       .eq("id", userId)
       .maybeSingle();
-    setProfile(data ?? null);
+    setProfile((data as ProfileWithAccess) ?? null);
   };
 
   useEffect(() => {

@@ -60,6 +60,18 @@ export type Interview = Tables<"interviews">;
 export type InterviewStatus = Tables<"interviews">["status"];
 export type InterviewAnswer = Tables<"interview_answers">;
 
+export type AccessProfile = Tables<"access_profiles">;
+export type ModuleKey =
+  | "dashboard"
+  | "negocios"
+  | "personal"
+  | "nomina"
+  | "reportes"
+  | "tablas_maestras"
+  | "usuarios";
+export type ModulePermissions = Record<ModuleKey, boolean>;
+export type ProfileWithAccess = Profile & { access_profile: AccessProfile | null };
+
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Administrador",
   director_operativo: "Director Operativo",
@@ -118,6 +130,16 @@ export const INTERVIEW_STATUS_LABELS: Record<InterviewStatus, string> = {
   completada: "Completada",
 };
 
+export const MODULE_LABELS: Record<ModuleKey, string> = {
+  dashboard: "Panel principal",
+  negocios: "Negocios",
+  personal: "Personal",
+  nomina: "Nómina",
+  reportes: "Reportes",
+  tablas_maestras: "Tablas maestras",
+  usuarios: "Usuarios y accesos",
+};
+
 export const WAGE_UNIT_LABELS: Record<WageUnit, string> = {
   cop: "Pesos (COP)",
   percent: "Porcentaje (%)",
@@ -150,6 +172,7 @@ export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
 export const CAN_MANAGE_CONTRACT_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_INTERVIEWS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_ACCESS_PROFILES: AppRole[] = ["admin"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [

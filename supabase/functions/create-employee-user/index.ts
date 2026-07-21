@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { email, password, full_name, employee_id, role } = await req.json();
+    const { email, password, full_name, employee_id, role, access_profile_id } = await req.json();
 
     if (!email || !password || !full_name) {
       return new Response(JSON.stringify({ error: "Faltan campos requeridos" }), {
@@ -98,6 +98,7 @@ Deno.serve(async (req: Request) => {
         role: finalRole,
         employee_id: finalRole === "empleado" ? employee_id : null,
         company_id: callerProfile.company_id,
+        access_profile_id: callerProfile.role === "admin" ? access_profile_id ?? null : null,
       },
     });
 

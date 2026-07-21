@@ -1,14 +1,16 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
-import type { AppRole } from "@/lib/types";
+import type { AppRole, ModuleKey } from "@/lib/types";
+import { canViewModule } from "@/lib/access";
 import { Loader2 } from "lucide-react";
 
 interface RoleGuardProps {
   allow: AppRole[];
+  moduleKey?: ModuleKey;
   children: React.ReactNode;
 }
 
-const RoleGuard = ({ allow, children }: RoleGuardProps) => {
+const RoleGuard = ({ allow, moduleKey, children }: RoleGuardProps) => {
   const { profile, loading } = useAuth();
 
   if (loading) {
@@ -19,7 +21,7 @@ const RoleGuard = ({ allow, children }: RoleGuardProps) => {
     );
   }
 
-  if (!profile || !allow.includes(profile.role)) {
+  if (!profile || !allow.includes(profile.role) || !canViewModule(profile, moduleKey)) {
     return <Navigate to="/" replace />;
   }
 

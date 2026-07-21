@@ -32,7 +32,7 @@ export const routers = [
         path: "empleados",
         name: "employees",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}>
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal">
             <Employees />
           </RoleGuard>
         ),
@@ -41,7 +41,7 @@ export const routers = [
         path: "empleados/:id",
         name: "employee-record",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}>
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal">
             <EmployeeRecord />
           </RoleGuard>
         ),
@@ -50,7 +50,7 @@ export const routers = [
         path: "clientes",
         name: "clients",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}>
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
             <Clients />
           </RoleGuard>
         ),
@@ -58,28 +58,56 @@ export const routers = [
       {
         path: "programacion",
         name: "assignments",
-        element: <Assignments />,
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="nomina"
+          >
+            <Assignments />
+          </RoleGuard>
+        ),
       },
       {
         path: "novedades",
         name: "payroll",
-        element: <Payroll />,
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="nomina"
+          >
+            <Payroll />
+          </RoleGuard>
+        ),
       },
       {
         path: "dotacion",
         name: "uniform-deliveries",
-        element: <UniformDeliveries />,
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="personal"
+          >
+            <UniformDeliveries />
+          </RoleGuard>
+        ),
       },
       {
         path: "memorandos",
         name: "memos",
-        element: <Memos />,
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="personal"
+          >
+            <Memos />
+          </RoleGuard>
+        ),
       },
       {
         path: "tablas-maestras",
         name: "master-data",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]}>
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="tablas_maestras">
             <MasterData />
           </RoleGuard>
         ),
@@ -88,7 +116,7 @@ export const routers = [
         path: "reportes",
         name: "reports",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]}>
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="reportes">
             <Reports />
           </RoleGuard>
         ),
@@ -97,7 +125,7 @@ export const routers = [
         path: "entrevistas",
         name: "interviews",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]}>
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
             <Interviews />
           </RoleGuard>
         ),
@@ -106,7 +134,7 @@ export const routers = [
         path: "entrevistas/:id",
         name: "interview-detail",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]}>
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
             <InterviewDetail />
           </RoleGuard>
         ),
@@ -115,7 +143,7 @@ export const routers = [
         path: "usuarios",
         name: "users",
         element: (
-          <RoleGuard allow={["admin"]}>
+          <RoleGuard allow={["admin"]} moduleKey="usuarios">
             <Users />
           </RoleGuard>
         ),
