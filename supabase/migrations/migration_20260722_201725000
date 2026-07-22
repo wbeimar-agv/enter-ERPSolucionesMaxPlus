@@ -1,0 +1,166 @@
+-- ============================================================
+-- PART A: Extend interview bank to support multiple survey types
+-- ============================================================
+create table public.interview_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  applies_to text not null default 'empleado' check (applies_to in ('empleado','cliente','otro')),
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  constraint interview_types_company_id_name_key unique (company_id, name)
+);
+
+create trigger trg_set_company_id before insert or update on public.interview_types for each row execute function public.set_company_id();
+
+alter table public.interview_types enable row level security;
+
+create policy "interview_types_select_company" on public.interview_types for select using (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "interview_types_write_admin_do_rrhh" on public.interview_types for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+alter table public.interview_questions
+  add column interview_type_id uuid references public.interview_types(id) on delete set null,
+  add column question_type text not null default 'opcion_unica' check (question_type in ('opcion_unica','abierta'));
+
+alter table public.interview_answers
+  alter column option_id drop not null,
+  add column answer_text text,
+  add constraint interview_answers_option_or_text check (option_id is not null or answer_text is not null);
+
+-- Seed default interview types per company and backfill existing questions to "empleado"
+do $$
+declare
+  comp record;
+  emp_type_id uuid;
+  client_type_id uuid;
+begin
+  for comp in select id from public.companies loop
+    insert into public.interview_types (company_id, name, applies_to)
+      values (comp.id, 'Entrevista de selección de personal', 'empleado')
+      returning id into emp_type_id;
+    insert into public.interview_types (company_id, name, applies_to)
+      values (comp.id, 'Encuesta de percepción del cliente', 'cliente')
+      returning id into client_type_id;
+
+    update public.interview_questions
+      set interview_type_id = emp_type_id
+      where company_id = comp.id and interview_type_id is null;
+  end loop;
+end $$;
+
+-- ============================================================
+-- PART B: Loyalty type master table (concepts + execution/survey timing)
+-- ============================================================
+create table public.loyalty_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  description text,
+  execution_days integer not null default 0,
+  send_survey boolean not null default true,
+  survey_days_after integer,
+  interview_type_id uuid references public.interview_types(id) on delete set null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  constraint loyalty_types_company_id_name_key unique (company_id, name)
+);
+
+create trigger trg_set_company_id before insert or update on public.loyalty_types for each row execute function public.set_company_id();
+
+alter table public.loyalty_types enable row level security;
+
+create policy "loyalty_types_select_company" on public.loyalty_types for select using (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "loyalty_types_write_admin_do_rrhh" on public.loyalty_types for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- ============================================================
+-- PART C: Client loyalty plans (care/follow-up plan) + chronology
+-- ============================================================
+create table public.client_loyalty_plans (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  loyalty_type_id uuid not null references public.loyalty_types(id) on delete restrict,
+  assigned_to uuid references public.profiles(id) on delete set null,
+  start_date date not null default current_date,
+  due_date date not null,
+  status text not null default 'pendiente' check (status in ('pendiente','en_progreso','completado')),
+  completed_at timestamptz,
+  notes text,
+  survey_token uuid not null unique default gen_random_uuid(),
+  survey_link_disabled boolean not null default false,
+  survey_sent_at timestamptz,
+  survey_completed_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.client_loyalty_plans for each row execute function public.set_company_id();
+
+create table public.client_loyalty_events (
+  id uuid primary key default gen_random_uuid(),
+  loyalty_plan_id uuid not null references public.client_loyalty_plans(id) on delete cascade,
+  event_type text not null check (event_type in ('nota','llamada','visita','cambio_estado','encuesta_enviada','encuesta_respondida')),
+  description text not null,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table public.client_survey_responses (
+  id uuid primary key default gen_random_uuid(),
+  loyalty_plan_id uuid not null references public.client_loyalty_plans(id) on delete cascade,
+  question_id uuid not null references public.interview_questions(id) on delete cascade,
+  option_id uuid references public.interview_question_options(id) on delete set null,
+  answer_text text,
+  score numeric,
+  created_at timestamptz not null default now(),
+  constraint client_survey_responses_plan_question_key unique (loyalty_plan_id, question_id)
+);
+
+alter table public.client_loyalty_plans enable row level security;
+alter table public.client_loyalty_events enable row level security;
+alter table public.client_survey_responses enable row level security;
+
+create policy "client_loyalty_plans_select_staff" on public.client_loyalty_plans for select using (
+  company_id = public.get_current_company_id(auth.uid()) and public.is_staff(auth.uid())
+);
+create policy "client_loyalty_plans_write_admin_do_rrhh" on public.client_loyalty_plans for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "client_loyalty_events_select_staff" on public.client_loyalty_events for select using (
+  exists (
+    select 1 from public.client_loyalty_plans p
+    where p.id = loyalty_plan_id
+    and p.company_id = public.get_current_company_id(auth.uid())
+    and public.is_staff(auth.uid())
+  )
+);
+create policy "client_loyalty_events_insert_staff" on public.client_loyalty_events for insert with check (
+  exists (
+    select 1 from public.client_loyalty_plans p
+    where p.id = loyalty_plan_id
+    and p.company_id = public.get_current_company_id(auth.uid())
+    and public.is_staff(auth.uid())
+  )
+);
+create policy "client_loyalty_events_manage_admin_do_rrhh" on public.client_loyalty_events for all
+  using (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create policy "client_survey_responses_select_staff" on public.client_survey_responses for select using (
+  exists (
+    select 1 from public.client_loyalty_plans p
+    where p.id = loyalty_plan_id
+    and p.company_id = public.get_current_company_id(auth.uid())
+    and public.is_staff(auth.uid())
+  )
+);

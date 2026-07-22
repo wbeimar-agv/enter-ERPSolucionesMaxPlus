@@ -27,17 +27,24 @@ import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from 
 import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
+  LOYALTY_PLAN_STATUS_LABELS,
   type ArlProvider,
   type City,
   type Client,
   type ClientContract,
   type ClientContractService,
+  type ClientLoyaltyEvent,
+  type ClientLoyaltyPlan,
+  type ClientSurveyResponse,
   type Employee,
   type EmployeeContract,
   type EpsProvider,
+  type InterviewQuestion,
   type JobPosition,
+  type LoyaltyType,
   type PayrollEvent,
   type PensionFund,
+  type Profile,
   type SeveranceFund,
   type ServiceType,
   type UniformDelivery,
@@ -65,6 +72,12 @@ const Reports = () => {
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [generatingPdf, setGeneratingPdf] = useState<string | null>(null);
+  const [loyaltyPlans, setLoyaltyPlans] = useState<ClientLoyaltyPlan[]>([]);
+  const [loyaltyTypes, setLoyaltyTypes] = useState<LoyaltyType[]>([]);
+  const [loyaltyEvents, setLoyaltyEvents] = useState<ClientLoyaltyEvent[]>([]);
+  const [surveyResponses, setSurveyResponses] = useState<ClientSurveyResponse[]>([]);
+  const [surveyQuestions, setSurveyQuestions] = useState<InterviewQuestion[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -87,6 +100,12 @@ const Reports = () => {
         severanceRes,
         wellnessRes,
         jobPositionsRes,
+        loyaltyPlansRes,
+        loyaltyTypesRes,
+        loyaltyEventsRes,
+        surveyResponsesRes,
+        surveyQuestionsRes,
+        profilesRes,
       ] = await Promise.all([
         supabase.from("payroll_events").select("*").eq("status", "aprobada"),
         supabase.from("payroll_events").select("*"),
@@ -105,6 +124,12 @@ const Reports = () => {
         supabase.from("severance_funds").select("*"),
         supabase.from("wellness_funds").select("*"),
         supabase.from("job_positions").select("*"),
+        supabase.from("client_loyalty_plans").select("*"),
+        supabase.from("loyalty_types").select("*"),
+        supabase.from("client_loyalty_events").select("*").order("created_at", { ascending: false }),
+        supabase.from("client_survey_responses").select("*"),
+        supabase.from("interview_questions").select("*"),
+        supabase.from("profiles").select("*"),
       ]);
       setEvents(eventsRes.data ?? []);
       setAllEvents(allEventsRes.data ?? []);
@@ -122,6 +147,12 @@ const Reports = () => {
       setSeveranceOptions(severanceRes.data ?? []);
       setWellnessOptions(wellnessRes.data ?? []);
       setJobPositions(jobPositionsRes.data ?? []);
+      setLoyaltyPlans(loyaltyPlansRes.data ?? []);
+      setLoyaltyTypes(loyaltyTypesRes.data ?? []);
+      setLoyaltyEvents(loyaltyEventsRes.data ?? []);
+      setSurveyResponses(surveyResponsesRes.data ?? []);
+      setSurveyQuestions(surveyQuestionsRes.data ?? []);
+      setProfiles(profilesRes.data ?? []);
       const counts: Record<string, number> = {};
       for (const a of assignmentsRes.data ?? []) {
         counts[a.client_id] = (counts[a.client_id] ?? 0) + 1;
@@ -142,6 +173,54 @@ const Reports = () => {
   const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
+  const loyaltyTypesMap = useMemo(() => new Map(loyaltyTypes.map((t) => [t.id, t.name])), [loyaltyTypes]);
+  const surveyQuestionsMap = useMemo(() => new Map(surveyQuestions.map((q) => [q.id, q.question_text])), [surveyQuestions]);
+  const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
+  const lastLoyaltyEventByPlan = useMemo(() => {
+    const map = new Map<string, ClientLoyaltyEvent>();
+    for (const event of loyaltyEvents) {
+      if (!map.has(event.loyalty_plan_id)) map.set(event.loyalty_plan_id, event);
+    }
+    return map;
+  }, [loyaltyEvents]);
+
+  const perceptionByQuestion = useMemo(() => {
+    const grouped = new Map<string, { total: number; count: number }>();
+    for (const r of surveyResponses) {
+      if (r.score == null) continue;
+      const entry = grouped.get(r.question_id) ?? { total: 0, count: 0 };
+      entry.total += r.score;
+      entry.count += 1;
+      grouped.set(r.question_id, entry);
+    }
+    return Array.from(grouped.entries()).map(([questionId, data]) => {
+      const label = surveyQuestionsMap.get(questionId) ?? "—";
+      return {
+        question: label.length > 30 ? `${label.slice(0, 30)}…` : label,
+        promedio: Number((data.total / data.count).toFixed(1)),
+      };
+    });
+  }, [surveyResponses, surveyQuestionsMap]);
+
+  const perceptionByClient = useMemo(() => {
+    const planClientMap = new Map(loyaltyPlans.map((p) => [p.id, p.client_id]));
+    const grouped = new Map<string, { total: number; count: number }>();
+    for (const r of surveyResponses) {
+      if (r.score == null) continue;
+      const clientId = planClientMap.get(r.loyalty_plan_id);
+      if (!clientId) continue;
+      const entry = grouped.get(clientId) ?? { total: 0, count: 0 };
+      entry.total += r.score;
+      entry.count += 1;
+      grouped.set(clientId, entry);
+    }
+    return Array.from(grouped.entries())
+      .map(([clientId, data]) => ({
+        client: clientsMap.get(clientId)?.name ?? "—",
+        promedio: Number((data.total / data.count).toFixed(1)),
+      }))
+      .sort((a, b) => a.promedio - b.promedio);
+  }, [surveyResponses, loyaltyPlans, clientsMap]);
   const contractServicesByContract = useMemo(() => {
     const map = new Map<string, ClientContractService[]>();
     for (const row of contractServices) {
@@ -359,6 +438,58 @@ const Reports = () => {
     );
   };
 
+  const exportLoyaltyFollowUp = () => {
+    const rows = loyaltyPlans.map((p) => {
+      const lastEvent = lastLoyaltyEventByPlan.get(p.id);
+      return {
+        cliente: clientsMap.get(p.client_id)?.name ?? "—",
+        tipo_fidelizacion: loyaltyTypesMap.get(p.loyalty_type_id) ?? "—",
+        fecha_inicio: p.start_date,
+        fecha_vencimiento: p.due_date,
+        estado: LOYALTY_PLAN_STATUS_LABELS[p.status as keyof typeof LOYALTY_PLAN_STATUS_LABELS] ?? p.status,
+        responsable: p.assigned_to ? profilesMap.get(p.assigned_to) ?? "—" : "—",
+        encuesta: p.survey_completed_at ? "Respondida" : p.survey_sent_at ? "Enviada" : "Pendiente",
+        ultima_actividad: lastEvent ? new Date(lastEvent.created_at).toLocaleString("es-CO") : "",
+      };
+    });
+    exportToExcel(
+      "Seguimiento cuidado al cliente",
+      [
+        { header: "Cliente", key: "cliente", width: 26 },
+        { header: "Tipo de fidelización", key: "tipo_fidelizacion", width: 26 },
+        { header: "Fecha inicio", key: "fecha_inicio", width: 14 },
+        { header: "Fecha vencimiento", key: "fecha_vencimiento", width: 16 },
+        { header: "Estado", key: "estado", width: 14 },
+        { header: "Responsable", key: "responsable", width: 22 },
+        { header: "Encuesta", key: "encuesta", width: 14 },
+        { header: "Última actividad", key: "ultima_actividad", width: 22 },
+      ],
+      rows,
+      "seguimiento-cuidado-cliente"
+    );
+  };
+
+  const exportClientPerception = () => {
+    const planClientMap = new Map(loyaltyPlans.map((p) => [p.id, p.client_id]));
+    const rows = surveyResponses.map((r) => ({
+      cliente: clientsMap.get(planClientMap.get(r.loyalty_plan_id) ?? "")?.name ?? "—",
+      pregunta: surveyQuestionsMap.get(r.question_id) ?? "—",
+      calificacion: r.score ?? r.answer_text ?? "",
+      fecha_respuesta: new Date(r.created_at).toLocaleDateString("es-CO"),
+    }));
+    exportToExcel(
+      "Percepción de clientes",
+      [
+        { header: "Cliente", key: "cliente", width: 26 },
+        { header: "Pregunta", key: "pregunta", width: 40 },
+        { header: "Calificación", key: "calificacion", width: 16 },
+        { header: "Fecha de respuesta", key: "fecha_respuesta", width: 18 },
+      ],
+      rows,
+      "percepcion-clientes"
+    );
+  };
+
   // ============ Bulk PDF export handlers (matricial, grouped) ============
 
   const handlePrintAllContracts = async () => {
@@ -536,6 +667,57 @@ const Reports = () => {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">Fidelización — percepción de clientes</CardTitle>
+          <CardDescription>Calificación promedio de las encuestas de percepción respondidas</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div>
+            <p className="mb-2 text-sm font-medium text-foreground">Calificación promedio por pregunta</p>
+            {perceptionByQuestion.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay respuestas de encuestas.</p>
+            ) : (
+              <ChartContainer
+                config={{ promedio: { label: "Calificación promedio", color: "hsl(var(--primary))" } }}
+                className="h-72 w-full"
+              >
+                <BarChart data={perceptionByQuestion} layout="vertical" margin={{ left: 16 }}>
+                  <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+                  <XAxis type="number" allowDecimals={false} />
+                  <YAxis type="category" dataKey="question" width={160} tick={{ fontSize: 11 }} />
+                  <Tooltip content={<ChartTooltipContent />} />
+                  <Bar dataKey="promedio" fill="var(--color-promedio)" radius={4} />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-medium text-foreground">Calificación promedio por cliente</p>
+            {perceptionByClient.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay respuestas de encuestas.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead className="text-right">Calificación promedio</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {perceptionByClient.map((row) => (
+                    <TableRow key={row.client}>
+                      <TableCell className="font-medium">{row.client}</TableCell>
+                      <TableCell className="text-right">{row.promedio}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">Resumen de plantilla</CardTitle>
           <CardDescription>Empleados registrados en el sistema</CardDescription>
         </CardHeader>
@@ -598,6 +780,14 @@ const Reports = () => {
             <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("all")}>
               <Download className="h-4 w-4" />
               Todos los empleados
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={exportLoyaltyFollowUp}>
+              <Download className="h-4 w-4" />
+              Seguimiento cuidado al cliente
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={exportClientPerception}>
+              <Download className="h-4 w-4" />
+              Percepción de clientes
             </Button>
           </div>
         </CardContent>

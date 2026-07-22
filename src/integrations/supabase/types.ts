@@ -3768,6 +3768,137 @@ export type Database = {
           },
         ]
       }
+      client_loyalty_events: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string
+          event_type: string
+          id: string
+          loyalty_plan_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description: string
+          event_type: string
+          id?: string
+          loyalty_plan_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          event_type?: string
+          id?: string
+          loyalty_plan_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_loyalty_events_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_loyalty_events_loyalty_plan_id_fkey"
+            columns: ["loyalty_plan_id"]
+            referencedRelation: "client_loyalty_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_loyalty_plans: {
+        Row: {
+          assigned_to: string | null
+          client_id: string
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          due_date: string
+          id: string
+          loyalty_type_id: string
+          notes: string | null
+          start_date: string
+          status: string
+          survey_completed_at: string | null
+          survey_link_disabled: boolean
+          survey_sent_at: string | null
+          survey_token: string
+          updated_at: string
+        }
+        Insert: {
+          assigned_to?: string | null
+          client_id: string
+          company_id?: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          due_date: string
+          id?: string
+          loyalty_type_id: string
+          notes?: string | null
+          start_date?: string
+          status?: string
+          survey_completed_at?: string | null
+          survey_link_disabled?: boolean
+          survey_sent_at?: string | null
+          survey_token?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_to?: string | null
+          client_id?: string
+          company_id?: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          due_date?: string
+          id?: string
+          loyalty_type_id?: string
+          notes?: string | null
+          start_date?: string
+          status?: string
+          survey_completed_at?: string | null
+          survey_link_disabled?: boolean
+          survey_sent_at?: string | null
+          survey_token?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_loyalty_plans_assigned_to_fkey"
+            columns: ["assigned_to"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_loyalty_plans_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_loyalty_plans_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_loyalty_plans_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_loyalty_plans_loyalty_type_id_fkey"
+            columns: ["loyalty_type_id"]
+            referencedRelation: "loyalty_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_sites: {
         Row: {
           address: string | null
@@ -3807,6 +3938,55 @@ export type Database = {
             foreignKeyName: "client_sites_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_survey_responses: {
+        Row: {
+          answer_text: string | null
+          created_at: string
+          id: string
+          loyalty_plan_id: string
+          option_id: string | null
+          question_id: string
+          score: number | null
+        }
+        Insert: {
+          answer_text?: string | null
+          created_at?: string
+          id?: string
+          loyalty_plan_id: string
+          option_id?: string | null
+          question_id: string
+          score?: number | null
+        }
+        Update: {
+          answer_text?: string | null
+          created_at?: string
+          id?: string
+          loyalty_plan_id?: string
+          option_id?: string | null
+          question_id?: string
+          score?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_survey_responses_loyalty_plan_id_fkey"
+            columns: ["loyalty_plan_id"]
+            referencedRelation: "client_loyalty_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_survey_responses_option_id_fkey"
+            columns: ["option_id"]
+            referencedRelation: "interview_question_options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_survey_responses_question_id_fkey"
+            columns: ["question_id"]
+            referencedRelation: "interview_questions"
             referencedColumns: ["id"]
           },
         ]
@@ -4528,32 +4708,35 @@ export type Database = {
       }
       interview_answers: {
         Row: {
+          answer_text: string | null
           created_at: string
           evidence_url: string | null
           id: string
           interview_id: string
           notes: string | null
-          option_id: string
+          option_id: string | null
           question_id: string
           updated_at: string
         }
         Insert: {
+          answer_text?: string | null
           created_at?: string
           evidence_url?: string | null
           id?: string
           interview_id: string
           notes?: string | null
-          option_id: string
+          option_id?: string | null
           question_id: string
           updated_at?: string
         }
         Update: {
+          answer_text?: string | null
           created_at?: string
           evidence_url?: string | null
           id?: string
           interview_id?: string
           notes?: string | null
-          option_id?: string
+          option_id?: string | null
           question_id?: string
           updated_at?: string
         }
@@ -4627,7 +4810,9 @@ export type Database = {
           company_id: string
           created_at: string
           id: string
+          interview_type_id: string | null
           question_text: string
+          question_type: string
           sort_order: number
           status: Database["public"]["Enums"]["employee_status"]
         }
@@ -4636,7 +4821,9 @@ export type Database = {
           company_id?: string
           created_at?: string
           id?: string
+          interview_type_id?: string | null
           question_text: string
+          question_type?: string
           sort_order?: number
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -4645,13 +4832,55 @@ export type Database = {
           company_id?: string
           created_at?: string
           id?: string
+          interview_type_id?: string | null
           question_text?: string
+          question_type?: string
           sort_order?: number
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
           {
             foreignKeyName: "interview_questions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interview_questions_interview_type_id_fkey"
+            columns: ["interview_type_id"]
+            referencedRelation: "interview_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      interview_types: {
+        Row: {
+          applies_to: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          applies_to?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          applies_to?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interview_types_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
             referencedColumns: ["id"]
@@ -4996,6 +5225,58 @@ export type Database = {
             foreignKeyName: "job_positions_service_type_id_fkey"
             columns: ["service_type_id"]
             referencedRelation: "service_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loyalty_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          description: string | null
+          execution_days: number
+          id: string
+          interview_type_id: string | null
+          name: string
+          send_survey: boolean
+          status: Database["public"]["Enums"]["employee_status"]
+          survey_days_after: number | null
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          execution_days?: number
+          id?: string
+          interview_type_id?: string | null
+          name: string
+          send_survey?: boolean
+          status?: Database["public"]["Enums"]["employee_status"]
+          survey_days_after?: number | null
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          execution_days?: number
+          id?: string
+          interview_type_id?: string | null
+          name?: string
+          send_survey?: boolean
+          status?: Database["public"]["Enums"]["employee_status"]
+          survey_days_after?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loyalty_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loyalty_types_interview_type_id_fkey"
+            columns: ["interview_type_id"]
+            referencedRelation: "interview_types"
             referencedColumns: ["id"]
           },
         ]

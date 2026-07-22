@@ -9,6 +9,9 @@ import ClientRecord from "./pages/ClientRecord";
 import Quotes from "./pages/Quotes";
 import QuoteDetail from "./pages/QuoteDetail";
 import PublicQuoteSign from "./pages/PublicQuoteSign";
+import Loyalty from "./pages/Loyalty";
+import LoyaltyPlanDetail from "./pages/LoyaltyPlanDetail";
+import PublicSurveyAnswer from "./pages/PublicSurveyAnswer";
 import Assignments from "./pages/Assignments";
 import Payroll from "./pages/Payroll";
 import UniformDeliveries from "./pages/UniformDeliveries";
@@ -30,6 +33,11 @@ export const routers = [
     path: "/cotizacion/:token",
     name: "public-quote-sign",
     element: <PublicQuoteSign />,
+  },
+  {
+    path: "/encuesta/:token",
+    name: "public-survey-answer",
+    element: <PublicSurveyAnswer />,
   },
   {
     path: "/",
@@ -88,6 +96,24 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="negocios">
             <QuoteDetail />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "fidelizacion",
+        name: "loyalty",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
+            <Loyalty />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "fidelizacion/:id",
+        name: "loyalty-plan-detail",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
+            <LoyaltyPlanDetail />
           </RoleGuard>
         ),
       },

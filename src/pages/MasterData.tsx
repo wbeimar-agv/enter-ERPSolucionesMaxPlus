@@ -5,6 +5,8 @@ import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
 import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
 import { ContractTypesPanel } from "@/components/master-data/contract-types-panel";
 import { InterviewQuestionsPanel } from "@/components/master-data/interview-questions-panel";
+import { InterviewTypesPanel } from "@/components/master-data/interview-types-panel";
+import { LoyaltyTypesPanel } from "@/components/master-data/loyalty-types-panel";
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
@@ -39,6 +41,7 @@ const MasterData = () => {
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
               <TabsTrigger value="tarifas">Tarifas laborales</TabsTrigger>
               <TabsTrigger value="entrevistas">Preguntas de entrevista</TabsTrigger>
+              <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
               <TabsTrigger value="perfiles-acceso">Perfiles de acceso</TabsTrigger>
               <TabsTrigger value="roles">Roles</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
@@ -241,7 +244,22 @@ const MasterData = () => {
             </TabsContent>
 
             <TabsContent value="entrevistas" className="pt-4">
-              <InterviewQuestionsPanel />
+              <Tabs defaultValue="tipos-entrevista">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="tipos-entrevista">Tipo de entrevista</TabsTrigger>
+                  <TabsTrigger value="banco-preguntas">Banco de preguntas</TabsTrigger>
+                </TabsList>
+                <TabsContent value="tipos-entrevista" className="pt-4">
+                  <InterviewTypesPanel />
+                </TabsContent>
+                <TabsContent value="banco-preguntas" className="pt-4">
+                  <InterviewQuestionsPanel />
+                </TabsContent>
+              </Tabs>
+            </TabsContent>
+
+            <TabsContent value="fidelizacion" className="pt-4">
+              <LoyaltyTypesPanel />
             </TabsContent>
 
             <TabsContent value="perfiles-acceso" className="pt-4">

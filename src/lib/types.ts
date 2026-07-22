@@ -54,11 +54,21 @@ export type EmployeeWageSelection = Tables<"employee_wage_selections">;
 export type CompanyProfile = Tables<"company_profile">;
 export type CompanyBankAccount = Tables<"company_bank_accounts">;
 
+export type InterviewType = Tables<"interview_types">;
+export type InterviewTypeAppliesTo = InterviewType["applies_to"];
 export type InterviewQuestion = Tables<"interview_questions">;
+export type InterviewQuestionType = InterviewQuestion["question_type"];
 export type InterviewQuestionOption = Tables<"interview_question_options">;
 export type Interview = Tables<"interviews">;
 export type InterviewStatus = Tables<"interviews">["status"];
 export type InterviewAnswer = Tables<"interview_answers">;
+
+export type LoyaltyType = Tables<"loyalty_types">;
+export type ClientLoyaltyPlan = Tables<"client_loyalty_plans">;
+export type LoyaltyPlanStatus = ClientLoyaltyPlan["status"];
+export type ClientLoyaltyEvent = Tables<"client_loyalty_events">;
+export type LoyaltyEventType = ClientLoyaltyEvent["event_type"];
+export type ClientSurveyResponse = Tables<"client_survey_responses">;
 
 export type JobPosition = Tables<"job_positions">;
 
@@ -160,6 +170,32 @@ export const INTERVIEW_STATUS_LABELS: Record<InterviewStatus, string> = {
   completada: "Completada",
 };
 
+export const INTERVIEW_TYPE_APPLIES_TO_LABELS: Record<InterviewTypeAppliesTo, string> = {
+  empleado: "Empleado",
+  cliente: "Cliente",
+  otro: "Otro",
+};
+
+export const INTERVIEW_QUESTION_TYPE_LABELS: Record<InterviewQuestionType, string> = {
+  opcion_unica: "Opción única (con puntaje)",
+  abierta: "Abierta (texto libre)",
+};
+
+export const LOYALTY_PLAN_STATUS_LABELS: Record<LoyaltyPlanStatus, string> = {
+  pendiente: "Pendiente",
+  en_progreso: "En progreso",
+  completado: "Completado",
+};
+
+export const LOYALTY_EVENT_TYPE_LABELS: Record<LoyaltyEventType, string> = {
+  nota: "Nota",
+  llamada: "Llamada",
+  visita: "Visita",
+  cambio_estado: "Cambio de estado",
+  encuesta_enviada: "Encuesta enviada",
+  encuesta_respondida: "Encuesta respondida",
+};
+
 export const QUOTE_STATUS_LABELS: Record<string, string> = {
   borrador: "Borrador",
   enviada: "Enviada",
@@ -221,6 +257,9 @@ export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
 export const CAN_MANAGE_CONTRACT_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_INTERVIEWS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_INTERVIEW_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_LOYALTY_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_LOYALTY: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_ACCESS_PROFILES: AppRole[] = ["admin"];
 export const CAN_MANAGE_JOB_POSITIONS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_SERVICE_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];

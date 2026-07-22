@@ -23,6 +23,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -34,8 +41,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   CAN_MANAGE_INTERVIEWS,
+  INTERVIEW_QUESTION_TYPE_LABELS,
   type InterviewQuestion,
   type InterviewQuestionOption,
+  type InterviewQuestionType,
+  type InterviewType,
 } from "@/lib/types";
 import { Loader2, Plus, Pencil, Trash2, X } from "lucide-react";
 
@@ -54,6 +64,7 @@ export function InterviewQuestionsPanel() {
   const { profile } = useAuth();
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [optionsByQuestion, setOptionsByQuestion] = useState<Record<string, InterviewQuestionOption[]>>({});
+  const [interviewTypes, setInterviewTypes] = useState<InterviewType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<InterviewQuestion | null>(null);
@@ -61,17 +72,21 @@ export function InterviewQuestionsPanel() {
 
   const [questionText, setQuestionText] = useState("");
   const [category, setCategory] = useState("");
+  const [interviewTypeId, setInterviewTypeId] = useState("");
+  const [questionType, setQuestionType] = useState<InterviewQuestionType>("opcion_unica");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [options, setOptions] = useState<OptionDraft[]>(EMPTY_OPTIONS);
   const [submitting, setSubmitting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
+  const interviewTypesMap = new Map(interviewTypes.map((t) => [t.id, t.name]));
 
   const fetchAll = async () => {
     setLoading(true);
-    const [questionsRes, optionsRes] = await Promise.all([
+    const [questionsRes, optionsRes, interviewTypesRes] = await Promise.all([
       supabase.from("interview_questions").select("*").order("sort_order").order("question_text"),
       supabase.from("interview_question_options").select("*").order("sort_order"),
+      supabase.from("interview_types").select("*").order("name"),
     ]);
     if (questionsRes.error) {
       toast.error("No se pudieron cargar las preguntas", { description: questionsRes.error.message });
@@ -84,6 +99,7 @@ export function InterviewQuestionsPanel() {
       grouped[opt.question_id].push(opt);
     }
     setOptionsByQuestion(grouped);
+    setInterviewTypes(interviewTypesRes.data ?? []);
     setLoading(false);
   };
 
@@ -95,6 +111,8 @@ export function InterviewQuestionsPanel() {
     setEditing(null);
     setQuestionText("");
     setCategory("");
+    setInterviewTypeId("");
+    setQuestionType("opcion_unica");
     setStatus("activo");
     setOptions(EMPTY_OPTIONS);
     setFormOpen(true);
@@ -104,6 +122,8 @@ export function InterviewQuestionsPanel() {
     setEditing(question);
     setQuestionText(question.question_text);
     setCategory(question.category ?? "");
+    setInterviewTypeId(question.interview_type_id ?? "");
+    setQuestionType(question.question_type);
     setStatus(question.status);
     const existing = optionsByQuestion[question.id] ?? [];
     setOptions(
@@ -122,13 +142,19 @@ export function InterviewQuestionsPanel() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const validOptions = options.filter((o) => o.option_label.trim());
-    if (validOptions.length < 2) {
+    if (questionType === "opcion_unica" && validOptions.length < 2) {
       toast.error("Agrega al menos 2 opciones de respuesta con su puntaje");
       return;
     }
     setSubmitting(true);
 
-    const questionPayload = { question_text: questionText, category: category || null, status };
+    const questionPayload = {
+      question_text: questionText,
+      category: category || null,
+      interview_type_id: interviewTypeId || null,
+      question_type: questionType,
+      status,
+    };
     const { data: savedQuestion, error: questionError } = editing
       ? await supabase.from("interview_questions").update(questionPayload).eq("id", editing.id).select().single()
       : await supabase.from("interview_questions").insert(questionPayload).select().single();
@@ -141,14 +167,19 @@ export function InterviewQuestionsPanel() {
 
     // Replace all options for simplicity (keeps the form straightforward for staff users).
     await supabase.from("interview_question_options").delete().eq("question_id", savedQuestion.id);
-    const { error: optionsError } = await supabase.from("interview_question_options").insert(
-      validOptions.map((o, idx) => ({
-        question_id: savedQuestion.id,
-        option_label: o.option_label,
-        score: Number(o.score) || 0,
-        sort_order: idx,
-      }))
-    );
+    const optionsError =
+      questionType === "opcion_unica"
+        ? (
+            await supabase.from("interview_question_options").insert(
+              validOptions.map((o, idx) => ({
+                question_id: savedQuestion.id,
+                option_label: o.option_label,
+                score: Number(o.score) || 0,
+                sort_order: idx,
+              }))
+            )
+          ).error
+        : null;
 
     setSubmitting(false);
     if (optionsError) {
@@ -197,7 +228,9 @@ export function InterviewQuestionsPanel() {
           <TableHeader>
             <TableRow>
               <TableHead>Pregunta</TableHead>
+              <TableHead>Tipo de entrevista</TableHead>
               <TableHead>Categoría</TableHead>
+              <TableHead>Tipo de pregunta</TableHead>
               <TableHead>Opciones (puntaje)</TableHead>
               <TableHead>Estado</TableHead>
               {canManage && <TableHead className="w-20" />}
@@ -207,9 +240,17 @@ export function InterviewQuestionsPanel() {
             {questions.map((q) => (
               <TableRow key={q.id}>
                 <TableCell className="max-w-xs font-medium">{q.question_text}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {q.interview_type_id ? interviewTypesMap.get(q.interview_type_id) ?? "—" : "—"}
+                </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{q.category ?? "—"}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">
-                  {(optionsByQuestion[q.id] ?? []).map((o) => `${o.option_label} (${o.score})`).join(", ")}
+                  {INTERVIEW_QUESTION_TYPE_LABELS[q.question_type]}
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {q.question_type === "opcion_unica"
+                    ? (optionsByQuestion[q.id] ?? []).map((o) => `${o.option_label} (${o.score})`).join(", ")
+                    : "—"}
                 </TableCell>
                 <TableCell>
                   <Badge variant={q.status === "activo" ? "success" : "secondary"}>
@@ -244,13 +285,40 @@ export function InterviewQuestionsPanel() {
           <DialogHeader>
             <DialogTitle>{editing ? "Editar pregunta" : "Nueva pregunta de entrevista"}</DialogTitle>
             <DialogDescription>
-              Define el texto de la pregunta y sus opciones de respuesta con el puntaje de cada una.
+              Define el texto de la pregunta, a qué tipo de entrevista pertenece y sus opciones de respuesta.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="question-text">Pregunta</Label>
               <Input id="question-text" required value={questionText} onChange={(e) => setQuestionText(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de entrevista</Label>
+              <Select value={interviewTypeId} onValueChange={setInterviewTypeId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona un tipo de entrevista" />
+                </SelectTrigger>
+                <SelectContent>
+                  {interviewTypes.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de pregunta</Label>
+              <Select value={questionType} onValueChange={(v) => setQuestionType(v as InterviewQuestionType)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="opcion_unica">{INTERVIEW_QUESTION_TYPE_LABELS.opcion_unica}</SelectItem>
+                  <SelectItem value="abierta">{INTERVIEW_QUESTION_TYPE_LABELS.abierta}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="question-category">Categoría (opcional)</Label>
@@ -261,42 +329,44 @@ export function InterviewQuestionsPanel() {
                 onChange={(e) => setCategory(e.target.value)}
               />
             </div>
-            <div className="space-y-2 rounded-lg border border-border p-3">
-              <Label>Opciones de respuesta y puntaje</Label>
-              <div className="space-y-2">
-                {options.map((opt, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <Input
-                      placeholder="Etiqueta (ej. Excelente)"
-                      value={opt.option_label}
-                      onChange={(e) => updateOption(idx, "option_label", e.target.value)}
-                      className="flex-1"
-                    />
-                    <Input
-                      type="number"
-                      placeholder="Puntaje"
-                      value={opt.score}
-                      onChange={(e) => updateOption(idx, "score", e.target.value)}
-                      className="w-24"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-9 w-9 shrink-0"
-                      onClick={() => removeOption(idx)}
-                      disabled={options.length <= 2}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
+            {questionType === "opcion_unica" && (
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <Label>Opciones de respuesta y puntaje</Label>
+                <div className="space-y-2">
+                  {options.map((opt, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <Input
+                        placeholder="Etiqueta (ej. Excelente)"
+                        value={opt.option_label}
+                        onChange={(e) => updateOption(idx, "option_label", e.target.value)}
+                        className="flex-1"
+                      />
+                      <Input
+                        type="number"
+                        placeholder="Puntaje"
+                        value={opt.score}
+                        onChange={(e) => updateOption(idx, "score", e.target.value)}
+                        className="w-24"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 shrink-0"
+                        onClick={() => removeOption(idx)}
+                        disabled={options.length <= 2}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={addOption}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Agregar opción
+                </Button>
               </div>
-              <Button type="button" size="sm" variant="outline" onClick={addOption}>
-                <Plus className="h-3.5 w-3.5" />
-                Agregar opción
-              </Button>
-            </div>
+            )}
             <div className="flex items-center gap-2">
               <Label htmlFor="question-status">Activa</Label>
               <input
