@@ -1,0 +1,142 @@
+-- ============================================================
+-- Tiempo de asignación de valores agregados (catálogo simple)
+-- ============================================================
+create table public.addon_durations (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamp with time zone not null default now(),
+  constraint addon_durations_company_id_name_key unique (company_id, name)
+);
+
+alter table public.addon_durations enable row level security;
+
+create policy addon_durations_select_company on public.addon_durations
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy addon_durations_write_admin_do_rrhh on public.addon_durations
+  for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')));
+
+alter table public.contract_addon_options
+  add column duration_id uuid references public.addon_durations(id) on delete set null;
+
+-- ============================================================
+-- Cotizaciones (quotes) + líneas de servicio + valores agregados
+-- ============================================================
+create table public.quotes (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  quote_number text,
+  issue_date date not null default current_date,
+  valid_until date,
+  status text not null default 'borrador' check (status in ('borrador','enviada','aprobada','rechazada','convertida')),
+  monthly_rate numeric,
+  staff_count integer,
+  billing_terms text,
+  custom_clause_text text,
+  notes text,
+  public_token uuid not null unique default gen_random_uuid(),
+  client_signature_data text,
+  client_signed_by_name text,
+  client_signed_at timestamp with time zone,
+  client_photo_url text,
+  approved_at timestamp with time zone,
+  contract_id uuid references public.client_contracts(id) on delete set null,
+  created_at timestamp with time zone not null default now()
+);
+
+create table public.quote_services (
+  id uuid primary key default gen_random_uuid(),
+  quote_id uuid not null references public.quotes(id) on delete cascade,
+  service_type_id uuid not null references public.service_types(id) on delete restrict,
+  staff_count integer not null default 0,
+  unit_rate numeric not null default 0,
+  shift_start_time time,
+  shift_end_time time,
+  days_of_week text[] not null default '{}'::text[],
+  created_at timestamp with time zone not null default now()
+);
+
+create table public.quote_addons (
+  quote_id uuid not null references public.quotes(id) on delete cascade,
+  addon_id uuid not null references public.contract_addon_options(id) on delete cascade,
+  primary key (quote_id, addon_id)
+);
+
+alter table public.quotes enable row level security;
+alter table public.quote_services enable row level security;
+alter table public.quote_addons enable row level security;
+
+create policy quotes_select_company on public.quotes
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy quotes_write_admin_do_rrhh on public.quotes
+  for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh')));
+
+create policy quote_services_select on public.quote_services
+  for select
+  using (exists (select 1 from public.quotes q where q.id = quote_services.quote_id and q.company_id = public.get_current_company_id(auth.uid())));
+
+create policy quote_services_write on public.quote_services
+  for all
+  using (
+    exists (select 1 from public.quotes q where q.id = quote_services.quote_id and q.company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  )
+  with check (
+    exists (select 1 from public.quotes q where q.id = quote_services.quote_id and q.company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+create policy quote_addons_select on public.quote_addons
+  for select
+  using (exists (select 1 from public.quotes q where q.id = quote_addons.quote_id and q.company_id = public.get_current_company_id(auth.uid())));
+
+create policy quote_addons_write on public.quote_addons
+  for all
+  using (
+    exists (select 1 from public.quotes q where q.id = quote_addons.quote_id and q.company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  )
+  with check (
+    exists (select 1 from public.quotes q where q.id = quote_addons.quote_id and q.company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+-- Extend the existing sequence-number generator/trigger to support the 'CT' (cotización) prefix.
+alter table public.contract_sequence_counters drop constraint if exists contract_sequence_counters_prefix_check;
+alter table public.contract_sequence_counters add constraint contract_sequence_counters_prefix_check check (prefix in ('CL','EM','CT'));
+
+create or replace function public.set_quote_number()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.quote_number is null then
+    new.quote_number := public.generate_contract_number(new.company_id, 'CT');
+  end if;
+  return new;
+end;
+$$;
+
+create trigger quotes_set_number
+  before insert on public.quotes
+  for each row execute function public.set_quote_number();
+
+-- Storage bucket for the client's public signature photo evidence.
+insert into storage.buckets (id, name, public)
+values ('quote-evidence', 'quote-evidence', true)
+on conflict (id) do nothing;
+
+create policy "quote_evidence_read" on storage.objects for select using (bucket_id = 'quote-evidence');
+create policy "quote_evidence_insert" on storage.objects for insert with check (bucket_id = 'quote-evidence');

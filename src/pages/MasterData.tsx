@@ -8,9 +8,9 @@ import { InterviewQuestionsPanel } from "@/components/master-data/interview-ques
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
+import { AddonOptionsPanel } from "@/components/master-data/addon-options-panel";
 import {
   CAN_MANAGE_CLIENTS,
-  CAN_MANAGE_CONTRACTS,
   CAN_MANAGE_INVENTORY,
   CAN_MANAGE_LOCATIONS,
   CAN_MANAGE_JOB_POSITIONS,
@@ -155,6 +155,7 @@ const MasterData = () => {
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="tipos-contrato">Tipos de contrato</TabsTrigger>
                   <TabsTrigger value="valores-agregados">Valores agregados</TabsTrigger>
+                  <TabsTrigger value="tiempo-asignacion">Tiempo de asignación</TabsTrigger>
                   <TabsTrigger value="tipos-servicio">Tipos de servicio</TabsTrigger>
                   <TabsTrigger value="costeo">Costeo</TabsTrigger>
                 </TabsList>
@@ -162,12 +163,15 @@ const MasterData = () => {
                   <ContractTypesPanel />
                 </TabsContent>
                 <TabsContent value="valores-agregados" className="pt-4">
+                  <AddonOptionsPanel />
+                </TabsContent>
+                <TabsContent value="tiempo-asignacion" className="pt-4">
                   <MasterCatalogPanel
-                    table="contract_addon_options"
-                    title="Valores agregados de contrato"
-                    description="Servicios o beneficios adicionales seleccionables al crear un contrato de cliente."
+                    table="addon_durations"
+                    title="Tiempo de asignación"
+                    description="Duraciones parametrizables para los valores agregados (ej. 3 meses, 6 meses, Indefinido)."
                     hasCode={false}
-                    allowedRoles={CAN_MANAGE_CONTRACTS}
+                    allowedRoles={CAN_MANAGE_CLIENTS}
                   />
                 </TabsContent>
                 <TabsContent value="tipos-servicio" className="pt-4">

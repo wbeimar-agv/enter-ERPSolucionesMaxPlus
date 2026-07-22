@@ -3397,6 +3397,37 @@ export type Database = {
           },
         ]
       }
+      addon_durations: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "addon_durations_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       arl_providers: {
         Row: {
           code: string | null
@@ -4012,6 +4043,7 @@ export type Database = {
         Row: {
           company_id: string
           created_at: string
+          duration_id: string | null
           id: string
           name: string
           status: Database["public"]["Enums"]["employee_status"]
@@ -4019,6 +4051,7 @@ export type Database = {
         Insert: {
           company_id?: string
           created_at?: string
+          duration_id?: string | null
           id?: string
           name: string
           status?: Database["public"]["Enums"]["employee_status"]
@@ -4026,6 +4059,7 @@ export type Database = {
         Update: {
           company_id?: string
           created_at?: string
+          duration_id?: string | null
           id?: string
           name?: string
           status?: Database["public"]["Enums"]["employee_status"]
@@ -4035,6 +4069,12 @@ export type Database = {
             foreignKeyName: "contract_addon_options_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_addon_options_duration_id_fkey"
+            columns: ["duration_id"]
+            referencedRelation: "addon_durations"
             referencedColumns: ["id"]
           },
         ]
@@ -5280,6 +5320,171 @@ export type Database = {
             foreignKeyName: "profiles_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quote_addons: {
+        Row: {
+          addon_id: string
+          quote_id: string
+        }
+        Insert: {
+          addon_id: string
+          quote_id: string
+        }
+        Update: {
+          addon_id?: string
+          quote_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_addons_addon_id_fkey"
+            columns: ["addon_id"]
+            referencedRelation: "contract_addon_options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quote_addons_quote_id_fkey"
+            columns: ["quote_id"]
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quote_services: {
+        Row: {
+          created_at: string
+          days_of_week: string[]
+          id: string
+          quote_id: string
+          service_type_id: string
+          shift_end_time: string | null
+          shift_start_time: string | null
+          staff_count: number
+          unit_rate: number
+        }
+        Insert: {
+          created_at?: string
+          days_of_week?: string[]
+          id?: string
+          quote_id: string
+          service_type_id: string
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          staff_count?: number
+          unit_rate?: number
+        }
+        Update: {
+          created_at?: string
+          days_of_week?: string[]
+          id?: string
+          quote_id?: string
+          service_type_id?: string
+          shift_end_time?: string | null
+          shift_start_time?: string | null
+          staff_count?: number
+          unit_rate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_services_quote_id_fkey"
+            columns: ["quote_id"]
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quote_services_service_type_id_fkey"
+            columns: ["service_type_id"]
+            referencedRelation: "service_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quotes: {
+        Row: {
+          approved_at: string | null
+          billing_terms: string | null
+          client_id: string
+          client_photo_url: string | null
+          client_signature_data: string | null
+          client_signed_at: string | null
+          client_signed_by_name: string | null
+          company_id: string
+          contract_id: string | null
+          created_at: string
+          custom_clause_text: string | null
+          id: string
+          issue_date: string
+          monthly_rate: number | null
+          notes: string | null
+          public_token: string
+          quote_number: string | null
+          staff_count: number | null
+          status: string
+          valid_until: string | null
+        }
+        Insert: {
+          approved_at?: string | null
+          billing_terms?: string | null
+          client_id: string
+          client_photo_url?: string | null
+          client_signature_data?: string | null
+          client_signed_at?: string | null
+          client_signed_by_name?: string | null
+          company_id?: string
+          contract_id?: string | null
+          created_at?: string
+          custom_clause_text?: string | null
+          id?: string
+          issue_date?: string
+          monthly_rate?: number | null
+          notes?: string | null
+          public_token?: string
+          quote_number?: string | null
+          staff_count?: number | null
+          status?: string
+          valid_until?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          billing_terms?: string | null
+          client_id?: string
+          client_photo_url?: string | null
+          client_signature_data?: string | null
+          client_signed_at?: string | null
+          client_signed_by_name?: string | null
+          company_id?: string
+          contract_id?: string | null
+          created_at?: string
+          custom_clause_text?: string | null
+          id?: string
+          issue_date?: string
+          monthly_rate?: number | null
+          notes?: string | null
+          public_token?: string
+          quote_number?: string | null
+          staff_count?: number | null
+          status?: string
+          valid_until?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotes_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_contract_id_fkey"
+            columns: ["contract_id"]
+            referencedRelation: "client_contracts"
             referencedColumns: ["id"]
           },
         ]

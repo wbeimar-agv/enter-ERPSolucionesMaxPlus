@@ -1,0 +1,260 @@
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { CAN_MANAGE_CONTRACTS, type AddonDuration, type ContractAddonOption } from "@/lib/types";
+import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+
+const NONE = "none";
+
+export function AddonOptionsPanel() {
+  const { profile } = useAuth();
+  const [rows, setRows] = useState<ContractAddonOption[]>([]);
+  const [durations, setDurations] = useState<AddonDuration[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<ContractAddonOption | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ContractAddonOption | null>(null);
+
+  const [name, setName] = useState("");
+  const [durationId, setDurationId] = useState("");
+  const [status, setStatus] = useState<"activo" | "inactivo">("activo");
+  const [submitting, setSubmitting] = useState(false);
+
+  const canManage = profile ? CAN_MANAGE_CONTRACTS.includes(profile.role) : false;
+  const durationsMap = new Map(durations.map((d) => [d.id, d.name]));
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [rowsRes, durationsRes] = await Promise.all([
+      supabase.from("contract_addon_options").select("*").order("name"),
+      supabase.from("addon_durations").select("*").eq("status", "activo").order("name"),
+    ]);
+    if (rowsRes.error) {
+      toast.error("No se pudieron cargar los valores agregados", { description: rowsRes.error.message });
+    } else {
+      setRows(rowsRes.data ?? []);
+    }
+    setDurations(durationsRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const openCreate = () => {
+    setEditing(null);
+    setName("");
+    setDurationId("");
+    setStatus("activo");
+    setFormOpen(true);
+  };
+
+  const openEdit = (row: ContractAddonOption) => {
+    setEditing(row);
+    setName(row.name);
+    setDurationId(row.duration_id ?? "");
+    setStatus(row.status);
+    setFormOpen(true);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    const payload = { name, duration_id: durationId || null, status };
+    const { error } = editing
+      ? await supabase.from("contract_addon_options").update(payload).eq("id", editing.id)
+      : await supabase.from("contract_addon_options").insert(payload);
+    setSubmitting(false);
+    if (error) {
+      toast.error("No se pudo guardar el valor agregado", { description: error.message });
+      return;
+    }
+    toast.success(editing ? "Valor agregado actualizado" : "Valor agregado creado");
+    setFormOpen(false);
+    fetchData();
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const { error } = await supabase.from("contract_addon_options").delete().eq("id", deleteTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar", { description: error.message });
+    } else {
+      toast.success("Valor agregado eliminado");
+      fetchData();
+    }
+    setDeleteTarget(null);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <p className="text-sm text-muted-foreground">
+          Servicios o beneficios adicionales seleccionables al crear un contrato o cotización de
+          cliente, con su tiempo de asignación parametrizado.
+        </p>
+        {canManage && (
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Nuevo valor agregado
+          </Button>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">No hay valores agregados registrados.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nombre</TableHead>
+              <TableHead>Tiempo de asignación</TableHead>
+              <TableHead>Estado</TableHead>
+              {canManage && <TableHead className="w-20" />}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell className="font-medium">{row.name}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {row.duration_id ? durationsMap.get(row.duration_id) ?? "—" : "—"}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={row.status === "activo" ? "success" : "secondary"}>
+                    {row.status === "activo" ? "Activo" : "Inactivo"}
+                  </Badge>
+                </TableCell>
+                {canManage && (
+                  <TableCell>
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        onClick={() => setDeleteTarget(row)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Editar valor agregado" : "Nuevo valor agregado"}</DialogTitle>
+            <DialogDescription>
+              Define el nombre y, opcionalmente, el tiempo de asignación de este valor agregado.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="addon-name">Nombre</Label>
+              <Input id="addon-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Tiempo de asignación (opcional)</Label>
+              <Select value={durationId || NONE} onValueChange={(v) => setDurationId(v === NONE ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el tiempo de asignación" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {durations.map((d) => (
+                    <SelectItem key={d.id} value={d.id}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="addon-status">Activo</Label>
+              <input
+                id="addon-status"
+                type="checkbox"
+                checked={status === "activo"}
+                onChange={(e) => setStatus(e.target.checked ? "activo" : "inactivo")}
+                className="h-4 w-4 accent-primary"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Guardar
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar valor agregado?</AlertDialogTitle>
+            <AlertDialogDescription>Se eliminará "{deleteTarget?.name}".</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

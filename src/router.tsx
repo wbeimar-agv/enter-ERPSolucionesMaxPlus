@@ -5,6 +5,10 @@ import Dashboard from "./pages/Dashboard";
 import Employees from "./pages/Employees";
 import EmployeeRecord from "./pages/EmployeeRecord";
 import Clients from "./pages/Clients";
+import ClientRecord from "./pages/ClientRecord";
+import Quotes from "./pages/Quotes";
+import QuoteDetail from "./pages/QuoteDetail";
+import PublicQuoteSign from "./pages/PublicQuoteSign";
 import Assignments from "./pages/Assignments";
 import Payroll from "./pages/Payroll";
 import UniformDeliveries from "./pages/UniformDeliveries";
@@ -21,6 +25,11 @@ export const routers = [
     path: "/login",
     name: "login",
     element: <Login />,
+  },
+  {
+    path: "/cotizacion/:token",
+    name: "public-quote-sign",
+    element: <PublicQuoteSign />,
   },
   {
     path: "/",
@@ -52,6 +61,33 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
             <Clients />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "clientes/:id",
+        name: "client-record",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
+            <ClientRecord />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "cotizaciones",
+        name: "quotes",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="negocios">
+            <Quotes />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "cotizaciones/:id",
+        name: "quote-detail",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="negocios">
+            <QuoteDetail />
           </RoleGuard>
         ),
       },

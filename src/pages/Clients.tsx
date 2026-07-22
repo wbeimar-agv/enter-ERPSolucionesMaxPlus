@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -57,11 +58,13 @@ import {
   MapPin,
   Building2,
   FileText,
+  FileClock,
   Download,
 } from "lucide-react";
 
 const Clients = () => {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const { companyProfile } = useCompanyProfile();
   const [clients, setClients] = useState<Client[]>([]);
   const [sites, setSites] = useState<Record<string, ClientSite[]>>({});
@@ -245,6 +248,10 @@ const Clients = () => {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => navigate(`/clientes/${client.id}`)}>
+                              <FileClock className="h-4 w-4" />
+                              Ver hoja de vida
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => setSiteFormTarget(client)}>
                               <MapPin className="h-4 w-4" />
                               Agregar sede

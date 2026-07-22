@@ -66,6 +66,12 @@ export type ServiceType = Tables<"service_types">;
 export type ServiceCosting = Tables<"service_costing">;
 export type ClientContractService = Tables<"client_contract_services">;
 
+export type AddonDuration = Tables<"addon_durations">;
+export type Quote = Tables<"quotes">;
+export type QuoteStatus = Quote["status"];
+export type QuoteService = Tables<"quote_services">;
+export type QuoteAddon = Tables<"quote_addons">;
+
 export type EducationLevel =
   | "ninguno"
   | "bachiller"
@@ -154,6 +160,14 @@ export const INTERVIEW_STATUS_LABELS: Record<InterviewStatus, string> = {
   completada: "Completada",
 };
 
+export const QUOTE_STATUS_LABELS: Record<string, string> = {
+  borrador: "Borrador",
+  enviada: "Enviada",
+  aprobada: "Aprobada",
+  rechazada: "Rechazada",
+  convertida: "Convertida en contrato",
+};
+
 export const EDUCATION_LEVEL_LABELS: Record<EducationLevel, string> = {
   ninguno: "Ninguno",
   bachiller: "Bachiller",
@@ -211,6 +225,7 @@ export const CAN_MANAGE_ACCESS_PROFILES: AppRole[] = ["admin"];
 export const CAN_MANAGE_JOB_POSITIONS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_SERVICE_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_SERVICE_COSTING: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_QUOTES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [

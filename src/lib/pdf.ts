@@ -10,6 +10,7 @@ import {
   DELIVERY_STATUS_LABELS,
   INTERVIEW_STATUS_LABELS,
   EDUCATION_LEVEL_LABELS,
+  QUOTE_STATUS_LABELS,
   type Assignment,
   type Client,
   type ClientContract,
@@ -23,6 +24,7 @@ import {
   type EducationLevel,
   type Memo,
   type PayrollEvent,
+  type Quote,
   type UniformDelivery,
 } from "@/lib/types";
 
@@ -278,7 +280,7 @@ function ensureSpace(doc: jsPDF, y: number, needed = 50) {
   return y;
 }
 
-export async function generateContractPdf(
+export async function buildContractPdf(
   contract: ClientContract,
   client: Client,
   addonNames: string[],
@@ -291,7 +293,7 @@ export async function generateContractPdf(
     shiftEndTime?: string | null;
     daysOfWeek?: string[];
   }[]
-) {
+): Promise<jsPDF> {
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -400,6 +402,25 @@ export async function generateContractPdf(
   }
 
   addFooter(doc, company);
+  return doc;
+}
+
+/** Generates and downloads the client contract PDF directly (browser download). */
+export async function generateContractPdf(
+  contract: ClientContract,
+  client: Client,
+  addonNames: string[],
+  company?: CompanyProfile | null,
+  serviceLines?: {
+    serviceTypeName: string;
+    staffCount: number;
+    unitRate: number;
+    shiftStartTime?: string | null;
+    shiftEndTime?: string | null;
+    daysOfWeek?: string[];
+  }[]
+) {
+  const doc = await buildContractPdf(contract, client, addonNames, company, serviceLines);
   saveDoc(doc, `contrato-${client.name.replace(/\s+/g, "_")}.pdf`);
 }
 
@@ -1292,3 +1313,173 @@ export async function generateInterviewsBatchPdf(inputs: InterviewReportInput[])
   addFooter(doc, inputs[0].company);
   saveDoc(doc, `entrevistas-general-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
+
+interface QuoteServiceLine {
+  serviceTypeName: string;
+  staffCount: number;
+  unitRate: number;
+  shiftStartTime?: string | null;
+  shiftEndTime?: string | null;
+  daysOfWeek?: string[];
+}
+
+/**
+ * Builds the client-facing quote (cotización) PDF: general data, contracted services table,
+ * value-added services with their assignment duration, billing terms/clauses/notes, and the
+ * client's signature block when already signed. Returns the jsPDF instance so callers can either
+ * save it directly or convert it to a data URI (for emailing it as an attachment).
+ */
+export async function buildQuotePdf(
+  quote: Quote,
+  client: Client,
+  serviceLines: QuoteServiceLine[],
+  addonNames: string[],
+  company?: CompanyProfile | null
+): Promise<jsPDF> {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Cotización de Servicios", client.name, colors, company, logo);
+
+  y = addSectionTitle(doc, "Datos del cliente", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Cliente", client.name],
+      ["NIT", client.nit ?? "—"],
+      ["Contacto directo", client.contact_name ?? "—"],
+      ["Celular", client.contact_mobile ?? "—"],
+      ["Correo", client.contact_email ?? "—"],
+      ["Dirección", client.address ?? "—"],
+    ],
+    colors
+  );
+
+  y = addSectionTitle(doc, "Datos de la cotización", y + 8, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["N.º de cotización", quote.quote_number ?? "—"],
+      ["Fecha de emisión", quote.issue_date],
+      ["Válida hasta", quote.valid_until ?? "—"],
+      ["Personal cotizado", quote.staff_count != null ? String(quote.staff_count) : "—"],
+      [
+        "Tarifa mensual",
+        quote.monthly_rate != null ? `$ ${quote.monthly_rate.toLocaleString("es-CO")} COP` : "—",
+      ],
+      ["Estado", QUOTE_STATUS_LABELS[quote.status] ?? quote.status],
+    ],
+    colors
+  );
+
+  y += 8;
+  if (serviceLines.length > 0) {
+    y = addSectionTitle(doc, "Servicios cotizados", y, colors);
+    autoTable(doc, {
+      startY: y,
+      head: [["Tipo de servicio", "Cantidad", "Horario", "Días", "Tarifa unitaria", "Subtotal"]],
+      body: serviceLines.map((s) => [
+        s.serviceTypeName,
+        String(s.staffCount),
+        s.shiftStartTime && s.shiftEndTime
+          ? `${s.shiftStartTime.slice(0, 5)} - ${s.shiftEndTime.slice(0, 5)}`
+          : "—",
+        s.daysOfWeek && s.daysOfWeek.length > 0 ? s.daysOfWeek.map(dayLabel).join(", ") : "—",
+        `$ ${s.unitRate.toLocaleString("es-CO")}`,
+        `$ ${(s.unitRate * s.staffCount).toLocaleString("es-CO")}`,
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+  }
+
+  if (addonNames.length > 0) {
+    y = addSectionTitle(doc, "Valores agregados incluidos", y, colors);
+    autoTable(doc, {
+      startY: y,
+      theme: "grid",
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      body: addonNames.map((n) => [`• ${n}`]),
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+  }
+
+  if (quote.billing_terms) {
+    y = addSectionTitle(doc, "Condiciones de facturación", y, colors);
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(quote.billing_terms, 180);
+    doc.text(lines, 14, y);
+    y += lines.length * 4.5 + 8;
+  }
+
+  if (quote.custom_clause_text) {
+    y = addSectionTitle(doc, "Cláusulas particulares", y, colors);
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(quote.custom_clause_text, 180);
+    doc.text(lines, 14, y);
+    y += lines.length * 4.5 + 10;
+  }
+
+  if (quote.notes) {
+    y = ensureSpace(doc, y, 20);
+    y = addSectionTitle(doc, "Notas", y, colors);
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(quote.notes, 180);
+    doc.text(lines, 14, y);
+    y += lines.length * 4.5 + 10;
+  }
+
+  if (quote.client_signature_data) {
+    y = ensureSpace(doc, y, 55);
+    y = addSectionTitle(doc, "Aceptación del cliente", y, colors);
+    doc.setFontSize(9);
+    doc.text("Firma de aceptación:", 14, y);
+    doc.setDrawColor(200, 200, 200);
+    doc.rect(14, y + 3, 85, 35);
+    try {
+      doc.addImage(quote.client_signature_data, "PNG", 16, y + 5, 81, 31);
+    } catch {
+      // ignore malformed signature image
+    }
+    doc.setFontSize(8);
+    doc.text(quote.client_signed_by_name ?? "", 14, y + 42);
+    if (quote.client_signed_at) {
+      doc.text(new Date(quote.client_signed_at).toLocaleString("es-CO"), 14, y + 47);
+    }
+    if (quote.client_photo_url) {
+      const photoData = await loadImageAsDataUrl(quote.client_photo_url);
+      if (photoData) {
+        const photoX = 14 + 85 + 8;
+        doc.setFontSize(9);
+        doc.text("Foto del cliente:", photoX, y);
+        try {
+          doc.addImage(photoData, "JPEG", photoX, y + 3, 60, 35);
+          doc.rect(photoX, y + 3, 60, 35);
+        } catch {
+          // ignore malformed photo
+        }
+      }
+    }
+  }
+
+  addFooter(doc, company);
+  return doc;
+}
+
+/** Generates and downloads the quote PDF directly (browser download). */
+export async function generateQuotePdf(
+  quote: Quote,
+  client: Client,
+  serviceLines: QuoteServiceLine[],
+  addonNames: string[],
+  company?: CompanyProfile | null
+) {
+  const doc = await buildQuotePdf(quote, client, serviceLines, addonNames, company);
+  saveDoc(doc, `cotizacion-${client.name.replace(/\s+/g, "_")}.pdf`);
+}
+
