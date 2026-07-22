@@ -3594,24 +3594,33 @@ export type Database = {
         Row: {
           contract_id: string
           created_at: string
+          days_of_week: string[]
           id: string
           service_type_id: string
+          shift_end_time: string | null
+          shift_start_time: string | null
           staff_count: number
           unit_rate: number
         }
         Insert: {
           contract_id: string
           created_at?: string
+          days_of_week?: string[]
           id?: string
           service_type_id: string
+          shift_end_time?: string | null
+          shift_start_time?: string | null
           staff_count?: number
           unit_rate?: number
         }
         Update: {
           contract_id?: string
           created_at?: string
+          days_of_week?: string[]
           id?: string
           service_type_id?: string
+          shift_end_time?: string | null
+          shift_start_time?: string | null
           staff_count?: number
           unit_rate?: number
         }
@@ -3645,14 +3654,11 @@ export type Database = {
           counterpart_signed_by_name: string | null
           created_at: string
           custom_clause_text: string | null
-          days_of_week: string[]
           end_date: string | null
           id: string
           monthly_rate: number | null
           notes: string | null
           service_type: Database["public"]["Enums"]["employee_specialty"] | null
-          shift_end_time: string | null
-          shift_start_time: string | null
           staff_count: number | null
           start_date: string
           status: Database["public"]["Enums"]["contract_status"]
@@ -3671,7 +3677,6 @@ export type Database = {
           counterpart_signed_by_name?: string | null
           created_at?: string
           custom_clause_text?: string | null
-          days_of_week?: string[]
           end_date?: string | null
           id?: string
           monthly_rate?: number | null
@@ -3679,8 +3684,6 @@ export type Database = {
           service_type?:
             | Database["public"]["Enums"]["employee_specialty"]
             | null
-          shift_end_time?: string | null
-          shift_start_time?: string | null
           staff_count?: number | null
           start_date: string
           status?: Database["public"]["Enums"]["contract_status"]
@@ -3699,7 +3702,6 @@ export type Database = {
           counterpart_signed_by_name?: string | null
           created_at?: string
           custom_clause_text?: string | null
-          days_of_week?: string[]
           end_date?: string | null
           id?: string
           monthly_rate?: number | null
@@ -3707,8 +3709,6 @@ export type Database = {
           service_type?:
             | Database["public"]["Enums"]["employee_specialty"]
             | null
-          shift_end_time?: string | null
-          shift_start_time?: string | null
           staff_count?: number | null
           start_date?: string
           status?: Database["public"]["Enums"]["contract_status"]

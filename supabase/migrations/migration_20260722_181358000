@@ -1,0 +1,9 @@
+alter table public.client_contract_services
+  add column shift_start_time time,
+  add column shift_end_time time,
+  add column days_of_week text[] not null default '{}'::text[];
+
+alter table public.client_contracts
+  drop column shift_start_time,
+  drop column shift_end_time,
+  drop column days_of_week;

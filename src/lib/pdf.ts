@@ -283,7 +283,14 @@ export async function generateContractPdf(
   client: Client,
   addonNames: string[],
   company?: CompanyProfile | null,
-  serviceLines?: { serviceTypeName: string; staffCount: number; unitRate: number }[]
+  serviceLines?: {
+    serviceTypeName: string;
+    staffCount: number;
+    unitRate: number;
+    shiftStartTime?: string | null;
+    shiftEndTime?: string | null;
+    daysOfWeek?: string[];
+  }[]
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
@@ -314,13 +321,6 @@ export async function generateContractPdf(
       ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
       ["Personal pactado", contract.staff_count != null ? String(contract.staff_count) : "—"],
       [
-        "Horario",
-        contract.shift_start_time && contract.shift_end_time
-          ? `${contract.shift_start_time.slice(0, 5)} - ${contract.shift_end_time.slice(0, 5)}`
-          : "—",
-      ],
-      ["Días pactados", contract.days_of_week.length ? contract.days_of_week.map(dayLabel).join(", ") : "—"],
-      [
         "Tarifa mensual",
         contract.monthly_rate != null ? `$ ${contract.monthly_rate.toLocaleString("es-CO")} COP` : "—",
       ],
@@ -334,17 +334,21 @@ export async function generateContractPdf(
     y = addSectionTitle(doc, "Servicios contratados", y, colors);
     autoTable(doc, {
       startY: y,
-      head: [["Tipo de servicio", "Cantidad", "Tarifa unitaria", "Subtotal"]],
+      head: [["Tipo de servicio", "Cantidad", "Horario", "Días", "Tarifa unitaria", "Subtotal"]],
       body: serviceLines.map((s) => [
         s.serviceTypeName,
         String(s.staffCount),
+        s.shiftStartTime && s.shiftEndTime
+          ? `${s.shiftStartTime.slice(0, 5)} - ${s.shiftEndTime.slice(0, 5)}`
+          : "—",
+        s.daysOfWeek && s.daysOfWeek.length > 0 ? s.daysOfWeek.map(dayLabel).join(", ") : "—",
         `$ ${s.unitRate.toLocaleString("es-CO")}`,
         `$ ${(s.unitRate * s.staffCount).toLocaleString("es-CO")}`,
       ]),
       theme: "grid",
       headStyles: { fillColor: colors.brand, textColor: 255 },
       alternateRowStyles: { fillColor: colors.zebra },
-      styles: { fontSize: 9, lineColor: [225, 225, 225], lineWidth: 0.2 },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
   }

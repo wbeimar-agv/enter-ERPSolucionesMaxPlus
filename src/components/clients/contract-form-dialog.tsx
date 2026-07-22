@@ -43,8 +43,6 @@ const schema = z.object({
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
   end_date: z.string().optional(),
   staff_count: z.string().optional(),
-  shift_start_time: z.string().optional(),
-  shift_end_time: z.string().optional(),
   monthly_rate: z.string().optional(),
   billing_terms: z.string().optional(),
   status: z.enum(["vigente", "vencido", "terminado"]),
@@ -58,6 +56,9 @@ interface ServiceLine {
   key: string;
   service_type_id: string;
   staff_count: string;
+  shift_start_time: string;
+  shift_end_time: string;
+  days_of_week: string[];
 }
 
 interface ContractFormDialogProps {
@@ -72,7 +73,6 @@ const NONE = "none";
 
 export function ContractFormDialog({ open, onOpenChange, client, contract, onSaved }: ContractFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
-  const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
   const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [newAddonName, setNewAddonName] = useState("");
@@ -101,8 +101,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       start_date: contract?.start_date ?? "",
       end_date: contract?.end_date ?? "",
       staff_count: contract?.staff_count != null ? String(contract.staff_count) : "",
-      shift_start_time: contract?.shift_start_time ?? "",
-      shift_end_time: contract?.shift_end_time ?? "",
       monthly_rate: contract?.monthly_rate != null ? String(contract.monthly_rate) : "",
       billing_terms: contract?.billing_terms ?? "",
       status: contract?.status ?? "vigente",
@@ -110,10 +108,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       custom_clause_text: contract?.custom_clause_text ?? "",
     },
   });
-
-  useEffect(() => {
-    setSelectedDays(contract?.days_of_week ?? []);
-  }, [contract]);
 
   const fetchAddonOptions = async () => {
     const { data } = await supabase
@@ -161,6 +155,9 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               key: row.id,
               service_type_id: row.service_type_id,
               staff_count: String(row.staff_count),
+              shift_start_time: row.shift_start_time ?? "",
+              shift_end_time: row.shift_end_time ?? "",
+              days_of_week: row.days_of_week ?? [],
             }))
           )
         );
@@ -180,10 +177,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     requires_days_of_week: true,
     requires_monthly_rate: true,
     requires_billing_terms: true,
-  };
-
-  const toggleDay = (day: string) => {
-    setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
   };
 
   const toggleAddon = (id: string) => {
@@ -209,11 +202,36 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   };
 
   const addServiceLine = () => {
-    setServiceLines((prev) => [...prev, { key: crypto.randomUUID(), service_type_id: "", staff_count: "1" }]);
+    setServiceLines((prev) => [
+      ...prev,
+      {
+        key: crypto.randomUUID(),
+        service_type_id: "",
+        staff_count: "1",
+        shift_start_time: "",
+        shift_end_time: "",
+        days_of_week: [],
+      },
+    ]);
   };
 
   const updateServiceLine = (key: string, patch: Partial<ServiceLine>) => {
     setServiceLines((prev) => prev.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+  };
+
+  const toggleServiceLineDay = (key: string, day: string) => {
+    setServiceLines((prev) =>
+      prev.map((line) =>
+        line.key === key
+          ? {
+              ...line,
+              days_of_week: line.days_of_week.includes(day)
+                ? line.days_of_week.filter((d) => d !== day)
+                : [...line.days_of_week, day],
+            }
+          : line
+      )
+    );
   };
 
   const removeServiceLine = (key: string) => {
@@ -247,9 +265,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       start_date: values.start_date,
       end_date: values.end_date || null,
       staff_count: scope.requires_staff_count && values.staff_count ? Number(values.staff_count) : null,
-      shift_start_time: scope.requires_shift_times ? values.shift_start_time || null : null,
-      shift_end_time: scope.requires_shift_times ? values.shift_end_time || null : null,
-      days_of_week: scope.requires_days_of_week ? selectedDays : [],
       monthly_rate: scope.requires_monthly_rate && values.monthly_rate ? Number(values.monthly_rate) : null,
       billing_terms: scope.requires_billing_terms ? values.billing_terms || null : null,
       status: values.status,
@@ -285,6 +300,9 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
           service_type_id: line.service_type_id,
           staff_count: Number(line.staff_count) || 0,
           unit_rate: costingMap.get(line.service_type_id) ?? 0,
+          shift_start_time: scope.requires_shift_times ? line.shift_start_time || null : null,
+          shift_end_time: scope.requires_shift_times ? line.shift_end_time || null : null,
+          days_of_week: scope.requires_days_of_week ? line.days_of_week : [],
         }))
       );
     }
@@ -369,18 +387,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                 </p>
               </div>
             )}
-            {scope.requires_shift_times && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="shift_start_time">Hora inicio turno</Label>
-                  <Input id="shift_start_time" type="time" {...form.register("shift_start_time")} />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="shift_end_time">Hora fin turno</Label>
-                  <Input id="shift_end_time" type="time" {...form.register("shift_end_time")} />
-                </div>
-              </>
-            )}
             <div className="space-y-2">
               <Label>Estado</Label>
               <Select
@@ -398,23 +404,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               </Select>
             </div>
           </div>
-
-          {scope.requires_days_of_week && (
-            <div className="space-y-2">
-              <Label>Días de la semana pactados</Label>
-              <div className="flex flex-wrap gap-3">
-                {DAYS_OF_WEEK.map((day) => (
-                  <label key={day.value} className="flex items-center gap-1.5 text-sm">
-                    <Checkbox
-                      checked={selectedDays.includes(day.value)}
-                      onCheckedChange={() => toggleDay(day.value)}
-                    />
-                    {day.label}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
 
           <div className="space-y-2 rounded-lg border border-border p-3">
             <div className="flex items-center justify-between">
@@ -434,59 +423,107 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                   const rate = costingMap.get(line.service_type_id) ?? 0;
                   const count = Number(line.staff_count) || 0;
                   return (
-                    <div key={line.key} className="flex flex-wrap items-end gap-2 rounded-md bg-muted/40 p-2">
-                      <div className="min-w-[160px] flex-1 space-y-1">
-                        <Label className="text-xs text-muted-foreground">Tipo de servicio</Label>
-                        <Select
-                          value={line.service_type_id || NONE}
-                          onValueChange={(v) =>
-                            updateServiceLine(line.key, { service_type_id: v === NONE ? "" : v })
-                          }
+                    <div key={line.key} className="space-y-2 rounded-md bg-muted/40 p-2">
+                      <div className="flex flex-wrap items-end gap-2">
+                        <div className="min-w-[160px] flex-1 space-y-1">
+                          <Label className="text-xs text-muted-foreground">Tipo de servicio</Label>
+                          <Select
+                            value={line.service_type_id || NONE}
+                            onValueChange={(v) =>
+                              updateServiceLine(line.key, { service_type_id: v === NONE ? "" : v })
+                            }
+                          >
+                            <SelectTrigger className="h-8 text-sm">
+                              <SelectValue placeholder="Selecciona el servicio" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>Sin definir</SelectItem>
+                              {serviceTypes.map((s) => (
+                                <SelectItem key={s.id} value={s.id}>
+                                  {s.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="w-28 space-y-1">
+                          <Label className="text-xs text-muted-foreground">Cantidad</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            className="h-8 text-sm"
+                            value={line.staff_count}
+                            onChange={(e) => updateServiceLine(line.key, { staff_count: e.target.value })}
+                          />
+                        </div>
+                        <div className="w-32 space-y-1">
+                          <Label className="text-xs text-muted-foreground">Tarifa unitaria</Label>
+                          <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm text-muted-foreground">
+                            $ {rate.toLocaleString("es-CO")}
+                          </div>
+                        </div>
+                        <div className="w-32 space-y-1">
+                          <Label className="text-xs text-muted-foreground">Subtotal</Label>
+                          <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm font-medium">
+                            $ {(rate * count).toLocaleString("es-CO")}
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => removeServiceLine(line.key)}
                         >
-                          <SelectTrigger className="h-8 text-sm">
-                            <SelectValue placeholder="Selecciona el servicio" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={NONE}>Sin definir</SelectItem>
-                            {serviceTypes.map((s) => (
-                              <SelectItem key={s.id} value={s.id}>
-                                {s.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
-                      <div className="w-28 space-y-1">
-                        <Label className="text-xs text-muted-foreground">Cantidad</Label>
-                        <Input
-                          type="number"
-                          min="0"
-                          className="h-8 text-sm"
-                          value={line.staff_count}
-                          onChange={(e) => updateServiceLine(line.key, { staff_count: e.target.value })}
-                        />
-                      </div>
-                      <div className="w-32 space-y-1">
-                        <Label className="text-xs text-muted-foreground">Tarifa unitaria</Label>
-                        <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm text-muted-foreground">
-                          $ {rate.toLocaleString("es-CO")}
+
+                      {(scope.requires_shift_times || scope.requires_days_of_week) && (
+                        <div className="flex flex-wrap items-end gap-3 border-t border-border/60 pt-2">
+                          {scope.requires_shift_times && (
+                            <>
+                              <div className="w-32 space-y-1">
+                                <Label className="text-xs text-muted-foreground">Hora inicio</Label>
+                                <Input
+                                  type="time"
+                                  className="h-8 text-sm"
+                                  value={line.shift_start_time}
+                                  onChange={(e) =>
+                                    updateServiceLine(line.key, { shift_start_time: e.target.value })
+                                  }
+                                />
+                              </div>
+                              <div className="w-32 space-y-1">
+                                <Label className="text-xs text-muted-foreground">Hora fin</Label>
+                                <Input
+                                  type="time"
+                                  className="h-8 text-sm"
+                                  value={line.shift_end_time}
+                                  onChange={(e) => updateServiceLine(line.key, { shift_end_time: e.target.value })}
+                                />
+                              </div>
+                            </>
+                          )}
+                          {scope.requires_days_of_week && (
+                            <div className="flex-1 space-y-1">
+                              <Label className="text-xs text-muted-foreground">Días de la semana</Label>
+                              <div className="flex flex-wrap gap-2">
+                                {DAYS_OF_WEEK.map((day) => (
+                                  <label key={day.value} className="flex items-center gap-1 text-xs">
+                                    <Checkbox
+                                      className="h-3.5 w-3.5"
+                                      checked={line.days_of_week.includes(day.value)}
+                                      onCheckedChange={() => toggleServiceLineDay(line.key, day.value)}
+                                    />
+                                    {day.label}
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                      <div className="w-32 space-y-1">
-                        <Label className="text-xs text-muted-foreground">Subtotal</Label>
-                        <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm font-medium">
-                          $ {(rate * count).toLocaleString("es-CO")}
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => removeServiceLine(line.key)}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
+                      )}
                     </div>
                   );
                 })}
