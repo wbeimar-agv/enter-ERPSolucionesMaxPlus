@@ -27,11 +27,11 @@ import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from 
 import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
-  SPECIALTY_LABELS,
   type ArlProvider,
   type City,
   type Client,
   type ClientContract,
+  type ClientContractService,
   type Employee,
   type EmployeeContract,
   type EpsProvider,
@@ -39,6 +39,7 @@ import {
   type PayrollEvent,
   type PensionFund,
   type SeveranceFund,
+  type ServiceType,
   type UniformDelivery,
   type WellnessFund,
 } from "@/lib/types";
@@ -53,6 +54,8 @@ const Reports = () => {
   const [cities, setCities] = useState<City[]>([]);
   const [contracts, setContracts] = useState<ClientContract[]>([]);
   const [employeeContracts, setEmployeeContracts] = useState<EmployeeContract[]>([]);
+  const [contractServices, setContractServices] = useState<ClientContractService[]>([]);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [assignmentCounts, setAssignmentCounts] = useState<Record<string, number>>({});
   const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
@@ -75,6 +78,8 @@ const Reports = () => {
         assignmentsRes,
         contractsRes,
         employeeContractsRes,
+        contractServicesRes,
+        serviceTypesRes,
         deliveriesRes,
         epsRes,
         arlRes,
@@ -91,6 +96,8 @@ const Reports = () => {
         supabase.from("assignments").select("client_id").eq("status", "activa"),
         supabase.from("client_contracts").select("*"),
         supabase.from("employee_contracts").select("*"),
+        supabase.from("client_contract_services").select("*"),
+        supabase.from("service_types").select("*"),
         supabase.from("uniform_deliveries").select("*"),
         supabase.from("eps_providers").select("*"),
         supabase.from("arl_providers").select("*"),
@@ -106,6 +113,8 @@ const Reports = () => {
       setCities(citiesRes.data ?? []);
       setContracts(contractsRes.data ?? []);
       setEmployeeContracts(employeeContractsRes.data ?? []);
+      setContractServices(contractServicesRes.data ?? []);
+      setServiceTypes(serviceTypesRes.data ?? []);
       setDeliveries(deliveriesRes.data ?? []);
       setEpsOptions(epsRes.data ?? []);
       setArlOptions(arlRes.data ?? []);
@@ -132,6 +141,26 @@ const Reports = () => {
   const severanceMap = useMemo(() => new Map(severanceOptions.map((o) => [o.id, o.name])), [severanceOptions]);
   const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
+  const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
+  const contractServicesByContract = useMemo(() => {
+    const map = new Map<string, ClientContractService[]>();
+    for (const row of contractServices) {
+      const list = map.get(row.contract_id) ?? [];
+      list.push(row);
+      map.set(row.contract_id, list);
+    }
+    return map;
+  }, [contractServices]);
+  const contractServiceLabelsMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const [contractId, rows] of contractServicesByContract.entries()) {
+      map.set(
+        contractId,
+        rows.map((r) => `${serviceTypesMap.get(r.service_type_id) ?? "—"} (${r.staff_count})`).join(", ")
+      );
+    }
+    return map;
+  }, [contractServicesByContract, serviceTypesMap]);
 
   const byType = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -240,7 +269,7 @@ const Reports = () => {
       return {
         cliente: client?.name ?? "—",
         municipio: city ?? "—",
-        tipo_servicio: SPECIALTY_LABELS[c.service_type],
+        tipo_servicio: contractServiceLabelsMap.get(c.id) ?? "—",
         numero_contrato: c.contract_number ?? "",
         vigencia_inicio: c.start_date,
         vigencia_fin: c.end_date ?? "",
@@ -335,7 +364,7 @@ const Reports = () => {
   const handlePrintAllContracts = async () => {
     setGeneratingPdf("contracts");
     try {
-      generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile);
+      generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile, contractServiceLabelsMap);
     } finally {
       setGeneratingPdf(null);
     }

@@ -31,7 +31,6 @@ import { DAYS_OF_WEEK, type ContractType, type Employee, type EmployeeContract }
 
 const schema = z.object({
   contract_type_id: z.string().optional(),
-  contract_number: z.string().optional(),
   position_title: z.string().optional(),
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
   end_date: z.string().optional(),
@@ -80,7 +79,6 @@ export function EmployeeContractFormDialog({
     resolver: zodResolver(schema),
     values: {
       contract_type_id: contract?.contract_type_id ?? "",
-      contract_number: contract?.contract_number ?? "",
       position_title: contract?.position_title ?? defaultPositionTitle ?? "",
       start_date: contract?.start_date ?? "",
       end_date: contract?.end_date ?? "",
@@ -128,7 +126,6 @@ export function EmployeeContractFormDialog({
     const payload = {
       employee_id: employee.id,
       contract_type_id: values.contract_type_id || null,
-      contract_number: values.contract_number || null,
       position_title: values.position_title || null,
       start_date: values.start_date,
       end_date: values.end_date || null,
@@ -195,7 +192,11 @@ export function EmployeeContractFormDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="contract_number">Número de contrato</Label>
-              <Input id="contract_number" {...form.register("contract_number")} />
+              <Input
+                id="contract_number"
+                disabled
+                value={currentContract?.contract_number ?? "Se generará automáticamente al guardar"}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="position_title">Cargo</Label>

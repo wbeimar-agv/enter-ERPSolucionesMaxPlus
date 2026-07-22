@@ -62,6 +62,10 @@ export type InterviewAnswer = Tables<"interview_answers">;
 
 export type JobPosition = Tables<"job_positions">;
 
+export type ServiceType = Tables<"service_types">;
+export type ServiceCosting = Tables<"service_costing">;
+export type ClientContractService = Tables<"client_contract_services">;
+
 export type EducationLevel =
   | "ninguno"
   | "bachiller"
@@ -205,6 +209,8 @@ export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_r
 export const CAN_MANAGE_INTERVIEWS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_ACCESS_PROFILES: AppRole[] = ["admin"];
 export const CAN_MANAGE_JOB_POSITIONS: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_MANAGE_SERVICE_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_SERVICE_COSTING: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [

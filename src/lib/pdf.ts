@@ -282,7 +282,8 @@ export async function generateContractPdf(
   contract: ClientContract,
   client: Client,
   addonNames: string[],
-  company?: CompanyProfile | null
+  company?: CompanyProfile | null,
+  serviceLines?: { serviceTypeName: string; staffCount: number; unitRate: number }[]
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
@@ -310,7 +311,6 @@ export async function generateContractPdf(
     y,
     [
       ["N.º de contrato", contract.contract_number ?? "—"],
-      ["Tipo de servicio", SPECIALTY_LABELS[contract.service_type]],
       ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
       ["Personal pactado", contract.staff_count != null ? String(contract.staff_count) : "—"],
       [
@@ -330,6 +330,25 @@ export async function generateContractPdf(
   );
 
   y += 8;
+  if (serviceLines && serviceLines.length > 0) {
+    y = addSectionTitle(doc, "Servicios contratados", y, colors);
+    autoTable(doc, {
+      startY: y,
+      head: [["Tipo de servicio", "Cantidad", "Tarifa unitaria", "Subtotal"]],
+      body: serviceLines.map((s) => [
+        s.serviceTypeName,
+        String(s.staffCount),
+        `$ ${s.unitRate.toLocaleString("es-CO")}`,
+        `$ ${(s.unitRate * s.staffCount).toLocaleString("es-CO")}`,
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 9, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+  }
+
   if (addonNames.length > 0) {
     y = addSectionTitle(doc, "Valores agregados incluidos", y, colors);
     autoTable(doc, {
@@ -937,7 +956,8 @@ export function generateAllContractsPdf(
   employeeContracts: EmployeeContract[],
   clientsMap: Map<string, Client>,
   employeesMap: Map<string, Employee>,
-  company?: CompanyProfile | null
+  company?: CompanyProfile | null,
+  contractServicesMap?: Map<string, string>
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
@@ -961,7 +981,7 @@ export function generateAllContractsPdf(
       body: clientContracts.map((c) => [
         clientsMap.get(c.client_id)?.name ?? "—",
         c.contract_number ?? "—",
-        SPECIALTY_LABELS[c.service_type],
+        contractServicesMap?.get(c.id) ?? "—",
         `${c.start_date} → ${c.end_date ?? "indefinido"}`,
         c.monthly_rate != null ? `$ ${c.monthly_rate.toLocaleString("es-CO")}` : "—",
         CONTRACT_STATUS_LABELS[c.status],

@@ -40,8 +40,10 @@ import {
   type City,
   type Client,
   type ClientContract,
+  type ClientContractService,
   type ClientSite,
   type ContractAddonOption,
+  type ServiceType,
 } from "@/lib/types";
 import {
   Loader2,
@@ -64,6 +66,8 @@ const Clients = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [sites, setSites] = useState<Record<string, ClientSite[]>>({});
   const [contracts, setContracts] = useState<Record<string, ClientContract[]>>({});
+  const [contractServices, setContractServices] = useState<Record<string, ClientContractService[]>>({});
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,13 +82,16 @@ const Clients = () => {
 
   const canManage = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) : false;
   const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
+  const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
 
   const fetchData = async () => {
     setLoading(true);
-    const [clientsRes, sitesRes, contractsRes, citiesRes, addonsRes] = await Promise.all([
+    const [clientsRes, sitesRes, contractsRes, contractServicesRes, serviceTypesRes, citiesRes, addonsRes] = await Promise.all([
       supabase.from("clients").select("*").order("name"),
       supabase.from("client_sites").select("*").order("name"),
       supabase.from("client_contracts").select("*").order("start_date", { ascending: false }),
+      supabase.from("client_contract_services").select("*"),
+      supabase.from("service_types").select("*"),
       supabase.from("cities").select("*"),
       supabase.from("contract_addon_options").select("*"),
     ]);
@@ -109,6 +116,13 @@ const Clients = () => {
       }
       setContracts(groupedContracts);
     }
+    const groupedServices: Record<string, ClientContractService[]> = {};
+    for (const row of contractServicesRes.data ?? []) {
+      groupedServices[row.contract_id] = groupedServices[row.contract_id] || [];
+      groupedServices[row.contract_id].push(row);
+    }
+    setContractServices(groupedServices);
+    setServiceTypes(serviceTypesRes.data ?? []);
     setCities(citiesRes.data ?? []);
     setAddonOptions(addonsRes.data ?? []);
     setLoading(false);
@@ -287,52 +301,64 @@ const Clients = () => {
                         {(contracts[client.id] ?? []).length > 0 && (
                           <div className="space-y-2">
                             <p className="text-xs font-medium text-muted-foreground">Contratos</p>
-                            {(contracts[client.id] ?? []).map((contract) => (
-                              <div
-                                key={contract.id}
-                                className="flex w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
-                              >
-                                <button
-                                  onClick={() => {
-                                    setEditingContract(contract);
-                                    setContractFormTarget(client);
-                                  }}
-                                  className="flex flex-1 items-center gap-2 text-left hover:opacity-80"
+                            {(contracts[client.id] ?? []).map((contract) => {
+                              const services = contractServices[contract.id] ?? [];
+                              const servicesLabel = services
+                                .map((s) => `${serviceTypesMap.get(s.service_type_id) ?? "—"} (${s.staff_count})`)
+                                .join(", ");
+                              return (
+                                <div
+                                  key={contract.id}
+                                  className="flex w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
                                 >
-                                  <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                  <span className="font-medium">
-                                    {contract.contract_number || "Sin número"}
-                                  </span>
-                                  <span className="text-xs text-muted-foreground">
-                                    {contract.start_date} {contract.end_date ? `→ ${contract.end_date}` : ""}
-                                  </span>
-                                  <Badge
-                                    variant={contract.status === "vigente" ? "success" : "secondary"}
-                                    className="ml-auto"
+                                  <button
+                                    onClick={() => {
+                                      setEditingContract(contract);
+                                      setContractFormTarget(client);
+                                    }}
+                                    className="flex flex-1 items-center gap-2 text-left hover:opacity-80"
                                   >
-                                    {CONTRACT_STATUS_LABELS[contract.status]}
-                                  </Badge>
-                                </button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 shrink-0"
-                                  onClick={async () => {
-                                    const { data: addonRows } = await supabase
-                                      .from("contract_addons")
-                                      .select("addon_id")
-                                      .eq("contract_id", contract.id);
-                                    const addonsMap = new Map(addonOptions.map((a) => [a.id, a.name]));
-                                    const addonNames = (addonRows ?? [])
-                                      .map((r) => addonsMap.get(r.addon_id))
-                                      .filter((n): n is string => !!n);
-                                    generateContractPdf(contract, client, addonNames, companyProfile);
-                                  }}
-                                >
-                                  <Download className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-                            ))}
+                                    <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                    <span className="font-medium">
+                                      {contract.contract_number || "Sin número"}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                      {contract.start_date} {contract.end_date ? `→ ${contract.end_date}` : ""}
+                                      {servicesLabel ? ` · ${servicesLabel}` : ""}
+                                    </span>
+                                    <Badge
+                                      variant={contract.status === "vigente" ? "success" : "secondary"}
+                                      className="ml-auto"
+                                    >
+                                      {CONTRACT_STATUS_LABELS[contract.status]}
+                                    </Badge>
+                                  </button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 shrink-0"
+                                    onClick={async () => {
+                                      const { data: addonRows } = await supabase
+                                        .from("contract_addons")
+                                        .select("addon_id")
+                                        .eq("contract_id", contract.id);
+                                      const addonsMap = new Map(addonOptions.map((a) => [a.id, a.name]));
+                                      const addonNames = (addonRows ?? [])
+                                        .map((r) => addonsMap.get(r.addon_id))
+                                        .filter((n): n is string => !!n);
+                                      const pdfServiceLines = services.map((s) => ({
+                                        serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
+                                        staffCount: s.staff_count,
+                                        unitRate: s.unit_rate,
+                                      }));
+                                      generateContractPdf(contract, client, addonNames, companyProfile, pdfServiceLines);
+                                    }}
+                                  >
+                                    <Download className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>

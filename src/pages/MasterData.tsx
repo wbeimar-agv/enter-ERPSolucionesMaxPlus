@@ -7,12 +7,14 @@ import { ContractTypesPanel } from "@/components/master-data/contract-types-pane
 import { InterviewQuestionsPanel } from "@/components/master-data/interview-questions-panel";
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
+import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_CONTRACTS,
   CAN_MANAGE_INVENTORY,
   CAN_MANAGE_LOCATIONS,
   CAN_MANAGE_JOB_POSITIONS,
+  CAN_MANAGE_SERVICE_TYPES,
 } from "@/lib/types";
 
 const MasterData = () => {
@@ -153,6 +155,8 @@ const MasterData = () => {
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="tipos-contrato">Tipos de contrato</TabsTrigger>
                   <TabsTrigger value="valores-agregados">Valores agregados</TabsTrigger>
+                  <TabsTrigger value="tipos-servicio">Tipos de servicio</TabsTrigger>
+                  <TabsTrigger value="costeo">Costeo</TabsTrigger>
                 </TabsList>
                 <TabsContent value="tipos-contrato" className="pt-4">
                   <ContractTypesPanel />
@@ -165,6 +169,18 @@ const MasterData = () => {
                     hasCode={false}
                     allowedRoles={CAN_MANAGE_CONTRACTS}
                   />
+                </TabsContent>
+                <TabsContent value="tipos-servicio" className="pt-4">
+                  <MasterCatalogPanel
+                    table="service_types"
+                    title="Tipos de servicio"
+                    description="Tipos de servicio contratables, seleccionables al crear un contrato de cliente."
+                    hasCode={false}
+                    allowedRoles={CAN_MANAGE_SERVICE_TYPES}
+                  />
+                </TabsContent>
+                <TabsContent value="costeo" className="pt-4">
+                  <ServiceCostingPanel />
                 </TabsContent>
               </Tabs>
             </TabsContent>

@@ -3590,6 +3590,46 @@ export type Database = {
           },
         ]
       }
+      client_contract_services: {
+        Row: {
+          contract_id: string
+          created_at: string
+          id: string
+          service_type_id: string
+          staff_count: number
+          unit_rate: number
+        }
+        Insert: {
+          contract_id: string
+          created_at?: string
+          id?: string
+          service_type_id: string
+          staff_count?: number
+          unit_rate?: number
+        }
+        Update: {
+          contract_id?: string
+          created_at?: string
+          id?: string
+          service_type_id?: string
+          staff_count?: number
+          unit_rate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_contract_services_contract_id_fkey"
+            columns: ["contract_id"]
+            referencedRelation: "client_contracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_contract_services_service_type_id_fkey"
+            columns: ["service_type_id"]
+            referencedRelation: "service_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_contracts: {
         Row: {
           billing_terms: string | null
@@ -3610,7 +3650,7 @@ export type Database = {
           id: string
           monthly_rate: number | null
           notes: string | null
-          service_type: Database["public"]["Enums"]["employee_specialty"]
+          service_type: Database["public"]["Enums"]["employee_specialty"] | null
           shift_end_time: string | null
           shift_start_time: string | null
           staff_count: number | null
@@ -3636,7 +3676,9 @@ export type Database = {
           id?: string
           monthly_rate?: number | null
           notes?: string | null
-          service_type?: Database["public"]["Enums"]["employee_specialty"]
+          service_type?:
+            | Database["public"]["Enums"]["employee_specialty"]
+            | null
           shift_end_time?: string | null
           shift_start_time?: string | null
           staff_count?: number | null
@@ -3662,7 +3704,9 @@ export type Database = {
           id?: string
           monthly_rate?: number | null
           notes?: string | null
-          service_type?: Database["public"]["Enums"]["employee_specialty"]
+          service_type?:
+            | Database["public"]["Enums"]["employee_specialty"]
+            | null
           shift_end_time?: string | null
           shift_start_time?: string | null
           staff_count?: number | null
@@ -4019,6 +4063,31 @@ export type Database = {
             foreignKeyName: "contract_addons_contract_id_fkey"
             columns: ["contract_id"]
             referencedRelation: "client_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contract_sequence_counters: {
+        Row: {
+          company_id: string
+          last_number: number
+          prefix: string
+        }
+        Insert: {
+          company_id: string
+          last_number?: number
+          prefix: string
+        }
+        Update: {
+          company_id?: string
+          last_number?: number
+          prefix?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_sequence_counters_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -5206,6 +5275,77 @@ export type Database = {
           },
         ]
       }
+      service_costing: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          monthly_rate: number
+          service_type_id: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          monthly_rate?: number
+          service_type_id: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          monthly_rate?: number
+          service_type_id?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_costing_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_costing_service_type_id_fkey"
+            columns: ["service_type_id"]
+            referencedRelation: "service_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       severance_funds: {
         Row: {
           code: string | null
@@ -5404,6 +5544,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      generate_contract_number: {
+        Args: { p_company_id: string; p_prefix: string }
+        Returns: string
+      }
       get_current_company_id: {
         Args: { _user_id: string }
         Returns: string

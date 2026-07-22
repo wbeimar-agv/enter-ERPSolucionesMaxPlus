@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -26,20 +26,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
-import { Loader2, Plus, PenLine, CheckCircle2 } from "lucide-react";
+import { Loader2, Plus, PenLine, CheckCircle2, X } from "lucide-react";
 import {
   DAYS_OF_WEEK,
-  SPECIALTY_LABELS,
   type Client,
   type ClientContract,
+  type ClientContractService,
   type ContractAddonOption,
   type ContractType,
+  type ServiceCosting,
+  type ServiceType,
 } from "@/lib/types";
 
 const schema = z.object({
   contract_type_id: z.string().optional(),
-  contract_number: z.string().optional(),
-  service_type: z.enum(["aseo", "mantenimiento", "limpieza", "jardineria", "plomeria", "locativo_varios", "otro"]),
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
   end_date: z.string().optional(),
   staff_count: z.string().optional(),
@@ -53,6 +53,12 @@ const schema = z.object({
 });
 
 type FormValues = z.infer<typeof schema>;
+
+interface ServiceLine {
+  key: string;
+  service_type_id: string;
+  staff_count: string;
+}
 
 interface ContractFormDialogProps {
   open: boolean;
@@ -72,9 +78,17 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const [newAddonName, setNewAddonName] = useState("");
   const [creatingAddon, setCreatingAddon] = useState(false);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [costing, setCosting] = useState<ServiceCosting[]>([]);
+  const [serviceLines, setServiceLines] = useState<ServiceLine[]>([]);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [currentContract, setCurrentContract] = useState<ClientContract | null | undefined>(contract);
   const isEdit = !!contract;
+
+  const costingMap = useMemo(
+    () => new Map(costing.map((c) => [c.service_type_id, c.monthly_rate])),
+    [costing]
+  );
 
   useEffect(() => {
     setCurrentContract(contract);
@@ -84,8 +98,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     resolver: zodResolver(schema),
     values: {
       contract_type_id: contract?.contract_type_id ?? "",
-      contract_number: contract?.contract_number ?? "",
-      service_type: contract?.service_type ?? "otro",
       start_date: contract?.start_date ?? "",
       end_date: contract?.end_date ?? "",
       staff_count: contract?.staff_count != null ? String(contract.staff_count) : "",
@@ -122,14 +134,39 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       .eq("applies_to", "cliente")
       .order("name")
       .then(({ data }) => setContractTypes(data ?? []));
+    supabase
+      .from("service_types")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setServiceTypes(data ?? []));
+    supabase
+      .from("service_costing")
+      .select("*")
+      .eq("status", "activo")
+      .then(({ data }) => setCosting(data ?? []));
     if (contract) {
       supabase
         .from("contract_addons")
         .select("addon_id")
         .eq("contract_id", contract.id)
         .then(({ data }) => setSelectedAddons((data ?? []).map((r) => r.addon_id)));
+      supabase
+        .from("client_contract_services")
+        .select("*")
+        .eq("contract_id", contract.id)
+        .then(({ data }) =>
+          setServiceLines(
+            ((data ?? []) as ClientContractService[]).map((row) => ({
+              key: row.id,
+              service_type_id: row.service_type_id,
+              staff_count: String(row.staff_count),
+            }))
+          )
+        );
     } else {
       setSelectedAddons([]);
+      setServiceLines([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, contract?.id]);
@@ -171,14 +208,42 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     setNewAddonName("");
   };
 
+  const addServiceLine = () => {
+    setServiceLines((prev) => [...prev, { key: crypto.randomUUID(), service_type_id: "", staff_count: "1" }]);
+  };
+
+  const updateServiceLine = (key: string, patch: Partial<ServiceLine>) => {
+    setServiceLines((prev) => prev.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+  };
+
+  const removeServiceLine = (key: string) => {
+    setServiceLines((prev) => prev.filter((line) => line.key !== key));
+  };
+
+  const serviceLinesTotal = useMemo(
+    () =>
+      serviceLines.reduce((total, line) => {
+        const rate = costingMap.get(line.service_type_id) ?? 0;
+        const count = Number(line.staff_count) || 0;
+        return total + rate * count;
+      }, 0),
+    [serviceLines, costingMap]
+  );
+
+  // Auto-fill the monthly rate whenever the service lines change, but leave it freely editable afterwards.
+  useEffect(() => {
+    if (serviceLines.length > 0) {
+      form.setValue("monthly_rate", String(serviceLinesTotal));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceLinesTotal]);
+
   const onSubmit = async (values: FormValues) => {
     if (!client) return;
     setSubmitting(true);
     const payload = {
       client_id: client.id,
       contract_type_id: values.contract_type_id || null,
-      contract_number: values.contract_number || null,
-      service_type: values.service_type,
       start_date: values.start_date,
       end_date: values.end_date || null,
       staff_count: scope.requires_staff_count && values.staff_count ? Number(values.staff_count) : null,
@@ -208,6 +273,20 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       await supabase
         .from("contract_addons")
         .insert(selectedAddons.map((addon_id) => ({ contract_id: savedContract.id, addon_id })));
+    }
+
+    // Sync contracted service lines, snapshotting the unit rate at save time.
+    await supabase.from("client_contract_services").delete().eq("contract_id", savedContract.id);
+    const validLines = serviceLines.filter((line) => line.service_type_id);
+    if (validLines.length > 0) {
+      await supabase.from("client_contract_services").insert(
+        validLines.map((line) => ({
+          contract_id: savedContract.id,
+          service_type_id: line.service_type_id,
+          staff_count: Number(line.staff_count) || 0,
+          unit_rate: costingMap.get(line.service_type_id) ?? 0,
+        }))
+      );
     }
 
     const wasNew = !currentContract;
@@ -257,25 +336,11 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
             </div>
             <div className="space-y-2">
               <Label htmlFor="contract_number">Número de contrato</Label>
-              <Input id="contract_number" {...form.register("contract_number")} />
-            </div>
-            <div className="space-y-2">
-              <Label>Tipo de servicio</Label>
-              <Select
-                value={form.watch("service_type")}
-                onValueChange={(v) => form.setValue("service_type", v as FormValues["service_type"])}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(SPECIALTY_LABELS).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Input
+                id="contract_number"
+                disabled
+                value={currentContract?.contract_number ?? "Se generará automáticamente al guardar"}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="start_date">Fecha inicio</Label>
@@ -298,6 +363,10 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               <div className="space-y-2">
                 <Label htmlFor="monthly_rate">Tarifa mensual (COP)</Label>
                 <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
+                <p className="text-xs text-muted-foreground">
+                  Se calcula automáticamente sumando cantidad × tarifa de cada servicio contratado; puedes
+                  ajustarla manualmente si es necesario.
+                </p>
               </div>
             )}
             {scope.requires_shift_times && (
@@ -346,6 +415,88 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               </div>
             </div>
           )}
+
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between">
+              <Label>Servicios contratados</Label>
+              <Button type="button" size="sm" variant="outline" onClick={addServiceLine}>
+                <Plus className="h-3.5 w-3.5" />
+                Agregar servicio
+              </Button>
+            </div>
+            {serviceLines.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Agrega los tipos de servicio solicitados, con la cantidad de personas requeridas.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {serviceLines.map((line) => {
+                  const rate = costingMap.get(line.service_type_id) ?? 0;
+                  const count = Number(line.staff_count) || 0;
+                  return (
+                    <div key={line.key} className="flex flex-wrap items-end gap-2 rounded-md bg-muted/40 p-2">
+                      <div className="min-w-[160px] flex-1 space-y-1">
+                        <Label className="text-xs text-muted-foreground">Tipo de servicio</Label>
+                        <Select
+                          value={line.service_type_id || NONE}
+                          onValueChange={(v) =>
+                            updateServiceLine(line.key, { service_type_id: v === NONE ? "" : v })
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-sm">
+                            <SelectValue placeholder="Selecciona el servicio" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NONE}>Sin definir</SelectItem>
+                            {serviceTypes.map((s) => (
+                              <SelectItem key={s.id} value={s.id}>
+                                {s.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="w-28 space-y-1">
+                        <Label className="text-xs text-muted-foreground">Cantidad</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          className="h-8 text-sm"
+                          value={line.staff_count}
+                          onChange={(e) => updateServiceLine(line.key, { staff_count: e.target.value })}
+                        />
+                      </div>
+                      <div className="w-32 space-y-1">
+                        <Label className="text-xs text-muted-foreground">Tarifa unitaria</Label>
+                        <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm text-muted-foreground">
+                          $ {rate.toLocaleString("es-CO")}
+                        </div>
+                      </div>
+                      <div className="w-32 space-y-1">
+                        <Label className="text-xs text-muted-foreground">Subtotal</Label>
+                        <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm font-medium">
+                          $ {(rate * count).toLocaleString("es-CO")}
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        onClick={() => removeServiceLine(line.key)}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  );
+                })}
+                <div className="flex items-center justify-between rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+                  <span>Total tarifa mensual (servicios contratados)</span>
+                  <span>$ {serviceLinesTotal.toLocaleString("es-CO")}</span>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="space-y-2 rounded-lg border border-border p-3">
             <Label>Valores agregados</Label>

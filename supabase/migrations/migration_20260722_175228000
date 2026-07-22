@@ -1,0 +1,147 @@
+-- ============================================================
+-- Consecutivo automático de contratos (CL / EM)
+-- ============================================================
+create table public.contract_sequence_counters (
+  company_id uuid not null references public.companies(id) on delete cascade,
+  prefix text not null check (prefix in ('CL','EM')),
+  last_number integer not null default 0,
+  primary key (company_id, prefix)
+);
+
+alter table public.contract_sequence_counters enable row level security;
+-- No direct client access; only used internally via the security definer function below.
+
+create or replace function public.generate_contract_number(p_company_id uuid, p_prefix text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_number integer;
+begin
+  insert into public.contract_sequence_counters (company_id, prefix, last_number)
+  values (p_company_id, p_prefix, 1)
+  on conflict (company_id, prefix)
+  do update set last_number = public.contract_sequence_counters.last_number + 1
+  returning last_number into v_number;
+
+  return p_prefix || to_char(now(), 'YYYYMMDD') || lpad(v_number::text, 4, '0');
+end;
+$$;
+
+create or replace function public.set_client_contract_number()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.contract_number is null then
+    new.contract_number := public.generate_contract_number(new.company_id, 'CL');
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.set_employee_contract_number()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.contract_number is null then
+    new.contract_number := public.generate_contract_number(new.company_id, 'EM');
+  end if;
+  return new;
+end;
+$$;
+
+create trigger client_contracts_set_number
+  before insert on public.client_contracts
+  for each row execute function public.set_client_contract_number();
+
+create trigger employee_contracts_set_number
+  before insert on public.employee_contracts
+  for each row execute function public.set_employee_contract_number();
+
+-- ============================================================
+-- Tipos de servicio (catálogo configurable, independiente del enum fijo)
+-- ============================================================
+create table public.service_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamp with time zone not null default now(),
+  constraint service_types_company_id_name_key unique (company_id, name)
+);
+
+alter table public.service_types enable row level security;
+
+create policy service_types_select_company on public.service_types
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy service_types_write_admin_do_rrhh on public.service_types
+  for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh')))
+  with check (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh')));
+
+-- ============================================================
+-- Costeo (tarifa mensual por persona, por tipo de servicio)
+-- ============================================================
+create table public.service_costing (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  service_type_id uuid not null references public.service_types(id) on delete cascade,
+  monthly_rate numeric not null default 0,
+  status public.employee_status not null default 'activo',
+  created_at timestamp with time zone not null default now(),
+  constraint service_costing_company_id_service_type_id_key unique (company_id, service_type_id)
+);
+
+alter table public.service_costing enable row level security;
+
+create policy service_costing_select_company on public.service_costing
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy service_costing_write_admin_do_rrhh on public.service_costing
+  for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh')))
+  with check (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh')));
+
+-- ============================================================
+-- Servicios contratados por contrato de cliente (detalle)
+-- ============================================================
+create table public.client_contract_services (
+  id uuid primary key default gen_random_uuid(),
+  contract_id uuid not null references public.client_contracts(id) on delete cascade,
+  service_type_id uuid not null references public.service_types(id) on delete restrict,
+  staff_count integer not null default 0,
+  unit_rate numeric not null default 0,
+  created_at timestamp with time zone not null default now()
+);
+
+alter table public.client_contract_services enable row level security;
+
+create policy client_contract_services_select on public.client_contract_services
+  for select
+  using (exists (select 1 from public.client_contracts c where c.id = client_contract_services.contract_id and c.company_id = public.get_current_company_id(auth.uid())));
+
+create policy client_contract_services_write on public.client_contract_services
+  for all
+  using (
+    exists (select 1 from public.client_contracts c where c.id = client_contract_services.contract_id and c.company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  )
+  with check (
+    exists (select 1 from public.client_contracts c where c.id = client_contract_services.contract_id and c.company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  );
+
+-- service_type on client_contracts is no longer required; replaced by client_contract_services detail rows.
+alter table public.client_contracts alter column service_type drop not null;
+alter table public.client_contracts alter column service_type drop default;
