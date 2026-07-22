@@ -43,6 +43,7 @@ import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
   SPECIALTY_LABELS,
+  type Area,
   type ArlProvider,
   type Assignment,
   type Client,
@@ -78,6 +79,7 @@ const EmployeeRecord = () => {
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
   const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
   const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
   const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
@@ -99,6 +101,7 @@ const EmployeeRecord = () => {
   const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
   const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
+  const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
 
   const load = async () => {
     if (!id) return;
@@ -114,6 +117,7 @@ const EmployeeRecord = () => {
       interviewsRes,
       profilesRes,
       jobPositionsRes,
+      areasRes,
       epsRes,
       arlRes,
       pensionRes,
@@ -130,6 +134,7 @@ const EmployeeRecord = () => {
       supabase.from("interviews").select("*").eq("employee_id", id).order("interview_date", { ascending: false }),
       supabase.from("profiles").select("*"),
       supabase.from("job_positions").select("*"),
+      supabase.from("areas").select("*"),
       supabase.from("eps_providers").select("*"),
       supabase.from("arl_providers").select("*"),
       supabase.from("pension_funds").select("*"),
@@ -150,6 +155,7 @@ const EmployeeRecord = () => {
     setInterviews(interviewsRes.data ?? []);
     setProfiles(profilesRes.data ?? []);
     setJobPositions(jobPositionsRes.data ?? []);
+    setAreas(areasRes.data ?? []);
     setEpsOptions(epsRes.data ?? []);
     setArlOptions(arlRes.data ?? []);
     setPensionOptions(pensionRes.data ?? []);
@@ -251,6 +257,9 @@ const EmployeeRecord = () => {
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <CalendarDays className="h-4 w-4" /> Ingreso: {employee.hire_date || "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <IdCard className="h-4 w-4" /> Área: {employee.area_id ? areasMap.get(employee.area_id) ?? "—" : "—"}
           </div>
         </CardContent>
       </Card>

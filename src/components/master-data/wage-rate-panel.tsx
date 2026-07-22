@@ -41,13 +41,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CAN_MANAGE_WAGE_RATES, WAGE_UNIT_LABELS, type WageRateParameter, type WageUnit } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 export function WageRatePanel() {
   const { profile } = useAuth();
   const [rates, setRates] = useState<WageRateParameter[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<WageRateParameter | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WageRateParameter | null>(null);
 
@@ -134,6 +136,38 @@ export function WageRatePanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowCode = row.codigo || row.code;
+      const rowName = row.nombre || row.name;
+      if (!rowCode || !rowName) {
+        errors.push(`${rowLabel}: faltan las columnas "codigo" y/o "nombre"`);
+        continue;
+      }
+      const rawUnit = (row.unidad || row.unit || "cop").toLowerCase();
+      const unit: WageUnit = rawUnit === "percent" || rawUnit === "porcentaje" ? "percent" : "cop";
+      const { error } = await supabase.from("wage_rate_parameters").insert({
+        code: rowCode,
+        name: rowName,
+        value: Number(row.valor || row.value) || 0,
+        unit,
+        description: row.descripcion || null,
+        status: "activo",
+      });
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchRates();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -142,10 +176,16 @@ export function WageRatePanel() {
           decreto de salario mínimo y transporte vigente.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nueva tarifa
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nueva tarifa
+            </Button>
+          </div>
         )}
       </div>
 
@@ -302,6 +342,17 @@ export function WageRatePanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar tarifas"
+        description="Sube un archivo Excel (.xlsx) con las columnas: codigo, nombre, valor, unidad (cop/percent), descripcion."
+        templateHeaders={["codigo", "nombre", "valor", "unidad", "descripcion"]}
+        templateFileName="plantilla-tarifas"
+        onImport={handleImportRows}
+        onImported={fetchRates}
+      />
     </div>
   );
 }

@@ -50,6 +50,7 @@ import { generateEmployeeRecordsBatchPdf, type EmployeeFullRecordInput } from "@
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
   CAN_MANAGE_EMPLOYEES,
+  type Area,
   type ArlProvider,
   type Assignment,
   type Client,
@@ -74,6 +75,7 @@ const Employees = () => {
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [jobPositionFilter, setJobPositionFilter] = useState<string>("all");
@@ -87,12 +89,14 @@ const Employees = () => {
 
   const canManage = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
+  const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
 
   const fetchEmployees = async () => {
     setLoading(true);
-    const [employeesRes, jobPositionsRes] = await Promise.all([
+    const [employeesRes, jobPositionsRes, areasRes] = await Promise.all([
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
+      supabase.from("areas").select("*").order("name"),
     ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
@@ -100,6 +104,7 @@ const Employees = () => {
       setEmployees(employeesRes.data ?? []);
     }
     setJobPositions(jobPositionsRes.data ?? []);
+    setAreas(areasRes.data ?? []);
     setLoading(false);
   };
 
@@ -277,6 +282,7 @@ const Employees = () => {
                   <TableHead>Nombre</TableHead>
                   <TableHead>Documento</TableHead>
                   <TableHead>Cargo</TableHead>
+                  <TableHead>Área</TableHead>
                   <TableHead>Contacto</TableHead>
                   <TableHead>Estado</TableHead>
                   {canManage && <TableHead className="w-10" />}
@@ -289,6 +295,9 @@ const Employees = () => {
                     <TableCell>{emp.document_id}</TableCell>
                     <TableCell>
                       {emp.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {emp.area_id ? areasMap.get(emp.area_id) ?? "—" : "—"}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {emp.phone || emp.email || "—"}

@@ -40,7 +40,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CAN_MANAGE_MASTER_DATA, type AppRole } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 export type CatalogTable =
   | "eps_providers"
@@ -59,7 +60,8 @@ export type CatalogTable =
   | "client_business_types"
   | "job_positions"
   | "service_types"
-  | "addon_durations";
+  | "addon_durations"
+  | "areas";
 
 interface CatalogRow {
   id: string;
@@ -104,6 +106,7 @@ export function MasterCatalogPanel({
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CatalogRow | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const canManage = profile ? (allowedRoles ?? CAN_MANAGE_MASTER_DATA).includes(profile.role) : false;
 
@@ -190,6 +193,47 @@ export function MasterCatalogPanel({
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      const payload: Record<string, unknown> = { name: rowName, status: "activo" };
+      if (hasCode) {
+        payload.code = row.codigo || row.code || null;
+      }
+      if (parent) {
+        const parentName = row[parent.label.toLowerCase()] || row.padre;
+        const parentRow = parentOptions.find((p) => p.name.toLowerCase() === (parentName ?? "").toLowerCase());
+        if (!parentRow) {
+          errors.push(`${rowLabel}: no se encontró "${parent.label}" = "${parentName ?? ""}"`);
+          continue;
+        }
+        payload[parent.fkField] = parentRow.id;
+      }
+      const { error } = await supabase.from(table).insert(payload);
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchRows();
+    return { success, errors };
+  };
+
+  const templateHeaders = [
+    "nombre",
+    ...(hasCode ? ["codigo"] : []),
+    ...(parent ? [parent.label.toLowerCase()] : []),
+  ];
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -198,10 +242,16 @@ export function MasterCatalogPanel({
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nuevo registro
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nuevo registro
+            </Button>
+          </div>
         )}
       </div>
 
@@ -327,6 +377,17 @@ export function MasterCatalogPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title={`Importar ${title}`}
+        description={`Sube un archivo Excel (.xlsx) con las columnas: ${templateHeaders.join(", ")}.`}
+        templateHeaders={templateHeaders}
+        templateFileName={`plantilla-${table}`}
+        onImport={handleImportRows}
+        onImported={fetchRows}
+      />
     </div>
   );
 }

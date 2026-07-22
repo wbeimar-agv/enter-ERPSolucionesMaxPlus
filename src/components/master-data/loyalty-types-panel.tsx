@@ -42,7 +42,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CAN_MANAGE_LOYALTY_TYPES, type LoyaltyType, type InterviewType } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
+import { parseBoolean } from "@/lib/excel-import";
 
 export function LoyaltyTypesPanel() {
   const { profile } = useAuth();
@@ -50,6 +52,7 @@ export function LoyaltyTypesPanel() {
   const [interviewTypes, setInterviewTypes] = useState<InterviewType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<LoyaltyType | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LoyaltyType | null>(null);
 
@@ -153,6 +156,47 @@ export function LoyaltyTypesPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      const send_survey = parseBoolean(row.enviar_encuesta);
+      let interview_type_id: string | null = null;
+      if (send_survey) {
+        const typeName = row.tipo_entrevista || row.banco_preguntas;
+        const found = clientInterviewTypes.find((t) => t.name.toLowerCase() === (typeName ?? "").toLowerCase());
+        if (!found) {
+          errors.push(`${rowLabel}: no se encontró el tipo de entrevista "${typeName ?? ""}"`);
+          continue;
+        }
+        interview_type_id = found.id;
+      }
+      const { error } = await supabase.from("loyalty_types").insert({
+        name: rowName,
+        description: row.descripcion || null,
+        execution_days: Number(row.dias_ejecucion) || 0,
+        send_survey,
+        survey_days_after: send_survey ? Number(row.dias_encuesta) || 0 : null,
+        interview_type_id,
+        status: "activo",
+      });
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchAll();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -161,10 +205,16 @@ export function LoyaltyTypesPanel() {
           percepción del servicio.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nuevo tipo
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nuevo tipo
+            </Button>
+          </div>
         )}
       </div>
 
@@ -342,6 +392,17 @@ export function LoyaltyTypesPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar tipos de fidelización"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, descripcion, dias_ejecucion, enviar_encuesta (si/no), dias_encuesta, tipo_entrevista."
+        templateHeaders={["nombre", "descripcion", "dias_ejecucion", "enviar_encuesta", "dias_encuesta", "tipo_entrevista"]}
+        templateFileName="plantilla-tipos-fidelizacion"
+        onImport={handleImportRows}
+        onImported={fetchAll}
+      />
     </div>
   );
 }

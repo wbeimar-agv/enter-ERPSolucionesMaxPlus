@@ -41,7 +41,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CAN_MANAGE_PERMISSION_TYPES, type JobPosition, type PermissionType } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
+import { parseBoolean } from "@/lib/excel-import";
 
 const NONE = "none";
 
@@ -51,6 +53,7 @@ export function PermissionTypesPanel() {
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<PermissionType | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PermissionType | null>(null);
 
@@ -142,6 +145,46 @@ export function PermissionTypesPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      const causesDeductionRow = parseBoolean(row.hace_deduccion);
+      let approving_job_position_id: string | null = null;
+      const jobPositionName = row.cargo_autoriza;
+      if (jobPositionName) {
+        const found = jobPositions.find((jp) => jp.name.toLowerCase() === jobPositionName.toLowerCase());
+        if (!found) {
+          errors.push(`${rowLabel}: no se encontró el cargo "${jobPositionName}"`);
+          continue;
+        }
+        approving_job_position_id = found.id;
+      }
+      const { error } = await supabase.from("permission_types").insert({
+        name: rowName,
+        is_legal: parseBoolean(row.es_ley),
+        causes_payroll_deduction: causesDeductionRow,
+        deduction_hours: causesDeductionRow && row.horas_deduccion ? Number(row.horas_deduccion) : null,
+        approving_job_position_id,
+        status: "activo",
+      });
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchAll();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -149,10 +192,16 @@ export function PermissionTypesPanel() {
           Parametriza los conceptos de permiso, si son de ley, si deducen horas de nómina y el cargo que autoriza.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nuevo tipo
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nuevo tipo
+            </Button>
+          </div>
         )}
       </div>
 
@@ -311,6 +360,17 @@ export function PermissionTypesPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar tipos de permiso"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, es_ley (si/no), hace_deduccion (si/no), horas_deduccion, cargo_autoriza."
+        templateHeaders={["nombre", "es_ley", "hace_deduccion", "horas_deduccion", "cargo_autoriza"]}
+        templateFileName="plantilla-tipos-permiso"
+        onImport={handleImportRows}
+        onImported={fetchAll}
+      />
     </div>
   );
 }

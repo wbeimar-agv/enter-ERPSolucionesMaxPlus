@@ -71,6 +71,7 @@ export type LoyaltyEventType = ClientLoyaltyEvent["event_type"];
 export type ClientSurveyResponse = Tables<"client_survey_responses">;
 
 export type JobPosition = Tables<"job_positions">;
+export type Area = Tables<"areas">;
 
 export type ServiceType = Tables<"service_types">;
 export type ServiceCosting = Tables<"service_costing">;

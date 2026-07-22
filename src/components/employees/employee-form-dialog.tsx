@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
 import {
+  type Area,
   type ArlProvider,
   type Employee,
   type EpsProvider,
@@ -76,14 +77,16 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [jobPositionOptions, setJobPositionOptions] = useState<JobPosition[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
   const [serviceCosting, setServiceCosting] = useState<ServiceCosting[]>([]);
   const [wageRates, setWageRates] = useState<WageRateParameter[]>([]);
   const [wageSelections, setWageSelections] = useState<Record<string, { applies: boolean; quantity: string }>>({});
+  const areasMap = new Map(areas.map((a) => [a.id, a.name]));
 
   useEffect(() => {
     if (!open) return;
     const load = async () => {
-      const [eps, pension, arl, severance, wellness, rates, jobPositions, costing] = await Promise.all([
+      const [eps, pension, arl, severance, wellness, rates, jobPositions, costing, areasRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
@@ -92,6 +95,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
         supabase.from("wage_rate_parameters").select("*").eq("status", "activo").order("name"),
         supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
         supabase.from("service_costing").select("*").eq("status", "activo"),
+        supabase.from("areas").select("*").eq("status", "activo").order("name"),
       ]);
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
@@ -101,6 +105,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
       setWageRates(rates.data ?? []);
       setJobPositionOptions(jobPositions.data ?? []);
       setServiceCosting(costing.data ?? []);
+      setAreas(areasRes.data ?? []);
 
       if (employee?.id) {
         const { data: selections } = await supabase
@@ -175,6 +180,10 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
     const costing = serviceCosting.find((c) => c.service_type_id === position.service_type_id);
     return costing ? costing.monthly_rate : null;
   })();
+  const selectedArea = (() => {
+    const position = jobPositionOptions.find((p) => p.id === selectedJobPositionId);
+    return position?.area_id ? areasMap.get(position.area_id) ?? null : null;
+  })();
 
   // When the selected position belongs to a service type with a defined costing rate, the base
   // salary is locked to that rate — it's no longer freely editable.
@@ -187,12 +196,14 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
+    const selectedPosition = jobPositionOptions.find((p) => p.id === values.job_position_id);
     const payload = {
       full_name: values.full_name,
       document_id: values.document_id,
       phone: values.phone || null,
       email: values.email || null,
       job_position_id: values.job_position_id,
+      area_id: selectedPosition?.area_id ?? null,
       hire_date: values.hire_date || null,
       status: values.status,
       eps_id: values.eps_id || null,
@@ -293,6 +304,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
               {form.formState.errors.job_position_id && (
                 <p className="text-xs text-destructive">{form.formState.errors.job_position_id.message}</p>
               )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employee-area">Área</Label>
+              <Input id="employee-area" value={selectedArea ?? ""} disabled placeholder="Según el cargo seleccionado" />
+              <p className="text-xs text-muted-foreground">Se asigna automáticamente según el cargo seleccionado.</p>
             </div>
             <div className="space-y-2">
               <Label>Estado</Label>

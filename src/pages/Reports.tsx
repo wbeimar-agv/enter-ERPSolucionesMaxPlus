@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -29,6 +30,7 @@ import {
   PAYROLL_TYPE_LABELS,
   LOYALTY_PLAN_STATUS_LABELS,
   PERMISSION_REQUEST_STATUS_LABELS,
+  type Area,
   type ArlProvider,
   type City,
   type Client,
@@ -73,6 +75,7 @@ const Reports = () => {
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
   const [generatingPdf, setGeneratingPdf] = useState<string | null>(null);
   const [loyaltyPlans, setLoyaltyPlans] = useState<ClientLoyaltyPlan[]>([]);
   const [loyaltyTypes, setLoyaltyTypes] = useState<LoyaltyType[]>([]);
@@ -103,6 +106,7 @@ const Reports = () => {
         severanceRes,
         wellnessRes,
         jobPositionsRes,
+        areasRes,
         loyaltyPlansRes,
         loyaltyTypesRes,
         loyaltyEventsRes,
@@ -128,6 +132,7 @@ const Reports = () => {
         supabase.from("severance_funds").select("*"),
         supabase.from("wellness_funds").select("*"),
         supabase.from("job_positions").select("*"),
+        supabase.from("areas").select("*"),
         supabase.from("client_loyalty_plans").select("*"),
         supabase.from("loyalty_types").select("*"),
         supabase.from("client_loyalty_events").select("*").order("created_at", { ascending: false }),
@@ -152,6 +157,7 @@ const Reports = () => {
       setSeveranceOptions(severanceRes.data ?? []);
       setWellnessOptions(wellnessRes.data ?? []);
       setJobPositions(jobPositionsRes.data ?? []);
+      setAreas(areasRes.data ?? []);
       setLoyaltyPlans(loyaltyPlansRes.data ?? []);
       setLoyaltyTypes(loyaltyTypesRes.data ?? []);
       setLoyaltyEvents(loyaltyEventsRes.data ?? []);
@@ -178,6 +184,7 @@ const Reports = () => {
   const severanceMap = useMemo(() => new Map(severanceOptions.map((o) => [o.id, o.name])), [severanceOptions]);
   const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
+  const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
   const loyaltyTypesMap = useMemo(() => new Map(loyaltyTypes.map((t) => [t.id, t.name])), [loyaltyTypes]);
   const surveyQuestionsMap = useMemo(() => new Map(surveyQuestions.map((q) => [q.id, q.question_text])), [surveyQuestions]);
@@ -427,6 +434,7 @@ const Reports = () => {
       nombre: e.full_name,
       documento: e.document_id,
       cargo: e.job_position_id ? jobPositionsMap.get(e.job_position_id) ?? "" : "",
+      area: e.area_id ? areasMap.get(e.area_id) ?? "" : "",
       telefono: e.phone ?? "",
       correo: e.email ?? "",
       fecha_ingreso: e.hire_date ?? "",
@@ -444,6 +452,7 @@ const Reports = () => {
         { header: "Nombre", key: "nombre", width: 26 },
         { header: "Documento", key: "documento", width: 16 },
         { header: "Cargo", key: "cargo", width: 20 },
+        { header: "Área", key: "area", width: 18 },
         { header: "Teléfono", key: "telefono", width: 14 },
         { header: "Correo", key: "correo", width: 24 },
         { header: "Fecha ingreso", key: "fecha_ingreso", width: 14 },
@@ -590,240 +599,9 @@ const Reports = () => {
       <div>
         <h1 className="font-display text-2xl font-semibold text-foreground">Reportes</h1>
         <p className="text-sm text-muted-foreground">
-          Indicadores operativos y reportes exportables a Excel.
+          Indicadores operativos y reportes exportables, agrupados por módulo y tipo de archivo.
         </p>
       </div>
-
-      {/* Dashboard de vencimientos de dotación */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Vencimientos de dotación</CardTitle>
-          <CardDescription>Estado de las entregas de dotación pendientes</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-              <AlertTriangle className="h-8 w-8 text-destructive" />
-              <div>
-                <p className="text-xs text-muted-foreground">Vencidas</p>
-                <p className="font-display text-2xl font-semibold text-destructive">{deliveryDueStats.overdue}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
-              <Clock className="h-8 w-8 text-warning" />
-              <div>
-                <p className="text-xs text-muted-foreground">Por vencer (15 días)</p>
-                <p className="font-display text-2xl font-semibold text-warning">{deliveryDueStats.dueSoon}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
-              <CheckCircle2 className="h-8 w-8 text-success" />
-              <div>
-                <p className="text-xs text-muted-foreground">Al día</p>
-                <p className="font-display text-2xl font-semibold text-success">{deliveryDueStats.onTrack}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-foreground">Personas pendientes de entrega</p>
-            <Button size="sm" variant="outline" onClick={exportPendingDeliveries}>
-              <Download className="h-3.5 w-3.5" />
-              Exportar Excel
-            </Button>
-          </div>
-          {sortedPendingDeliveries.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No hay entregas pendientes.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Empleado</TableHead>
-                  <TableHead>Periodo</TableHead>
-                  <TableHead>Fecha programada</TableHead>
-                  <TableHead>Estado</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sortedPendingDeliveries.map((d) => {
-                  const isOverdue = d.scheduled_date < today;
-                  const isDueSoon = !isOverdue && d.scheduled_date <= in15Days;
-                  return (
-                    <TableRow key={d.id}>
-                      <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
-                      <TableCell>{d.period_label}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
-                      <TableCell>
-                        <Badge variant={isOverdue ? "destructive" : isDueSoon ? "warning" : "secondary"}>
-                          {isOverdue ? "Vencida" : isDueSoon ? "Por vencer" : "Al día"}
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Novedades aprobadas por tipo</CardTitle>
-            <CardDescription>Total de {events.length} novedades aprobadas históricamente</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {byType.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay novedades aprobadas.</p>
-            ) : (
-              <ChartContainer
-                config={{ count: { label: "Novedades", color: "hsl(var(--primary))" } }}
-                className="h-72 w-full"
-              >
-                <BarChart data={byType} layout="vertical" margin={{ left: 16 }}>
-                  <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
-                  <XAxis type="number" allowDecimals={false} />
-                  <YAxis type="category" dataKey="type" width={140} tick={{ fontSize: 12 }} />
-                  <Tooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="count" fill="var(--color-count)" radius={4} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Personal activo por cliente</CardTitle>
-            <CardDescription>Empleados con asignación vigente por cliente</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {byClient.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No hay asignaciones activas.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead className="text-right">Empleados asignados</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {byClient.map(({ client, count }) => (
-                    <TableRow key={client.id}>
-                      <TableCell className="font-medium">{client.name}</TableCell>
-                      <TableCell className="text-right">{count}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Fidelización — percepción de clientes</CardTitle>
-          <CardDescription>Calificación promedio de las encuestas de percepción respondidas</CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div>
-            <p className="mb-2 text-sm font-medium text-foreground">Calificación promedio por pregunta</p>
-            {perceptionByQuestion.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay respuestas de encuestas.</p>
-            ) : (
-              <ChartContainer
-                config={{ promedio: { label: "Calificación promedio", color: "hsl(var(--primary))" } }}
-                className="h-72 w-full"
-              >
-                <BarChart data={perceptionByQuestion} layout="vertical" margin={{ left: 16 }}>
-                  <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
-                  <XAxis type="number" allowDecimals={false} />
-                  <YAxis type="category" dataKey="question" width={160} tick={{ fontSize: 11 }} />
-                  <Tooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="promedio" fill="var(--color-promedio)" radius={4} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </div>
-          <div>
-            <p className="mb-2 text-sm font-medium text-foreground">Calificación promedio por cliente</p>
-            {perceptionByClient.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay respuestas de encuestas.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Cliente</TableHead>
-                    <TableHead className="text-right">Calificación promedio</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {perceptionByClient.map((row) => (
-                    <TableRow key={row.client}>
-                      <TableCell className="font-medium">{row.client}</TableCell>
-                      <TableCell className="text-right">{row.promedio}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Permisos</CardTitle>
-          <CardDescription>Estado de las solicitudes de permiso y distribución por cargo</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
-              <Clock className="h-8 w-8 text-warning" />
-              <div>
-                <p className="text-xs text-muted-foreground">Pendientes</p>
-                <p className="font-display text-2xl font-semibold text-warning">{permissionStats.pendiente}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
-              <CheckCircle2 className="h-8 w-8 text-success" />
-              <div>
-                <p className="text-xs text-muted-foreground">Aprobados</p>
-                <p className="font-display text-2xl font-semibold text-success">{permissionStats.aprobado}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-              <AlertTriangle className="h-8 w-8 text-destructive" />
-              <div>
-                <p className="text-xs text-muted-foreground">Rechazados</p>
-                <p className="font-display text-2xl font-semibold text-destructive">{permissionStats.rechazado}</p>
-              </div>
-            </div>
-          </div>
-          <div>
-            <p className="mb-2 text-sm font-medium text-foreground">Permisos por cargo</p>
-            {permissionsByJobPosition.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No hay solicitudes de permiso registradas.</p>
-            ) : (
-              <ChartContainer
-                config={{ count: { label: "Permisos", color: "hsl(var(--primary))" } }}
-                className="h-72 w-full"
-              >
-                <BarChart data={permissionsByJobPosition} layout="vertical" margin={{ left: 16 }}>
-                  <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
-                  <XAxis type="number" allowDecimals={false} />
-                  <YAxis type="category" dataKey="jobPosition" width={140} tick={{ fontSize: 12 }} />
-                  <Tooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="count" fill="var(--color-count)" radius={4} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </div>
-        </CardContent>
-      </Card>
 
       <Card>
         <CardHeader>
@@ -858,104 +636,363 @@ const Reports = () => {
         </CardContent>
       </Card>
 
-      {/* Reportes exportables a Excel */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Reportes exportables</CardTitle>
-          <CardDescription>Descarga cada reporte en formato Excel (.xlsx)</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Button variant="outline" className="justify-start" onClick={exportPayrollByEmployee}>
-              <Download className="h-4 w-4" />
-              Novedades por empleado
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={exportPayrollByType}>
-              <Download className="h-4 w-4" />
-              Novedades por tipo
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={exportContractsByTypeAndCity}>
-              <Download className="h-4 w-4" />
-              Contratos por tipo y municipio
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("activo")}>
-              <Download className="h-4 w-4" />
-              Empleados activos
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("inactivo")}>
-              <Download className="h-4 w-4" />
-              Empleados retirados
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("all")}>
-              <Download className="h-4 w-4" />
-              Todos los empleados
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={exportLoyaltyFollowUp}>
-              <Download className="h-4 w-4" />
-              Seguimiento cuidado al cliente
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={exportClientPerception}>
-              <Download className="h-4 w-4" />
-              Percepción de clientes
-            </Button>
-            <Button variant="outline" className="justify-start" onClick={exportPermissionRequests}>
-              <Download className="h-4 w-4" />
-              Permisos por cargo, fecha y empleado
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        <CardContent className="p-6">
+          <Tabs defaultValue="personal">
+            <TabsList className="flex-wrap">
+              <TabsTrigger value="personal">Personal</TabsTrigger>
+              <TabsTrigger value="negocios">Negocios</TabsTrigger>
+            </TabsList>
 
-      {/* Impresión masiva matricial en PDF */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Impresión masiva (PDF)</CardTitle>
-          <CardDescription>
-            Genera un solo PDF matricial con toda la información, agrupada por cliente y por empleado.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Button
-              variant="outline"
-              className="justify-start"
-              onClick={handlePrintAllContracts}
-              disabled={generatingPdf === "contracts"}
-            >
-              {generatingPdf === "contracts" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <FileDown className="h-4 w-4" />
-              )}
-              Todos los contratos
-            </Button>
-            <Button
-              variant="outline"
-              className="justify-start"
-              onClick={handlePrintAllPayroll}
-              disabled={generatingPdf === "payroll"}
-            >
-              {generatingPdf === "payroll" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <FileDown className="h-4 w-4" />
-              )}
-              Todas las novedades
-            </Button>
-            <Button
-              variant="outline"
-              className="justify-start"
-              onClick={handlePrintAllDeliveries}
-              disabled={generatingPdf === "deliveries"}
-            >
-              {generatingPdf === "deliveries" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <FileDown className="h-4 w-4" />
-              )}
-              Toda la dotación
-            </Button>
-          </div>
+            {/* ============ PERSONAL: Empleados, Novedades, Permisos, Memorandos, Dotación ============ */}
+            <TabsContent value="personal" className="space-y-6 pt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Vencimientos de dotación</CardTitle>
+                  <CardDescription>Estado de las entregas de dotación pendientes</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                      <AlertTriangle className="h-8 w-8 text-destructive" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Vencidas</p>
+                        <p className="font-display text-2xl font-semibold text-destructive">{deliveryDueStats.overdue}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
+                      <Clock className="h-8 w-8 text-warning" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Por vencer (15 días)</p>
+                        <p className="font-display text-2xl font-semibold text-warning">{deliveryDueStats.dueSoon}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
+                      <CheckCircle2 className="h-8 w-8 text-success" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Al día</p>
+                        <p className="font-display text-2xl font-semibold text-success">{deliveryDueStats.onTrack}</p>
+                      </div>
+                    </div>
+                  </div>
+                  {sortedPendingDeliveries.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted-foreground">No hay entregas pendientes.</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Empleado</TableHead>
+                          <TableHead>Periodo</TableHead>
+                          <TableHead>Fecha programada</TableHead>
+                          <TableHead>Estado</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {sortedPendingDeliveries.map((d) => {
+                          const isOverdue = d.scheduled_date < today;
+                          const isDueSoon = !isOverdue && d.scheduled_date <= in15Days;
+                          return (
+                            <TableRow key={d.id}>
+                              <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
+                              <TableCell>{d.period_label}</TableCell>
+                              <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
+                              <TableCell>
+                                <Badge variant={isOverdue ? "destructive" : isDueSoon ? "warning" : "secondary"}>
+                                  {isOverdue ? "Vencida" : isDueSoon ? "Por vencer" : "Al día"}
+                                </Badge>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Novedades aprobadas por tipo</CardTitle>
+                  <CardDescription>Total de {events.length} novedades aprobadas históricamente</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {byType.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay novedades aprobadas.</p>
+                  ) : (
+                    <ChartContainer
+                      config={{ count: { label: "Novedades", color: "hsl(var(--primary))" } }}
+                      className="h-72 w-full"
+                    >
+                      <BarChart data={byType} layout="vertical" margin={{ left: 16 }}>
+                        <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+                        <XAxis type="number" allowDecimals={false} />
+                        <YAxis type="category" dataKey="type" width={140} tick={{ fontSize: 12 }} />
+                        <Tooltip content={<ChartTooltipContent />} />
+                        <Bar dataKey="count" fill="var(--color-count)" radius={4} />
+                      </BarChart>
+                    </ChartContainer>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Permisos</CardTitle>
+                  <CardDescription>Estado de las solicitudes de permiso y distribución por cargo</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
+                      <Clock className="h-8 w-8 text-warning" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Pendientes</p>
+                        <p className="font-display text-2xl font-semibold text-warning">{permissionStats.pendiente}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
+                      <CheckCircle2 className="h-8 w-8 text-success" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Aprobados</p>
+                        <p className="font-display text-2xl font-semibold text-success">{permissionStats.aprobado}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                      <AlertTriangle className="h-8 w-8 text-destructive" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Rechazados</p>
+                        <p className="font-display text-2xl font-semibold text-destructive">{permissionStats.rechazado}</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-2 text-sm font-medium text-foreground">Permisos por cargo</p>
+                    {permissionsByJobPosition.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-muted-foreground">No hay solicitudes de permiso registradas.</p>
+                    ) : (
+                      <ChartContainer
+                        config={{ count: { label: "Permisos", color: "hsl(var(--primary))" } }}
+                        className="h-72 w-full"
+                      >
+                        <BarChart data={permissionsByJobPosition} layout="vertical" margin={{ left: 16 }}>
+                          <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+                          <XAxis type="number" allowDecimals={false} />
+                          <YAxis type="category" dataKey="jobPosition" width={140} tick={{ fontSize: 12 }} />
+                          <Tooltip content={<ChartTooltipContent />} />
+                          <Bar dataKey="count" fill="var(--color-count)" radius={4} />
+                        </BarChart>
+                      </ChartContainer>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Reportes en Excel</CardTitle>
+                  <CardDescription>Empleados, novedades, dotación y permisos</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("activo")}>
+                      <Download className="h-4 w-4" />
+                      Empleados activos
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("inactivo")}>
+                      <Download className="h-4 w-4" />
+                      Empleados retirados
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("all")}>
+                      <Download className="h-4 w-4" />
+                      Todos los empleados
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportPayrollByEmployee}>
+                      <Download className="h-4 w-4" />
+                      Novedades por empleado
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportPayrollByType}>
+                      <Download className="h-4 w-4" />
+                      Novedades por tipo
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportPendingDeliveries}>
+                      <Download className="h-4 w-4" />
+                      Dotación pendiente
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportPermissionRequests}>
+                      <Download className="h-4 w-4" />
+                      Permisos por cargo, fecha y empleado
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Reportes en PDF</CardTitle>
+                  <CardDescription>Impresión masiva matricial, agrupada por empleado</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Button
+                      variant="outline"
+                      className="justify-start"
+                      onClick={handlePrintAllPayroll}
+                      disabled={generatingPdf === "payroll"}
+                    >
+                      {generatingPdf === "payroll" ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <FileDown className="h-4 w-4" />
+                      )}
+                      Todas las novedades
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="justify-start"
+                      onClick={handlePrintAllDeliveries}
+                      disabled={generatingPdf === "deliveries"}
+                    >
+                      {generatingPdf === "deliveries" ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <FileDown className="h-4 w-4" />
+                      )}
+                      Toda la dotación
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* ============ NEGOCIOS: Clientes, Contratos, Cotizaciones, Fidelización ============ */}
+            <TabsContent value="negocios" className="space-y-6 pt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Personal activo por cliente</CardTitle>
+                  <CardDescription>Empleados con asignación vigente por cliente</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {byClient.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">No hay asignaciones activas.</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Cliente</TableHead>
+                          <TableHead className="text-right">Empleados asignados</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {byClient.map(({ client, count }) => (
+                          <TableRow key={client.id}>
+                            <TableCell className="font-medium">{client.name}</TableCell>
+                            <TableCell className="text-right">{count}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Fidelización — percepción de clientes</CardTitle>
+                  <CardDescription>Calificación promedio de las encuestas de percepción respondidas</CardDescription>
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <div>
+                    <p className="mb-2 text-sm font-medium text-foreground">Calificación promedio por pregunta</p>
+                    {perceptionByQuestion.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay respuestas de encuestas.</p>
+                    ) : (
+                      <ChartContainer
+                        config={{ promedio: { label: "Calificación promedio", color: "hsl(var(--primary))" } }}
+                        className="h-72 w-full"
+                      >
+                        <BarChart data={perceptionByQuestion} layout="vertical" margin={{ left: 16 }}>
+                          <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+                          <XAxis type="number" allowDecimals={false} />
+                          <YAxis type="category" dataKey="question" width={160} tick={{ fontSize: 11 }} />
+                          <Tooltip content={<ChartTooltipContent />} />
+                          <Bar dataKey="promedio" fill="var(--color-promedio)" radius={4} />
+                        </BarChart>
+                      </ChartContainer>
+                    )}
+                  </div>
+                  <div>
+                    <p className="mb-2 text-sm font-medium text-foreground">Calificación promedio por cliente</p>
+                    {perceptionByClient.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay respuestas de encuestas.</p>
+                    ) : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Cliente</TableHead>
+                            <TableHead className="text-right">Calificación promedio</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {perceptionByClient.map((row) => (
+                            <TableRow key={row.client}>
+                              <TableCell className="font-medium">{row.client}</TableCell>
+                              <TableCell className="text-right">{row.promedio}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Reportes en Excel</CardTitle>
+                  <CardDescription>Contratos, fidelización y percepción de clientes</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <Button variant="outline" className="justify-start" onClick={exportContractsByTypeAndCity}>
+                      <Download className="h-4 w-4" />
+                      Contratos por tipo y municipio
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportLoyaltyFollowUp}>
+                      <Download className="h-4 w-4" />
+                      Seguimiento cuidado al cliente
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportClientPerception}>
+                      <Download className="h-4 w-4" />
+                      Percepción de clientes
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Reportes en PDF</CardTitle>
+                  <CardDescription>Impresión masiva matricial, agrupada por cliente</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Button
+                      variant="outline"
+                      className="justify-start"
+                      onClick={handlePrintAllContracts}
+                      disabled={generatingPdf === "contracts"}
+                    >
+                      {generatingPdf === "contracts" ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <FileDown className="h-4 w-4" />
+                      )}
+                      Todos los contratos
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
     </div>

@@ -45,13 +45,17 @@ import {
   type InterviewType,
   type InterviewTypeAppliesTo,
 } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
+
+const VALID_APPLIES_TO: InterviewTypeAppliesTo[] = ["empleado", "cliente", "otro"];
 
 export function InterviewTypesPanel() {
   const { profile } = useAuth();
   const [types, setTypes] = useState<InterviewType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<InterviewType | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<InterviewType | null>(null);
 
@@ -122,6 +126,34 @@ export function InterviewTypesPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      const rawAppliesTo = (row.aplica_a || row.applies_to || "cliente").toLowerCase();
+      const applies_to = VALID_APPLIES_TO.includes(rawAppliesTo as InterviewTypeAppliesTo)
+        ? rawAppliesTo
+        : "cliente";
+      const { error } = await supabase
+        .from("interview_types")
+        .insert({ name: rowName, applies_to, status: "activo" });
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchTypes();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -130,10 +162,16 @@ export function InterviewTypesPanel() {
           percepción de clientes, etc.).
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nuevo tipo
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nuevo tipo
+            </Button>
+          </div>
         )}
       </div>
 
@@ -253,6 +291,17 @@ export function InterviewTypesPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar tipos de entrevista"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, aplica_a (empleado/cliente/otro)."
+        templateHeaders={["nombre", "aplica_a"]}
+        templateFileName="plantilla-tipos-entrevista"
+        onImport={handleImportRows}
+        onImported={fetchTypes}
+      />
     </div>
   );
 }

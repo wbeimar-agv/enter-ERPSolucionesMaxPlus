@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
+import { JobPositionsPanel } from "@/components/master-data/job-positions-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
 import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
 import { ContractTypesPanel } from "@/components/master-data/contract-types-panel";
@@ -40,11 +41,11 @@ const MasterData = () => {
               <TabsTrigger value="cargos">Cargos</TabsTrigger>
               <TabsTrigger value="contratos">Contratos</TabsTrigger>
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
-              <TabsTrigger value="tarifas">Tarifas laborales</TabsTrigger>
-              <TabsTrigger value="entrevistas">Preguntas de entrevista</TabsTrigger>
+              <TabsTrigger value="tarifas">Tarifas</TabsTrigger>
+              <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
               <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
               <TabsTrigger value="permisos">Permisos</TabsTrigger>
-              <TabsTrigger value="perfiles-acceso">Perfiles de acceso</TabsTrigger>
+              <TabsTrigger value="perfiles-acceso">Perfiles</TabsTrigger>
               <TabsTrigger value="roles">Roles</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
@@ -146,13 +147,24 @@ const MasterData = () => {
             </TabsContent>
 
             <TabsContent value="cargos" className="pt-4">
-              <MasterCatalogPanel
-                table="job_positions"
-                title="Cargos"
-                description="Cargos disponibles, seleccionables al crear un empleado o registrar una entrevista."
-                hasCode={false}
-                allowedRoles={CAN_MANAGE_JOB_POSITIONS}
-              />
+              <Tabs defaultValue="lista-cargos">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="lista-cargos">Cargos</TabsTrigger>
+                  <TabsTrigger value="areas">Áreas</TabsTrigger>
+                </TabsList>
+                <TabsContent value="lista-cargos" className="pt-4">
+                  <JobPositionsPanel />
+                </TabsContent>
+                <TabsContent value="areas" className="pt-4">
+                  <MasterCatalogPanel
+                    table="areas"
+                    title="Áreas / dependencias"
+                    description="Áreas o dependencias de la organización, asignables a los cargos."
+                    hasCode={false}
+                    allowedRoles={CAN_MANAGE_JOB_POSITIONS}
+                  />
+                </TabsContent>
+              </Tabs>
             </TabsContent>
 
             <TabsContent value="contratos" className="pt-4">

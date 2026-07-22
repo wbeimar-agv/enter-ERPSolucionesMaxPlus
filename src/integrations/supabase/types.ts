@@ -3428,6 +3428,37 @@ export type Database = {
           },
         ]
       }
+      areas: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "areas_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       arl_providers: {
         Row: {
           code: string | null
@@ -4537,6 +4568,7 @@ export type Database = {
       }
       employees: {
         Row: {
+          area_id: string | null
           arl_id: string | null
           base_salary: number | null
           company_id: string
@@ -4557,6 +4589,7 @@ export type Database = {
           wellness_fund_id: string | null
         }
         Insert: {
+          area_id?: string | null
           arl_id?: string | null
           base_salary?: number | null
           company_id?: string
@@ -4577,6 +4610,7 @@ export type Database = {
           wellness_fund_id?: string | null
         }
         Update: {
+          area_id?: string | null
           arl_id?: string | null
           base_salary?: number | null
           company_id?: string
@@ -4597,6 +4631,12 @@ export type Database = {
           wellness_fund_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "employees_area_id_fkey"
+            columns: ["area_id"]
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "employees_arl_id_fkey"
             columns: ["arl_id"]
@@ -5191,6 +5231,7 @@ export type Database = {
       }
       job_positions: {
         Row: {
+          area_id: string | null
           company_id: string
           created_at: string
           id: string
@@ -5199,6 +5240,7 @@ export type Database = {
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          area_id?: string | null
           company_id?: string
           created_at?: string
           id?: string
@@ -5207,6 +5249,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          area_id?: string | null
           company_id?: string
           created_at?: string
           id?: string
@@ -5215,6 +5258,12 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
+          {
+            foreignKeyName: "job_positions_area_id_fkey"
+            columns: ["area_id"]
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "job_positions_company_id_fkey"
             columns: ["company_id"]
