@@ -382,15 +382,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               <Label htmlFor="end_date">Fecha fin</Label>
               <Input id="end_date" type="date" {...form.register("end_date")} />
             </div>
-            {scope.requires_staff_count && (
-              <div className="space-y-2">
-                <Label htmlFor="staff_count">Cantidad de personal pactado</Label>
-                <Input id="staff_count" disabled value={form.watch("staff_count") || "0"} />
-                <p className="text-xs text-muted-foreground">
-                  Se calcula automáticamente sumando la cantidad de cada servicio contratado.
-                </p>
-              </div>
-            )}
             <div className="space-y-2">
               <Label>Estado</Label>
               <Select
@@ -537,6 +528,15 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               <div className="flex items-center justify-between rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
                 <span>Tarifa mensual total (COP)</span>
                 <span>$ {serviceLinesTotal.toLocaleString("es-CO")}</span>
+              </div>
+            )}
+            {scope.requires_staff_count && (
+              <div className="space-y-1">
+                <Label htmlFor="staff_count">Cantidad de personal pactado</Label>
+                <Input id="staff_count" disabled value={form.watch("staff_count") || "0"} />
+                <p className="text-xs text-muted-foreground">
+                  Se calcula automáticamente sumando la cantidad de cada servicio contratado.
+                </p>
               </div>
             )}
           </div>
