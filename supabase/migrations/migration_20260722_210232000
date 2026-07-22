@@ -1,0 +1,9 @@
+alter table public.client_loyalty_plans
+  rename column assigned_to to responsible_job_position_id;
+
+alter table public.client_loyalty_plans
+  drop constraint if exists client_loyalty_plans_assigned_to_fkey;
+
+alter table public.client_loyalty_plans
+  add constraint client_loyalty_plans_responsible_job_position_id_fkey
+  foreign key (responsible_job_position_id) references public.job_positions(id) on delete set null;

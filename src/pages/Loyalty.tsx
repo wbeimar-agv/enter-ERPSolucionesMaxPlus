@@ -26,8 +26,8 @@ import {
   LOYALTY_PLAN_STATUS_LABELS,
   type Client,
   type ClientLoyaltyPlan,
+  type JobPosition,
   type LoyaltyType,
-  type Profile,
 } from "@/lib/types";
 import { Loader2, Plus, HeartHandshake } from "lucide-react";
 
@@ -37,7 +37,7 @@ const Loyalty = () => {
   const [plans, setPlans] = useState<ClientLoyaltyPlan[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loyaltyTypes, setLoyaltyTypes] = useState<LoyaltyType[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
 
@@ -49,11 +49,11 @@ const Loyalty = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [plansRes, clientsRes, typesRes, profilesRes] = await Promise.all([
+    const [plansRes, clientsRes, typesRes, jobPositionsRes] = await Promise.all([
       supabase.from("client_loyalty_plans").select("*").order("due_date"),
       supabase.from("clients").select("*").eq("status", "activo").order("name"),
       supabase.from("loyalty_types").select("*").eq("status", "activo").order("name"),
-      supabase.from("profiles").select("*"),
+      supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
     ]);
     if (plansRes.error) {
       toast.error("No se pudieron cargar los planes de fidelización", { description: plansRes.error.message });
@@ -62,7 +62,7 @@ const Loyalty = () => {
     }
     setClients(clientsRes.data ?? []);
     setLoyaltyTypes(typesRes.data ?? []);
-    setProfiles(profilesRes.data ?? []);
+    setJobPositions(jobPositionsRes.data ?? []);
     setLoading(false);
   };
 
@@ -147,7 +147,7 @@ const Loyalty = () => {
         onOpenChange={setFormOpen}
         clients={clients}
         loyaltyTypes={loyaltyTypes}
-        profiles={profiles}
+        jobPositions={jobPositions}
         onSaved={fetchData}
       />
     </div>

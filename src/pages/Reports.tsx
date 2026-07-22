@@ -44,7 +44,6 @@ import {
   type LoyaltyType,
   type PayrollEvent,
   type PensionFund,
-  type Profile,
   type SeveranceFund,
   type ServiceType,
   type UniformDelivery,
@@ -77,7 +76,6 @@ const Reports = () => {
   const [loyaltyEvents, setLoyaltyEvents] = useState<ClientLoyaltyEvent[]>([]);
   const [surveyResponses, setSurveyResponses] = useState<ClientSurveyResponse[]>([]);
   const [surveyQuestions, setSurveyQuestions] = useState<InterviewQuestion[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -105,7 +103,6 @@ const Reports = () => {
         loyaltyEventsRes,
         surveyResponsesRes,
         surveyQuestionsRes,
-        profilesRes,
       ] = await Promise.all([
         supabase.from("payroll_events").select("*").eq("status", "aprobada"),
         supabase.from("payroll_events").select("*"),
@@ -129,7 +126,6 @@ const Reports = () => {
         supabase.from("client_loyalty_events").select("*").order("created_at", { ascending: false }),
         supabase.from("client_survey_responses").select("*"),
         supabase.from("interview_questions").select("*"),
-        supabase.from("profiles").select("*"),
       ]);
       setEvents(eventsRes.data ?? []);
       setAllEvents(allEventsRes.data ?? []);
@@ -152,7 +148,6 @@ const Reports = () => {
       setLoyaltyEvents(loyaltyEventsRes.data ?? []);
       setSurveyResponses(surveyResponsesRes.data ?? []);
       setSurveyQuestions(surveyQuestionsRes.data ?? []);
-      setProfiles(profilesRes.data ?? []);
       const counts: Record<string, number> = {};
       for (const a of assignmentsRes.data ?? []) {
         counts[a.client_id] = (counts[a.client_id] ?? 0) + 1;
@@ -175,7 +170,6 @@ const Reports = () => {
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
   const loyaltyTypesMap = useMemo(() => new Map(loyaltyTypes.map((t) => [t.id, t.name])), [loyaltyTypes]);
   const surveyQuestionsMap = useMemo(() => new Map(surveyQuestions.map((q) => [q.id, q.question_text])), [surveyQuestions]);
-  const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
   const lastLoyaltyEventByPlan = useMemo(() => {
     const map = new Map<string, ClientLoyaltyEvent>();
     for (const event of loyaltyEvents) {
@@ -447,7 +441,7 @@ const Reports = () => {
         fecha_inicio: p.start_date,
         fecha_vencimiento: p.due_date,
         estado: LOYALTY_PLAN_STATUS_LABELS[p.status as keyof typeof LOYALTY_PLAN_STATUS_LABELS] ?? p.status,
-        responsable: p.assigned_to ? profilesMap.get(p.assigned_to) ?? "—" : "—",
+        responsable: p.responsible_job_position_id ? jobPositionsMap.get(p.responsible_job_position_id) ?? "—" : "—",
         encuesta: p.survey_completed_at ? "Respondida" : p.survey_sent_at ? "Enviada" : "Pendiente",
         ultima_actividad: lastEvent ? new Date(lastEvent.created_at).toLocaleString("es-CO") : "",
       };

@@ -3810,7 +3810,6 @@ export type Database = {
       }
       client_loyalty_plans: {
         Row: {
-          assigned_to: string | null
           client_id: string
           company_id: string
           completed_at: string | null
@@ -3820,6 +3819,7 @@ export type Database = {
           id: string
           loyalty_type_id: string
           notes: string | null
+          responsible_job_position_id: string | null
           start_date: string
           status: string
           survey_completed_at: string | null
@@ -3829,7 +3829,6 @@ export type Database = {
           updated_at: string
         }
         Insert: {
-          assigned_to?: string | null
           client_id: string
           company_id?: string
           completed_at?: string | null
@@ -3839,6 +3838,7 @@ export type Database = {
           id?: string
           loyalty_type_id: string
           notes?: string | null
+          responsible_job_position_id?: string | null
           start_date?: string
           status?: string
           survey_completed_at?: string | null
@@ -3848,7 +3848,6 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          assigned_to?: string | null
           client_id?: string
           company_id?: string
           completed_at?: string | null
@@ -3858,6 +3857,7 @@ export type Database = {
           id?: string
           loyalty_type_id?: string
           notes?: string | null
+          responsible_job_position_id?: string | null
           start_date?: string
           status?: string
           survey_completed_at?: string | null
@@ -3867,12 +3867,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          {
-            foreignKeyName: "client_loyalty_plans_assigned_to_fkey"
-            columns: ["assigned_to"]
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "client_loyalty_plans_client_id_fkey"
             columns: ["client_id"]
@@ -3895,6 +3889,12 @@ export type Database = {
             foreignKeyName: "client_loyalty_plans_loyalty_type_id_fkey"
             columns: ["loyalty_type_id"]
             referencedRelation: "loyalty_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_loyalty_plans_responsible_job_position_id_fkey"
+            columns: ["responsible_job_position_id"]
+            referencedRelation: "job_positions"
             referencedColumns: ["id"]
           },
         ]

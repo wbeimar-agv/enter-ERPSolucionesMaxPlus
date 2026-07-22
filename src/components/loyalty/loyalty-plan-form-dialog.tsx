@@ -20,14 +20,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
-import type { Client, LoyaltyType, Profile } from "@/lib/types";
+import type { Client, JobPosition, LoyaltyType } from "@/lib/types";
 
 interface LoyaltyPlanFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   clients: Client[];
   loyaltyTypes: LoyaltyType[];
-  profiles: Profile[];
+  jobPositions: JobPosition[];
   onSaved: () => void;
 }
 
@@ -36,12 +36,12 @@ export function LoyaltyPlanFormDialog({
   onOpenChange,
   clients,
   loyaltyTypes,
-  profiles,
+  jobPositions,
   onSaved,
 }: LoyaltyPlanFormDialogProps) {
   const [clientId, setClientId] = useState("");
   const [loyaltyTypeId, setLoyaltyTypeId] = useState("");
-  const [assignedTo, setAssignedTo] = useState("");
+  const [responsibleJobPositionId, setResponsibleJobPositionId] = useState("");
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -50,7 +50,7 @@ export function LoyaltyPlanFormDialog({
     if (open) {
       setClientId("");
       setLoyaltyTypeId("");
-      setAssignedTo("");
+      setResponsibleJobPositionId("");
       setStartDate(new Date().toISOString().slice(0, 10));
       setNotes("");
     }
@@ -73,7 +73,7 @@ export function LoyaltyPlanFormDialog({
     const { error } = await supabase.from("client_loyalty_plans").insert({
       client_id: clientId,
       loyalty_type_id: loyaltyTypeId,
-      assigned_to: assignedTo || null,
+      responsible_job_position_id: responsibleJobPositionId || null,
       start_date: startDate,
       due_date: dueDate.toISOString().slice(0, 10),
       notes: notes || null,
@@ -131,15 +131,15 @@ export function LoyaltyPlanFormDialog({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>Responsable (opcional)</Label>
-            <Select value={assignedTo} onValueChange={setAssignedTo}>
+            <Label>Cargo responsable (opcional)</Label>
+            <Select value={responsibleJobPositionId} onValueChange={setResponsibleJobPositionId}>
               <SelectTrigger>
-                <SelectValue placeholder="Selecciona un responsable" />
+                <SelectValue placeholder="Selecciona un cargo" />
               </SelectTrigger>
               <SelectContent>
-                {profiles.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.full_name}
+                {jobPositions.map((jp) => (
+                  <SelectItem key={jp.id} value={jp.id}>
+                    {jp.name}
                   </SelectItem>
                 ))}
               </SelectContent>

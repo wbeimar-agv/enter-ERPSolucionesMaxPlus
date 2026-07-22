@@ -27,6 +27,7 @@ import {
   Loader2,
   Building2,
   CalendarDays,
+  Briefcase,
   Mail,
   Copy,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import {
   type ClientLoyaltyEvent,
   type ClientSurveyResponse,
   type InterviewQuestion,
+  type JobPosition,
   type LoyaltyPlanStatus,
   type LoyaltyType,
   type Profile,
@@ -55,6 +57,7 @@ const LoyaltyPlanDetail = () => {
   const [responses, setResponses] = useState<ClientSurveyResponse[]>([]);
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [responsibleJobPosition, setResponsibleJobPosition] = useState<JobPosition | null>(null);
   const [sendingSurvey, setSendingSurvey] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
 
@@ -74,7 +77,7 @@ const LoyaltyPlanDetail = () => {
     const loadedPlan = planRes.data;
     setPlan(loadedPlan);
 
-    const [clientRes, typeRes, eventsRes, responsesRes, profilesRes] = await Promise.all([
+    const [clientRes, typeRes, eventsRes, responsesRes, profilesRes, jobPositionRes] = await Promise.all([
       supabase.from("clients").select("*").eq("id", loadedPlan.client_id).maybeSingle(),
       supabase.from("loyalty_types").select("*").eq("id", loadedPlan.loyalty_type_id).maybeSingle(),
       supabase
@@ -84,12 +87,16 @@ const LoyaltyPlanDetail = () => {
         .order("created_at", { ascending: false }),
       supabase.from("client_survey_responses").select("*").eq("loyalty_plan_id", loadedPlan.id),
       supabase.from("profiles").select("*"),
+      loadedPlan.responsible_job_position_id
+        ? supabase.from("job_positions").select("*").eq("id", loadedPlan.responsible_job_position_id).maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
     setClient(clientRes.data);
     setLoyaltyType(typeRes.data);
     setEvents(eventsRes.data ?? []);
     setResponses(responsesRes.data ?? []);
     setProfiles(profilesRes.data ?? []);
+    setResponsibleJobPosition(jobPositionRes.data ?? null);
 
     const questionIds = (responsesRes.data ?? []).map((r) => r.question_id);
     if (questionIds.length > 0) {
@@ -217,6 +224,9 @@ const LoyaltyPlanDetail = () => {
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <CalendarDays className="h-4 w-4" /> Vencimiento: {plan.due_date}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Briefcase className="h-4 w-4" /> Cargo responsable: {responsibleJobPosition?.name ?? "—"}
           </div>
         </CardContent>
         {canManage && (
