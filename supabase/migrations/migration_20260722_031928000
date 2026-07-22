@@ -1,0 +1,34 @@
+-- Catálogo de Cargos (independiente de la Especialidad existente)
+create table public.job_positions (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamp with time zone not null default now(),
+  constraint job_positions_company_id_name_key unique (company_id, name)
+);
+
+alter table public.job_positions enable row level security;
+
+create policy job_positions_select_company on public.job_positions
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy job_positions_write_admin_rrhh on public.job_positions
+  for all
+  using (company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  with check (company_id = public.get_current_company_id(auth.uid()));
+
+-- Cargo del empleado (adicional a la especialidad existente)
+alter table public.employees
+  add column job_position_id uuid references public.job_positions(id) on delete set null;
+
+-- Campos ampliados de entrevistas
+alter table public.interviews
+  add column job_position_id uuid references public.job_positions(id) on delete set null,
+  add column experience_years numeric,
+  add column education_level text,
+  add column salary_expectation numeric,
+  add column residence_department_id uuid references public.departments(id) on delete set null,
+  add column residence_city_id uuid references public.cities(id) on delete set null,
+  add column residence_neighborhood_id uuid references public.neighborhoods(id) on delete set null;

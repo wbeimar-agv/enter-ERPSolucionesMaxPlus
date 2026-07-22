@@ -1,0 +1,6 @@
+drop policy if exists job_positions_write_admin_rrhh on public.job_positions;
+
+create policy job_positions_write_admin_rrhh on public.job_positions
+  for all
+  using (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh')))
+  with check (company_id = public.get_current_company_id(auth.uid()) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh')));

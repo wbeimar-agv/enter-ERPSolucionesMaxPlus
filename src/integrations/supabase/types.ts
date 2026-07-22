@@ -4252,6 +4252,7 @@ export type Database = {
           full_name: string
           hire_date: string | null
           id: string
+          job_position_id: string | null
           notes: string | null
           pension_fund_id: string | null
           phone: string | null
@@ -4272,6 +4273,7 @@ export type Database = {
           full_name: string
           hire_date?: string | null
           id?: string
+          job_position_id?: string | null
           notes?: string | null
           pension_fund_id?: string | null
           phone?: string | null
@@ -4292,6 +4294,7 @@ export type Database = {
           full_name?: string
           hire_date?: string | null
           id?: string
+          job_position_id?: string | null
           notes?: string | null
           pension_fund_id?: string | null
           phone?: string | null
@@ -4318,6 +4321,12 @@ export type Database = {
             foreignKeyName: "employees_eps_id_fkey"
             columns: ["eps_id"]
             referencedRelation: "eps_providers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
             referencedColumns: ["id"]
           },
           {
@@ -4544,13 +4553,20 @@ export type Database = {
           candidate_phone: string | null
           company_id: string
           created_at: string
+          education_level: string | null
           employee_id: string | null
+          experience_years: number | null
           id: string
           interview_date: string
           interviewer_id: string | null
+          job_position_id: string | null
           max_possible_score: number
           notes: string | null
           position_applied: string | null
+          residence_city_id: string | null
+          residence_department_id: string | null
+          residence_neighborhood_id: string | null
+          salary_expectation: number | null
           status: Database["public"]["Enums"]["interview_status"]
           total_score: number
           updated_at: string
@@ -4561,13 +4577,20 @@ export type Database = {
           candidate_phone?: string | null
           company_id?: string
           created_at?: string
+          education_level?: string | null
           employee_id?: string | null
+          experience_years?: number | null
           id?: string
           interview_date?: string
           interviewer_id?: string | null
+          job_position_id?: string | null
           max_possible_score?: number
           notes?: string | null
           position_applied?: string | null
+          residence_city_id?: string | null
+          residence_department_id?: string | null
+          residence_neighborhood_id?: string | null
+          salary_expectation?: number | null
           status?: Database["public"]["Enums"]["interview_status"]
           total_score?: number
           updated_at?: string
@@ -4578,13 +4601,20 @@ export type Database = {
           candidate_phone?: string | null
           company_id?: string
           created_at?: string
+          education_level?: string | null
           employee_id?: string | null
+          experience_years?: number | null
           id?: string
           interview_date?: string
           interviewer_id?: string | null
+          job_position_id?: string | null
           max_possible_score?: number
           notes?: string | null
           position_applied?: string | null
+          residence_city_id?: string | null
+          residence_department_id?: string | null
+          residence_neighborhood_id?: string | null
+          salary_expectation?: number | null
           status?: Database["public"]["Enums"]["interview_status"]
           total_score?: number
           updated_at?: string
@@ -4606,6 +4636,30 @@ export type Database = {
             foreignKeyName: "interviews_interviewer_id_fkey"
             columns: ["interviewer_id"]
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interviews_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interviews_residence_city_id_fkey"
+            columns: ["residence_city_id"]
+            referencedRelation: "cities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interviews_residence_department_id_fkey"
+            columns: ["residence_department_id"]
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interviews_residence_neighborhood_id_fkey"
+            columns: ["residence_neighborhood_id"]
+            referencedRelation: "neighborhoods"
             referencedColumns: ["id"]
           },
         ]
@@ -4776,6 +4830,37 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "inventory_responsibles_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_positions: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_positions_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
             referencedColumns: ["id"]
@@ -5410,39 +5495,6 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_07_18: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       messages_2026_07_19: {
         Row: {
           event: string | null
@@ -5609,6 +5661,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_07_24: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_07_25: {
         Row: {
           event: string | null
           extension: string

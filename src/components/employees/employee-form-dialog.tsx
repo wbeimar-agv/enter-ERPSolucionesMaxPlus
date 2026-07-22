@@ -30,6 +30,7 @@ import {
   type ArlProvider,
   type Employee,
   type EpsProvider,
+  type JobPosition,
   type PensionFund,
   type SeveranceFund,
   type WageRateParameter,
@@ -42,6 +43,7 @@ const schema = z.object({
   phone: z.string().optional(),
   email: z.string().email("Correo inválido").optional().or(z.literal("")),
   specialty: z.enum(["aseo", "mantenimiento", "limpieza", "jardineria", "plomeria", "locativo_varios", "otro"]),
+  job_position_id: z.string().optional(),
   hire_date: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
   eps_id: z.string().optional(),
@@ -73,19 +75,21 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
   const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
+  const [jobPositionOptions, setJobPositionOptions] = useState<JobPosition[]>([]);
   const [wageRates, setWageRates] = useState<WageRateParameter[]>([]);
   const [wageSelections, setWageSelections] = useState<Record<string, { applies: boolean; quantity: string }>>({});
 
   useEffect(() => {
     if (!open) return;
     const load = async () => {
-      const [eps, pension, arl, severance, wellness, rates] = await Promise.all([
+      const [eps, pension, arl, severance, wellness, rates, jobPositions] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("severance_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("wellness_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("wage_rate_parameters").select("*").eq("status", "activo").order("name"),
+        supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
       ]);
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
@@ -93,6 +97,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       setSeveranceOptions(severance.data ?? []);
       setWellnessOptions(wellness.data ?? []);
       setWageRates(rates.data ?? []);
+      setJobPositionOptions(jobPositions.data ?? []);
 
       if (employee?.id) {
         const { data: selections } = await supabase
@@ -148,6 +153,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       phone: employee?.phone ?? "",
       email: employee?.email ?? "",
       specialty: employee?.specialty ?? "otro",
+      job_position_id: employee?.job_position_id ?? "",
       hire_date: employee?.hire_date ?? "",
       status: employee?.status ?? "activo",
       eps_id: employee?.eps_id ?? "",
@@ -168,6 +174,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       phone: values.phone || null,
       email: values.email || null,
       specialty: values.specialty,
+      job_position_id: values.job_position_id || null,
       hire_date: values.hire_date || null,
       status: values.status,
       eps_id: values.eps_id || null,
@@ -258,6 +265,25 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
                   {Object.entries(SPECIALTY_LABELS).map(([value, label]) => (
                     <SelectItem key={value} value={value}>
                       {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Cargo</Label>
+              <Select
+                value={form.watch("job_position_id") || NONE}
+                onValueChange={(v) => form.setValue("job_position_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el cargo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {jobPositionOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
                     </SelectItem>
                   ))}
                 </SelectContent>

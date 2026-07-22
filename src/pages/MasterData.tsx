@@ -12,6 +12,7 @@ import {
   CAN_MANAGE_CONTRACTS,
   CAN_MANAGE_INVENTORY,
   CAN_MANAGE_LOCATIONS,
+  CAN_MANAGE_JOB_POSITIONS,
 } from "@/lib/types";
 
 const MasterData = () => {
@@ -31,6 +32,7 @@ const MasterData = () => {
               <TabsTrigger value="seguridad-social">Seguridad social</TabsTrigger>
               <TabsTrigger value="ubicacion">Ubicación</TabsTrigger>
               <TabsTrigger value="clientes">Clientes</TabsTrigger>
+              <TabsTrigger value="cargos">Cargos</TabsTrigger>
               <TabsTrigger value="contratos">Contratos</TabsTrigger>
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
               <TabsTrigger value="tarifas">Tarifas laborales</TabsTrigger>
@@ -133,6 +135,16 @@ const MasterData = () => {
                 description="Clasificación del cliente según su tipo de empresa, seleccionable al crear un cliente."
                 hasCode={false}
                 allowedRoles={CAN_MANAGE_CLIENTS}
+              />
+            </TabsContent>
+
+            <TabsContent value="cargos" className="pt-4">
+              <MasterCatalogPanel
+                table="job_positions"
+                title="Cargos"
+                description="Cargos disponibles, seleccionables al crear un empleado o registrar una entrevista."
+                hasCode={false}
+                allowedRoles={CAN_MANAGE_JOB_POSITIONS}
               />
             </TabsContent>
 

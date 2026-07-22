@@ -27,14 +27,24 @@ import {
   Phone,
   Briefcase,
   CalendarDays,
+  GraduationCap,
+  Clock,
+  Wallet,
+  MapPin,
 } from "lucide-react";
 import {
   CAN_MANAGE_INTERVIEWS,
   INTERVIEW_STATUS_LABELS,
+  EDUCATION_LEVEL_LABELS,
   type Interview,
   type InterviewAnswer,
   type InterviewQuestion,
   type InterviewQuestionOption,
+  type EducationLevel,
+  type JobPosition,
+  type Department,
+  type City,
+  type Neighborhood,
 } from "@/lib/types";
 
 const InterviewDetail = () => {
@@ -47,20 +57,32 @@ const InterviewDetail = () => {
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [optionsByQuestion, setOptionsByQuestion] = useState<Record<string, InterviewQuestionOption[]>>({});
   const [answers, setAnswers] = useState<InterviewAnswer[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
   const [completing, setCompleting] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
   const answersByQuestion = useMemo(() => new Map(answers.map((a) => [a.question_id, a])), [answers]);
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
+  const departmentsMap = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
+  const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c.name])), [cities]);
+  const neighborhoodsMap = useMemo(() => new Map(neighborhoods.map((n) => [n.id, n.name])), [neighborhoods]);
 
   const load = async () => {
     if (!id) return;
     setLoading(true);
-    const [interviewRes, questionsRes, optionsRes, answersRes] = await Promise.all([
+    const [interviewRes, questionsRes, optionsRes, answersRes, jobPositionsRes, departmentsRes, citiesRes, neighborhoodsRes] = await Promise.all([
       supabase.from("interviews").select("*").eq("id", id).maybeSingle(),
       supabase.from("interview_questions").select("*").eq("status", "activo").order("sort_order"),
       supabase.from("interview_question_options").select("*").order("sort_order"),
       supabase.from("interview_answers").select("*").eq("interview_id", id),
+      supabase.from("job_positions").select("*"),
+      supabase.from("departments").select("*"),
+      supabase.from("cities").select("*"),
+      supabase.from("neighborhoods").select("*"),
     ]);
     if (interviewRes.error || !interviewRes.data) {
       toast.error("No se pudo cargar la entrevista", { description: interviewRes.error?.message });
@@ -75,6 +97,10 @@ const InterviewDetail = () => {
     }
     setOptionsByQuestion(grouped);
     setAnswers(answersRes.data ?? []);
+    setJobPositions(jobPositionsRes.data ?? []);
+    setDepartments(departmentsRes.data ?? []);
+    setCities(citiesRes.data ?? []);
+    setNeighborhoods(neighborhoodsRes.data ?? []);
     setLoading(false);
   };
 
@@ -121,6 +147,10 @@ const InterviewDetail = () => {
         questions,
         optionsByQuestion,
         answers,
+        jobPositionsMap,
+        departmentsMap,
+        citiesMap,
+        neighborhoodsMap,
         company: companyProfile,
       });
     } finally {
@@ -188,10 +218,39 @@ const InterviewDetail = () => {
             <Phone className="h-4 w-4" /> {interview.candidate_phone || "—"}
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Briefcase className="h-4 w-4" /> {interview.position_applied || "—"}
+            <Briefcase className="h-4 w-4" />{" "}
+            {(interview.job_position_id && jobPositionsMap.get(interview.job_position_id)) ||
+              interview.position_applied ||
+              "—"}
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <CalendarDays className="h-4 w-4" /> {interview.interview_date}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <GraduationCap className="h-4 w-4" />{" "}
+            {interview.education_level
+              ? EDUCATION_LEVEL_LABELS[interview.education_level as EducationLevel] ?? interview.education_level
+              : "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Clock className="h-4 w-4" />{" "}
+            {interview.experience_years != null ? `${interview.experience_years} años de experiencia` : "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Wallet className="h-4 w-4" />{" "}
+            {interview.salary_expectation != null
+              ? `$ ${interview.salary_expectation.toLocaleString("es-CO")} COP`
+              : "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <MapPin className="h-4 w-4" />{" "}
+            {[
+              interview.residence_neighborhood_id ? neighborhoodsMap.get(interview.residence_neighborhood_id) : null,
+              interview.residence_city_id ? citiesMap.get(interview.residence_city_id) : null,
+              interview.residence_department_id ? departmentsMap.get(interview.residence_department_id) : null,
+            ]
+              .filter(Boolean)
+              .join(", ") || "—"}
           </div>
         </CardContent>
       </Card>

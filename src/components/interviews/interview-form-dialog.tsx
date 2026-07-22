@@ -23,7 +23,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import type { Employee } from "@/lib/types";
+import {
+  EDUCATION_LEVEL_LABELS,
+  type City,
+  type Department,
+  type EducationLevel,
+  type Employee,
+  type JobPosition,
+  type Neighborhood,
+} from "@/lib/types";
 
 interface InterviewFormDialogProps {
   open: boolean;
@@ -41,8 +49,20 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
   const [candidateName, setCandidateName] = useState("");
   const [candidateDocument, setCandidateDocument] = useState("");
   const [candidatePhone, setCandidatePhone] = useState("");
-  const [positionApplied, setPositionApplied] = useState("");
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [jobPositionId, setJobPositionId] = useState("");
   const [interviewDate, setInterviewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [experienceYears, setExperienceYears] = useState("");
+  const [educationLevel, setEducationLevel] = useState<EducationLevel | "">("");
+  const [salaryExpectation, setSalaryExpectation] = useState("");
+
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
+  const [departmentId, setDepartmentId] = useState("");
+  const [cityId, setCityId] = useState("");
+  const [neighborhoodId, setNeighborhoodId] = useState("");
+
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -53,7 +73,47 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
       .eq("status", "activo")
       .order("full_name")
       .then(({ data }) => setEmployees(data ?? []));
+    supabase
+      .from("job_positions")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setJobPositions(data ?? []));
+    supabase
+      .from("departments")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setDepartments(data ?? []));
   }, [open]);
+
+  useEffect(() => {
+    if (!departmentId) {
+      setCities([]);
+      return;
+    }
+    supabase
+      .from("cities")
+      .select("*")
+      .eq("department_id", departmentId)
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setCities(data ?? []));
+  }, [departmentId]);
+
+  useEffect(() => {
+    if (!cityId) {
+      setNeighborhoods([]);
+      return;
+    }
+    supabase
+      .from("neighborhoods")
+      .select("*")
+      .eq("city_id", cityId)
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setNeighborhoods(data ?? []));
+  }, [cityId]);
 
   const selectedEmployee = employees.find((e) => e.id === employeeId);
 
@@ -62,23 +122,32 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
       setCandidateName(selectedEmployee.full_name);
       setCandidateDocument(selectedEmployee.document_id);
       setCandidatePhone(selectedEmployee.phone ?? "");
+      if (selectedEmployee.job_position_id) setJobPositionId(selectedEmployee.job_position_id);
     }
   }, [selectedEmployee]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    const selectedPositionName = jobPositions.find((p) => p.id === jobPositionId)?.name ?? null;
     const { data, error } = await supabase
       .from("interviews")
       .insert({
         candidate_name: candidateName,
         candidate_document: candidateDocument || null,
         candidate_phone: candidatePhone || null,
-        position_applied: positionApplied || null,
+        position_applied: selectedPositionName,
+        job_position_id: jobPositionId || null,
         employee_id: isExistingEmployee && employeeId ? employeeId : null,
         interview_date: interviewDate,
         interviewer_id: profile?.id,
         status: "en_progreso",
+        experience_years: experienceYears ? Number(experienceYears) : null,
+        education_level: educationLevel || null,
+        salary_expectation: salaryExpectation ? Number(salaryExpectation) : null,
+        residence_department_id: departmentId || null,
+        residence_city_id: cityId || null,
+        residence_neighborhood_id: neighborhoodId || null,
       })
       .select()
       .single();
@@ -95,7 +164,7 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nueva entrevista</DialogTitle>
           <DialogDescription>
@@ -156,12 +225,20 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
               <Input id="candidate-phone" value={candidatePhone} onChange={(e) => setCandidatePhone(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="position-applied">Cargo aspirado</Label>
-              <Input
-                id="position-applied"
-                value={positionApplied}
-                onChange={(e) => setPositionApplied(e.target.value)}
-              />
+              <Label>Cargo aspirado</Label>
+              <Select value={jobPositionId || NONE} onValueChange={(v) => setJobPositionId(v === NONE ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el cargo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {jobPositions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="interview-date">Fecha de entrevista</Label>
@@ -172,6 +249,119 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
                 value={interviewDate}
                 onChange={(e) => setInterviewDate(e.target.value)}
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="experience-years">Años de experiencia</Label>
+              <Input
+                id="experience-years"
+                type="number"
+                min="0"
+                step="0.5"
+                value={experienceYears}
+                onChange={(e) => setExperienceYears(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Nivel educativo</Label>
+              <Select
+                value={educationLevel || NONE}
+                onValueChange={(v) => setEducationLevel(v === NONE ? "" : (v as EducationLevel))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el nivel educativo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {Object.entries(EDUCATION_LEVEL_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="salary-expectation">Aspiración salarial (COP)</Label>
+              <Input
+                id="salary-expectation"
+                type="number"
+                min="0"
+                step="10000"
+                value={salaryExpectation}
+                onChange={(e) => setSalaryExpectation(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <Label>Lugar de residencia</Label>
+            <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground">Departamento</Label>
+                <Select
+                  value={departmentId || NONE}
+                  onValueChange={(v) => {
+                    setDepartmentId(v === NONE ? "" : v);
+                    setCityId("");
+                    setNeighborhoodId("");
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Departamento" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {departments.map((d) => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground">Ciudad</Label>
+                <Select
+                  value={cityId || NONE}
+                  onValueChange={(v) => {
+                    setCityId(v === NONE ? "" : v);
+                    setNeighborhoodId("");
+                  }}
+                  disabled={!departmentId}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Ciudad" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {cities.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground">Barrio</Label>
+                <Select
+                  value={neighborhoodId || NONE}
+                  onValueChange={(v) => setNeighborhoodId(v === NONE ? "" : v)}
+                  disabled={!cityId}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Barrio" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {neighborhoods.map((n) => (
+                      <SelectItem key={n.id} value={n.id}>
+                        {n.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
 

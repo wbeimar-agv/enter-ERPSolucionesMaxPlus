@@ -56,7 +56,8 @@ export type CatalogTable =
   | "inventory_item_types"
   | "inventory_responsibles"
   | "garment_sizes"
-  | "client_business_types";
+  | "client_business_types"
+  | "job_positions";
 
 interface CatalogRow {
   id: string;

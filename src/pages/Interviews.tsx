@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -23,30 +24,54 @@ import {
 } from "@/components/ui/table";
 import { InterviewFormDialog } from "@/components/interviews/interview-form-dialog";
 import { exportToExcel } from "@/lib/excel";
+import { generateInterviewsBatchPdf } from "@/lib/pdf";
 import {
   CAN_MANAGE_INTERVIEWS,
   INTERVIEW_STATUS_LABELS,
+  EDUCATION_LEVEL_LABELS,
+  type EducationLevel,
   type Interview,
+  type InterviewAnswer,
+  type InterviewQuestion,
+  type InterviewQuestionOption,
+  type JobPosition,
+  type Department,
+  type City,
+  type Neighborhood,
   type Profile,
 } from "@/lib/types";
-import { Loader2, Plus, Download, ClipboardCheck } from "lucide-react";
+import { Loader2, Plus, Download, Printer, ClipboardCheck } from "lucide-react";
 
 const Interviews = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const navigate = useNavigate();
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [interviewers, setInterviewers] = useState<Profile[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [cities, setCities] = useState<City[]>([]);
+  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
   const interviewersMap = useMemo(() => new Map(interviewers.map((p) => [p.id, p.full_name])), [interviewers]);
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
+  const departmentsMap = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
+  const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c.name])), [cities]);
+  const neighborhoodsMap = useMemo(() => new Map(neighborhoods.map((n) => [n.id, n.name])), [neighborhoods]);
 
   const fetchData = async () => {
     setLoading(true);
-    const [interviewsRes, profilesRes] = await Promise.all([
+    const [interviewsRes, profilesRes, jobPositionsRes, departmentsRes, citiesRes, neighborhoodsRes] = await Promise.all([
       supabase.from("interviews").select("*").order("interview_date", { ascending: false }),
       supabase.from("profiles").select("*"),
+      supabase.from("job_positions").select("*"),
+      supabase.from("departments").select("*"),
+      supabase.from("cities").select("*"),
+      supabase.from("neighborhoods").select("*"),
     ]);
     if (interviewsRes.error) {
       toast.error("No se pudieron cargar las entrevistas", { description: interviewsRes.error.message });
@@ -54,6 +79,10 @@ const Interviews = () => {
       setInterviews(interviewsRes.data ?? []);
     }
     setInterviewers(profilesRes.data ?? []);
+    setJobPositions(jobPositionsRes.data ?? []);
+    setDepartments(departmentsRes.data ?? []);
+    setCities(citiesRes.data ?? []);
+    setNeighborhoods(neighborhoodsRes.data ?? []);
     setLoading(false);
   };
 
@@ -61,13 +90,33 @@ const Interviews = () => {
     fetchData();
   }, []);
 
+  const positionLabel = (i: Interview) =>
+    (i.job_position_id && jobPositionsMap.get(i.job_position_id)) || i.position_applied || "";
+
+  const residenceLabel = (i: Interview) =>
+    [
+      i.residence_neighborhood_id ? neighborhoodsMap.get(i.residence_neighborhood_id) : null,
+      i.residence_city_id ? citiesMap.get(i.residence_city_id) : null,
+      i.residence_department_id ? departmentsMap.get(i.residence_department_id) : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+
   const handleExport = () => {
     const rows = interviews.map((i) => ({
       candidato: i.candidate_name,
       documento: i.candidate_document ?? "",
-      cargo_aspirado: i.position_applied ?? "",
+      cargo_aspirado: positionLabel(i),
       fecha: i.interview_date,
       entrevistador: i.interviewer_id ? interviewersMap.get(i.interviewer_id) ?? "" : "",
+      experiencia_anios: i.experience_years ?? "",
+      nivel_educativo: i.education_level
+        ? EDUCATION_LEVEL_LABELS[i.education_level as EducationLevel] ?? i.education_level
+        : "",
+      aspiracion_salarial: i.salary_expectation ?? "",
+      departamento: i.residence_department_id ? departmentsMap.get(i.residence_department_id) ?? "" : "",
+      ciudad: i.residence_city_id ? citiesMap.get(i.residence_city_id) ?? "" : "",
+      barrio: i.residence_neighborhood_id ? neighborhoodsMap.get(i.residence_neighborhood_id) ?? "" : "",
       puntaje: i.total_score,
       puntaje_maximo: i.max_possible_score,
       porcentaje: i.max_possible_score > 0 ? `${Math.round((i.total_score / i.max_possible_score) * 100)}%` : "0%",
@@ -81,6 +130,12 @@ const Interviews = () => {
         { header: "Cargo aspirado", key: "cargo_aspirado", width: 20 },
         { header: "Fecha", key: "fecha", width: 14 },
         { header: "Entrevistador", key: "entrevistador", width: 22 },
+        { header: "Años de experiencia", key: "experiencia_anios", width: 16 },
+        { header: "Nivel educativo", key: "nivel_educativo", width: 16 },
+        { header: "Aspiración salarial", key: "aspiracion_salarial", width: 18 },
+        { header: "Departamento", key: "departamento", width: 18 },
+        { header: "Ciudad", key: "ciudad", width: 18 },
+        { header: "Barrio", key: "barrio", width: 18 },
         { header: "Puntaje", key: "puntaje", width: 12 },
         { header: "Puntaje máximo", key: "puntaje_maximo", width: 14 },
         { header: "Porcentaje", key: "porcentaje", width: 12 },
@@ -89,6 +144,47 @@ const Interviews = () => {
       rows,
       "entrevistas"
     );
+  };
+
+  const handlePrintAll = async () => {
+    if (interviews.length === 0) return;
+    setGeneratingPdf(true);
+    try {
+      const ids = interviews.map((i) => i.id);
+      const [questionsRes, optionsRes, answersRes] = await Promise.all([
+        supabase.from("interview_questions").select("*").eq("status", "activo").order("sort_order"),
+        supabase.from("interview_question_options").select("*").order("sort_order"),
+        supabase.from("interview_answers").select("*").in("interview_id", ids),
+      ]);
+      const questions: InterviewQuestion[] = questionsRes.data ?? [];
+      const optionsByQuestion: Record<string, InterviewQuestionOption[]> = {};
+      for (const opt of optionsRes.data ?? []) {
+        optionsByQuestion[opt.question_id] = optionsByQuestion[opt.question_id] || [];
+        optionsByQuestion[opt.question_id].push(opt);
+      }
+      const answersByInterview = new Map<string, InterviewAnswer[]>();
+      for (const a of answersRes.data ?? []) {
+        const list = answersByInterview.get(a.interview_id) ?? [];
+        list.push(a);
+        answersByInterview.set(a.interview_id, list);
+      }
+
+      await generateInterviewsBatchPdf(
+        interviews.map((interview) => ({
+          interview,
+          questions,
+          optionsByQuestion,
+          answers: answersByInterview.get(interview.id) ?? [],
+          jobPositionsMap,
+          departmentsMap,
+          citiesMap,
+          neighborhoodsMap,
+          company: companyProfile,
+        }))
+      );
+    } finally {
+      setGeneratingPdf(false);
+    }
   };
 
   return (
@@ -104,7 +200,11 @@ const Interviews = () => {
           </p>
         </div>
         {canManage && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={handlePrintAll} disabled={interviews.length === 0 || generatingPdf}>
+              {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+              Imprimir PDF general
+            </Button>
             <Button variant="outline" onClick={handleExport} disabled={interviews.length === 0}>
               <Download className="h-4 w-4" />
               Exportar Excel
@@ -135,6 +235,7 @@ const Interviews = () => {
                 <TableRow>
                   <TableHead>Candidato</TableHead>
                   <TableHead>Cargo aspirado</TableHead>
+                  <TableHead>Residencia</TableHead>
                   <TableHead>Fecha</TableHead>
                   <TableHead>Puntaje</TableHead>
                   <TableHead>Estado</TableHead>
@@ -150,7 +251,8 @@ const Interviews = () => {
                       onClick={() => navigate(`/entrevistas/${i.id}`)}
                     >
                       <TableCell className="font-medium">{i.candidate_name}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{i.position_applied ?? "—"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{positionLabel(i) || "—"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{residenceLabel(i) || "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{i.interview_date}</TableCell>
                       <TableCell className="w-48">
                         <div className="flex items-center gap-2">

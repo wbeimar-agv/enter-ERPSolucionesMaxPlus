@@ -9,6 +9,7 @@ import {
   CONTRACT_STATUS_LABELS,
   DELIVERY_STATUS_LABELS,
   INTERVIEW_STATUS_LABELS,
+  EDUCATION_LEVEL_LABELS,
   type Assignment,
   type Client,
   type ClientContract,
@@ -19,6 +20,7 @@ import {
   type InterviewAnswer,
   type InterviewQuestion,
   type InterviewQuestionOption,
+  type EducationLevel,
   type Memo,
   type PayrollEvent,
   type UniformDelivery,
@@ -1087,17 +1089,30 @@ interface InterviewReportInput {
   questions: InterviewQuestion[];
   optionsByQuestion: Record<string, InterviewQuestionOption[]>;
   answers: InterviewAnswer[];
+  jobPositionsMap?: Map<string, string>;
+  departmentsMap?: Map<string, string>;
+  citiesMap?: Map<string, string>;
+  neighborhoodsMap?: Map<string, string>;
   company?: CompanyProfile | null;
 }
 
 /**
- * Builds the interview/evaluation report: candidate data, per-question option chosen with score,
- * evidence images when attached, and the total score highlighted — matrix style throughout.
+ * Draws one interview's complete report section (header + candidate data matrix + answers table +
+ * evidence images) into an already-created document, WITHOUT saving it — so it can be reused both
+ * for a single-interview download and for a combined multi-interview batch document.
  */
-export async function generateInterviewReportPdf(input: InterviewReportInput) {
-  const { interview, questions, optionsByQuestion, answers, company } = input;
-  const colors = resolveColors(company);
-  const doc = new jsPDF();
+async function drawInterviewReportSection(doc: jsPDF, input: InterviewReportInput, colors: DocColors) {
+  const {
+    interview,
+    questions,
+    optionsByQuestion,
+    answers,
+    jobPositionsMap,
+    departmentsMap,
+    citiesMap,
+    neighborhoodsMap,
+    company,
+  } = input;
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(doc, "Informe de Entrevista / Evaluación", interview.candidate_name, colors, company, logo);
 
@@ -1105,6 +1120,16 @@ export async function generateInterviewReportPdf(input: InterviewReportInput) {
     interview.max_possible_score > 0
       ? Math.round((interview.total_score / interview.max_possible_score) * 100)
       : 0;
+
+  const positionLabel =
+    (interview.job_position_id && jobPositionsMap?.get(interview.job_position_id)) ||
+    interview.position_applied ||
+    "—";
+  const residenceParts = [
+    interview.residence_neighborhood_id ? neighborhoodsMap?.get(interview.residence_neighborhood_id) : null,
+    interview.residence_city_id ? citiesMap?.get(interview.residence_city_id) : null,
+    interview.residence_department_id ? departmentsMap?.get(interview.residence_department_id) : null,
+  ].filter(Boolean);
 
   y = addSectionTitle(doc, "Datos del candidato", y + 2, colors);
   y = drawMatrix(
@@ -1114,9 +1139,26 @@ export async function generateInterviewReportPdf(input: InterviewReportInput) {
       ["Nombre", interview.candidate_name],
       ["Documento", interview.candidate_document ?? "—"],
       ["Teléfono", interview.candidate_phone ?? "—"],
-      ["Cargo aspirado", interview.position_applied ?? "—"],
+      ["Cargo aspirado", positionLabel],
       ["Fecha de entrevista", interview.interview_date],
       ["Estado", INTERVIEW_STATUS_LABELS[interview.status]],
+      [
+        "Experiencia",
+        interview.experience_years != null ? `${interview.experience_years} años` : "—",
+      ],
+      [
+        "Nivel educativo",
+        interview.education_level
+          ? EDUCATION_LEVEL_LABELS[interview.education_level as EducationLevel] ?? interview.education_level
+          : "—",
+      ],
+      [
+        "Aspiración salarial",
+        interview.salary_expectation != null
+          ? `$ ${interview.salary_expectation.toLocaleString("es-CO")} COP`
+          : "—",
+      ],
+      ["Residencia", residenceParts.length > 0 ? residenceParts.join(", ") : "—"],
       ["Puntaje obtenido", `${interview.total_score} / ${interview.max_possible_score} (${pct}%)`],
     ],
     colors
@@ -1165,7 +1207,32 @@ export async function generateInterviewReportPdf(input: InterviewReportInput) {
       y += 50;
     }
   }
+}
 
-  addFooter(doc, company);
-  saveDoc(doc, `entrevista-${interview.candidate_name.replace(/\s+/g, "_")}.pdf`);
+/**
+ * Builds the interview/evaluation report: candidate data, per-question option chosen with score,
+ * evidence images when attached, and the total score highlighted — matrix style throughout.
+ */
+export async function generateInterviewReportPdf(input: InterviewReportInput) {
+  const colors = resolveColors(input.company);
+  const doc = new jsPDF();
+  await drawInterviewReportSection(doc, input, colors);
+  addFooter(doc, input.company);
+  saveDoc(doc, `entrevista-${input.interview.candidate_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+/**
+ * Builds ONE combined PDF containing every interview's full report, each starting on its own page
+ * with the company header repeated — used for bulk printing from the Interviews list.
+ */
+export async function generateInterviewsBatchPdf(inputs: InterviewReportInput[]) {
+  if (inputs.length === 0) return;
+  const colors = resolveColors(inputs[0].company);
+  const doc = new jsPDF();
+  for (let i = 0; i < inputs.length; i++) {
+    if (i > 0) doc.addPage();
+    await drawInterviewReportSection(doc, inputs[i], colors);
+  }
+  addFooter(doc, inputs[0].company);
+  saveDoc(doc, `entrevistas-general-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
