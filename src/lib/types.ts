@@ -87,6 +87,9 @@ export type PermissionType = Tables<"permission_types">;
 export type PermissionRequest = Tables<"permission_requests">;
 export type PermissionRequestStatus = PermissionRequest["status"];
 
+export type AuditLog = Tables<"audit_logs">;
+export type AuditAction = AuditLog["action"];
+
 export type EducationLevel =
   | "ninguno"
   | "bachiller"
@@ -213,6 +216,36 @@ export const PERMISSION_REQUEST_STATUS_LABELS: Record<PermissionRequestStatus, s
   pendiente: "Pendiente",
   aprobado: "Aprobado",
   rechazado: "Rechazado",
+};
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  insert: "Creación",
+  update: "Actualización",
+  delete: "Eliminación",
+};
+
+export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string }> = {
+  clients: { module: "Negocios", label: "Clientes" },
+  quotes: { module: "Negocios", label: "Cotizaciones" },
+  client_contracts: { module: "Negocios", label: "Contratos de clientes" },
+  client_loyalty_plans: { module: "Negocios", label: "Fidelización" },
+  employees: { module: "Personal", label: "Empleados" },
+  employee_contracts: { module: "Personal", label: "Contratos de empleados" },
+  memos: { module: "Personal", label: "Memorandos" },
+  permission_requests: { module: "Personal", label: "Permisos" },
+  uniform_deliveries: { module: "Personal", label: "Dotación" },
+  interviews: { module: "Personal", label: "Entrevistas" },
+  payroll_events: { module: "Nómina", label: "Novedades" },
+  assignments: { module: "Nómina", label: "Programación" },
+  job_positions: { module: "Tablas maestras", label: "Cargos" },
+  areas: { module: "Tablas maestras", label: "Áreas" },
+  access_profiles: { module: "Tablas maestras", label: "Perfiles de acceso" },
+  permission_types: { module: "Tablas maestras", label: "Tipos de permiso" },
+  loyalty_types: { module: "Tablas maestras", label: "Tipos de fidelización" },
+  interview_types: { module: "Tablas maestras", label: "Tipos de entrevista" },
+  contract_types: { module: "Tablas maestras", label: "Tipos de contrato" },
+  service_types: { module: "Tablas maestras", label: "Tipos de servicio" },
+  profiles: { module: "Usuarios", label: "Usuarios" },
 };
 
 export const EDUCATION_LEVEL_LABELS: Record<EducationLevel, string> = {

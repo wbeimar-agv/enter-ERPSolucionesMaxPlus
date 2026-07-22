@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
   HeartHandshake,
   ClipboardSignature,
+  History,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -188,12 +189,27 @@ const NAV_ENTRIES: NavEntry[] = [
     roles: ["admin", "director_operativo", "coordinador_rrhh"],
   },
   {
-    type: "link",
+    type: "group",
     moduleKey: "usuarios",
-    to: "/usuarios",
+    key: "usuarios",
     label: "Usuarios y accesos",
     icon: ShieldCheck,
-    roles: ["admin"],
+    children: [
+      {
+        type: "link",
+        to: "/usuarios",
+        label: "Usuarios",
+        icon: ShieldCheck,
+        roles: ["admin"],
+      },
+      {
+        type: "link",
+        to: "/auditoria",
+        label: "Log de auditoría",
+        icon: History,
+        roles: ["admin"],
+      },
+    ],
   },
 ];
 

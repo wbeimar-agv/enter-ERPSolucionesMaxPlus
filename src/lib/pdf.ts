@@ -12,7 +12,10 @@ import {
   EDUCATION_LEVEL_LABELS,
   QUOTE_STATUS_LABELS,
   PERMISSION_REQUEST_STATUS_LABELS,
+  AUDIT_ACTION_LABELS,
+  AUDIT_TABLE_LABELS,
   type Assignment,
+  type AuditLog,
   type Client,
   type ClientContract,
   type CompanyProfile,
@@ -1562,6 +1565,48 @@ export async function generatePermissionRequestPdf(
 
   addFooter(doc, company);
   saveDoc(doc, `permiso-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+/** Generates a PDF listing of audit log entries (who did what, when, with which role/position). */
+export function generateAuditLogPdf(logs: AuditLog[], company?: CompanyProfile | null) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF({ orientation: "landscape" });
+  const y = addHeader(
+    doc,
+    "Log Transaccional de Auditoría",
+    `Generado el ${new Date().toLocaleDateString("es-CO")}`,
+    colors,
+    company
+  );
+
+  if (logs.length === 0) {
+    doc.setFontSize(9);
+    doc.text("No hay registros de auditoría.", 14, y);
+  } else {
+    autoTable(doc, {
+      startY: y,
+      head: [["Fecha y hora", "Usuario", "Cargo", "Rol", "Módulo", "Funcionalidad", "Acción"]],
+      body: logs.map((log) => {
+        const tableInfo = AUDIT_TABLE_LABELS[log.table_name] ?? { module: "—", label: log.table_name };
+        return [
+          new Date(log.created_at).toLocaleString("es-CO"),
+          log.performed_by_name ?? "Sistema",
+          log.job_position_name ?? "—",
+          log.performed_by_role ?? "—",
+          tableInfo.module,
+          tableInfo.label,
+          AUDIT_ACTION_LABELS[log.action],
+        ];
+      }),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 7.5, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `log-auditoria-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
 

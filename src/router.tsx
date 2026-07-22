@@ -22,6 +22,7 @@ import Reports from "./pages/Reports";
 import Interviews from "./pages/Interviews";
 import InterviewDetail from "./pages/InterviewDetail";
 import Users from "./pages/Users";
+import AuditLog from "./pages/AuditLog";
 import NotFound from "./pages/NotFound";
 
 export const routers = [
@@ -220,6 +221,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin"]} moduleKey="usuarios">
             <Users />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "auditoria",
+        name: "audit-log",
+        element: (
+          <RoleGuard allow={["admin"]} moduleKey="usuarios">
+            <AuditLog />
           </RoleGuard>
         ),
       },

@@ -3581,6 +3581,64 @@ export type Database = {
           },
         ]
       }
+      audit_logs: {
+        Row: {
+          action: string
+          company_id: string | null
+          created_at: string
+          id: string
+          job_position_name: string | null
+          new_data: Json | null
+          old_data: Json | null
+          performed_by: string | null
+          performed_by_name: string | null
+          performed_by_role: Database["public"]["Enums"]["app_role"] | null
+          record_id: string | null
+          table_name: string
+        }
+        Insert: {
+          action: string
+          company_id?: string | null
+          created_at?: string
+          id?: string
+          job_position_name?: string | null
+          new_data?: Json | null
+          old_data?: Json | null
+          performed_by?: string | null
+          performed_by_name?: string | null
+          performed_by_role?: Database["public"]["Enums"]["app_role"] | null
+          record_id?: string | null
+          table_name: string
+        }
+        Update: {
+          action?: string
+          company_id?: string | null
+          created_at?: string
+          id?: string
+          job_position_name?: string | null
+          new_data?: Json | null
+          old_data?: Json | null
+          performed_by?: string | null
+          performed_by_name?: string | null
+          performed_by_role?: Database["public"]["Enums"]["app_role"] | null
+          record_id?: string | null
+          table_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_logs_performed_by_fkey"
+            columns: ["performed_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cities: {
         Row: {
           company_id: string
