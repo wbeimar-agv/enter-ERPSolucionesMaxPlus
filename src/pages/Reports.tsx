@@ -28,6 +28,7 @@ import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
   LOYALTY_PLAN_STATUS_LABELS,
+  PERMISSION_REQUEST_STATUS_LABELS,
   type ArlProvider,
   type City,
   type Client,
@@ -44,6 +45,8 @@ import {
   type LoyaltyType,
   type PayrollEvent,
   type PensionFund,
+  type PermissionRequest,
+  type PermissionType,
   type SeveranceFund,
   type ServiceType,
   type UniformDelivery,
@@ -76,6 +79,8 @@ const Reports = () => {
   const [loyaltyEvents, setLoyaltyEvents] = useState<ClientLoyaltyEvent[]>([]);
   const [surveyResponses, setSurveyResponses] = useState<ClientSurveyResponse[]>([]);
   const [surveyQuestions, setSurveyQuestions] = useState<InterviewQuestion[]>([]);
+  const [permissionRequests, setPermissionRequests] = useState<PermissionRequest[]>([]);
+  const [permissionTypes, setPermissionTypes] = useState<PermissionType[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -103,6 +108,8 @@ const Reports = () => {
         loyaltyEventsRes,
         surveyResponsesRes,
         surveyQuestionsRes,
+        permissionRequestsRes,
+        permissionTypesRes,
       ] = await Promise.all([
         supabase.from("payroll_events").select("*").eq("status", "aprobada"),
         supabase.from("payroll_events").select("*"),
@@ -126,6 +133,8 @@ const Reports = () => {
         supabase.from("client_loyalty_events").select("*").order("created_at", { ascending: false }),
         supabase.from("client_survey_responses").select("*"),
         supabase.from("interview_questions").select("*"),
+        supabase.from("permission_requests").select("*"),
+        supabase.from("permission_types").select("*"),
       ]);
       setEvents(eventsRes.data ?? []);
       setAllEvents(allEventsRes.data ?? []);
@@ -148,6 +157,8 @@ const Reports = () => {
       setLoyaltyEvents(loyaltyEventsRes.data ?? []);
       setSurveyResponses(surveyResponsesRes.data ?? []);
       setSurveyQuestions(surveyQuestionsRes.data ?? []);
+      setPermissionRequests(permissionRequestsRes.data ?? []);
+      setPermissionTypes(permissionTypesRes.data ?? []);
       const counts: Record<string, number> = {};
       for (const a of assignmentsRes.data ?? []) {
         counts[a.client_id] = (counts[a.client_id] ?? 0) + 1;
@@ -215,6 +226,23 @@ const Reports = () => {
       }))
       .sort((a, b) => a.promedio - b.promedio);
   }, [surveyResponses, loyaltyPlans, clientsMap]);
+  const permissionTypesMap = useMemo(() => new Map(permissionTypes.map((t) => [t.id, t])), [permissionTypes]);
+  const permissionsByJobPosition = useMemo(() => {
+    const grouped = new Map<string, number>();
+    for (const r of permissionRequests) {
+      const employee = employeesMap.get(r.employee_id);
+      const jobPositionId = employee?.job_position_id;
+      const label = jobPositionId ? jobPositionsMap.get(jobPositionId) ?? "Sin cargo" : "Sin cargo";
+      grouped.set(label, (grouped.get(label) ?? 0) + 1);
+    }
+    return Array.from(grouped.entries()).map(([jobPosition, count]) => ({ jobPosition, count }));
+  }, [permissionRequests, employeesMap, jobPositionsMap]);
+  const permissionStats = useMemo(() => {
+    const pendiente = permissionRequests.filter((p) => p.status === "pendiente").length;
+    const aprobado = permissionRequests.filter((p) => p.status === "aprobado").length;
+    const rechazado = permissionRequests.filter((p) => p.status === "rechazado").length;
+    return { pendiente, aprobado, rechazado };
+  }, [permissionRequests]);
   const contractServicesByContract = useMemo(() => {
     const map = new Map<string, ClientContractService[]>();
     for (const row of contractServices) {
@@ -484,6 +512,42 @@ const Reports = () => {
     );
   };
 
+  const exportPermissionRequests = () => {
+    const rows = permissionRequests.map((r) => {
+      const employee = employeesMap.get(r.employee_id);
+      const type = permissionTypesMap.get(r.permission_type_id);
+      return {
+        empleado: employee?.full_name ?? "—",
+        cargo: employee?.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—",
+        tipo_permiso: type?.name ?? "—",
+        de_ley: type?.is_legal ? "Sí" : "No",
+        fecha_inicio: r.start_date,
+        fecha_fin: r.end_date ?? "",
+        horas: r.hours_requested ?? "",
+        estado: PERMISSION_REQUEST_STATUS_LABELS[r.status],
+        aprobado_por: r.approver_signed_by_name ?? "",
+        fecha_aprobacion: r.approved_at ? new Date(r.approved_at).toLocaleDateString("es-CO") : "",
+      };
+    });
+    exportToExcel(
+      "Permisos",
+      [
+        { header: "Empleado", key: "empleado", width: 26 },
+        { header: "Cargo", key: "cargo", width: 20 },
+        { header: "Tipo de permiso", key: "tipo_permiso", width: 22 },
+        { header: "De ley", key: "de_ley", width: 10 },
+        { header: "Fecha inicio", key: "fecha_inicio", width: 14 },
+        { header: "Fecha fin", key: "fecha_fin", width: 14 },
+        { header: "Horas", key: "horas", width: 10 },
+        { header: "Estado", key: "estado", width: 14 },
+        { header: "Aprobado por", key: "aprobado_por", width: 22 },
+        { header: "Fecha aprobación", key: "fecha_aprobacion", width: 16 },
+      ],
+      rows,
+      "permisos-por-cargo-empleado"
+    );
+  };
+
   // ============ Bulk PDF export handlers (matricial, grouped) ============
 
   const handlePrintAllContracts = async () => {
@@ -712,6 +776,57 @@ const Reports = () => {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">Permisos</CardTitle>
+          <CardDescription>Estado de las solicitudes de permiso y distribución por cargo</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
+              <Clock className="h-8 w-8 text-warning" />
+              <div>
+                <p className="text-xs text-muted-foreground">Pendientes</p>
+                <p className="font-display text-2xl font-semibold text-warning">{permissionStats.pendiente}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
+              <CheckCircle2 className="h-8 w-8 text-success" />
+              <div>
+                <p className="text-xs text-muted-foreground">Aprobados</p>
+                <p className="font-display text-2xl font-semibold text-success">{permissionStats.aprobado}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+              <AlertTriangle className="h-8 w-8 text-destructive" />
+              <div>
+                <p className="text-xs text-muted-foreground">Rechazados</p>
+                <p className="font-display text-2xl font-semibold text-destructive">{permissionStats.rechazado}</p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-medium text-foreground">Permisos por cargo</p>
+            {permissionsByJobPosition.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">No hay solicitudes de permiso registradas.</p>
+            ) : (
+              <ChartContainer
+                config={{ count: { label: "Permisos", color: "hsl(var(--primary))" } }}
+                className="h-72 w-full"
+              >
+                <BarChart data={permissionsByJobPosition} layout="vertical" margin={{ left: 16 }}>
+                  <CartesianGrid horizontal={false} stroke="hsl(var(--border))" />
+                  <XAxis type="number" allowDecimals={false} />
+                  <YAxis type="category" dataKey="jobPosition" width={140} tick={{ fontSize: 12 }} />
+                  <Tooltip content={<ChartTooltipContent />} />
+                  <Bar dataKey="count" fill="var(--color-count)" radius={4} />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">Resumen de plantilla</CardTitle>
           <CardDescription>Empleados registrados en el sistema</CardDescription>
         </CardHeader>
@@ -782,6 +897,10 @@ const Reports = () => {
             <Button variant="outline" className="justify-start" onClick={exportClientPerception}>
               <Download className="h-4 w-4" />
               Percepción de clientes
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={exportPermissionRequests}>
+              <Download className="h-4 w-4" />
+              Permisos por cargo, fecha y empleado
             </Button>
           </div>
         </CardContent>

@@ -82,6 +82,10 @@ export type QuoteStatus = Quote["status"];
 export type QuoteService = Tables<"quote_services">;
 export type QuoteAddon = Tables<"quote_addons">;
 
+export type PermissionType = Tables<"permission_types">;
+export type PermissionRequest = Tables<"permission_requests">;
+export type PermissionRequestStatus = PermissionRequest["status"];
+
 export type EducationLevel =
   | "ninguno"
   | "bachiller"
@@ -204,6 +208,12 @@ export const QUOTE_STATUS_LABELS: Record<string, string> = {
   convertida: "Convertida en contrato",
 };
 
+export const PERMISSION_REQUEST_STATUS_LABELS: Record<PermissionRequestStatus, string> = {
+  pendiente: "Pendiente",
+  aprobado: "Aprobado",
+  rechazado: "Rechazado",
+};
+
 export const EDUCATION_LEVEL_LABELS: Record<EducationLevel, string> = {
   ninguno: "Ninguno",
   bachiller: "Bachiller",
@@ -265,6 +275,7 @@ export const CAN_MANAGE_JOB_POSITIONS: AppRole[] = ["admin", "coordinador_rrhh"]
 export const CAN_MANAGE_SERVICE_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_SERVICE_COSTING: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_QUOTES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_PERMISSION_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 
 export const UNIFORM_PERIODS = [

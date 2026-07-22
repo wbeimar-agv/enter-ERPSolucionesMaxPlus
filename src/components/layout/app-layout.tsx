@@ -19,6 +19,7 @@ import {
   ChevronRight,
   FileSpreadsheet,
   HeartHandshake,
+  ClipboardSignature,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -136,6 +137,13 @@ const NAV_ENTRIES: NavEntry[] = [
         to: "/memorandos",
         label: "Memorandos",
         icon: ScrollText,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        to: "/permisos",
+        label: "Permisos",
+        icon: ClipboardSignature,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
       },
     ],

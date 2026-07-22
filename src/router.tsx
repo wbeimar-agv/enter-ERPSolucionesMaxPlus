@@ -16,6 +16,7 @@ import Assignments from "./pages/Assignments";
 import Payroll from "./pages/Payroll";
 import UniformDeliveries from "./pages/UniformDeliveries";
 import Memos from "./pages/Memos";
+import PermissionRequests from "./pages/PermissionRequests";
 import MasterData from "./pages/MasterData";
 import Reports from "./pages/Reports";
 import Interviews from "./pages/Interviews";
@@ -162,6 +163,18 @@ export const routers = [
             moduleKey="personal"
           >
             <Memos />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "permisos",
+        name: "permission-requests",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="personal"
+          >
+            <PermissionRequests />
           </RoleGuard>
         ),
       },

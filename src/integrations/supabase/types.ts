@@ -5559,6 +5559,173 @@ export type Database = {
           },
         ]
       }
+      permission_requests: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          approver_job_position_id: string | null
+          approver_signature_data: string | null
+          approver_signed_by_name: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          employee_id: string
+          employee_signature_data: string | null
+          employee_signed_at: string | null
+          employee_signed_by_name: string | null
+          end_date: string | null
+          hours_requested: number | null
+          id: string
+          payroll_event_id: string | null
+          permission_type_id: string
+          reason: string | null
+          rejection_reason: string | null
+          start_date: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approver_job_position_id?: string | null
+          approver_signature_data?: string | null
+          approver_signed_by_name?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id: string
+          employee_signature_data?: string | null
+          employee_signed_at?: string | null
+          employee_signed_by_name?: string | null
+          end_date?: string | null
+          hours_requested?: number | null
+          id?: string
+          payroll_event_id?: string | null
+          permission_type_id: string
+          reason?: string | null
+          rejection_reason?: string | null
+          start_date: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approver_job_position_id?: string | null
+          approver_signature_data?: string | null
+          approver_signed_by_name?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id?: string
+          employee_signature_data?: string | null
+          employee_signed_at?: string | null
+          employee_signed_by_name?: string | null
+          end_date?: string | null
+          hours_requested?: number | null
+          id?: string
+          payroll_event_id?: string | null
+          permission_type_id?: string
+          reason?: string | null
+          rejection_reason?: string | null
+          start_date?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "permission_requests_approved_by_fkey"
+            columns: ["approved_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "permission_requests_approver_job_position_id_fkey"
+            columns: ["approver_job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "permission_requests_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "permission_requests_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "permission_requests_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "permission_requests_payroll_event_id_fkey"
+            columns: ["payroll_event_id"]
+            referencedRelation: "payroll_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "permission_requests_permission_type_id_fkey"
+            columns: ["permission_type_id"]
+            referencedRelation: "permission_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      permission_types: {
+        Row: {
+          approving_job_position_id: string | null
+          causes_payroll_deduction: boolean
+          company_id: string
+          created_at: string
+          deduction_hours: number | null
+          id: string
+          is_legal: boolean
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          approving_job_position_id?: string | null
+          causes_payroll_deduction?: boolean
+          company_id?: string
+          created_at?: string
+          deduction_hours?: number | null
+          id?: string
+          is_legal?: boolean
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          approving_job_position_id?: string | null
+          causes_payroll_deduction?: boolean
+          company_id?: string
+          created_at?: string
+          deduction_hours?: number | null
+          id?: string
+          is_legal?: boolean
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "permission_types_approving_job_position_id_fkey"
+            columns: ["approving_job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "permission_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           access_profile_id: string | null

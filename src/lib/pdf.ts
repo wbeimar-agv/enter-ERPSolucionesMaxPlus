@@ -11,6 +11,7 @@ import {
   INTERVIEW_STATUS_LABELS,
   EDUCATION_LEVEL_LABELS,
   QUOTE_STATUS_LABELS,
+  PERMISSION_REQUEST_STATUS_LABELS,
   type Assignment,
   type Client,
   type ClientContract,
@@ -24,6 +25,8 @@ import {
   type EducationLevel,
   type Memo,
   type PayrollEvent,
+  type PermissionRequest,
+  type PermissionType,
   type Quote,
   type UniformDelivery,
 } from "@/lib/types";
@@ -186,7 +189,7 @@ function addSectionTitle(doc: jsPDF, text: string, y: number, colors: DocColors)
   return y + 5;
 }
 
-/** Draws the two contract signature blocks (company legal rep + counterpart) side by side. */
+/** Draws two signature blocks side by side (left = rep/first signer, right = counterpart/second signer). */
 function drawContractSignatures(
   doc: jsPDF,
   y: number,
@@ -197,14 +200,15 @@ function drawContractSignatures(
   counterpartSignature: string | null,
   counterpartName: string | null,
   counterpartSignedAt: string | null,
-  colors: DocColors
+  colors: DocColors,
+  repLabel = "Representante legal de la empresa:"
 ) {
   y = addSectionTitle(doc, "Firmas", y, colors);
   const colWidth = 85;
   const boxHeight = 32;
 
   doc.setFontSize(9);
-  doc.text("Representante legal de la empresa:", 14, y);
+  doc.text(repLabel, 14, y);
   doc.setDrawColor(200, 200, 200);
   doc.rect(14, y + 3, colWidth, boxHeight);
   if (repSignature) {
@@ -1482,4 +1486,82 @@ export async function generateQuotePdf(
   const doc = await buildQuotePdf(quote, client, serviceLines, addonNames, company);
   saveDoc(doc, `cotizacion-${client.name.replace(/\s+/g, "_")}.pdf`);
 }
+
+/** Generates a PDF for a permission request, with employee + approver signatures side by side. */
+export async function generatePermissionRequestPdf(
+  request: PermissionRequest,
+  employee: Employee,
+  permissionType: PermissionType,
+  approvingJobPositionName: string | null,
+  jobPositionName: string | null,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Solicitud de Permiso", employee.full_name, colors, company, logo);
+
+  y = addSectionTitle(doc, "Datos del empleado", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Empleado", employee.full_name],
+      ["Documento", employee.document_id],
+      ["Cargo", jobPositionName ?? "—"],
+      ["Tipo de permiso", permissionType.name],
+      ["De ley", permissionType.is_legal ? "Sí" : "No"],
+      [
+        "Vigencia",
+        `${request.start_date}${request.end_date ? ` → ${request.end_date}` : ""}`,
+      ],
+      ["Horas solicitadas", request.hours_requested != null ? String(request.hours_requested) : "—"],
+      [
+        "Deducción de nómina",
+        permissionType.causes_payroll_deduction ? `Sí (${permissionType.deduction_hours ?? 0} h)` : "No",
+      ],
+      ["Cargo que autoriza", approvingJobPositionName ?? "—"],
+      ["Estado", PERMISSION_REQUEST_STATUS_LABELS[request.status]],
+    ],
+    colors
+  );
+
+  y += 8;
+  if (request.reason) {
+    y = addSectionTitle(doc, "Motivo / justificación", y, colors);
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(request.reason, 180);
+    doc.text(lines, 14, y);
+    y += lines.length * 4.5 + 8;
+  }
+
+  if (request.status === "rechazado" && request.rejection_reason) {
+    y = addSectionTitle(doc, "Motivo de rechazo", y, colors);
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(request.rejection_reason, 180);
+    doc.text(lines, 14, y);
+    y += lines.length * 4.5 + 8;
+  }
+
+  y = ensureSpace(doc, y, 60);
+  drawContractSignatures(
+    doc,
+    y,
+    "Aprobador",
+    request.employee_signature_data,
+    request.employee_signed_by_name,
+    request.employee_signed_at,
+    request.approver_signature_data,
+    request.approver_signed_by_name
+      ? `${request.approver_signed_by_name}${approvingJobPositionName ? ` (${approvingJobPositionName})` : ""}`
+      : null,
+    request.approved_at,
+    colors,
+    "Firma del empleado:"
+  );
+
+  addFooter(doc, company);
+  saveDoc(doc, `permiso-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
 

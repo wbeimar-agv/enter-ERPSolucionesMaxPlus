@@ -7,6 +7,7 @@ import { ContractTypesPanel } from "@/components/master-data/contract-types-pane
 import { InterviewQuestionsPanel } from "@/components/master-data/interview-questions-panel";
 import { InterviewTypesPanel } from "@/components/master-data/interview-types-panel";
 import { LoyaltyTypesPanel } from "@/components/master-data/loyalty-types-panel";
+import { PermissionTypesPanel } from "@/components/master-data/permission-types-panel";
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
@@ -42,6 +43,7 @@ const MasterData = () => {
               <TabsTrigger value="tarifas">Tarifas laborales</TabsTrigger>
               <TabsTrigger value="entrevistas">Preguntas de entrevista</TabsTrigger>
               <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
+              <TabsTrigger value="permisos">Permisos</TabsTrigger>
               <TabsTrigger value="perfiles-acceso">Perfiles de acceso</TabsTrigger>
               <TabsTrigger value="roles">Roles</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
@@ -260,6 +262,10 @@ const MasterData = () => {
 
             <TabsContent value="fidelizacion" className="pt-4">
               <LoyaltyTypesPanel />
+            </TabsContent>
+
+            <TabsContent value="permisos" className="pt-4">
+              <PermissionTypesPanel />
             </TabsContent>
 
             <TabsContent value="perfiles-acceso" className="pt-4">

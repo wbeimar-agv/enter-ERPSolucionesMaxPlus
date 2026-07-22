@@ -5,7 +5,21 @@ import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Users, Building2, CalendarClock, ClipboardList, Loader2, HeartHandshake, AlertTriangle, Clock } from "lucide-react";
+import { ReminderCard, type ReminderBlock } from "@/components/dashboard/reminder-card";
+import {
+  Users,
+  Building2,
+  CalendarClock,
+  ClipboardList,
+  Loader2,
+  HeartHandshake,
+  AlertTriangle,
+  Clock,
+  FileSpreadsheet,
+  Shirt,
+  ScrollText,
+  ClipboardSignature,
+} from "lucide-react";
 import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
@@ -14,6 +28,11 @@ import {
   type Assignment,
   type Client,
   type ClientLoyaltyPlan,
+  type ClientContract,
+  type Quote,
+  type InventoryItem,
+  type Memo,
+  type PermissionRequest,
 } from "@/lib/types";
 
 interface Stats {
@@ -39,6 +58,12 @@ const Dashboard = () => {
   const [clientsMap, setClientsMap] = useState<Map<string, Client>>(new Map());
   const [loyaltyPlans, setLoyaltyPlans] = useState<ClientLoyaltyPlan[]>([]);
   const [loyaltyClientsMap, setLoyaltyClientsMap] = useState<Map<string, string>>(new Map());
+  const [contracts, setContracts] = useState<ClientContract[]>([]);
+  const [pendingPayrollEvents, setPendingPayrollEvents] = useState<PayrollEvent[]>([]);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [lowStockItems, setLowStockItems] = useState<InventoryItem[]>([]);
+  const [pendingMemos, setPendingMemos] = useState<Memo[]>([]);
+  const [permissionRequests, setPermissionRequests] = useState<PermissionRequest[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -62,12 +87,30 @@ const Dashboard = () => {
         setMyEvents(eventsRes.data ?? []);
         setClientsMap(new Map((clientsRes.data ?? []).map((c) => [c.id, c])));
       } else {
-        const [employeesRes, clientsRes, assignmentsRes, payrollRes, loyaltyRes] = await Promise.all([
+        const [
+          employeesRes,
+          clientsRes,
+          assignmentsRes,
+          payrollRes,
+          loyaltyRes,
+          contractsRes,
+          pendingPayrollRes,
+          quotesRes,
+          inventoryRes,
+          memosRes,
+          permissionsRes,
+        ] = await Promise.all([
           supabase.from("employees").select("id", { count: "exact", head: true }).eq("status", "activo"),
           supabase.from("clients").select("id", { count: "exact", head: true }).eq("status", "activo"),
           supabase.from("assignments").select("id", { count: "exact", head: true }).eq("status", "activa"),
           supabase.from("payroll_events").select("id", { count: "exact", head: true }).eq("status", "pendiente"),
           supabase.from("client_loyalty_plans").select("*").neq("status", "completado").order("due_date"),
+          supabase.from("client_contracts").select("*").neq("status", "terminado"),
+          supabase.from("payroll_events").select("*").eq("status", "pendiente"),
+          supabase.from("quotes").select("*").in("status", ["borrador", "enviada", "aprobada"]),
+          supabase.from("inventory_items").select("*").eq("status", "activo"),
+          supabase.from("memos").select("*").eq("status", "enviado"),
+          supabase.from("permission_requests").select("*"),
         ]);
         setStats({
           activeEmployees: employeesRes.count ?? 0,
@@ -84,6 +127,14 @@ const Dashboard = () => {
         } else {
           setLoyaltyClientsMap(new Map());
         }
+        setContracts(contractsRes.data ?? []);
+        setPendingPayrollEvents(pendingPayrollRes.data ?? []);
+        setQuotes(quotesRes.data ?? []);
+        setLowStockItems(
+          (inventoryRes.data ?? []).filter((i) => i.min_stock != null && i.stock_quantity <= i.min_stock)
+        );
+        setPendingMemos(memosRes.data ?? []);
+        setPermissionRequests(permissionsRes.data ?? []);
       }
       setLoading(false);
     };
@@ -176,10 +227,69 @@ const Dashboard = () => {
 
   const today = new Date().toISOString().slice(0, 10);
   const in7Days = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const in15Days = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  // Loyalty / client care
   const overduePlans = loyaltyPlans.filter((p) => p.due_date < today);
   const dueSoonPlans = loyaltyPlans.filter((p) => p.due_date >= today && p.due_date <= in7Days);
   const pendingSurveys = loyaltyPlans.filter((p) => p.survey_sent_at && !p.survey_completed_at);
   const highlightedPlans = [...overduePlans, ...dueSoonPlans].slice(0, 5);
+
+  // Contracts
+  const overdueContracts = contracts.filter((c) => c.end_date != null && c.end_date < today);
+  const dueSoonContracts = contracts.filter(
+    (c) => c.end_date != null && c.end_date >= today && c.end_date <= in15Days
+  );
+
+  // Payroll events by type
+  const payrollByType: Record<string, number> = {};
+  for (const e of pendingPayrollEvents) {
+    payrollByType[e.type] = (payrollByType[e.type] ?? 0) + 1;
+  }
+
+  // Quotes
+  const draftOrSentQuotes = quotes.filter((q) => q.status === "borrador" || q.status === "enviada");
+  const approvedNotConvertedQuotes = quotes.filter((q) => q.status === "aprobada" && !q.contract_id);
+
+  // Memos
+  const pendingMemosCount = pendingMemos.length;
+
+  // Permissions
+  const pendingPermissions = permissionRequests.filter((p) => p.status === "pendiente");
+  const approvedPermissions = permissionRequests.filter((p) => p.status === "aprobado");
+  const rejectedPermissions = permissionRequests.filter((p) => p.status === "rechazado");
+
+  const contractsBlocks: ReminderBlock[] = [
+    { label: "Vencidos", value: overdueContracts.length, variant: "destructive" },
+    { label: "Por vencer (15 días)", value: dueSoonContracts.length, variant: "warning" },
+    { label: "Vigentes", value: contracts.length - overdueContracts.length - dueSoonContracts.length, variant: "success" },
+  ];
+
+  const payrollBlocks: ReminderBlock[] = [
+    { label: "Pendientes de revisión", value: pendingPayrollEvents.length, variant: "warning" },
+    { label: "Permisos", value: (payrollByType["permiso_remunerado"] ?? 0) + (payrollByType["permiso_no_remunerado"] ?? 0), variant: "neutral" },
+    { label: "Incapacidades", value: payrollByType["incapacidad"] ?? 0, variant: "neutral" },
+  ];
+
+  const quotesBlocks: ReminderBlock[] = [
+    { label: "En seguimiento (borrador/enviada)", value: draftOrSentQuotes.length, variant: "warning" },
+    { label: "Aprobadas sin contrato", value: approvedNotConvertedQuotes.length, variant: "destructive" },
+    { label: "Total activas", value: quotes.length, variant: "neutral" },
+  ];
+
+  const inventoryBlocks: ReminderBlock[] = [
+    { label: "Ítems con stock bajo", value: lowStockItems.length, variant: lowStockItems.length > 0 ? "destructive" : "success" },
+  ];
+
+  const memosBlocks: ReminderBlock[] = [
+    { label: "Pendientes de firma", value: pendingMemosCount, variant: pendingMemosCount > 0 ? "warning" : "success" },
+  ];
+
+  const permissionsBlocks: ReminderBlock[] = [
+    { label: "Pendientes", value: pendingPermissions.length, variant: "warning" },
+    { label: "Aprobados", value: approvedPermissions.length, variant: "success" },
+    { label: "Rechazados", value: rejectedPermissions.length, variant: "destructive" },
+  ];
 
   return (
     <div className="space-y-6">
@@ -261,6 +371,54 @@ const Dashboard = () => {
           )}
         </CardContent>
       </Card>
+
+      <div>
+        <h2 className="mb-3 font-display text-lg font-semibold text-foreground">Otros recordatorios</h2>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <ReminderCard
+            title="Contratos por vencer"
+            description="Vigencia de contratos con clientes"
+            icon={FileSpreadsheet}
+            blocks={contractsBlocks}
+            viewAllPath="/clientes"
+          />
+          <ReminderCard
+            title="Novedades de nómina"
+            description="Ausentismos, permisos e incapacidades"
+            icon={ClipboardList}
+            blocks={payrollBlocks}
+            viewAllPath="/novedades"
+          />
+          <ReminderCard
+            title="Cotizaciones en seguimiento"
+            description="Cotizaciones pendientes de respuesta o conversión"
+            icon={FileSpreadsheet}
+            blocks={quotesBlocks}
+            viewAllPath="/cotizaciones"
+          />
+          <ReminderCard
+            title="Dotación — inventario"
+            description="Ítems con stock por debajo del mínimo"
+            icon={Shirt}
+            blocks={inventoryBlocks}
+            viewAllPath="/dotacion"
+          />
+          <ReminderCard
+            title="Memorandos"
+            description="Llamados de atención pendientes de firma"
+            icon={ScrollText}
+            blocks={memosBlocks}
+            viewAllPath="/memorandos"
+          />
+          <ReminderCard
+            title="Permisos"
+            description="Solicitudes de permiso del personal"
+            icon={ClipboardSignature}
+            blocks={permissionsBlocks}
+            viewAllPath="/permisos"
+          />
+        </div>
+      </div>
     </div>
   );
 };
