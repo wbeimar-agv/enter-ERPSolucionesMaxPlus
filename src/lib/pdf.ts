@@ -624,12 +624,14 @@ export interface EmployeeFullRecordInput {
   deliveries: UniformDelivery[];
   memos: Memo[];
   contracts: EmployeeContract[];
+  interviews?: Interview[];
   clientsMap: Map<string, Client>;
   epsMap: Map<string, string>;
   arlMap: Map<string, string>;
   pensionMap: Map<string, string>;
   severanceMap: Map<string, string>;
   wellnessMap: Map<string, string>;
+  approvedByMap?: Map<string, string>;
   company?: CompanyProfile | null;
 }
 
@@ -646,12 +648,14 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
     deliveries,
     memos,
     contracts,
+    interviews = [],
     clientsMap,
     epsMap,
     arlMap,
     pensionMap,
     severanceMap,
     wellnessMap,
+    approvedByMap,
     company,
   } = input;
 
@@ -864,6 +868,30 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
       }
       y += 4;
     }
+  }
+
+  // ---------- Proceso de selección (entrevistas) ----------
+  if (interviews.length > 0) {
+    y = ensureSpace(doc, y + 4, 30);
+    y = addSectionTitle(doc, `Proceso de selección (${interviews.length})`, y, colors);
+    autoTable(doc, {
+      startY: y,
+      head: [["Fecha", "Puntaje", "Estado", "Aprobada por"]],
+      body: interviews.map((i) => [
+        i.interview_date,
+        `${i.total_score} / ${i.max_possible_score}`,
+        INTERVIEW_STATUS_LABELS[i.status],
+        i.approved_at
+          ? `${i.approved_by ? approvedByMap?.get(i.approved_by) ?? "—" : "—"} (${new Date(
+              i.approved_at
+            ).toLocaleDateString("es-CO")})`
+          : "Sin aprobar",
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
   }
 }
 

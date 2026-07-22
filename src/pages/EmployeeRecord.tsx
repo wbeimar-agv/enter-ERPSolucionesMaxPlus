@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
+import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { generateEmployeeFullRecordPdf } from "@/lib/pdf";
 import {
   ArrowLeft,
@@ -29,12 +30,15 @@ import {
   Plus,
   PenLine,
   CheckCircle2,
+  Pencil,
 } from "lucide-react";
 import {
   CAN_MANAGE_EMPLOYEE_CONTRACTS,
+  CAN_MANAGE_EMPLOYEES,
   CONTRACT_STATUS_LABELS,
   DAYS_OF_WEEK,
   DELIVERY_STATUS_LABELS,
+  INTERVIEW_STATUS_LABELS,
   MEMO_STATUS_LABELS,
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
@@ -45,9 +49,11 @@ import {
   type Employee,
   type EmployeeContract,
   type EpsProvider,
+  type Interview,
   type Memo,
   type PayrollEvent,
   type PensionFund,
+  type Profile,
   type SeveranceFund,
   type UniformDelivery,
   type WellnessFund,
@@ -68,6 +74,8 @@ const EmployeeRecord = () => {
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [memos, setMemos] = useState<Memo[]>([]);
   const [contracts, setContracts] = useState<EmployeeContract[]>([]);
+  const [interviews, setInterviews] = useState<Interview[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
   const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
   const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
@@ -75,9 +83,11 @@ const EmployeeRecord = () => {
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [contractFormOpen, setContractFormOpen] = useState(false);
   const [editingContract, setEditingContract] = useState<EmployeeContract | null>(null);
+  const [editFormOpen, setEditFormOpen] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
   const canManageContracts = profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false;
+  const canEditEmployee = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const epsMap = useMemo(() => new Map(epsOptions.map((o) => [o.id, o.name])), [epsOptions]);
@@ -85,6 +95,7 @@ const EmployeeRecord = () => {
   const pensionMap = useMemo(() => new Map(pensionOptions.map((o) => [o.id, o.name])), [pensionOptions]);
   const severanceMap = useMemo(() => new Map(severanceOptions.map((o) => [o.id, o.name])), [severanceOptions]);
   const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
+  const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
 
   const load = async () => {
     if (!id) return;
@@ -97,6 +108,8 @@ const EmployeeRecord = () => {
       deliveriesRes,
       memosRes,
       contractsRes,
+      interviewsRes,
+      profilesRes,
       epsRes,
       arlRes,
       pensionRes,
@@ -110,6 +123,8 @@ const EmployeeRecord = () => {
       supabase.from("uniform_deliveries").select("*").eq("employee_id", id).order("scheduled_date", { ascending: false }),
       supabase.from("memos").select("*").eq("employee_id", id).order("issued_at", { ascending: false }),
       supabase.from("employee_contracts").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
+      supabase.from("interviews").select("*").eq("employee_id", id).order("interview_date", { ascending: false }),
+      supabase.from("profiles").select("*"),
       supabase.from("eps_providers").select("*"),
       supabase.from("arl_providers").select("*"),
       supabase.from("pension_funds").select("*"),
@@ -127,6 +142,8 @@ const EmployeeRecord = () => {
     setDeliveries(deliveriesRes.data ?? []);
     setMemos(memosRes.data ?? []);
     setContracts(contractsRes.data ?? []);
+    setInterviews(interviewsRes.data ?? []);
+    setProfiles(profilesRes.data ?? []);
     setEpsOptions(epsRes.data ?? []);
     setArlOptions(arlRes.data ?? []);
     setPensionOptions(pensionRes.data ?? []);
@@ -151,12 +168,14 @@ const EmployeeRecord = () => {
         deliveries,
         memos,
         contracts,
+        interviews,
         clientsMap,
         epsMap,
         arlMap,
         pensionMap,
         severanceMap,
         wellnessMap,
+        approvedByMap: profilesMap,
         company: companyProfile,
       });
     } finally {
@@ -187,10 +206,18 @@ const EmployeeRecord = () => {
           <ArrowLeft className="h-4 w-4" />
           Volver a empleados
         </Button>
-        <Button size="sm" variant="outline" onClick={handleDownloadRecord} disabled={generatingPdf}>
-          {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-          Descargar hoja de vida (PDF)
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={handleDownloadRecord} disabled={generatingPdf}>
+            {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Descargar hoja de vida (PDF)
+          </Button>
+          {canEditEmployee && (
+            <Button size="sm" variant="outline" onClick={() => setEditFormOpen(true)}>
+              <Pencil className="h-4 w-4" />
+              Editar datos
+            </Button>
+          )}
+        </div>
       </div>
 
       <Card>
@@ -230,6 +257,7 @@ const EmployeeRecord = () => {
               <TabsTrigger value="uniforms">Dotación</TabsTrigger>
               <TabsTrigger value="memos">Memorandos</TabsTrigger>
               <TabsTrigger value="contracts">Contratos</TabsTrigger>
+              <TabsTrigger value="interviews">Entrevistas</TabsTrigger>
             </TabsList>
 
             <TabsContent value="assignments" className="pt-4">
@@ -440,6 +468,49 @@ const EmployeeRecord = () => {
                 </Table>
               )}
             </TabsContent>
+
+            <TabsContent value="interviews" className="pt-4">
+              {interviews.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin entrevistas registradas.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Fecha</TableHead>
+                      <TableHead>Puntaje</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead>Aprobación</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {interviews.map((i) => (
+                      <TableRow
+                        key={i.id}
+                        className="cursor-pointer"
+                        onClick={() => navigate(`/entrevistas/${i.id}`)}
+                      >
+                        <TableCell className="font-medium">{i.interview_date}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {i.total_score} / {i.max_possible_score}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={i.status === "completada" ? "success" : "warning"}>
+                            {INTERVIEW_STATUS_LABELS[i.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {i.approved_at
+                            ? `${i.approved_by ? profilesMap.get(i.approved_by) ?? "—" : "—"} · ${new Date(
+                                i.approved_at
+                              ).toLocaleDateString("es-CO")}`
+                            : "Sin aprobar"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
           </Tabs>
         </CardContent>
       </Card>
@@ -449,6 +520,13 @@ const EmployeeRecord = () => {
         onOpenChange={setContractFormOpen}
         employee={employee}
         contract={editingContract}
+        onSaved={load}
+      />
+
+      <EmployeeFormDialog
+        open={editFormOpen}
+        onOpenChange={setEditFormOpen}
+        employee={employee}
         onSaved={load}
       />
     </div>

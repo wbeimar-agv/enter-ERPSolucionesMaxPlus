@@ -1,0 +1,3 @@
+alter table public.interviews
+  add column approved_by uuid references public.profiles(id) on delete set null,
+  add column approved_at timestamptz;

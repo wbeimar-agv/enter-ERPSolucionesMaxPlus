@@ -4548,6 +4548,8 @@ export type Database = {
       }
       interviews: {
         Row: {
+          approved_at: string | null
+          approved_by: string | null
           candidate_document: string | null
           candidate_name: string
           candidate_phone: string | null
@@ -4572,6 +4574,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
           candidate_document?: string | null
           candidate_name: string
           candidate_phone?: string | null
@@ -4596,6 +4600,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          approved_at?: string | null
+          approved_by?: string | null
           candidate_document?: string | null
           candidate_name?: string
           candidate_phone?: string | null
@@ -4620,6 +4626,12 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "interviews_approved_by_fkey"
+            columns: ["approved_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "interviews_company_id_fkey"
             columns: ["company_id"]

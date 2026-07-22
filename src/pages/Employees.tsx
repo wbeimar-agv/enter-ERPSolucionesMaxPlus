@@ -57,6 +57,7 @@ import {
   type EmployeeContract,
   type EmployeeSpecialty,
   type EpsProvider,
+  type Interview,
   type Memo,
   type PayrollEvent,
   type PensionFund,
@@ -130,13 +131,14 @@ const Employees = () => {
     if (filtered.length === 0) return;
     setPrintingAll(true);
     try {
-      const [clientsRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes] = await Promise.all([
+      const [clientsRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes, profilesRes] = await Promise.all([
         supabase.from("clients").select("*"),
         supabase.from("eps_providers").select("*"),
         supabase.from("arl_providers").select("*"),
         supabase.from("pension_funds").select("*"),
         supabase.from("severance_funds").select("*"),
         supabase.from("wellness_funds").select("*"),
+        supabase.from("profiles").select("*"),
       ]);
       const clientsMap = new Map((clientsRes.data ?? []).map((c: Client) => [c.id, c]));
       const epsMap = new Map((epsRes.data ?? []).map((o: EpsProvider) => [o.id, o.name]));
@@ -144,15 +146,19 @@ const Employees = () => {
       const pensionMap = new Map((pensionRes.data ?? []).map((o: PensionFund) => [o.id, o.name]));
       const severanceMap = new Map((severanceRes.data ?? []).map((o: SeveranceFund) => [o.id, o.name]));
       const wellnessMap = new Map((wellnessRes.data ?? []).map((o: WellnessFund) => [o.id, o.name]));
+      const approvedByMap = new Map(
+        (profilesRes.data ?? []).map((p: { id: string; full_name: string }) => [p.id, p.full_name])
+      );
 
       const inputs: EmployeeFullRecordInput[] = [];
       for (const emp of filtered) {
-        const [assignmentsRes, payrollRes, deliveriesRes, memosRes, contractsRes] = await Promise.all([
+        const [assignmentsRes, payrollRes, deliveriesRes, memosRes, contractsRes, interviewsRes] = await Promise.all([
           supabase.from("assignments").select("*").eq("employee_id", emp.id),
           supabase.from("payroll_events").select("*").eq("employee_id", emp.id),
           supabase.from("uniform_deliveries").select("*").eq("employee_id", emp.id),
           supabase.from("memos").select("*").eq("employee_id", emp.id),
           supabase.from("employee_contracts").select("*").eq("employee_id", emp.id),
+          supabase.from("interviews").select("*").eq("employee_id", emp.id),
         ]);
         inputs.push({
           employee: emp,
@@ -161,12 +167,14 @@ const Employees = () => {
           deliveries: (deliveriesRes.data ?? []) as UniformDelivery[],
           memos: (memosRes.data ?? []) as Memo[],
           contracts: (contractsRes.data ?? []) as EmployeeContract[],
+          interviews: (interviewsRes.data ?? []) as Interview[],
           clientsMap,
           epsMap,
           arlMap,
           pensionMap,
           severanceMap,
           wellnessMap,
+          approvedByMap,
           company: companyProfile,
         });
       }

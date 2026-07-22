@@ -7,6 +7,8 @@ import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -31,6 +33,7 @@ import {
   Clock,
   Wallet,
   MapPin,
+  UserCheck,
 } from "lucide-react";
 import {
   CAN_MANAGE_INTERVIEWS,
@@ -45,6 +48,7 @@ import {
   type Department,
   type City,
   type Neighborhood,
+  type Profile,
 } from "@/lib/types";
 
 const InterviewDetail = () => {
@@ -61,8 +65,12 @@ const InterviewDetail = () => {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [cities, setCities] = useState<City[]>([]);
   const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [completing, setCompleting] = useState(false);
+  const [approving, setApproving] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [savingNotes, setSavingNotes] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
   const answersByQuestion = useMemo(() => new Map(answers.map((a) => [a.question_id, a])), [answers]);
@@ -70,11 +78,12 @@ const InterviewDetail = () => {
   const departmentsMap = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
   const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c.name])), [cities]);
   const neighborhoodsMap = useMemo(() => new Map(neighborhoods.map((n) => [n.id, n.name])), [neighborhoods]);
+  const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
 
   const load = async () => {
     if (!id) return;
     setLoading(true);
-    const [interviewRes, questionsRes, optionsRes, answersRes, jobPositionsRes, departmentsRes, citiesRes, neighborhoodsRes] = await Promise.all([
+    const [interviewRes, questionsRes, optionsRes, answersRes, jobPositionsRes, departmentsRes, citiesRes, neighborhoodsRes, profilesRes] = await Promise.all([
       supabase.from("interviews").select("*").eq("id", id).maybeSingle(),
       supabase.from("interview_questions").select("*").eq("status", "activo").order("sort_order"),
       supabase.from("interview_question_options").select("*").order("sort_order"),
@@ -83,11 +92,13 @@ const InterviewDetail = () => {
       supabase.from("departments").select("*"),
       supabase.from("cities").select("*"),
       supabase.from("neighborhoods").select("*"),
+      supabase.from("profiles").select("*"),
     ]);
     if (interviewRes.error || !interviewRes.data) {
       toast.error("No se pudo cargar la entrevista", { description: interviewRes.error?.message });
     } else {
       setInterview(interviewRes.data);
+      setNotes(interviewRes.data.notes ?? "");
     }
     setQuestions(questionsRes.data ?? []);
     const grouped: Record<string, InterviewQuestionOption[]> = {};
@@ -101,6 +112,7 @@ const InterviewDetail = () => {
     setDepartments(departmentsRes.data ?? []);
     setCities(citiesRes.data ?? []);
     setNeighborhoods(neighborhoodsRes.data ?? []);
+    setProfiles(profilesRes.data ?? []);
     setLoading(false);
   };
 
@@ -136,6 +148,71 @@ const InterviewDetail = () => {
     }
     toast.success("Entrevista marcada como completada");
     load();
+  };
+
+  const handleSaveNotes = async () => {
+    if (!interview) return;
+    setSavingNotes(true);
+    const { error } = await supabase.from("interviews").update({ notes: notes || null }).eq("id", interview.id);
+    setSavingNotes(false);
+    if (error) {
+      toast.error("No se pudieron guardar los comentarios", { description: error.message });
+      return;
+    }
+    toast.success("Comentarios guardados");
+    load();
+  };
+
+  const handleApprove = async () => {
+    if (!interview || !profile) return;
+    setApproving(true);
+    try {
+      let employeeId = interview.employee_id;
+
+      if (!employeeId) {
+        if (!interview.candidate_document) {
+          toast.error("Completa el número de documento del candidato antes de aprobar");
+          return;
+        }
+        const { data: newEmployee, error: employeeError } = await supabase
+          .from("employees")
+          .insert({
+            full_name: interview.candidate_name,
+            document_id: interview.candidate_document,
+            phone: interview.candidate_phone,
+            job_position_id: interview.job_position_id,
+            base_salary: interview.salary_expectation,
+            status: "activo",
+          })
+          .select()
+          .single();
+
+        if (employeeError || !newEmployee) {
+          toast.error("No se pudo crear el empleado", { description: employeeError?.message });
+          return;
+        }
+        employeeId = newEmployee.id;
+      }
+
+      const { error: approveError } = await supabase
+        .from("interviews")
+        .update({ employee_id: employeeId, approved_by: profile.id, approved_at: new Date().toISOString() })
+        .eq("id", interview.id);
+
+      if (approveError) {
+        toast.error("No se pudo registrar la aprobación", { description: approveError.message });
+        return;
+      }
+
+      toast.success("Entrevista aprobada");
+      if (!interview.employee_id) {
+        navigate(`/empleados/${employeeId}`);
+      } else {
+        load();
+      }
+    } finally {
+      setApproving(false);
+    }
   };
 
   const handleDownloadPdf = async () => {
@@ -286,6 +363,62 @@ const InterviewDetail = () => {
                 <Bar dataKey="obtenido" fill="var(--color-obtenido)" radius={4} />
               </BarChart>
             </ChartContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Comentarios del entrevistador</CardTitle>
+          <CardDescription>Observaciones y recomendación general sobre el candidato.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Textarea
+            rows={4}
+            placeholder="Escribe aquí tus comentarios o recomendación..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            disabled={!canManage}
+          />
+          {canManage && (
+            <div className="flex justify-end">
+              <Button size="sm" variant="outline" onClick={handleSaveNotes} disabled={savingNotes}>
+                {savingNotes && <Loader2 className="h-4 w-4 animate-spin" />}
+                Guardar comentarios
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Aprobación</CardTitle>
+          <CardDescription>
+            Al aprobar, el candidato queda registrado como empleado para continuar con el proceso contractual.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {interview.approved_at ? (
+            <div className="flex items-center gap-2">
+              <Badge variant="success">
+                <CheckCircle2 className="mr-1 h-3 w-3" />
+                Aprobada
+              </Badge>
+              <span className="text-sm text-muted-foreground">
+                por {interview.approved_by ? profilesMap.get(interview.approved_by) ?? "—" : "—"} el{" "}
+                {new Date(interview.approved_at).toLocaleString("es-CO")}
+              </span>
+            </div>
+          ) : canManage && interview.status === "completada" ? (
+            <Button onClick={handleApprove} disabled={approving}>
+              {approving ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="h-4 w-4" />}
+              Aprobar entrevista
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Completa todas las preguntas para poder aprobar esta entrevista.
+            </p>
           )}
         </CardContent>
       </Card>
