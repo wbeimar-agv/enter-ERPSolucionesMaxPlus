@@ -40,6 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_INTERVIEWS,
   INTERVIEW_QUESTION_TYPE_LABELS,
   type InterviewQuestion,
@@ -79,6 +80,7 @@ export function InterviewQuestionsPanel() {
   const [submitting, setSubmitting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const interviewTypesMap = new Map(interviewTypes.map((t) => [t.id, t.name]));
 
   const fetchAll = async () => {
@@ -233,7 +235,7 @@ export function InterviewQuestionsPanel() {
               <TableHead>Tipo de pregunta</TableHead>
               <TableHead>Opciones (puntaje)</TableHead>
               <TableHead>Estado</TableHead>
-              {canManage && <TableHead className="w-20" />}
+              {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -257,20 +259,24 @@ export function InterviewQuestionsPanel() {
                     {q.status === "activo" ? "Activo" : "Inactivo"}
                   </Badge>
                 </TableCell>
-                {canManage && (
+                {(canManage || canDelete) && (
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(q)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(q)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      {canManage && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(q)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(q)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 )}

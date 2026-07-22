@@ -20,14 +20,25 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { QuoteFormDialog } from "@/components/clients/quote-form-dialog";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_QUOTES,
   QUOTE_STATUS_LABELS,
   type Client,
   type Quote,
 } from "@/lib/types";
-import { Loader2, Plus, FileSpreadsheet } from "lucide-react";
+import { Loader2, Plus, FileSpreadsheet, Trash2 } from "lucide-react";
 
 const STATUS_BADGE: Record<string, "success" | "warning" | "secondary" | "destructive"> = {
   borrador: "secondary",
@@ -44,8 +55,11 @@ const Quotes = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Quote | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_QUOTES.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
 
   const fetchData = async () => {
@@ -66,6 +80,20 @@ const Quotes = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from("quotes").delete().eq("id", deleteTarget.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar la cotización", { description: error.message });
+    } else {
+      toast.success("Cotización eliminada");
+      fetchData();
+    }
+    setDeleteTarget(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -108,6 +136,7 @@ const Quotes = () => {
                   <TableHead>Fecha emisión</TableHead>
                   <TableHead>Tarifa mensual</TableHead>
                   <TableHead>Estado</TableHead>
+                  {canDelete && <TableHead className="w-10" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -130,6 +159,21 @@ const Quotes = () => {
                         {QUOTE_STATUS_LABELS[q.status] ?? q.status}
                       </Badge>
                     </TableCell>
+                    {canDelete && (
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget(q);
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -139,6 +183,22 @@ const Quotes = () => {
       </Card>
 
       <QuoteFormDialog open={formOpen} onOpenChange={setFormOpen} clients={clients} onSaved={fetchData} />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar cotización?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

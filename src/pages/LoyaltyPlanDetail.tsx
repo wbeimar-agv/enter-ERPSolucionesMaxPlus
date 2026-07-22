@@ -19,6 +19,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { LoyaltyTimeline } from "@/components/loyalty/loyalty-timeline";
@@ -30,8 +40,10 @@ import {
   Briefcase,
   Mail,
   Copy,
+  Trash2,
 } from "lucide-react";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_LOYALTY,
   LOYALTY_PLAN_STATUS_LABELS,
   type Client,
@@ -60,8 +72,11 @@ const LoyaltyPlanDetail = () => {
   const [responsibleJobPosition, setResponsibleJobPosition] = useState<JobPosition | null>(null);
   const [sendingSurvey, setSendingSurvey] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_LOYALTY.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
   const questionsMap = useMemo(() => new Map(questions.map((q) => [q.id, q.question_text])), [questions]);
 
@@ -179,6 +194,20 @@ const LoyaltyPlanDetail = () => {
     toast.success("Enlace de la encuesta copiado");
   };
 
+  const handleDelete = async () => {
+    if (!plan) return;
+    setDeleting(true);
+    const { error } = await supabase.from("client_loyalty_plans").delete().eq("id", plan.id);
+    setDeleting(false);
+    setDeleteConfirmOpen(false);
+    if (error) {
+      toast.error("No se pudo eliminar el plan", { description: error.message });
+      return;
+    }
+    toast.success("Plan de fidelización eliminado");
+    navigate("/fidelizacion");
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -200,10 +229,23 @@ const LoyaltyPlanDetail = () => {
 
   return (
     <div className="space-y-6">
-      <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/fidelizacion")}>
-        <ArrowLeft className="h-4 w-4" />
-        Volver a fidelización
-      </Button>
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/fidelizacion")}>
+          <ArrowLeft className="h-4 w-4" />
+          Volver a fidelización
+        </Button>
+        {canDelete && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            onClick={() => setDeleteConfirmOpen(true)}
+          >
+            <Trash2 className="h-4 w-4" />
+            Eliminar plan
+          </Button>
+        )}
+      </div>
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -322,6 +364,22 @@ const LoyaltyPlanDetail = () => {
           />
         </CardContent>
       </Card>
+
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar plan de fidelización?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

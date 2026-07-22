@@ -20,10 +20,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { MemoTypesPanel } from "@/components/memos/memo-types-panel";
 import { CreateMemoDialog } from "@/components/memos/create-memo-dialog";
 import { SignMemoDialog } from "@/components/memos/sign-memo-dialog";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_MEMOS,
   MEMO_STATUS_LABELS,
   type Employee,
@@ -31,7 +42,7 @@ import {
   type Memo,
   type MemoType,
 } from "@/lib/types";
-import { Loader2, Mail, MessageCircle, PenLine, Plus, ScrollText } from "lucide-react";
+import { Loader2, Mail, MessageCircle, PenLine, Plus, ScrollText, Trash2 } from "lucide-react";
 
 const Memos = () => {
   const { profile } = useAuth();
@@ -42,8 +53,11 @@ const Memos = () => {
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [signTarget, setSignTarget] = useState<Memo | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Memo | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
@@ -70,6 +84,20 @@ const Memos = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from("memos").delete().eq("id", deleteTarget.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar el memorando", { description: error.message });
+    } else {
+      toast.success("Memorando eliminado");
+      fetchData();
+    }
+    setDeleteTarget(null);
+  };
 
   const memoList = (
     <Card className="border-module-border">
@@ -126,17 +154,29 @@ const Memos = () => {
                     </div>
                   </TableCell>
                   <TableCell>
-                    {m.status === "enviado" && (isEmployee || canManage) && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="border-module-border text-module hover:bg-module-soft"
-                        onClick={() => setSignTarget(m)}
-                      >
-                        <PenLine className="h-3.5 w-3.5" />
-                        Firmar
-                      </Button>
-                    )}
+                    <div className="flex gap-1">
+                      {m.status === "enviado" && (isEmployee || canManage) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-module-border text-module hover:bg-module-soft"
+                          onClick={() => setSignTarget(m)}
+                        >
+                          <PenLine className="h-3.5 w-3.5" />
+                          Firmar
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(m)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -208,6 +248,22 @@ const Memos = () => {
         }
         onSigned={fetchData}
       />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar memorando?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

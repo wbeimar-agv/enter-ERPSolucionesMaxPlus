@@ -36,6 +36,7 @@ import { SiteFormDialog } from "@/components/clients/site-form-dialog";
 import { ContractFormDialog } from "@/components/clients/contract-form-dialog";
 import { generateContractPdf } from "@/lib/pdf";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_CLIENTS,
   CONTRACT_STATUS_LABELS,
   type City,
@@ -82,8 +83,10 @@ const Clients = () => {
   const [contractFormTarget, setContractFormTarget] = useState<Client | null>(null);
   const [editingContract, setEditingContract] = useState<ClientContract | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
+  const [deleteContractTarget, setDeleteContractTarget] = useState<ClientContract | null>(null);
 
   const canManage = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
 
@@ -156,6 +159,18 @@ const Clients = () => {
       fetchData();
     }
     setDeleteTarget(null);
+  };
+
+  const handleDeleteContract = async () => {
+    if (!deleteContractTarget) return;
+    const { error } = await supabase.from("client_contracts").delete().eq("id", deleteContractTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar el contrato", { description: error.message });
+    } else {
+      toast.success("Contrato eliminado");
+      fetchData();
+    }
+    setDeleteContractTarget(null);
   };
 
   return (
@@ -274,13 +289,15 @@ const Clients = () => {
                               <Pencil className="h-4 w-4" />
                               Editar
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => setDeleteTarget(client)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Eliminar
-                            </DropdownMenuItem>
+                            {canDelete && (
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => setDeleteTarget(client)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Eliminar
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       )}
@@ -366,6 +383,16 @@ const Clients = () => {
                                   >
                                     <Download className="h-3.5 w-3.5" />
                                   </Button>
+                                  {canDelete && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 shrink-0 text-destructive hover:text-destructive"
+                                      onClick={() => setDeleteContractTarget(contract)}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  )}
                                 </div>
                               );
                             })}
@@ -414,6 +441,22 @@ const Clients = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deleteContractTarget} onOpenChange={(open) => !open && setDeleteContractTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar contrato?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará el contrato "{deleteContractTarget?.contract_number || "Sin número"}". Esta acción no
+              se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteContract}>Eliminar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

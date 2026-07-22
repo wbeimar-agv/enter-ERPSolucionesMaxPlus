@@ -16,6 +16,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { InterviewAnswerRow } from "@/components/interviews/interview-answer-row";
@@ -35,8 +45,10 @@ import {
   Wallet,
   MapPin,
   UserCheck,
+  Trash2,
 } from "lucide-react";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_INTERVIEWS,
   INTERVIEW_STATUS_LABELS,
   EDUCATION_LEVEL_LABELS,
@@ -75,8 +87,11 @@ const InterviewDetail = () => {
   const [savingNotes, setSavingNotes] = useState(false);
   const [createdEmployee, setCreatedEmployee] = useState<Employee | null>(null);
   const [contractFormOpen, setContractFormOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const answersByQuestion = useMemo(() => new Map(answers.map((a) => [a.question_id, a])), [answers]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const departmentsMap = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
@@ -241,6 +256,20 @@ const InterviewDetail = () => {
     }
   };
 
+  const handleDelete = async () => {
+    if (!interview) return;
+    setDeleting(true);
+    const { error } = await supabase.from("interviews").delete().eq("id", interview.id);
+    setDeleting(false);
+    setDeleteConfirmOpen(false);
+    if (error) {
+      toast.error("No se pudo eliminar la entrevista", { description: error.message });
+      return;
+    }
+    toast.success("Entrevista eliminada");
+    navigate("/entrevistas");
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -278,6 +307,17 @@ const InterviewDetail = () => {
             >
               {completing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               Marcar como completada
+            </Button>
+          )}
+          {canDelete && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeleteConfirmOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Eliminar
             </Button>
           )}
         </div>
@@ -463,6 +503,25 @@ const InterviewDetail = () => {
         }
         onSaved={load}
       />
+
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar entrevista?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará la entrevista de "{interview.candidate_name}" junto con todas sus respuestas. Esta
+              acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

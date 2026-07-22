@@ -15,6 +15,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Table,
   TableBody,
   TableCell,
@@ -26,6 +36,7 @@ import { InterviewFormDialog } from "@/components/interviews/interview-form-dial
 import { exportToExcel } from "@/lib/excel";
 import { generateInterviewsBatchPdf } from "@/lib/pdf";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_INTERVIEWS,
   INTERVIEW_STATUS_LABELS,
   EDUCATION_LEVEL_LABELS,
@@ -40,7 +51,7 @@ import {
   type Neighborhood,
   type Profile,
 } from "@/lib/types";
-import { Loader2, Plus, Download, Printer, ClipboardCheck } from "lucide-react";
+import { Loader2, Plus, Download, Printer, ClipboardCheck, Trash2 } from "lucide-react";
 
 const Interviews = () => {
   const { profile } = useAuth();
@@ -55,8 +66,11 @@ const Interviews = () => {
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Interview | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const interviewersMap = useMemo(() => new Map(interviewers.map((p) => [p.id, p.full_name])), [interviewers]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const departmentsMap = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
@@ -187,6 +201,20 @@ const Interviews = () => {
     }
   };
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from("interviews").delete().eq("id", deleteTarget.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar la entrevista", { description: error.message });
+    } else {
+      toast.success("Entrevista eliminada");
+      fetchData();
+    }
+    setDeleteTarget(null);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -239,6 +267,7 @@ const Interviews = () => {
                   <TableHead>Fecha</TableHead>
                   <TableHead>Puntaje</TableHead>
                   <TableHead>Estado</TableHead>
+                  {canDelete && <TableHead className="w-10" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -267,6 +296,21 @@ const Interviews = () => {
                           {INTERVIEW_STATUS_LABELS[i.status]}
                         </Badge>
                       </TableCell>
+                      {canDelete && (
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:text-destructive"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTarget(i);
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </TableCell>
+                      )}
                     </TableRow>
                   );
                 })}
@@ -277,6 +321,25 @@ const Interviews = () => {
       </Card>
 
       <InterviewFormDialog open={formOpen} onOpenChange={setFormOpen} />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar entrevista?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará la entrevista de "{deleteTarget?.candidate_name}" y todas sus respuestas. Esta acción
+              no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

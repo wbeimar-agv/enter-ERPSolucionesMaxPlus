@@ -34,8 +34,20 @@ import {
   Mail,
   CheckCircle2,
   PenLine,
+  Trash2,
 } from "lucide-react";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_QUOTES,
   CONTRACT_STATUS_LABELS,
   QUOTE_STATUS_LABELS,
@@ -73,8 +85,11 @@ const QuoteDetail = () => {
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [generatingContract, setGeneratingContract] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_QUOTES.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
   const addonNames = useMemo(
     () => addonOptions.filter((a) => addonIds.includes(a.id)).map((a) => a.name),
@@ -133,6 +148,20 @@ const QuoteDetail = () => {
     const url = `${window.location.origin}/cotizacion/${quote.public_token}`;
     navigator.clipboard.writeText(url);
     toast.success("Enlace copiado", { description: url });
+  };
+
+  const handleDelete = async () => {
+    if (!quote) return;
+    setDeleting(true);
+    const { error } = await supabase.from("quotes").delete().eq("id", quote.id);
+    setDeleting(false);
+    setDeleteConfirmOpen(false);
+    if (error) {
+      toast.error("No se pudo eliminar la cotización", { description: error.message });
+      return;
+    }
+    toast.success("Cotización eliminada");
+    navigate("/cotizaciones");
   };
 
   const handleDownloadPdf = async () => {
@@ -290,6 +319,17 @@ const QuoteDetail = () => {
             <Button size="sm" onClick={handleGenerateContract} disabled={generatingContract}>
               {generatingContract ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
               Generar contrato
+            </Button>
+          )}
+          {canDelete && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeleteConfirmOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+              Eliminar
             </Button>
           )}
         </div>
@@ -460,6 +500,22 @@ const QuoteDetail = () => {
         defaultCounterpartName={client.contact_name ?? ""}
         onSigned={load}
       />
+
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar cotización?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

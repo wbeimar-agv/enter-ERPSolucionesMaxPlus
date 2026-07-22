@@ -39,7 +39,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_MANAGE_MASTER_DATA, type AppRole } from "@/lib/types";
+import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA, type AppRole } from "@/lib/types";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
@@ -109,6 +109,7 @@ export function MasterCatalogPanel({
   const [importOpen, setImportOpen] = useState(false);
 
   const canManage = profile ? (allowedRoles ?? CAN_MANAGE_MASTER_DATA).includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
 
   const fetchRows = async () => {
     setLoading(true);
@@ -269,7 +270,7 @@ export function MasterCatalogPanel({
               {parent && <TableHead>{parent.label}</TableHead>}
               {hasCode && <TableHead>Código</TableHead>}
               <TableHead>Estado</TableHead>
-              {canManage && <TableHead className="w-20" />}
+              {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -283,20 +284,24 @@ export function MasterCatalogPanel({
                     {row.status === "activo" ? "Activo" : "Inactivo"}
                   </Badge>
                 </TableCell>
-                {canManage && (
+                {(canManage || canDelete) && (
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(row)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      {canManage && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(row)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 )}

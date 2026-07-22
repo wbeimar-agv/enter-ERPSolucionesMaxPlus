@@ -49,6 +49,7 @@ import { CreateEmployeeAccessDialog } from "@/components/employees/create-employ
 import { generateEmployeeRecordsBatchPdf, type EmployeeFullRecordInput } from "@/lib/pdf";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_EMPLOYEES,
   type Area,
   type ArlProvider,
@@ -88,6 +89,7 @@ const Employees = () => {
   const [contractPromptEmployee, setContractPromptEmployee] = useState<Employee | null>(null);
 
   const canManage = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
 
@@ -333,13 +335,15 @@ const Employees = () => {
                               <UserPlus className="h-4 w-4" />
                               Crear acceso de usuario
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => setDeleteTarget(emp)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Eliminar
-                            </DropdownMenuItem>
+                            {canDelete && (
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => setDeleteTarget(emp)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Eliminar
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>

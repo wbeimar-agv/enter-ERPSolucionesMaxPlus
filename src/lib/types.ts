@@ -311,6 +311,8 @@ export const CAN_MANAGE_SERVICE_COSTING: AppRole[] = ["admin", "director_operati
 export const CAN_MANAGE_QUOTES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_PERMISSION_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
+/** Only the system administrator (superuser) can permanently delete records, across every module. */
+export const CAN_DELETE_RECORDS: AppRole[] = ["admin"];
 
 export const UNIFORM_PERIODS = [
   { label: "Enero - Abril", startMonth: 0 },

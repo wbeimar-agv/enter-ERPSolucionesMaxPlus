@@ -28,17 +28,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { SignDeliveryDialog } from "@/components/uniform/sign-delivery-dialog";
 import { InventoryPanel } from "@/components/uniform/inventory-panel";
 import { generateDeliveryPdf } from "@/lib/pdf";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_UNIFORMS,
   DELIVERY_STATUS_LABELS,
   UNIFORM_PERIODS,
   type Employee,
   type UniformDelivery,
 } from "@/lib/types";
-import { Loader2, PenLine, Shirt, Sparkles, Download } from "lucide-react";
+import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2 } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 
@@ -51,8 +62,11 @@ const UniformDeliveries = () => {
   const [generating, setGenerating] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [signTarget, setSignTarget] = useState<UniformDelivery | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UniformDelivery | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_UNIFORMS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
@@ -120,6 +134,20 @@ const UniformDeliveries = () => {
     }
     toast.success(`Se programaron ${rows.length} entregas de dotación para ${currentYear}`);
     fetchData();
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from("uniform_deliveries").delete().eq("id", deleteTarget.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar la entrega", { description: error.message });
+    } else {
+      toast.success("Entrega eliminada");
+      fetchData();
+    }
+    setDeleteTarget(null);
   };
 
   const deliveriesTab = (
@@ -215,6 +243,16 @@ const UniformDeliveries = () => {
                           PDF
                         </Button>
                       )}
+                      {canDelete && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(d)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -280,6 +318,22 @@ const UniformDeliveries = () => {
         }
         onSigned={fetchData}
       />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar entrega de dotación?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

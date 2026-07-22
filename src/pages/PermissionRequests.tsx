@@ -27,10 +27,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { PermissionRequestFormDialog } from "@/components/permissions/permission-request-form-dialog";
 import { PermissionApprovalDialog } from "@/components/permissions/permission-approval-dialog";
 import { generatePermissionRequestPdf } from "@/lib/pdf";
 import {
+  CAN_DELETE_RECORDS,
   CAN_REVIEW_PAYROLL,
   PERMISSION_REQUEST_STATUS_LABELS,
   type Employee,
@@ -39,7 +50,7 @@ import {
   type PermissionRequestStatus,
   type PermissionType,
 } from "@/lib/types";
-import { Loader2, Plus, ClipboardSignature, FileDown } from "lucide-react";
+import { Loader2, Plus, ClipboardSignature, FileDown, Trash2 } from "lucide-react";
 
 const statusVariant: Record<PermissionRequestStatus, "warning" | "success" | "destructive"> = {
   pendiente: "warning",
@@ -59,8 +70,11 @@ const PermissionRequests = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [approvalTarget, setApprovalTarget] = useState<PermissionRequest | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PermissionRequest | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
@@ -112,6 +126,20 @@ const PermissionRequests = () => {
     } finally {
       setGeneratingPdfId(null);
     }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from("permission_requests").delete().eq("id", deleteTarget.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar la solicitud", { description: error.message });
+    } else {
+      toast.success("Solicitud de permiso eliminada");
+      fetchData();
+    }
+    setDeleteTarget(null);
   };
 
   return (
@@ -213,6 +241,16 @@ const PermissionRequests = () => {
                               PDF
                             </Button>
                           )}
+                          {canDelete && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => setDeleteTarget(r)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -243,6 +281,22 @@ const PermissionRequests = () => {
         jobPositions={jobPositions}
         onReviewed={fetchData}
       />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar solicitud de permiso?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

@@ -27,9 +27,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { PayrollEventFormDialog } from "@/components/payroll/payroll-event-form-dialog";
 import { generatePayrollPdf } from "@/lib/pdf";
 import {
+  CAN_DELETE_RECORDS,
   CAN_REVIEW_PAYROLL,
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
@@ -37,7 +48,7 @@ import {
   type PayrollEvent,
   type PayrollEventStatus,
 } from "@/lib/types";
-import { Loader2, Plus, Check, X, Download, FileDown } from "lucide-react";
+import { Loader2, Plus, Check, X, Download, FileDown, Trash2 } from "lucide-react";
 
 const statusVariant: Record<PayrollEventStatus, "warning" | "success" | "destructive"> = {
   pendiente: "warning",
@@ -53,8 +64,11 @@ const Payroll = () => {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("pendiente");
   const [formOpen, setFormOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PayrollEvent | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
@@ -94,6 +108,20 @@ const Payroll = () => {
       toast.success(status === "aprobada" ? "Novedad aprobada" : "Novedad rechazada");
       fetchData();
     }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from("payroll_events").delete().eq("id", deleteTarget.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar la novedad", { description: error.message });
+    } else {
+      toast.success("Novedad eliminada");
+      fetchData();
+    }
+    setDeleteTarget(null);
   };
 
   const exportCsv = () => {
@@ -194,7 +222,7 @@ const Payroll = () => {
                   <TableHead>Periodo</TableHead>
                   <TableHead>Horas</TableHead>
                   <TableHead>Estado</TableHead>
-                  {canReview && <TableHead className="w-32" />}
+                  {(canReview || canDelete) && <TableHead className="w-32" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -213,28 +241,40 @@ const Payroll = () => {
                     <TableCell>
                       <Badge variant={statusVariant[e.status]}>{PAYROLL_STATUS_LABELS[e.status]}</Badge>
                     </TableCell>
-                    {canReview && (
+                    {(canReview || canDelete) && (
                       <TableCell>
-                        {e.status === "pendiente" && (
-                          <div className="flex gap-1">
+                        <div className="flex gap-1">
+                          {canReview && e.status === "pendiente" && (
+                            <>
+                              <Button
+                                size="icon"
+                                variant="outline"
+                                className="h-8 w-8 text-success hover:text-success"
+                                onClick={() => handleReview(e, "aprobada")}
+                              >
+                                <Check className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="outline"
+                                className="h-8 w-8 text-destructive hover:text-destructive"
+                                onClick={() => handleReview(e, "rechazada")}
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </>
+                          )}
+                          {canDelete && (
                             <Button
                               size="icon"
-                              variant="outline"
-                              className="h-8 w-8 text-success hover:text-success"
-                              onClick={() => handleReview(e, "aprobada")}
-                            >
-                              <Check className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="outline"
+                              variant="ghost"
                               className="h-8 w-8 text-destructive hover:text-destructive"
-                              onClick={() => handleReview(e, "rechazada")}
+                              onClick={() => setDeleteTarget(e)}
                             >
-                              <X className="h-4 w-4" />
+                              <Trash2 className="h-4 w-4" />
                             </Button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>
@@ -252,6 +292,22 @@ const Payroll = () => {
         fixedEmployeeId={isEmployee ? profile?.employee_id ?? undefined : undefined}
         onSaved={fetchData}
       />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar novedad?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

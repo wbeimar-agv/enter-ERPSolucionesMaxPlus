@@ -1,0 +1,660 @@
+-- ============================================================
+-- Split every "for all" (insert/update/delete) RLS policy into
+-- insert+update (same roles as before) and a delete policy
+-- restricted to admin only, across every business table.
+-- ============================================================
+
+-- access_profiles
+drop policy if exists "access_profiles_write_admin" on public.access_profiles;
+create policy "access_profiles_insert" on public.access_profiles for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+create policy "access_profiles_update" on public.access_profiles for update using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+create policy "access_profiles_delete_admin" on public.access_profiles for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- addon_durations
+drop policy if exists "addon_durations_write_admin_do_rrhh" on public.addon_durations;
+create policy "addon_durations_insert" on public.addon_durations for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "addon_durations_update" on public.addon_durations for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "addon_durations_delete_admin" on public.addon_durations for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- areas
+drop policy if exists "areas_write_admin_rrhh" on public.areas;
+create policy "areas_insert" on public.areas for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "areas_update" on public.areas for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "areas_delete_admin" on public.areas for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- arl_providers
+drop policy if exists "arl_write_admin_rrhh" on public.arl_providers;
+create policy "arl_insert" on public.arl_providers for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "arl_update" on public.arl_providers for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "arl_delete_admin" on public.arl_providers for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- assignments
+drop policy if exists "assignments_write_admin_do_sup" on public.assignments;
+create policy "assignments_insert" on public.assignments for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'supervisor'))
+);
+create policy "assignments_update" on public.assignments for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'supervisor'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'supervisor'))
+);
+create policy "assignments_delete_admin" on public.assignments for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- cities
+drop policy if exists "cities_write_admin_do_rrhh" on public.cities;
+create policy "cities_insert" on public.cities for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "cities_update" on public.cities for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "cities_delete_admin" on public.cities for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- client_business_types
+drop policy if exists "business_types_write_admin_do_rrhh" on public.client_business_types;
+create policy "business_types_insert" on public.client_business_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "business_types_update" on public.client_business_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "business_types_delete_admin" on public.client_business_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- client_contract_services
+drop policy if exists "client_contract_services_write" on public.client_contract_services;
+create policy "client_contract_services_insert" on public.client_contract_services for insert with check (
+  (exists (select 1 from public.client_contracts c where c.id = client_contract_services.contract_id and c.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "client_contract_services_update" on public.client_contract_services for update using (
+  (exists (select 1 from public.client_contracts c where c.id = client_contract_services.contract_id and c.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (exists (select 1 from public.client_contracts c where c.id = client_contract_services.contract_id and c.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "client_contract_services_delete_admin" on public.client_contract_services for delete using (
+  (exists (select 1 from public.client_contracts c where c.id = client_contract_services.contract_id and c.company_id = get_current_company_id(auth.uid()))) and has_role(auth.uid(),'admin')
+);
+
+-- client_contracts
+drop policy if exists "contracts_write_admin_do_rrhh" on public.client_contracts;
+create policy "contracts_insert" on public.client_contracts for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "contracts_update" on public.client_contracts for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "contracts_delete_admin" on public.client_contracts for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- client_loyalty_events
+drop policy if exists "client_loyalty_events_manage_admin_do_rrhh" on public.client_loyalty_events;
+create policy "client_loyalty_events_update" on public.client_loyalty_events for update using (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+) with check (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+);
+create policy "client_loyalty_events_delete_admin" on public.client_loyalty_events for delete using (
+  has_role(auth.uid(),'admin')
+);
+
+-- client_loyalty_plans
+drop policy if exists "client_loyalty_plans_write_admin_do_rrhh" on public.client_loyalty_plans;
+create policy "client_loyalty_plans_insert" on public.client_loyalty_plans for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "client_loyalty_plans_update" on public.client_loyalty_plans for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "client_loyalty_plans_delete_admin" on public.client_loyalty_plans for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- client_sites
+drop policy if exists "client_sites_write_admin_do_rrhh" on public.client_sites;
+create policy "client_sites_insert" on public.client_sites for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "client_sites_update" on public.client_sites for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "client_sites_delete_admin" on public.client_sites for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- clients
+drop policy if exists "clients_write_admin_do_rrhh" on public.clients;
+create policy "clients_insert" on public.clients for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "clients_update" on public.clients for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "clients_delete_admin" on public.clients for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- company_bank_accounts
+drop policy if exists "bank_accounts_write_admin" on public.company_bank_accounts;
+create policy "bank_accounts_insert" on public.company_bank_accounts for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+create policy "bank_accounts_update" on public.company_bank_accounts for update using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+create policy "bank_accounts_delete_admin" on public.company_bank_accounts for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- company_profile
+drop policy if exists "company_profile_write_admin" on public.company_profile;
+create policy "company_profile_insert" on public.company_profile for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+create policy "company_profile_update" on public.company_profile for update using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+create policy "company_profile_delete_admin" on public.company_profile for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- contract_addon_options
+drop policy if exists "contract_addon_options_write_admin_do_rrhh" on public.contract_addon_options;
+create policy "contract_addon_options_insert" on public.contract_addon_options for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "contract_addon_options_update" on public.contract_addon_options for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "contract_addon_options_delete_admin" on public.contract_addon_options for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- contract_addons (per-contract join table)
+drop policy if exists "contract_addons_write" on public.contract_addons;
+create policy "contract_addons_insert" on public.contract_addons for insert with check (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+);
+create policy "contract_addons_update" on public.contract_addons for update using (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+) with check (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+);
+create policy "contract_addons_delete_admin" on public.contract_addons for delete using (
+  has_role(auth.uid(),'admin')
+);
+
+-- contract_types
+drop policy if exists "contract_types_write_admin_do_rrhh" on public.contract_types;
+create policy "contract_types_insert" on public.contract_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "contract_types_update" on public.contract_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "contract_types_delete_admin" on public.contract_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- departments
+drop policy if exists "departments_write_admin_do_rrhh" on public.departments;
+create policy "departments_insert" on public.departments for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "departments_update" on public.departments for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "departments_delete_admin" on public.departments for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- employee_contracts
+drop policy if exists "employee_contracts_write_admin_rrhh" on public.employee_contracts;
+create policy "employee_contracts_insert" on public.employee_contracts for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "employee_contracts_update" on public.employee_contracts for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "employee_contracts_delete_admin" on public.employee_contracts for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- employee_wage_selections
+drop policy if exists "wage_selections_write_admin_rrhh" on public.employee_wage_selections;
+create policy "wage_selections_insert" on public.employee_wage_selections for insert with check (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh')
+);
+create policy "wage_selections_update" on public.employee_wage_selections for update using (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh')
+) with check (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh')
+);
+create policy "wage_selections_delete_admin" on public.employee_wage_selections for delete using (
+  has_role(auth.uid(),'admin')
+);
+
+-- employees
+drop policy if exists "employees_write_admin_rrhh" on public.employees;
+create policy "employees_insert" on public.employees for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "employees_update" on public.employees for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "employees_delete_admin" on public.employees for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- eps_providers
+drop policy if exists "eps_write_admin_rrhh" on public.eps_providers;
+create policy "eps_insert" on public.eps_providers for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "eps_update" on public.eps_providers for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "eps_delete_admin" on public.eps_providers for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- garment_sizes
+drop policy if exists "garment_sizes_write" on public.garment_sizes;
+create policy "garment_sizes_insert" on public.garment_sizes for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "garment_sizes_update" on public.garment_sizes for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "garment_sizes_delete_admin" on public.garment_sizes for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- interview_answers
+drop policy if exists "interview_answers_write_admin_do_rrhh" on public.interview_answers;
+create policy "interview_answers_insert" on public.interview_answers for insert with check (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+);
+create policy "interview_answers_update" on public.interview_answers for update using (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+) with check (
+  has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')
+);
+create policy "interview_answers_delete_admin" on public.interview_answers for delete using (
+  has_role(auth.uid(),'admin')
+);
+
+-- interview_question_options
+drop policy if exists "interview_question_options_write_admin_do_rrhh" on public.interview_question_options;
+create policy "interview_question_options_insert" on public.interview_question_options for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interview_question_options_update" on public.interview_question_options for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interview_question_options_delete_admin" on public.interview_question_options for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- interview_questions
+drop policy if exists "interview_questions_write_admin_do_rrhh" on public.interview_questions;
+create policy "interview_questions_insert" on public.interview_questions for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interview_questions_update" on public.interview_questions for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interview_questions_delete_admin" on public.interview_questions for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- interview_types
+drop policy if exists "interview_types_write_admin_do_rrhh" on public.interview_types;
+create policy "interview_types_insert" on public.interview_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interview_types_update" on public.interview_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interview_types_delete_admin" on public.interview_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- interviews
+drop policy if exists "interviews_write_admin_do_rrhh" on public.interviews;
+create policy "interviews_insert" on public.interviews for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interviews_update" on public.interviews for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "interviews_delete_admin" on public.interviews for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- inventory_categories
+drop policy if exists "inventory_categories_write" on public.inventory_categories;
+create policy "inventory_categories_insert" on public.inventory_categories for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_categories_update" on public.inventory_categories for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_categories_delete_admin" on public.inventory_categories for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- inventory_item_types
+drop policy if exists "inventory_item_types_write" on public.inventory_item_types;
+create policy "inventory_item_types_insert" on public.inventory_item_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_item_types_update" on public.inventory_item_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_item_types_delete_admin" on public.inventory_item_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- inventory_items
+drop policy if exists "inventory_items_write" on public.inventory_items;
+create policy "inventory_items_insert" on public.inventory_items for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_items_update" on public.inventory_items for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_items_delete_admin" on public.inventory_items for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- inventory_responsibles
+drop policy if exists "inventory_responsibles_write" on public.inventory_responsibles;
+create policy "inventory_responsibles_insert" on public.inventory_responsibles for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_responsibles_update" on public.inventory_responsibles for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'supervisor'))
+);
+create policy "inventory_responsibles_delete_admin" on public.inventory_responsibles for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- job_positions
+drop policy if exists "job_positions_write_admin_rrhh" on public.job_positions;
+create policy "job_positions_insert" on public.job_positions for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'director_operativo'))
+);
+create policy "job_positions_update" on public.job_positions for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'director_operativo'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'director_operativo'))
+);
+create policy "job_positions_delete_admin" on public.job_positions for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- loyalty_types
+drop policy if exists "loyalty_types_write_admin_do_rrhh" on public.loyalty_types;
+create policy "loyalty_types_insert" on public.loyalty_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "loyalty_types_update" on public.loyalty_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "loyalty_types_delete_admin" on public.loyalty_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- memo_types
+drop policy if exists "memo_types_write_admin_rrhh" on public.memo_types;
+create policy "memo_types_insert" on public.memo_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "memo_types_update" on public.memo_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "memo_types_delete_admin" on public.memo_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- neighborhoods
+drop policy if exists "neighborhoods_write_admin_do_rrhh" on public.neighborhoods;
+create policy "neighborhoods_insert" on public.neighborhoods for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "neighborhoods_update" on public.neighborhoods for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "neighborhoods_delete_admin" on public.neighborhoods for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- pension_funds
+drop policy if exists "pension_write_admin_rrhh" on public.pension_funds;
+create policy "pension_insert" on public.pension_funds for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "pension_update" on public.pension_funds for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "pension_delete_admin" on public.pension_funds for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- permission_types
+drop policy if exists "permission_types_write_admin_do_rrhh" on public.permission_types;
+create policy "permission_types_insert" on public.permission_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "permission_types_update" on public.permission_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "permission_types_delete_admin" on public.permission_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- quote_addons
+drop policy if exists "quote_addons_write" on public.quote_addons;
+create policy "quote_addons_insert" on public.quote_addons for insert with check (
+  (exists (select 1 from public.quotes q where q.id = quote_addons.quote_id and q.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "quote_addons_update" on public.quote_addons for update using (
+  (exists (select 1 from public.quotes q where q.id = quote_addons.quote_id and q.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (exists (select 1 from public.quotes q where q.id = quote_addons.quote_id and q.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "quote_addons_delete_admin" on public.quote_addons for delete using (
+  (exists (select 1 from public.quotes q where q.id = quote_addons.quote_id and q.company_id = get_current_company_id(auth.uid()))) and has_role(auth.uid(),'admin')
+);
+
+-- quote_services
+drop policy if exists "quote_services_write" on public.quote_services;
+create policy "quote_services_insert" on public.quote_services for insert with check (
+  (exists (select 1 from public.quotes q where q.id = quote_services.quote_id and q.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "quote_services_update" on public.quote_services for update using (
+  (exists (select 1 from public.quotes q where q.id = quote_services.quote_id and q.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (exists (select 1 from public.quotes q where q.id = quote_services.quote_id and q.company_id = get_current_company_id(auth.uid()))) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "quote_services_delete_admin" on public.quote_services for delete using (
+  (exists (select 1 from public.quotes q where q.id = quote_services.quote_id and q.company_id = get_current_company_id(auth.uid()))) and has_role(auth.uid(),'admin')
+);
+
+-- quotes
+drop policy if exists "quotes_write_admin_do_rrhh" on public.quotes;
+create policy "quotes_insert" on public.quotes for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "quotes_update" on public.quotes for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "quotes_delete_admin" on public.quotes for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- service_costing
+drop policy if exists "service_costing_write_admin_do_rrhh" on public.service_costing;
+create policy "service_costing_insert" on public.service_costing for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "service_costing_update" on public.service_costing for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "service_costing_delete_admin" on public.service_costing for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- service_types
+drop policy if exists "service_types_write_admin_do_rrhh" on public.service_types;
+create policy "service_types_insert" on public.service_types for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "service_types_update" on public.service_types for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "service_types_delete_admin" on public.service_types for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- severance_funds
+drop policy if exists "severance_write_admin_rrhh" on public.severance_funds;
+create policy "severance_insert" on public.severance_funds for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "severance_update" on public.severance_funds for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "severance_delete_admin" on public.severance_funds for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- wage_rate_parameters
+drop policy if exists "wage_rates_write_admin_rrhh" on public.wage_rate_parameters;
+create policy "wage_rates_insert" on public.wage_rate_parameters for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "wage_rates_update" on public.wage_rate_parameters for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "wage_rates_delete_admin" on public.wage_rate_parameters for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);
+
+-- wellness_funds
+drop policy if exists "wellness_write_admin_rrhh" on public.wellness_funds;
+create policy "wellness_insert" on public.wellness_funds for insert with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "wellness_update" on public.wellness_funds for update using (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "wellness_delete_admin" on public.wellness_funds for delete using (
+  (company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin')
+);

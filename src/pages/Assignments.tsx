@@ -33,10 +33,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { AssignmentFormDialog } from "@/components/assignments/assignment-form-dialog";
 import { MonthCalendar } from "@/components/assignments/month-calendar";
 import { generateAssignmentsPdf } from "@/lib/pdf";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_ASSIGNMENTS,
   DAYS_OF_WEEK,
   SPECIALTY_LABELS,
@@ -46,7 +57,7 @@ import {
   type Employee,
   type PayrollEvent,
 } from "@/lib/types";
-import { Loader2, MoreVertical, Plus, Pencil, List, CalendarDays, Download } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Pencil, List, CalendarDays, Download, Trash2 } from "lucide-react";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
 
@@ -63,8 +74,11 @@ const Assignments = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
   const [view, setView] = useState<"list" | "calendar">("list");
+  const [deleteTarget, setDeleteTarget] = useState<Assignment | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const isEmployee = profile?.role === "empleado";
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
@@ -112,6 +126,20 @@ const Assignments = () => {
     () => assignments.filter((a) => statusFilter === "all" || a.status === statusFilter),
     [assignments, statusFilter]
   );
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const { error } = await supabase.from("assignments").delete().eq("id", deleteTarget.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar la asignación", { description: error.message });
+    } else {
+      toast.success("Asignación eliminada");
+      fetchData();
+    }
+    setDeleteTarget(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -256,28 +284,37 @@ const Assignments = () => {
                           {a.status === "activa" ? "Activa" : "Finalizada"}
                         </Badge>
                       </TableCell>
-                      {canManage && (
-                        <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8">
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setEditingAssignment(a);
-                                  setFormOpen(true);
-                                }}
-                              >
-                                <Pencil className="h-4 w-4" />
-                                Editar
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      )}
+                  {canManage && (
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setEditingAssignment(a);
+                              setFormOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" />
+                            Editar
+                          </DropdownMenuItem>
+                          {canDelete && (
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeleteTarget(a)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              Eliminar
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  )}
                     </TableRow>
                   );
                 })}
@@ -297,6 +334,22 @@ const Assignments = () => {
         sites={sites}
         onSaved={fetchData}
       />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar asignación?</AlertDialogTitle>
+            <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleting}>
+              {deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
