@@ -1,0 +1,7 @@
+alter table public.quotes add column link_disabled boolean not null default false;
+alter table public.client_contracts add column counterpart_photo_url text;
+alter table public.employee_contracts add column counterpart_photo_url text;
+
+insert into storage.buckets (id, name, public) values ('contract-evidence', 'contract-evidence', true) on conflict (id) do nothing;
+create policy "contract_evidence_read" on storage.objects for select using (bucket_id = 'contract-evidence');
+create policy "contract_evidence_insert" on storage.objects for insert with check (bucket_id = 'contract-evidence');

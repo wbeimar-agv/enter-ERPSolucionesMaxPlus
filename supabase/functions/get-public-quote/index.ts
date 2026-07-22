@@ -37,6 +37,13 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "No se encontró la cotización solicitada" }, 404);
     }
 
+    if (quote.link_disabled) {
+      return jsonResponse(
+        { error: "Esta cotización ya fue firmada. Solicita un nuevo enlace a la empresa si necesitas actualizarla." },
+        400
+      );
+    }
+
     const [clientRes, servicesRes, addonsRes, companyRes] = await Promise.all([
       admin.from("clients").select("*").eq("id", quote.client_id).maybeSingle(),
       admin.from("quote_services").select("*").eq("quote_id", quote.id),

@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: quote, error: quoteError } = await admin
       .from("quotes")
-      .select("id, status")
+      .select("id, status, link_disabled")
       .eq("public_token", token)
       .maybeSingle();
 
@@ -39,6 +39,10 @@ Deno.serve(async (req: Request) => {
 
     if (quote.status === "convertida") {
       return jsonResponse({ error: "Esta cotización ya fue convertida en contrato" }, 400);
+    }
+
+    if (quote.link_disabled) {
+      return jsonResponse({ error: "Este enlace ya fue utilizado y no está disponible" }, 400);
     }
 
     let photoUrl: string | null = null;
@@ -65,6 +69,7 @@ Deno.serve(async (req: Request) => {
         client_photo_url: photoUrl,
         status: "aprobada",
         approved_at: new Date().toISOString(),
+        link_disabled: true,
       })
       .eq("id", quote.id);
 

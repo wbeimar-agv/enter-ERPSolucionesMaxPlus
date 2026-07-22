@@ -3680,6 +3680,7 @@ export type Database = {
           company_rep_signed_by_name: string | null
           contract_number: string | null
           contract_type_id: string | null
+          counterpart_photo_url: string | null
           counterpart_signature_data: string | null
           counterpart_signed_at: string | null
           counterpart_signed_by_name: string | null
@@ -3703,6 +3704,7 @@ export type Database = {
           company_rep_signed_by_name?: string | null
           contract_number?: string | null
           contract_type_id?: string | null
+          counterpart_photo_url?: string | null
           counterpart_signature_data?: string | null
           counterpart_signed_at?: string | null
           counterpart_signed_by_name?: string | null
@@ -3728,6 +3730,7 @@ export type Database = {
           company_rep_signed_by_name?: string | null
           contract_number?: string | null
           contract_type_id?: string | null
+          counterpart_photo_url?: string | null
           counterpart_signature_data?: string | null
           counterpart_signed_at?: string | null
           counterpart_signed_by_name?: string | null
@@ -4221,6 +4224,7 @@ export type Database = {
           company_rep_signed_by_name: string | null
           contract_number: string | null
           contract_type_id: string | null
+          counterpart_photo_url: string | null
           counterpart_signature_data: string | null
           counterpart_signed_at: string | null
           counterpart_signed_by_name: string | null
@@ -4246,6 +4250,7 @@ export type Database = {
           company_rep_signed_by_name?: string | null
           contract_number?: string | null
           contract_type_id?: string | null
+          counterpart_photo_url?: string | null
           counterpart_signature_data?: string | null
           counterpart_signed_at?: string | null
           counterpart_signed_by_name?: string | null
@@ -4271,6 +4276,7 @@ export type Database = {
           company_rep_signed_by_name?: string | null
           contract_number?: string | null
           contract_type_id?: string | null
+          counterpart_photo_url?: string | null
           counterpart_signature_data?: string | null
           counterpart_signed_at?: string | null
           counterpart_signed_by_name?: string | null
@@ -5416,6 +5422,7 @@ export type Database = {
           custom_clause_text: string | null
           id: string
           issue_date: string
+          link_disabled: boolean
           monthly_rate: number | null
           notes: string | null
           public_token: string
@@ -5438,6 +5445,7 @@ export type Database = {
           custom_clause_text?: string | null
           id?: string
           issue_date?: string
+          link_disabled?: boolean
           monthly_rate?: number | null
           notes?: string | null
           public_token?: string
@@ -5460,6 +5468,7 @@ export type Database = {
           custom_clause_text?: string | null
           id?: string
           issue_date?: string
+          link_disabled?: boolean
           monthly_rate?: number | null
           notes?: string | null
           public_token?: string

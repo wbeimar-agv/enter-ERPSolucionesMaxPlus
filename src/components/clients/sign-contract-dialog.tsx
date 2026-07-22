@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignaturePad } from "@/components/shared/signature-pad";
-import { Loader2, PenLine, CheckCircle2 } from "lucide-react";
+import { Loader2, PenLine, CheckCircle2, Camera, X } from "lucide-react";
 
 interface SignContractDialogProps {
   open: boolean;
@@ -39,16 +39,38 @@ export function SignContractDialog({
 }: SignContractDialogProps) {
   const { companyProfile } = useCompanyProfile();
   const [repSignature, setRepSignature] = useState<string | null>(null);
-  const [repName, setRepName] = useState(defaultRepName ?? companyProfile?.legal_rep_name ?? "");
+  const [repName, setRepName] = useState(defaultRepName ?? "");
   const [counterpartSignature, setCounterpartSignature] = useState<string | null>(null);
   const [counterpartName, setCounterpartName] = useState(defaultCounterpartName ?? "");
+  const [counterpartPhotoFile, setCounterpartPhotoFile] = useState<File | null>(null);
+  const [counterpartPhotoPreview, setCounterpartPhotoPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Auto-fill the company's legal representative name and registered signature from "Mi empresa"
+  // as soon as the dialog opens, so the user doesn't need to click an extra button.
+  useEffect(() => {
+    if (!open) return;
+    setRepName(defaultRepName ?? companyProfile?.legal_rep_name ?? "");
+    setRepSignature(companyProfile?.legal_rep_signature_url ?? null);
+    setCounterpartName(defaultCounterpartName ?? "");
+    setCounterpartSignature(null);
+    setCounterpartPhotoFile(null);
+    setCounterpartPhotoPreview(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, companyProfile?.legal_rep_signature_url]);
 
   const useRegisteredSignature = () => {
     if (companyProfile?.legal_rep_signature_url) {
       setRepSignature(companyProfile.legal_rep_signature_url);
       setRepName(companyProfile.legal_rep_name ?? repName);
     }
+  };
+
+  const handleCounterpartPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCounterpartPhotoFile(file);
+    setCounterpartPhotoPreview(URL.createObjectURL(file));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -69,6 +91,21 @@ export function SignContractDialog({
       payload.counterpart_signature_data = counterpartSignature;
       payload.counterpart_signed_by_name = counterpartName;
       payload.counterpart_signed_at = new Date().toISOString();
+
+      if (counterpartPhotoFile) {
+        const ext = (counterpartPhotoFile.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const path = `${contractId}-${Date.now()}.${ext || "jpg"}`;
+        const { error: uploadError } = await supabase.storage
+          .from("contract-evidence")
+          .upload(path, counterpartPhotoFile, { upsert: true });
+        if (uploadError) {
+          setSubmitting(false);
+          toast.error("No se pudo subir la foto", { description: uploadError.message });
+          return;
+        }
+        const { data: publicUrlData } = supabase.storage.from("contract-evidence").getPublicUrl(path);
+        payload.counterpart_photo_url = publicUrlData.publicUrl;
+      }
     }
 
     const { error } = await supabase.from(table).update(payload).eq("id", contractId);
@@ -123,6 +160,40 @@ export function SignContractDialog({
               onChange={(e) => setCounterpartName(e.target.value)}
             />
             <SignaturePad onChange={setCounterpartSignature} height={120} />
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Foto de {counterpartLabel.toLowerCase()} (opcional)</Label>
+              {counterpartPhotoPreview ? (
+                <div className="relative w-fit">
+                  <img
+                    src={counterpartPhotoPreview}
+                    alt={`Foto de ${counterpartLabel.toLowerCase()}`}
+                    className="h-28 rounded-lg border border-border object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCounterpartPhotoFile(null);
+                      setCounterpartPhotoPreview(null);
+                    }}
+                    className="absolute -right-2 -top-2 rounded-full bg-destructive p-1 text-destructive-foreground"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent">
+                  <Camera className="h-4 w-4" />
+                  Tomar o subir foto
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={handleCounterpartPhotoChange}
+                  />
+                </label>
+              )}
+            </div>
           </div>
 
           <DialogFooter>

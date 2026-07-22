@@ -68,6 +68,34 @@ interface QuoteFormDialogProps {
 
 const NONE = "none";
 
+/** Builds a stable string snapshot of everything the client actually sees/signs, so edits that
+ * don't change the signable content don't force re-signing the already-accepted quote. */
+function buildSignableSnapshot(
+  values: { valid_until?: string; billing_terms?: string; custom_clause_text?: string; notes?: string },
+  lines: ServiceLine[],
+  addonIds: string[]
+): string {
+  const sortedLines = [...lines]
+    .filter((l) => l.service_type_id)
+    .map((l) => ({
+      service_type_id: l.service_type_id,
+      staff_count: Number(l.staff_count) || 0,
+      shift_start_time: l.shift_start_time || null,
+      shift_end_time: l.shift_end_time || null,
+      days_of_week: [...l.days_of_week].sort(),
+    }))
+    .sort((a, b) => a.service_type_id.localeCompare(b.service_type_id));
+  const sortedAddons = [...addonIds].sort();
+  return JSON.stringify({
+    valid_until: values.valid_until || null,
+    billing_terms: values.billing_terms || null,
+    custom_clause_text: values.custom_clause_text || null,
+    notes: values.notes || null,
+    lines: sortedLines,
+    addons: sortedAddons,
+  });
+}
+
 export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }: QuoteFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
@@ -76,6 +104,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
   const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
   const [addonDurations, setAddonDurations] = useState<AddonDuration[]>([]);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [originalSnapshot, setOriginalSnapshot] = useState<string>("");
   const isEdit = !!quote;
 
   const costingMap = useMemo(
@@ -122,30 +151,38 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
       .select("*")
       .then(({ data }) => setAddonDurations(data ?? []));
     if (quote) {
-      supabase
-        .from("quote_addons")
-        .select("addon_id")
-        .eq("quote_id", quote.id)
-        .then(({ data }) => setSelectedAddons((data ?? []).map((r) => r.addon_id)));
-      supabase
-        .from("quote_services")
-        .select("*")
-        .eq("quote_id", quote.id)
-        .then(({ data }) =>
-          setServiceLines(
-            ((data ?? []) as QuoteService[]).map((row) => ({
-              key: row.id,
-              service_type_id: row.service_type_id,
-              staff_count: String(row.staff_count),
-              shift_start_time: row.shift_start_time ?? "",
-              shift_end_time: row.shift_end_time ?? "",
-              days_of_week: row.days_of_week ?? [],
-            }))
+      Promise.all([
+        supabase.from("quote_addons").select("addon_id").eq("quote_id", quote.id),
+        supabase.from("quote_services").select("*").eq("quote_id", quote.id),
+      ]).then(([addonsRes, servicesRes]) => {
+        const addonIds = (addonsRes.data ?? []).map((r) => r.addon_id);
+        const lines: ServiceLine[] = ((servicesRes.data ?? []) as QuoteService[]).map((row) => ({
+          key: row.id,
+          service_type_id: row.service_type_id,
+          staff_count: String(row.staff_count),
+          shift_start_time: row.shift_start_time ?? "",
+          shift_end_time: row.shift_end_time ?? "",
+          days_of_week: row.days_of_week ?? [],
+        }));
+        setSelectedAddons(addonIds);
+        setServiceLines(lines);
+        setOriginalSnapshot(
+          buildSignableSnapshot(
+            {
+              valid_until: quote.valid_until ?? "",
+              billing_terms: quote.billing_terms ?? "",
+              custom_clause_text: quote.custom_clause_text ?? "",
+              notes: quote.notes ?? "",
+            },
+            lines,
+            addonIds
           )
         );
+      });
     } else {
       setSelectedAddons([]);
       setServiceLines([]);
+      setOriginalSnapshot("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, quote?.id]);
@@ -218,7 +255,16 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
-    const payload = {
+    const validLines = serviceLines.filter((line) => line.service_type_id);
+
+    // Detect whether the content the client actually signs has changed. If the quote's public
+    // link was already used (link_disabled) and the content changed, reactivate the link and
+    // clear the previous signature — the client must accept the updated terms again.
+    const newSnapshot = buildSignableSnapshot(values, validLines, selectedAddons);
+    const contentChanged = isEdit && newSnapshot !== originalSnapshot;
+    const shouldReactivateLink = isEdit && quote?.link_disabled && contentChanged;
+
+    const payload: Record<string, unknown> = {
       client_id: values.client_id,
       issue_date: values.issue_date,
       valid_until: values.valid_until || null,
@@ -228,6 +274,16 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
       custom_clause_text: values.custom_clause_text || null,
       notes: values.notes || null,
     };
+
+    if (shouldReactivateLink) {
+      payload.link_disabled = false;
+      payload.status = "enviada";
+      payload.approved_at = null;
+      payload.client_signature_data = null;
+      payload.client_signed_by_name = null;
+      payload.client_signed_at = null;
+      payload.client_photo_url = null;
+    }
 
     const { data: savedQuote, error } = quote
       ? await supabase.from("quotes").update(payload).eq("id", quote.id).select().single()
@@ -247,7 +303,6 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
     }
 
     await supabase.from("quote_services").delete().eq("quote_id", savedQuote.id);
-    const validLines = serviceLines.filter((line) => line.service_type_id);
     if (validLines.length > 0) {
       await supabase.from("quote_services").insert(
         validLines.map((line) => ({
@@ -263,7 +318,13 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
     }
 
     setSubmitting(false);
-    toast.success(isEdit ? "Cotización actualizada" : "Cotización creada");
+    toast.success(
+      shouldReactivateLink
+        ? "Cotización actualizada — se reactivó el enlace de firma para el cliente"
+        : isEdit
+        ? "Cotización actualizada"
+        : "Cotización creada"
+    );
     onOpenChange(false);
     onSaved();
   };

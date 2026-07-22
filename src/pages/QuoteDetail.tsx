@@ -272,9 +272,9 @@ const QuoteDetail = () => {
           Volver a cotizaciones
         </Button>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={handleCopyLink}>
+          <Button size="sm" variant="outline" onClick={handleCopyLink} disabled={quote.link_disabled}>
             <Copy className="h-4 w-4" />
-            Copiar enlace de firma
+            {quote.link_disabled ? "Enlace ya firmado" : "Copiar enlace de firma"}
           </Button>
           <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={generatingPdf}>
             {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
@@ -389,6 +389,13 @@ const QuoteDetail = () => {
               El cliente aún no ha firmado. Comparte el enlace público para que acepte la cotización.
             </p>
           )}
+          {quote.client_signature_data && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {quote.link_disabled
+                ? "El enlace de firma quedó desactivado tras la aceptación. Si editas los servicios, valores agregados o condiciones, se reactivará automáticamente para que el cliente vuelva a firmar."
+                : "El enlace sigue activo."}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -403,22 +410,34 @@ const QuoteDetail = () => {
               {CONTRACT_STATUS_LABELS[contract.status]}
             </Badge>
           </CardHeader>
-          <CardContent className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setSignDialogOpen(true)}>
-              <PenLine className="h-4 w-4" />
-              {isSigned ? "Ver / actualizar firmas" : "Firmar contrato"}
-            </Button>
-            {isSigned && (
-              <Button size="sm" onClick={handleSendEmail} disabled={sendingEmail}>
-                {sendingEmail ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-                Enviar copia al cliente por correo
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setSignDialogOpen(true)}>
+                <PenLine className="h-4 w-4" />
+                {isSigned ? "Ver / actualizar firmas" : "Firmar contrato"}
               </Button>
-            )}
-            {isSigned && (
-              <Badge variant="success">
-                <CheckCircle2 className="mr-1 h-3 w-3" />
-                Firmado
-              </Badge>
+              {isSigned && (
+                <Button size="sm" onClick={handleSendEmail} disabled={sendingEmail}>
+                  {sendingEmail ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                  Enviar copia al cliente por correo
+                </Button>
+              )}
+              {isSigned && (
+                <Badge variant="success">
+                  <CheckCircle2 className="mr-1 h-3 w-3" />
+                  Firmado
+                </Badge>
+              )}
+            </div>
+            {contract.counterpart_photo_url && (
+              <div>
+                <p className="mb-1 text-xs text-muted-foreground">Foto tomada al firmar el contrato</p>
+                <img
+                  src={contract.counterpart_photo_url}
+                  alt="Foto de la contraparte"
+                  className="h-24 rounded-md border border-border object-cover"
+                />
+              </div>
             )}
           </CardContent>
         </Card>
