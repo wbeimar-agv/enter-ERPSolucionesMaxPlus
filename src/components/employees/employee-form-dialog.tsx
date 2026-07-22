@@ -32,6 +32,7 @@ import {
   type JobPosition,
   type PensionFund,
   type SeveranceFund,
+  type ServiceCosting,
   type WageRateParameter,
   type WellnessFund,
 } from "@/lib/types";
@@ -75,13 +76,14 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [jobPositionOptions, setJobPositionOptions] = useState<JobPosition[]>([]);
+  const [serviceCosting, setServiceCosting] = useState<ServiceCosting[]>([]);
   const [wageRates, setWageRates] = useState<WageRateParameter[]>([]);
   const [wageSelections, setWageSelections] = useState<Record<string, { applies: boolean; quantity: string }>>({});
 
   useEffect(() => {
     if (!open) return;
     const load = async () => {
-      const [eps, pension, arl, severance, wellness, rates, jobPositions] = await Promise.all([
+      const [eps, pension, arl, severance, wellness, rates, jobPositions, costing] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
@@ -89,6 +91,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
         supabase.from("wellness_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("wage_rate_parameters").select("*").eq("status", "activo").order("name"),
         supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
+        supabase.from("service_costing").select("*").eq("status", "activo"),
       ]);
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
@@ -97,6 +100,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
       setWellnessOptions(wellness.data ?? []);
       setWageRates(rates.data ?? []);
       setJobPositionOptions(jobPositions.data ?? []);
+      setServiceCosting(costing.data ?? []);
 
       if (employee?.id) {
         const { data: selections } = await supabase
@@ -163,6 +167,23 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
       notes: employee?.notes ?? "",
     },
   });
+
+  const selectedJobPositionId = form.watch("job_position_id");
+  const costingRate = (() => {
+    const position = jobPositionOptions.find((p) => p.id === selectedJobPositionId);
+    if (!position?.service_type_id) return null;
+    const costing = serviceCosting.find((c) => c.service_type_id === position.service_type_id);
+    return costing ? costing.monthly_rate : null;
+  })();
+
+  // When the selected position belongs to a service type with a defined costing rate, the base
+  // salary is locked to that rate — it's no longer freely editable.
+  useEffect(() => {
+    if (costingRate != null) {
+      form.setValue("base_salary", String(costingRate));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [costingRate]);
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
@@ -294,7 +315,18 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
             </div>
             <div className="space-y-2">
               <Label htmlFor="base_salary">Salario base (COP)</Label>
-              <Input id="base_salary" type="number" step="1000" {...form.register("base_salary")} />
+              <Input
+                id="base_salary"
+                type="number"
+                step="1000"
+                disabled={costingRate != null}
+                {...form.register("base_salary")}
+              />
+              {costingRate != null && (
+                <p className="text-xs text-muted-foreground">
+                  Definido automáticamente según el costeo del cargo seleccionado.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label>EPS</Label>

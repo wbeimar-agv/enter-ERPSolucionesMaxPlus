@@ -4920,6 +4920,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          service_type_id: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
@@ -4927,6 +4928,7 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          service_type_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
@@ -4934,6 +4936,7 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          service_type_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -4941,6 +4944,12 @@ export type Database = {
             foreignKeyName: "job_positions_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_positions_service_type_id_fkey"
+            columns: ["service_type_id"]
+            referencedRelation: "service_types"
             referencedColumns: ["id"]
           },
         ]

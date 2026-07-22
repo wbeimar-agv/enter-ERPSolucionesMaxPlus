@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -41,6 +42,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   CAN_MANAGE_SERVICE_COSTING,
+  type JobPosition,
   type ServiceCosting,
   type ServiceType,
 } from "@/lib/types";
@@ -50,6 +52,7 @@ export function ServiceCostingPanel() {
   const { profile } = useAuth();
   const [rows, setRows] = useState<ServiceCosting[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceCosting | null>(null);
@@ -58,6 +61,7 @@ export function ServiceCostingPanel() {
   const [serviceTypeId, setServiceTypeId] = useState("");
   const [monthlyRate, setMonthlyRate] = useState("0");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
+  const [selectedPositionIds, setSelectedPositionIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_SERVICE_COSTING.includes(profile.role) : false;
@@ -65,9 +69,10 @@ export function ServiceCostingPanel() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [costingRes, typesRes] = await Promise.all([
+    const [costingRes, typesRes, positionsRes] = await Promise.all([
       supabase.from("service_costing").select("*").order("created_at"),
       supabase.from("service_types").select("*").eq("status", "activo").order("name"),
+      supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
     ]);
     if (costingRes.error) {
       toast.error("No se pudo cargar el costeo", { description: costingRes.error.message });
@@ -75,6 +80,7 @@ export function ServiceCostingPanel() {
       setRows(costingRes.data ?? []);
     }
     setServiceTypes(typesRes.data ?? []);
+    setJobPositions(positionsRes.data ?? []);
     setLoading(false);
   };
 
@@ -82,11 +88,14 @@ export function ServiceCostingPanel() {
     fetchData();
   }, []);
 
+  const positionsByServiceType = (id: string) => jobPositions.filter((p) => p.service_type_id === id);
+
   const openCreate = () => {
     setEditing(null);
     setServiceTypeId("");
     setMonthlyRate("0");
     setStatus("activo");
+    setSelectedPositionIds([]);
     setFormOpen(true);
   };
 
@@ -95,7 +104,12 @@ export function ServiceCostingPanel() {
     setServiceTypeId(row.service_type_id);
     setMonthlyRate(String(row.monthly_rate));
     setStatus(row.status);
+    setSelectedPositionIds(positionsByServiceType(row.service_type_id).map((p) => p.id));
     setFormOpen(true);
+  };
+
+  const togglePosition = (id: string) => {
+    setSelectedPositionIds((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -113,8 +127,8 @@ export function ServiceCostingPanel() {
     const { error } = editing
       ? await supabase.from("service_costing").update(payload).eq("id", editing.id)
       : await supabase.from("service_costing").insert(payload);
-    setSubmitting(false);
     if (error) {
+      setSubmitting(false);
       toast.error("No se pudo guardar el costeo", {
         description: error.message.includes("duplicate")
           ? "Ya existe un costeo para este tipo de servicio."
@@ -122,6 +136,21 @@ export function ServiceCostingPanel() {
       });
       return;
     }
+
+    // Sync job positions associated with this service type: assign the selected ones, and
+    // release positions that were previously linked to this service type but got unchecked.
+    const previouslyLinked = positionsByServiceType(serviceTypeId).map((p) => p.id);
+    const toLink = selectedPositionIds.filter((id) => !previouslyLinked.includes(id));
+    const toUnlink = previouslyLinked.filter((id) => !selectedPositionIds.includes(id));
+
+    if (toLink.length > 0) {
+      await supabase.from("job_positions").update({ service_type_id: serviceTypeId }).in("id", toLink);
+    }
+    if (toUnlink.length > 0) {
+      await supabase.from("job_positions").update({ service_type_id: null }).in("id", toUnlink);
+    }
+
+    setSubmitting(false);
     toast.success(editing ? "Costeo actualizado" : "Costeo creado");
     setFormOpen(false);
     fetchData();
@@ -143,9 +172,8 @@ export function ServiceCostingPanel() {
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <p className="text-sm text-muted-foreground">
-          Define la tarifa mensual por persona de cada tipo de servicio. Se usa para calcular
-          automáticamente la tarifa mensual de un contrato de cliente según la cantidad de personas
-          solicitadas.
+          Define la tarifa mensual por persona de cada tipo de servicio y los cargos que pertenecen a
+          él. Al elegir uno de esos cargos en un empleado, su salario se autocompleta con esta tarifa.
         </p>
         {canManage && (
           <Button size="sm" onClick={openCreate}>
@@ -166,42 +194,49 @@ export function ServiceCostingPanel() {
           <TableHeader>
             <TableRow>
               <TableHead>Tipo de servicio</TableHead>
+              <TableHead>Cargos asociados</TableHead>
               <TableHead>Tarifa mensual por persona</TableHead>
               <TableHead>Estado</TableHead>
               {canManage && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell className="font-medium">
-                  {serviceTypesMap.get(row.service_type_id) ?? "—"}
-                </TableCell>
-                <TableCell>$ {row.monthly_rate.toLocaleString("es-CO")}</TableCell>
-                <TableCell>
-                  <Badge variant={row.status === "activo" ? "success" : "secondary"}>
-                    {row.status === "activo" ? "Activo" : "Inactivo"}
-                  </Badge>
-                </TableCell>
-                {canManage && (
-                  <TableCell>
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(row)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
+            {rows.map((row) => {
+              const linkedPositions = positionsByServiceType(row.service_type_id);
+              return (
+                <TableRow key={row.id}>
+                  <TableCell className="font-medium">
+                    {serviceTypesMap.get(row.service_type_id) ?? "—"}
                   </TableCell>
-                )}
-              </TableRow>
-            ))}
+                  <TableCell className="text-sm text-muted-foreground">
+                    {linkedPositions.length > 0 ? linkedPositions.map((p) => p.name).join(", ") : "—"}
+                  </TableCell>
+                  <TableCell>$ {row.monthly_rate.toLocaleString("es-CO")}</TableCell>
+                  <TableCell>
+                    <Badge variant={row.status === "activo" ? "success" : "secondary"}>
+                      {row.status === "activo" ? "Activo" : "Inactivo"}
+                    </Badge>
+                  </TableCell>
+                  {canManage && (
+                    <TableCell>
+                      <div className="flex gap-1">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(row)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}
@@ -211,7 +246,7 @@ export function ServiceCostingPanel() {
           <DialogHeader>
             <DialogTitle>{editing ? "Editar costeo" : "Nuevo costeo"}</DialogTitle>
             <DialogDescription>
-              Define la tarifa mensual por persona para un tipo de servicio.
+              Define la tarifa mensual por persona para un tipo de servicio y los cargos que le pertenecen.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -241,6 +276,39 @@ export function ServiceCostingPanel() {
                 value={monthlyRate}
                 onChange={(e) => setMonthlyRate(e.target.value)}
               />
+            </div>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <Label>Cargos asociados a este tipo de servicio</Label>
+              <p className="text-xs text-muted-foreground">
+                Un cargo solo puede pertenecer a un tipo de servicio a la vez.
+              </p>
+              {jobPositions.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No hay cargos registrados.</p>
+              ) : (
+                <div className="space-y-1.5 pt-1">
+                  {jobPositions.map((p) => {
+                    const linkedElsewhere = p.service_type_id && p.service_type_id !== serviceTypeId;
+                    return (
+                      <label
+                        key={p.id}
+                        className={`flex items-center gap-2 text-sm ${linkedElsewhere ? "opacity-50" : ""}`}
+                      >
+                        <Checkbox
+                          checked={selectedPositionIds.includes(p.id)}
+                          disabled={!!linkedElsewhere}
+                          onCheckedChange={() => togglePosition(p.id)}
+                        />
+                        {p.name}
+                        {linkedElsewhere && (
+                          <span className="text-xs text-muted-foreground">
+                            (en {serviceTypesMap.get(p.service_type_id!) ?? "otro servicio"})
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Label htmlFor="costing-status">Activo</Label>

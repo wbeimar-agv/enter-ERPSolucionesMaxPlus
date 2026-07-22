@@ -1,0 +1,8 @@
+alter table public.job_positions
+  add column service_type_id uuid references public.service_types(id) on delete set null;
+
+drop policy if exists job_positions_write_admin_rrhh on public.job_positions;
+create policy job_positions_write_admin_rrhh on public.job_positions
+  for all
+  using (company_id = get_current_company_id(auth.uid()) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'director_operativo')))
+  with check (company_id = get_current_company_id(auth.uid()) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'coordinador_rrhh') or has_role(auth.uid(),'director_operativo')));
