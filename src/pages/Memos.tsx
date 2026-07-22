@@ -27,6 +27,7 @@ import {
   CAN_MANAGE_MEMOS,
   MEMO_STATUS_LABELS,
   type Employee,
+  type JobPosition,
   type Memo,
   type MemoType,
 } from "@/lib/types";
@@ -37,6 +38,7 @@ const Memos = () => {
   const [memos, setMemos] = useState<Memo[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [memoTypes, setMemoTypes] = useState<MemoType[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [signTarget, setSignTarget] = useState<Memo | null>(null);
@@ -48,10 +50,11 @@ const Memos = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [memosRes, employeesRes, typesRes] = await Promise.all([
+    const [memosRes, employeesRes, typesRes, jobPositionsRes] = await Promise.all([
       supabase.from("memos").select("*").order("issued_at", { ascending: false }),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("memo_types").select("*").eq("status", "activo").order("name"),
+      supabase.from("job_positions").select("*"),
     ]);
     if (memosRes.error) {
       toast.error("No se pudieron cargar los memorandos", { description: memosRes.error.message });
@@ -60,6 +63,7 @@ const Memos = () => {
     }
     setEmployees(employeesRes.data ?? []);
     setMemoTypes(typesRes.data ?? []);
+    setJobPositions(jobPositionsRes.data ?? []);
     setLoading(false);
   };
 
@@ -189,6 +193,7 @@ const Memos = () => {
         onOpenChange={setCreateOpen}
         employees={employees}
         memoTypes={memoTypes}
+        jobPositions={jobPositions}
         onSaved={fetchData}
       />
 

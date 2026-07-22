@@ -22,17 +22,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import { SPECIALTY_LABELS, type Employee, type MemoType } from "@/lib/types";
+import type { Employee, JobPosition, MemoType } from "@/lib/types";
 
 interface CreateMemoDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   employees: Employee[];
   memoTypes: MemoType[];
+  jobPositions: JobPosition[];
   onSaved: () => void;
 }
 
-export function CreateMemoDialog({ open, onOpenChange, employees, memoTypes, onSaved }: CreateMemoDialogProps) {
+export function CreateMemoDialog({ open, onOpenChange, employees, memoTypes, jobPositions, onSaved }: CreateMemoDialogProps) {
   const { profile } = useAuth();
   const [employeeId, setEmployeeId] = useState("");
   const [memoTypeId, setMemoTypeId] = useState("");
@@ -43,6 +44,7 @@ export function CreateMemoDialog({ open, onOpenChange, employees, memoTypes, onS
 
   const selectedType = memoTypes.find((t) => t.id === memoTypeId);
   const selectedEmployee = employees.find((e) => e.id === employeeId);
+  const jobPositionsMap = new Map(jobPositions.map((p) => [p.id, p.name]));
 
   useEffect(() => {
     if (!selectedType) return;
@@ -51,7 +53,12 @@ export function CreateMemoDialog({ open, onOpenChange, employees, memoTypes, onS
     const filled = (selectedType.body_template ?? "")
       .replaceAll("{{empleado}}", selectedEmployee?.full_name ?? "____________")
       .replaceAll("{{documento}}", selectedEmployee?.document_id ?? "____________")
-      .replaceAll("{{especialidad}}", selectedEmployee ? SPECIALTY_LABELS[selectedEmployee.specialty] : "____________")
+      .replaceAll(
+        "{{especialidad}}",
+        selectedEmployee?.job_position_id
+          ? jobPositionsMap.get(selectedEmployee.job_position_id) ?? "____________"
+          : "____________"
+      )
       .replaceAll("{{cliente}}", "____________")
       .replaceAll("{{fecha}}", today)
       .replaceAll("{{hechos}}", hechos || "____________");

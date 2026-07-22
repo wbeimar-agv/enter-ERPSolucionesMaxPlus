@@ -35,6 +35,7 @@ import {
   type Employee,
   type EmployeeContract,
   type EpsProvider,
+  type JobPosition,
   type PayrollEvent,
   type PensionFund,
   type SeveranceFund,
@@ -59,6 +60,7 @@ const Reports = () => {
   const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [generatingPdf, setGeneratingPdf] = useState<string | null>(null);
 
   useEffect(() => {
@@ -79,6 +81,7 @@ const Reports = () => {
         pensionRes,
         severanceRes,
         wellnessRes,
+        jobPositionsRes,
       ] = await Promise.all([
         supabase.from("payroll_events").select("*").eq("status", "aprobada"),
         supabase.from("payroll_events").select("*"),
@@ -94,6 +97,7 @@ const Reports = () => {
         supabase.from("pension_funds").select("*"),
         supabase.from("severance_funds").select("*"),
         supabase.from("wellness_funds").select("*"),
+        supabase.from("job_positions").select("*"),
       ]);
       setEvents(eventsRes.data ?? []);
       setAllEvents(allEventsRes.data ?? []);
@@ -108,6 +112,7 @@ const Reports = () => {
       setPensionOptions(pensionRes.data ?? []);
       setSeveranceOptions(severanceRes.data ?? []);
       setWellnessOptions(wellnessRes.data ?? []);
+      setJobPositions(jobPositionsRes.data ?? []);
       const counts: Record<string, number> = {};
       for (const a of assignmentsRes.data ?? []) {
         counts[a.client_id] = (counts[a.client_id] ?? 0) + 1;
@@ -126,6 +131,7 @@ const Reports = () => {
   const pensionMap = useMemo(() => new Map(pensionOptions.map((o) => [o.id, o.name])), [pensionOptions]);
   const severanceMap = useMemo(() => new Map(severanceOptions.map((o) => [o.id, o.name])), [severanceOptions]);
   const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
 
   const byType = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -290,7 +296,7 @@ const Reports = () => {
     const rows = list.map((e) => ({
       nombre: e.full_name,
       documento: e.document_id,
-      especialidad: SPECIALTY_LABELS[e.specialty],
+      cargo: e.job_position_id ? jobPositionsMap.get(e.job_position_id) ?? "" : "",
       telefono: e.phone ?? "",
       correo: e.email ?? "",
       fecha_ingreso: e.hire_date ?? "",
@@ -307,7 +313,7 @@ const Reports = () => {
       [
         { header: "Nombre", key: "nombre", width: 26 },
         { header: "Documento", key: "documento", width: 16 },
-        { header: "Especialidad", key: "especialidad", width: 16 },
+        { header: "Cargo", key: "cargo", width: 20 },
         { header: "Teléfono", key: "telefono", width: 14 },
         { header: "Correo", key: "correo", width: 24 },
         { header: "Fecha ingreso", key: "fecha_ingreso", width: 14 },

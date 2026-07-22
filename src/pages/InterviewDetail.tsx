@@ -19,6 +19,7 @@ import {
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { InterviewAnswerRow } from "@/components/interviews/interview-answer-row";
+import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { generateInterviewReportPdf } from "@/lib/pdf";
 import {
   ArrowLeft,
@@ -44,6 +45,7 @@ import {
   type InterviewQuestion,
   type InterviewQuestionOption,
   type EducationLevel,
+  type Employee,
   type JobPosition,
   type Department,
   type City,
@@ -71,6 +73,8 @@ const InterviewDetail = () => {
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [notes, setNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
+  const [createdEmployee, setCreatedEmployee] = useState<Employee | null>(null);
+  const [contractFormOpen, setContractFormOpen] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
   const answersByQuestion = useMemo(() => new Map(answers.map((a) => [a.question_id, a])), [answers]);
@@ -168,6 +172,7 @@ const InterviewDetail = () => {
     setApproving(true);
     try {
       let employeeId = interview.employee_id;
+      const wasNewEmployee = !employeeId;
 
       if (!employeeId) {
         if (!interview.candidate_document) {
@@ -192,6 +197,7 @@ const InterviewDetail = () => {
           return;
         }
         employeeId = newEmployee.id;
+        setCreatedEmployee(newEmployee);
       }
 
       const { error: approveError } = await supabase
@@ -205,8 +211,8 @@ const InterviewDetail = () => {
       }
 
       toast.success("Entrevista aprobada");
-      if (!interview.employee_id) {
-        navigate(`/empleados/${employeeId}`);
+      if (wasNewEmployee) {
+        setContractFormOpen(true);
       } else {
         load();
       }
@@ -442,6 +448,21 @@ const InterviewDetail = () => {
           ))
         )}
       </div>
+
+      <EmployeeContractFormDialog
+        open={contractFormOpen}
+        onOpenChange={(open) => {
+          setContractFormOpen(open);
+          if (!open && createdEmployee) {
+            navigate(`/empleados/${createdEmployee.id}`);
+          }
+        }}
+        employee={createdEmployee}
+        defaultPositionTitle={
+          createdEmployee?.job_position_id ? jobPositionsMap.get(createdEmployee.job_position_id) : undefined
+        }
+        onSaved={load}
+      />
     </div>
   );
 };

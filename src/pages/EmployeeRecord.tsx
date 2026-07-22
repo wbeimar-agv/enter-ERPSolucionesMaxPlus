@@ -50,6 +50,7 @@ import {
   type EmployeeContract,
   type EpsProvider,
   type Interview,
+  type JobPosition,
   type Memo,
   type PayrollEvent,
   type PensionFund,
@@ -76,6 +77,7 @@ const EmployeeRecord = () => {
   const [contracts, setContracts] = useState<EmployeeContract[]>([]);
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
   const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
   const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
@@ -96,6 +98,7 @@ const EmployeeRecord = () => {
   const severanceMap = useMemo(() => new Map(severanceOptions.map((o) => [o.id, o.name])), [severanceOptions]);
   const wellnessMap = useMemo(() => new Map(wellnessOptions.map((o) => [o.id, o.name])), [wellnessOptions]);
   const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
 
   const load = async () => {
     if (!id) return;
@@ -110,6 +113,7 @@ const EmployeeRecord = () => {
       contractsRes,
       interviewsRes,
       profilesRes,
+      jobPositionsRes,
       epsRes,
       arlRes,
       pensionRes,
@@ -125,6 +129,7 @@ const EmployeeRecord = () => {
       supabase.from("employee_contracts").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
       supabase.from("interviews").select("*").eq("employee_id", id).order("interview_date", { ascending: false }),
       supabase.from("profiles").select("*"),
+      supabase.from("job_positions").select("*"),
       supabase.from("eps_providers").select("*"),
       supabase.from("arl_providers").select("*"),
       supabase.from("pension_funds").select("*"),
@@ -144,6 +149,7 @@ const EmployeeRecord = () => {
     setContracts(contractsRes.data ?? []);
     setInterviews(interviewsRes.data ?? []);
     setProfiles(profilesRes.data ?? []);
+    setJobPositions(jobPositionsRes.data ?? []);
     setEpsOptions(epsRes.data ?? []);
     setArlOptions(arlRes.data ?? []);
     setPensionOptions(pensionRes.data ?? []);
@@ -176,6 +182,7 @@ const EmployeeRecord = () => {
         severanceMap,
         wellnessMap,
         approvedByMap: profilesMap,
+        jobPositionsMap,
         company: companyProfile,
       });
     } finally {
@@ -225,7 +232,7 @@ const EmployeeRecord = () => {
           <div>
             <CardTitle className="font-display text-2xl">{employee.full_name}</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Hoja de vida — {SPECIALTY_LABELS[employee.specialty]}
+              Hoja de vida — {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
             </p>
           </div>
           <Badge variant={employee.status === "activo" ? "success" : "secondary"} className="w-fit">

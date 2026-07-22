@@ -4257,7 +4257,6 @@ export type Database = {
           pension_fund_id: string | null
           phone: string | null
           severance_fund_id: string | null
-          specialty: Database["public"]["Enums"]["employee_specialty"]
           status: Database["public"]["Enums"]["employee_status"]
           updated_at: string
           wellness_fund_id: string | null
@@ -4278,7 +4277,6 @@ export type Database = {
           pension_fund_id?: string | null
           phone?: string | null
           severance_fund_id?: string | null
-          specialty?: Database["public"]["Enums"]["employee_specialty"]
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
           wellness_fund_id?: string | null
@@ -4299,7 +4297,6 @@ export type Database = {
           pension_fund_id?: string | null
           phone?: string | null
           severance_fund_id?: string | null
-          specialty?: Database["public"]["Enums"]["employee_specialty"]
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
           wellness_fund_id?: string | null

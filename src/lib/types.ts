@@ -2,11 +2,11 @@ import { Tables } from "@/integrations/supabase/types";
 
 export type AppRole = Tables<"profiles">["role"];
 export type Employee = Tables<"employees">;
-export type EmployeeSpecialty = Tables<"employees">["specialty"];
 export type EmployeeStatus = Tables<"employees">["status"];
 export type Client = Tables<"clients">;
 export type ClientSite = Tables<"client_sites">;
 export type Assignment = Tables<"assignments">;
+export type EmployeeSpecialty = Tables<"assignments">["service_type"];
 export type AssignmentStatus = Tables<"assignments">["status"];
 export type PayrollEvent = Tables<"payroll_events">;
 export type PayrollEventType = Tables<"payroll_events">["type"];

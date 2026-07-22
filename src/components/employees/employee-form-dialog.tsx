@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
 import {
-  SPECIALTY_LABELS,
   type ArlProvider,
   type Employee,
   type EpsProvider,
@@ -42,8 +41,7 @@ const schema = z.object({
   document_id: z.string().min(3, "Ingresa el número de documento"),
   phone: z.string().optional(),
   email: z.string().email("Correo inválido").optional().or(z.literal("")),
-  specialty: z.enum(["aseo", "mantenimiento", "limpieza", "jardineria", "plomeria", "locativo_varios", "otro"]),
-  job_position_id: z.string().optional(),
+  job_position_id: z.string().min(1, "Selecciona el cargo"),
   hire_date: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
   eps_id: z.string().optional(),
@@ -62,11 +60,12 @@ interface EmployeeFormDialogProps {
   onOpenChange: (open: boolean) => void;
   employee?: Employee | null;
   onSaved: () => void;
+  onCreated?: (employee: Employee) => void;
 }
 
 const NONE = "none";
 
-export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: EmployeeFormDialogProps) {
+export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCreated }: EmployeeFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const isEdit = !!employee;
 
@@ -152,7 +151,6 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       document_id: employee?.document_id ?? "",
       phone: employee?.phone ?? "",
       email: employee?.email ?? "",
-      specialty: employee?.specialty ?? "otro",
       job_position_id: employee?.job_position_id ?? "",
       hire_date: employee?.hire_date ?? "",
       status: employee?.status ?? "activo",
@@ -173,8 +171,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
       document_id: values.document_id,
       phone: values.phone || null,
       email: values.email || null,
-      specialty: values.specialty,
-      job_position_id: values.job_position_id || null,
+      job_position_id: values.job_position_id,
       hire_date: values.hire_date || null,
       status: values.status,
       eps_id: values.eps_id || null,
@@ -214,6 +211,9 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
     toast.success(isEdit ? "Empleado actualizado" : "Empleado creado");
     onOpenChange(false);
     onSaved();
+    if (!isEdit) {
+      onCreated?.(savedEmployee);
+    }
   };
 
   return (
@@ -253,34 +253,15 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
               )}
             </div>
             <div className="space-y-2">
-              <Label>Especialidad</Label>
-              <Select
-                value={form.watch("specialty")}
-                onValueChange={(v) => form.setValue("specialty", v as FormValues["specialty"])}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(SPECIALTY_LABELS).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
               <Label>Cargo</Label>
               <Select
-                value={form.watch("job_position_id") || NONE}
-                onValueChange={(v) => form.setValue("job_position_id", v === NONE ? "" : v)}
+                value={form.watch("job_position_id")}
+                onValueChange={(v) => form.setValue("job_position_id", v)}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecciona el cargo" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>Sin definir</SelectItem>
                   {jobPositionOptions.map((o) => (
                     <SelectItem key={o.id} value={o.id}>
                       {o.name}
@@ -288,6 +269,9 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved }: Em
                   ))}
                 </SelectContent>
               </Select>
+              {form.formState.errors.job_position_id && (
+                <p className="text-xs text-destructive">{form.formState.errors.job_position_id.message}</p>
+              )}
             </div>
             <div className="space-y-2">
               <Label>Estado</Label>

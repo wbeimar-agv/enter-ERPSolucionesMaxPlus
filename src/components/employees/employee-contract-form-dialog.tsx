@@ -51,6 +51,7 @@ interface EmployeeContractFormDialogProps {
   onOpenChange: (open: boolean) => void;
   employee: Employee | null;
   contract?: EmployeeContract | null;
+  defaultPositionTitle?: string;
   onSaved: () => void;
 }
 
@@ -61,6 +62,7 @@ export function EmployeeContractFormDialog({
   onOpenChange,
   employee,
   contract,
+  defaultPositionTitle,
   onSaved,
 }: EmployeeContractFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
@@ -79,7 +81,7 @@ export function EmployeeContractFormDialog({
     values: {
       contract_type_id: contract?.contract_type_id ?? "",
       contract_number: contract?.contract_number ?? "",
-      position_title: contract?.position_title ?? "",
+      position_title: contract?.position_title ?? defaultPositionTitle ?? "",
       start_date: contract?.start_date ?? "",
       end_date: contract?.end_date ?? "",
       monthly_rate: contract?.monthly_rate != null ? String(contract.monthly_rate) : "",

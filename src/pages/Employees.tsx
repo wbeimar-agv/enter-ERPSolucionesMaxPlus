@@ -44,20 +44,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
+import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
 import { generateEmployeeRecordsBatchPdf, type EmployeeFullRecordInput } from "@/lib/pdf";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
   CAN_MANAGE_EMPLOYEES,
-  SPECIALTY_LABELS,
   type ArlProvider,
   type Assignment,
   type Client,
   type Employee,
   type EmployeeContract,
-  type EmployeeSpecialty,
   type EpsProvider,
   type Interview,
+  type JobPosition,
   type Memo,
   type PayrollEvent,
   type PensionFund,
@@ -73,29 +73,33 @@ const Employees = () => {
   const { companyProfile } = useCompanyProfile();
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [specialtyFilter, setSpecialtyFilter] = useState<string>("all");
+  const [jobPositionFilter, setJobPositionFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [accessTarget, setAccessTarget] = useState<Employee | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
   const [printingAll, setPrintingAll] = useState(false);
+  const [contractPromptEmployee, setContractPromptEmployee] = useState<Employee | null>(null);
 
   const canManage = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
 
   const fetchEmployees = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("employees")
-      .select("*")
-      .order("full_name");
-    if (error) {
-      toast.error("No se pudieron cargar los empleados", { description: error.message });
+    const [employeesRes, jobPositionsRes] = await Promise.all([
+      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("job_positions").select("*").order("name"),
+    ]);
+    if (employeesRes.error) {
+      toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
     } else {
-      setEmployees(data ?? []);
+      setEmployees(employeesRes.data ?? []);
     }
+    setJobPositions(jobPositionsRes.data ?? []);
     setLoading(false);
   };
 
@@ -109,11 +113,11 @@ const Employees = () => {
         !search ||
         emp.full_name.toLowerCase().includes(search.toLowerCase()) ||
         emp.document_id.toLowerCase().includes(search.toLowerCase());
-      const matchesSpecialty = specialtyFilter === "all" || emp.specialty === specialtyFilter;
+      const matchesJobPosition = jobPositionFilter === "all" || emp.job_position_id === jobPositionFilter;
       const matchesStatus = statusFilter === "all" || emp.status === statusFilter;
-      return matchesSearch && matchesSpecialty && matchesStatus;
+      return matchesSearch && matchesJobPosition && matchesStatus;
     });
-  }, [employees, search, specialtyFilter, statusFilter]);
+  }, [employees, search, jobPositionFilter, statusFilter]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -175,6 +179,7 @@ const Employees = () => {
           severanceMap,
           wellnessMap,
           approvedByMap,
+          jobPositionsMap,
           company: companyProfile,
         });
       }
@@ -191,7 +196,7 @@ const Employees = () => {
         <div>
           <h1 className="font-display text-2xl font-semibold text-foreground">Empleados</h1>
           <p className="text-sm text-muted-foreground">
-            Personal en misión: funciones, especialidad y datos de seguridad social.
+            Personal en misión: cargo y datos de seguridad social.
           </p>
         </div>
         {canManage && (
@@ -240,15 +245,15 @@ const Employees = () => {
                   <SelectItem value="inactivo">Solo retirados</SelectItem>
                 </SelectContent>
               </Select>
-              <Select value={specialtyFilter} onValueChange={setSpecialtyFilter}>
+              <Select value={jobPositionFilter} onValueChange={setJobPositionFilter}>
                 <SelectTrigger className="w-full sm:w-48">
-                  <SelectValue placeholder="Especialidad" />
+                  <SelectValue placeholder="Cargo" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todas las especialidades</SelectItem>
-                  {Object.entries(SPECIALTY_LABELS).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
+                  <SelectItem value="all">Todos los cargos</SelectItem>
+                  {jobPositions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -271,7 +276,7 @@ const Employees = () => {
                 <TableRow>
                   <TableHead>Nombre</TableHead>
                   <TableHead>Documento</TableHead>
-                  <TableHead>Especialidad</TableHead>
+                  <TableHead>Cargo</TableHead>
                   <TableHead>Contacto</TableHead>
                   <TableHead>Estado</TableHead>
                   {canManage && <TableHead className="w-10" />}
@@ -282,7 +287,9 @@ const Employees = () => {
                   <TableRow key={emp.id}>
                     <TableCell className="font-medium">{emp.full_name}</TableCell>
                     <TableCell>{emp.document_id}</TableCell>
-                    <TableCell>{SPECIALTY_LABELS[emp.specialty as EmployeeSpecialty]}</TableCell>
+                    <TableCell>
+                      {emp.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—"}
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {emp.phone || emp.email || "—"}
                     </TableCell>
@@ -340,6 +347,19 @@ const Employees = () => {
         open={formOpen}
         onOpenChange={setFormOpen}
         employee={editingEmployee}
+        onSaved={fetchEmployees}
+        onCreated={(emp) => setContractPromptEmployee(emp)}
+      />
+
+      <EmployeeContractFormDialog
+        open={!!contractPromptEmployee}
+        onOpenChange={(open) => !open && setContractPromptEmployee(null)}
+        employee={contractPromptEmployee}
+        defaultPositionTitle={
+          contractPromptEmployee?.job_position_id
+            ? jobPositionsMap.get(contractPromptEmployee.job_position_id)
+            : undefined
+        }
         onSaved={fetchEmployees}
       />
 

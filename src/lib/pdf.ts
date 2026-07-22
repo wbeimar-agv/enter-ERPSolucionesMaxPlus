@@ -397,7 +397,6 @@ export async function generateEmployeeContractPdf(
     [
       ["Empleado", employee.full_name],
       ["Documento", employee.document_id],
-      ["Especialidad", SPECIALTY_LABELS[employee.specialty]],
       ["Teléfono", employee.phone ?? "—"],
       ["Correo", employee.email ?? "—"],
       ["Cargo", contract.position_title ?? "—"],
@@ -632,6 +631,7 @@ export interface EmployeeFullRecordInput {
   severanceMap: Map<string, string>;
   wellnessMap: Map<string, string>;
   approvedByMap?: Map<string, string>;
+  jobPositionsMap?: Map<string, string>;
   company?: CompanyProfile | null;
 }
 
@@ -656,6 +656,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
     severanceMap,
     wellnessMap,
     approvedByMap,
+    jobPositionsMap,
     company,
   } = input;
 
@@ -669,7 +670,10 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
     [
       ["Nombre completo", employee.full_name],
       ["Documento", employee.document_id],
-      ["Especialidad", SPECIALTY_LABELS[employee.specialty]],
+      [
+        "Cargo",
+        employee.job_position_id ? jobPositionsMap?.get(employee.job_position_id) ?? "—" : "—",
+      ],
       ["Estado", employee.status === "activo" ? "Activo" : "Retirado"],
       ["Teléfono", employee.phone ?? "—"],
       ["Correo", employee.email ?? "—"],
