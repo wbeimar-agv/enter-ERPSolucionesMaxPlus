@@ -248,11 +248,10 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     [serviceLines, costingMap]
   );
 
-  // Auto-fill the monthly rate whenever the service lines change, but leave it freely editable afterwards.
+  // Keep the monthly rate always in sync with the sum of (quantity × tariff) of every contracted
+  // service line — it's a fully computed, read-only field now.
   useEffect(() => {
-    if (serviceLines.length > 0) {
-      form.setValue("monthly_rate", String(serviceLinesTotal));
-    }
+    form.setValue("monthly_rate", String(serviceLinesTotal));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceLinesTotal]);
 
@@ -375,16 +374,6 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               <div className="space-y-2">
                 <Label htmlFor="staff_count">Cantidad de personal pactado</Label>
                 <Input id="staff_count" type="number" min="0" {...form.register("staff_count")} />
-              </div>
-            )}
-            {scope.requires_monthly_rate && (
-              <div className="space-y-2">
-                <Label htmlFor="monthly_rate">Tarifa mensual (COP)</Label>
-                <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
-                <p className="text-xs text-muted-foreground">
-                  Se calcula automáticamente sumando cantidad × tarifa de cada servicio contratado; puedes
-                  ajustarla manualmente si es necesario.
-                </p>
               </div>
             )}
             <div className="space-y-2">
@@ -527,10 +516,12 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                     </div>
                   );
                 })}
-                <div className="flex items-center justify-between rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
-                  <span>Total tarifa mensual (servicios contratados)</span>
-                  <span>$ {serviceLinesTotal.toLocaleString("es-CO")}</span>
-                </div>
+              </div>
+            )}
+            {scope.requires_monthly_rate && (
+              <div className="flex items-center justify-between rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+                <span>Tarifa mensual total (COP)</span>
+                <span>$ {serviceLinesTotal.toLocaleString("es-CO")}</span>
               </div>
             )}
           </div>
