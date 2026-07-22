@@ -248,12 +248,24 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     [serviceLines, costingMap]
   );
 
+  const serviceLinesStaffTotal = useMemo(
+    () => serviceLines.reduce((total, line) => total + (Number(line.staff_count) || 0), 0),
+    [serviceLines]
+  );
+
   // Keep the monthly rate always in sync with the sum of (quantity × tariff) of every contracted
   // service line — it's a fully computed, read-only field now.
   useEffect(() => {
     form.setValue("monthly_rate", String(serviceLinesTotal));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceLinesTotal]);
+
+  // Keep the pledged staff count always in sync with the sum of quantities of every contracted
+  // service line — it's a fully computed, read-only field now.
+  useEffect(() => {
+    form.setValue("staff_count", String(serviceLinesStaffTotal));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceLinesStaffTotal]);
 
   const onSubmit = async (values: FormValues) => {
     if (!client) return;
@@ -373,7 +385,10 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
             {scope.requires_staff_count && (
               <div className="space-y-2">
                 <Label htmlFor="staff_count">Cantidad de personal pactado</Label>
-                <Input id="staff_count" type="number" min="0" {...form.register("staff_count")} />
+                <Input id="staff_count" disabled value={form.watch("staff_count") || "0"} />
+                <p className="text-xs text-muted-foreground">
+                  Se calcula automáticamente sumando la cantidad de cada servicio contratado.
+                </p>
               </div>
             )}
             <div className="space-y-2">
