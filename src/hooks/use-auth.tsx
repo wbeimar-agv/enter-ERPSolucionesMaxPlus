@@ -21,13 +21,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<ProfileWithAccess | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadProfile = async (userId: string) => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*, access_profile:access_profile_id(*)")
-      .eq("id", userId)
-      .maybeSingle();
-    setProfile((data as ProfileWithAccess) ?? null);
+  const loadProfile = async (userId: string, attempt = 0) => {
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*, access_profile:access_profile_id(*)")
+        .eq("id", userId)
+        .maybeSingle();
+      if (error) throw error;
+      setProfile((data as ProfileWithAccess) ?? null);
+    } catch (err) {
+      // Transient network hiccups (e.g. "Failed to fetch") shouldn't leave the app stuck
+      // without a profile — retry a couple of times before giving up.
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+        return loadProfile(userId, attempt + 1);
+      }
+      console.error("No se pudo cargar el perfil", err);
+    }
   };
 
   useEffect(() => {
