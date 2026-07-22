@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Card,
   CardContent,
@@ -25,27 +27,47 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { CreateUserDialog } from "@/components/users/create-user-dialog";
+import { EditUserDialog } from "@/components/users/edit-user-dialog";
 import { ROLE_LABELS, type AccessProfile, type Employee, type ProfileWithAccess } from "@/lib/types";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
 const NO_PROFILE_VALUE = "none";
 
 const Users = () => {
+  const { user: currentUser } = useAuth();
   const [profiles, setProfiles] = useState<ProfileWithAccess[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [accessProfiles, setAccessProfiles] = useState<AccessProfile[]>([]);
+  const [emails, setEmails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<ProfileWithAccess | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProfileWithAccess | null>(null);
 
   const employeesMap = new Map(employees.map((e) => [e.id, e]));
 
   const fetchData = async () => {
     setLoading(true);
-    const [profilesRes, employeesRes, accessProfilesRes] = await Promise.all([
+    const { data: sessionData } = await supabase.auth.getSession();
+    const [profilesRes, employeesRes, accessProfilesRes, emailsRes] = await Promise.all([
       supabase.from("profiles").select("*, access_profile:access_profile_id(*)").order("full_name"),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("access_profiles").select("*").order("name"),
+      supabase.functions.invoke("manage-user", {
+        body: { action: "list_emails" },
+        headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
+      }),
     ]);
     if (profilesRes.error) {
       toast.error("No se pudieron cargar los usuarios", { description: profilesRes.error.message });
@@ -54,6 +76,7 @@ const Users = () => {
     }
     setEmployees(employeesRes.data ?? []);
     setAccessProfiles(accessProfilesRes.data ?? []);
+    setEmails((emailsRes.data as { emails?: Record<string, string> })?.emails ?? {});
     setLoading(false);
   };
 
@@ -80,6 +103,40 @@ const Users = () => {
       toast.success("Perfil de acceso actualizado");
       fetchData();
     }
+  };
+
+  const handleStatusToggle = async (target: ProfileWithAccess, checked: boolean) => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const { data, error } = await supabase.functions.invoke("manage-user", {
+      body: { action: "set_status", user_id: target.id, status: checked ? "activo" : "inactivo" },
+      headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
+    });
+    if (error || (data as { error?: string })?.error) {
+      toast.error("No se pudo actualizar el estado", {
+        description: (data as { error?: string })?.error ?? error?.message,
+      });
+      return;
+    }
+    toast.success(checked ? "Usuario activado" : "Usuario inactivado");
+    fetchData();
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const { data: sessionData } = await supabase.auth.getSession();
+    const { data, error } = await supabase.functions.invoke("manage-user", {
+      body: { action: "delete", user_id: deleteTarget.id },
+      headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
+    });
+    if (error || (data as { error?: string })?.error) {
+      toast.error("No se pudo eliminar el usuario", {
+        description: (data as { error?: string })?.error ?? error?.message,
+      });
+    } else {
+      toast.success("Usuario eliminado");
+      fetchData();
+    }
+    setDeleteTarget(null);
   };
 
   return (
@@ -112,52 +169,87 @@ const Users = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead>Nombre</TableHead>
+                  <TableHead>Correo</TableHead>
                   <TableHead>Empleado vinculado</TableHead>
                   <TableHead>Rol</TableHead>
                   <TableHead>Perfil de acceso</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="w-20" />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {profiles.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.full_name}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {p.employee_id ? employeesMap.get(p.employee_id)?.full_name ?? "—" : "—"}
-                    </TableCell>
-                    <TableCell>
-                      <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
-                        <SelectTrigger className="w-52">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                            <SelectItem key={value} value={value}>
-                              {label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Select
-                        value={p.access_profile_id ?? NO_PROFILE_VALUE}
-                        onValueChange={(v) => handleAccessProfileChange(p.id, v)}
-                      >
-                        <SelectTrigger className="w-52">
-                          <SelectValue placeholder="Todos los módulos de su rol" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NO_PROFILE_VALUE}>Todos los módulos de su rol</SelectItem>
-                          {accessProfiles.map((ap) => (
-                            <SelectItem key={ap.id} value={ap.id}>
-                              {ap.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {profiles.map((p) => {
+                  const isSelf = p.id === currentUser?.id;
+                  return (
+                    <TableRow key={p.id}>
+                      <TableCell className="font-medium">{p.full_name}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{emails[p.id] ?? "—"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {p.employee_id ? employeesMap.get(p.employee_id)?.full_name ?? "—" : "—"}
+                      </TableCell>
+                      <TableCell>
+                        <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
+                          <SelectTrigger className="w-52">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <Select
+                          value={p.access_profile_id ?? NO_PROFILE_VALUE}
+                          onValueChange={(v) => handleAccessProfileChange(p.id, v)}
+                        >
+                          <SelectTrigger className="w-52">
+                            <SelectValue placeholder="Todos los módulos de su rol" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NO_PROFILE_VALUE}>Todos los módulos de su rol</SelectItem>
+                            {accessProfiles.map((ap) => (
+                              <SelectItem key={ap.id} value={ap.id}>
+                                {ap.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={p.status === "activo"}
+                            disabled={isSelf}
+                            onCheckedChange={(checked) => handleStatusToggle(p, checked)}
+                          />
+                          <Badge variant={p.status === "activo" ? "success" : "secondary"}>
+                            {p.status === "activo" ? "Activo" : "Inactivo"}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditTarget(p)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:text-destructive"
+                            disabled={isSelf}
+                            onClick={() => setDeleteTarget(p)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
@@ -171,6 +263,31 @@ const Users = () => {
         accessProfiles={accessProfiles}
         onCreated={fetchData}
       />
+
+      <EditUserDialog
+        open={!!editTarget}
+        onOpenChange={(open) => !open && setEditTarget(null)}
+        user={editTarget}
+        currentEmail={editTarget ? emails[editTarget.id] ?? "" : ""}
+        employees={employees}
+        onUpdated={fetchData}
+      />
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar usuario?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará el acceso de "{deleteTarget?.full_name}" de forma permanente. Esta acción no se
+              puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

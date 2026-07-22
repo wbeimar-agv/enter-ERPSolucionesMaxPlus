@@ -6,6 +6,7 @@ import { CompanyProfilePanel } from "@/components/master-data/company-profile-pa
 import { ContractTypesPanel } from "@/components/master-data/contract-types-panel";
 import { InterviewQuestionsPanel } from "@/components/master-data/interview-questions-panel";
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
+import { RolesPanel } from "@/components/master-data/roles-panel";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_CONTRACTS,
@@ -35,6 +36,7 @@ const MasterData = () => {
               <TabsTrigger value="tarifas">Tarifas laborales</TabsTrigger>
               <TabsTrigger value="entrevistas">Preguntas de entrevista</TabsTrigger>
               <TabsTrigger value="perfiles-acceso">Perfiles de acceso</TabsTrigger>
+              <TabsTrigger value="roles">Roles</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
 
@@ -212,6 +214,10 @@ const MasterData = () => {
 
             <TabsContent value="perfiles-acceso" className="pt-4">
               <AccessProfilesPanel />
+            </TabsContent>
+
+            <TabsContent value="roles" className="pt-4">
+              <RolesPanel />
             </TabsContent>
 
             <TabsContent value="mi-empresa" className="pt-4">

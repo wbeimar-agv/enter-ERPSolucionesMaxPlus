@@ -5069,6 +5069,7 @@ export type Database = {
           full_name: string
           id: string
           role: Database["public"]["Enums"]["app_role"]
+          status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
           access_profile_id?: string | null
@@ -5078,6 +5079,7 @@ export type Database = {
           full_name: string
           id: string
           role?: Database["public"]["Enums"]["app_role"]
+          status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
           access_profile_id?: string | null
@@ -5087,6 +5089,7 @@ export type Database = {
           full_name?: string
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
+          status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
           {

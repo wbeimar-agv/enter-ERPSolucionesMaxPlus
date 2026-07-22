@@ -80,6 +80,14 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   empleado: "Empleado",
 };
 
+export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
+  admin: "Acceso total a todos los módulos: Negocios, Personal, Nómina, Reportes, Tablas maestras y Usuarios y accesos.",
+  director_operativo: "Acceso operativo: Negocios, Personal, Nómina y Reportes.",
+  coordinador_rrhh: "Acceso de talento humano: Personal, Nómina, Reportes y Tablas maestras.",
+  supervisor: "Acceso de campo: Clientes, Empleados, Programación, Novedades y Dotación.",
+  empleado: "Acceso limitado a su propia información: Programación, Novedades y Dotación.",
+};
+
 export const SPECIALTY_LABELS: Record<EmployeeSpecialty, string> = {
   aseo: "Aseo",
   mantenimiento: "Mantenimiento",
