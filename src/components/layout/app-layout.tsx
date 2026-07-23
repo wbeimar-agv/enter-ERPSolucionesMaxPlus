@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarClock,
   ClipboardList,
+  CalendarCheck,
   BarChart3,
   ShieldCheck,
   LogOut,
@@ -140,6 +141,13 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Contratos",
         icon: FileSignature,
         roles: ["admin", "director_operativo", "coordinador_rrhh"],
+      },
+      {
+        type: "link",
+        to: "/empleados/planes-trabajo",
+        label: "Plan de trabajo",
+        icon: CalendarCheck,
+        roles: ["admin", "coordinador_rrhh", "supervisor"],
       },
       {
         type: "link",

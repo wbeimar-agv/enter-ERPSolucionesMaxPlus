@@ -3397,6 +3397,52 @@ export type Database = {
           },
         ]
       }
+      activities: {
+        Row: {
+          company_id: string
+          created_at: string
+          description: string | null
+          id: string
+          instructions_pdf_url: string | null
+          job_position_id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          instructions_pdf_url?: string | null
+          job_position_id: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          instructions_pdf_url?: string | null
+          job_position_id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activities_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activities_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       addon_durations: {
         Row: {
           company_id: string
@@ -6132,6 +6178,58 @@ export type Database = {
           },
         ]
       }
+      schedule_entries: {
+        Row: {
+          activity_id: string
+          company_id: string
+          created_at: string
+          days_of_week: string[]
+          end_time: string | null
+          id: string
+          job_position_id: string
+          start_time: string | null
+        }
+        Insert: {
+          activity_id: string
+          company_id?: string
+          created_at?: string
+          days_of_week?: string[]
+          end_time?: string | null
+          id?: string
+          job_position_id: string
+          start_time?: string | null
+        }
+        Update: {
+          activity_id?: string
+          company_id?: string
+          created_at?: string
+          days_of_week?: string[]
+          end_time?: string | null
+          id?: string
+          job_position_id?: string
+          start_time?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_entries_activity_id_fkey"
+            columns: ["activity_id"]
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_entries_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_entries_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       service_costing: {
         Row: {
           company_id: string
@@ -6396,6 +6494,101 @@ export type Database = {
           },
         ]
       }
+      work_plan_activities: {
+        Row: {
+          activity_id: string
+          created_at: string
+          days_of_week: string[]
+          end_time: string | null
+          id: string
+          start_time: string | null
+          work_plan_id: string
+        }
+        Insert: {
+          activity_id: string
+          created_at?: string
+          days_of_week?: string[]
+          end_time?: string | null
+          id?: string
+          start_time?: string | null
+          work_plan_id: string
+        }
+        Update: {
+          activity_id?: string
+          created_at?: string
+          days_of_week?: string[]
+          end_time?: string | null
+          id?: string
+          start_time?: string | null
+          work_plan_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_plan_activities_activity_id_fkey"
+            columns: ["activity_id"]
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_plan_activities_work_plan_id_fkey"
+            columns: ["work_plan_id"]
+            referencedRelation: "work_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      work_plans: {
+        Row: {
+          company_id: string
+          created_at: string
+          employee_id: string
+          id: string
+          job_position_id: string | null
+          recommendations: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+          updated_at: string
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          job_position_id?: string | null
+          recommendations?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          job_position_id?: string | null
+          recommendations?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_plans_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_plans_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_plans_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -6473,39 +6666,6 @@ export type Database = {
   realtime: {
     Tables: {
       messages: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_19: {
         Row: {
           event: string | null
           extension: string
@@ -6704,6 +6864,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_07_25: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_07_26: {
         Row: {
           event: string | null
           extension: string

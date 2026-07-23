@@ -14,6 +14,8 @@ import { AccessProfilesPanel } from "@/components/master-data/access-profiles-pa
 import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
 import { AddonOptionsPanel } from "@/components/master-data/addon-options-panel";
+import { ActivitiesPanel } from "@/components/master-data/activities-panel";
+import { SchedulePanel } from "@/components/master-data/schedule-panel";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_INVENTORY,
@@ -43,6 +45,7 @@ const MasterData = () => {
               <TabsTrigger value="contratos">Contratos</TabsTrigger>
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
               <TabsTrigger value="tarifas">Tarifas</TabsTrigger>
+              <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
               <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
               <TabsTrigger value="permisos">Permisos</TabsTrigger>
@@ -260,6 +263,21 @@ const MasterData = () => {
 
             <TabsContent value="tarifas" className="pt-4">
               <WageRatePanel />
+            </TabsContent>
+
+            <TabsContent value="plan-trabajo" className="pt-4">
+              <Tabs defaultValue="actividades">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="actividades">Actividades</TabsTrigger>
+                  <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
+                </TabsList>
+                <TabsContent value="actividades" className="pt-4">
+                  <ActivitiesPanel />
+                </TabsContent>
+                <TabsContent value="cronograma" className="pt-4">
+                  <SchedulePanel />
+                </TabsContent>
+              </Tabs>
             </TabsContent>
 
             <TabsContent value="entrevistas" className="pt-4">

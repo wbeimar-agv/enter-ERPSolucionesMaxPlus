@@ -91,6 +91,11 @@ export type PermissionType = Tables<"permission_types">;
 export type PermissionRequest = Tables<"permission_requests">;
 export type PermissionRequestStatus = PermissionRequest["status"];
 
+export type Activity = Tables<"activities">;
+export type ScheduleEntry = Tables<"schedule_entries">;
+export type WorkPlan = Tables<"work_plans">;
+export type WorkPlanActivity = Tables<"work_plan_activities">;
+
 export type AuditLog = Tables<"audit_logs">;
 export type AuditAction = AuditLog["action"];
 
@@ -255,6 +260,9 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   contract_types: { module: "Tablas maestras", label: "Tipos de contrato" },
   contract_templates: { module: "Tablas maestras", label: "Plantillas de contrato" },
   service_types: { module: "Tablas maestras", label: "Tipos de servicio" },
+  activities: { module: "Tablas maestras", label: "Actividades" },
+  schedule_entries: { module: "Tablas maestras", label: "Cronograma" },
+  work_plans: { module: "Personal", label: "Planes de trabajo" },
   profiles: { module: "Usuarios", label: "Usuarios" },
 };
 
@@ -321,6 +329,8 @@ export const CAN_MANAGE_SERVICE_TYPES: AppRole[] = ["admin", "director_operativo
 export const CAN_MANAGE_SERVICE_COSTING: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_QUOTES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_PERMISSION_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_ACTIVITIES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_WORK_PLANS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 /** Only the system administrator (superuser) can permanently delete records, across every module. */
 export const CAN_DELETE_RECORDS: AppRole[] = ["admin"];

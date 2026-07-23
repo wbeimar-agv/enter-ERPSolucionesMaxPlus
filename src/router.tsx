@@ -24,6 +24,7 @@ import Interviews from "./pages/Interviews";
 import InterviewDetail from "./pages/InterviewDetail";
 import EmployeeContracts from "./pages/EmployeeContracts";
 import EmployeeContractDetail from "./pages/EmployeeContractDetail";
+import WorkPlans from "./pages/WorkPlans";
 import Users from "./pages/Users";
 import AuditLog from "./pages/AuditLog";
 import NotFound from "./pages/NotFound";
@@ -83,6 +84,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
             <EmployeeContractDetail />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "empleados/planes-trabajo",
+        name: "work-plans",
+        element: (
+          <RoleGuard allow={["admin", "coordinador_rrhh", "supervisor"]} moduleKey="personal">
+            <WorkPlans />
           </RoleGuard>
         ),
       },
