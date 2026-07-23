@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -9,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DAYS_OF_WEEK, type Activity } from "@/lib/types";
+import { X } from "lucide-react";
 
 export interface ScheduleMatrixValue {
   days_of_week: string[];
@@ -20,9 +22,10 @@ interface ActivityScheduleMatrixProps {
   activities: Activity[];
   value: Record<string, ScheduleMatrixValue>;
   onChange: (activityId: string, patch: Partial<ScheduleMatrixValue>) => void;
+  onClearRow?: (activityId: string) => void;
 }
 
-export function ActivityScheduleMatrix({ activities, value, onChange }: ActivityScheduleMatrixProps) {
+export function ActivityScheduleMatrix({ activities, value, onChange, onClearRow }: ActivityScheduleMatrixProps) {
   if (activities.length === 0) {
     return (
       <p className="py-6 text-center text-sm text-muted-foreground">
@@ -55,6 +58,7 @@ export function ActivityScheduleMatrix({ activities, value, onChange }: Activity
             ))}
             <TableHead className="w-28">Hora inicio</TableHead>
             <TableHead className="w-28">Hora fin</TableHead>
+            {onClearRow && <TableHead className="w-10" />}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -87,6 +91,20 @@ export function ActivityScheduleMatrix({ activities, value, onChange }: Activity
                     onChange={(e) => onChange(activity.id, { end_time: e.target.value })}
                   />
                 </TableCell>
+                {onClearRow && (
+                  <TableCell>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-destructive hover:text-destructive"
+                      onClick={() => onClearRow(activity.id)}
+                      title="Quitar del cronograma"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </TableCell>
+                )}
               </TableRow>
             );
           })}

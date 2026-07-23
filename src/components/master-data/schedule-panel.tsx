@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -12,9 +13,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ActivityScheduleMatrix, type ScheduleMatrixValue } from "@/components/schedule/activity-schedule-matrix";
+import { WeeklyScheduleView } from "@/components/schedule/weekly-schedule-view";
 import { CAN_MANAGE_ACTIVITIES, type Activity, type JobPosition, type ScheduleEntry } from "@/lib/types";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save, Trash2 } from "lucide-react";
 
 export function SchedulePanel() {
   const { profile } = useAuth();
@@ -25,8 +37,15 @@ export function SchedulePanel() {
   const [loading, setLoading] = useState(true);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_ACTIVITIES.includes(profile.role) : false;
+
+  const hasAnyEntry = useMemo(
+    () => Object.values(matrix).some((row) => row.days_of_week.length > 0 || row.start_time || row.end_time),
+    [matrix]
+  );
 
   useEffect(() => {
     supabase
@@ -90,6 +109,10 @@ export function SchedulePanel() {
     }));
   };
 
+  const clearRow = (activityId: string) => {
+    setMatrix((prev) => ({ ...prev, [activityId]: { days_of_week: [], start_time: "", end_time: "" } }));
+  };
+
   const handleSave = async () => {
     if (!jobPositionId) return;
     setSubmitting(true);
@@ -113,6 +136,20 @@ export function SchedulePanel() {
       return;
     }
     toast.success("Cronograma guardado");
+  };
+
+  const handleDeleteSchedule = async () => {
+    if (!jobPositionId) return;
+    setDeleting(true);
+    const { error } = await supabase.from("schedule_entries").delete().eq("job_position_id", jobPositionId);
+    setDeleting(false);
+    setConfirmDeleteOpen(false);
+    if (error) {
+      toast.error("No se pudo eliminar el cronograma", { description: error.message });
+      return;
+    }
+    setMatrix({});
+    toast.success("Cronograma eliminado");
   };
 
   return (
@@ -140,10 +177,23 @@ export function SchedulePanel() {
             </Select>
           </div>
           {canManage && jobPositionId && (
-            <Button onClick={handleSave} disabled={submitting || loadingSchedule}>
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Guardar cronograma
-            </Button>
+            <div className="flex gap-2">
+              {hasAnyEntry && (
+                <Button
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  disabled={loadingSchedule}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Eliminar cronograma
+                </Button>
+              )}
+              <Button onClick={handleSave} disabled={submitting || loadingSchedule}>
+                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                Guardar cronograma
+              </Button>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -157,8 +207,42 @@ export function SchedulePanel() {
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         </div>
       ) : (
-        <ActivityScheduleMatrix activities={activities} value={matrix} onChange={updateMatrix} />
+        <Tabs defaultValue="editar">
+          <TabsList>
+            <TabsTrigger value="editar">Editar</TabsTrigger>
+            <TabsTrigger value="semana">Vista semanal</TabsTrigger>
+          </TabsList>
+          <TabsContent value="editar" className="pt-4">
+            <ActivityScheduleMatrix
+              activities={activities}
+              value={matrix}
+              onChange={updateMatrix}
+              onClearRow={canManage ? clearRow : undefined}
+            />
+          </TabsContent>
+          <TabsContent value="semana" className="pt-4">
+            <WeeklyScheduleView activities={activities} value={matrix} />
+          </TabsContent>
+        </Tabs>
       )}
+
+      <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar el cronograma completo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminarán todas las actividades programadas para este cargo. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteSchedule} disabled={deleting}>
+              {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

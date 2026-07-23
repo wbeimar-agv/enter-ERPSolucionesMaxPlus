@@ -1671,3 +1671,68 @@ export function generateContractTerminationActPdf(
   saveDoc(doc, `acta-finalizacion-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
 
+/** Generates the printable weekly work plan (schedule + recommendations) for a single employee. */
+export function generateWorkPlanPdf(
+  employee: Employee,
+  jobPositionName: string | null,
+  recommendations: string | null,
+  lines: {
+    activityName: string;
+    daysOfWeek: string[];
+    startTime: string | null;
+    endTime: string | null;
+  }[],
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  let y = addHeader(doc, "Plan de Trabajo", employee.full_name, colors, company);
+
+  y = addSectionTitle(doc, "Datos del empleado", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Empleado", employee.full_name],
+      ["Documento", employee.document_id],
+      ["Cargo", jobPositionName ?? "—"],
+    ],
+    colors
+  );
+
+  y += 8;
+  y = addSectionTitle(doc, "Cronograma de actividades", y, colors);
+  if (lines.length === 0) {
+    doc.setFontSize(9);
+    doc.text("No hay actividades programadas.", 14, y);
+    y += 10;
+  } else {
+    autoTable(doc, {
+      startY: y,
+      head: [["Actividad", "Días", "Hora inicio", "Hora fin"]],
+      body: lines.map((l) => [
+        l.activityName,
+        l.daysOfWeek.length ? l.daysOfWeek.map(dayLabel).join(", ") : "—",
+        l.startTime ? l.startTime.slice(0, 5) : "—",
+        l.endTime ? l.endTime.slice(0, 5) : "—",
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8.5, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+  }
+
+  if (recommendations) {
+    y = ensureSpace(doc, y, 30);
+    y = addSectionTitle(doc, "Recomendaciones", y, colors);
+    doc.setFontSize(9);
+    const lines2 = doc.splitTextToSize(recommendations, 180);
+    doc.text(lines2, 14, y);
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
