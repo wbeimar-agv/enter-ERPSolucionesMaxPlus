@@ -34,6 +34,10 @@ export type ContractAddonOption = Tables<"contract_addon_options">;
 export type ContractType = Tables<"contract_types">;
 export type ContractAppliesTo = ContractType["applies_to"];
 export type EmployeeContract = Tables<"employee_contracts">;
+export type RenewalDecision = "renovado" | "terminado";
+
+export type ContractTemplate = Tables<"contract_templates">;
+export type ContractTemplateAppliesTo = ContractTemplate["applies_to"];
 
 export type Department = Tables<"departments">;
 export type City = Tables<"cities">;
@@ -173,6 +177,11 @@ export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   terminado: "Terminado",
 };
 
+export const RENEWAL_DECISION_LABELS: Record<RenewalDecision, string> = {
+  renovado: "Renovado",
+  terminado: "Terminado",
+};
+
 export const INTERVIEW_STATUS_LABELS: Record<InterviewStatus, string> = {
   en_progreso: "En progreso",
   completada: "Completada",
@@ -244,6 +253,7 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   loyalty_types: { module: "Tablas maestras", label: "Tipos de fidelización" },
   interview_types: { module: "Tablas maestras", label: "Tipos de entrevista" },
   contract_types: { module: "Tablas maestras", label: "Tipos de contrato" },
+  contract_templates: { module: "Tablas maestras", label: "Plantillas de contrato" },
   service_types: { module: "Tablas maestras", label: "Tipos de servicio" },
   profiles: { module: "Usuarios", label: "Usuarios" },
 };
@@ -299,6 +309,7 @@ export const CAN_MANAGE_INVENTORY: AppRole[] = ["admin", "coordinador_rrhh", "su
 export const CAN_MANAGE_WAGE_RATES: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
 export const CAN_MANAGE_CONTRACT_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_CONTRACT_TEMPLATES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_INTERVIEWS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_INTERVIEW_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];

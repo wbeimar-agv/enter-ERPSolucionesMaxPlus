@@ -6,6 +6,7 @@ import Employees from "./pages/Employees";
 import EmployeeRecord from "./pages/EmployeeRecord";
 import Clients from "./pages/Clients";
 import ClientRecord from "./pages/ClientRecord";
+import ClientContracts from "./pages/ClientContracts";
 import Quotes from "./pages/Quotes";
 import QuoteDetail from "./pages/QuoteDetail";
 import PublicQuoteSign from "./pages/PublicQuoteSign";
@@ -21,6 +22,8 @@ import MasterData from "./pages/MasterData";
 import Reports from "./pages/Reports";
 import Interviews from "./pages/Interviews";
 import InterviewDetail from "./pages/InterviewDetail";
+import EmployeeContracts from "./pages/EmployeeContracts";
+import EmployeeContractDetail from "./pages/EmployeeContractDetail";
 import Users from "./pages/Users";
 import AuditLog from "./pages/AuditLog";
 import NotFound from "./pages/NotFound";
@@ -66,6 +69,24 @@ export const routers = [
         ),
       },
       {
+        path: "empleados/contratos",
+        name: "employee-contracts",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+            <EmployeeContracts />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "empleados/contratos/:id",
+        name: "employee-contract-detail",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+            <EmployeeContractDetail />
+          </RoleGuard>
+        ),
+      },
+      {
         path: "clientes",
         name: "clients",
         element: (
@@ -80,6 +101,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
             <ClientRecord />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "clientes/contratos",
+        name: "client-contracts",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
+            <ClientContracts />
           </RoleGuard>
         ),
       },

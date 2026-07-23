@@ -4404,6 +4404,52 @@ export type Database = {
           },
         ]
       }
+      contract_templates: {
+        Row: {
+          applies_to: string
+          company_id: string
+          content: string
+          contract_type_id: string | null
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          applies_to?: string
+          company_id?: string
+          content: string
+          contract_type_id?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          applies_to?: string
+          company_id?: string
+          content?: string
+          contract_type_id?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_templates_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_templates_contract_type_id_fkey"
+            columns: ["contract_type_id"]
+            referencedRelation: "contract_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contract_types: {
         Row: {
           applies_to: string
@@ -4500,16 +4546,25 @@ export type Database = {
           created_at: string
           custom_clause_text: string | null
           days_of_week: string[]
+          employee_ack_signature_data: string | null
+          employee_ack_signed_at: string | null
           employee_id: string
           end_date: string | null
+          has_probation_period: boolean
           id: string
           monthly_rate: number | null
           notes: string | null
           position_title: string | null
+          probation_end_date: string | null
+          renewal_decided_at: string | null
+          renewal_decided_by: string | null
+          renewal_decision: string | null
           shift_end_time: string | null
           shift_start_time: string | null
           start_date: string
           status: Database["public"]["Enums"]["contract_status"]
+          termination_notified_at: string | null
+          termination_reason: string | null
         }
         Insert: {
           billing_terms?: string | null
@@ -4526,16 +4581,25 @@ export type Database = {
           created_at?: string
           custom_clause_text?: string | null
           days_of_week?: string[]
+          employee_ack_signature_data?: string | null
+          employee_ack_signed_at?: string | null
           employee_id: string
           end_date?: string | null
+          has_probation_period?: boolean
           id?: string
           monthly_rate?: number | null
           notes?: string | null
           position_title?: string | null
+          probation_end_date?: string | null
+          renewal_decided_at?: string | null
+          renewal_decided_by?: string | null
+          renewal_decision?: string | null
           shift_end_time?: string | null
           shift_start_time?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["contract_status"]
+          termination_notified_at?: string | null
+          termination_reason?: string | null
         }
         Update: {
           billing_terms?: string | null
@@ -4552,16 +4616,25 @@ export type Database = {
           created_at?: string
           custom_clause_text?: string | null
           days_of_week?: string[]
+          employee_ack_signature_data?: string | null
+          employee_ack_signed_at?: string | null
           employee_id?: string
           end_date?: string | null
+          has_probation_period?: boolean
           id?: string
           monthly_rate?: number | null
           notes?: string | null
           position_title?: string | null
+          probation_end_date?: string | null
+          renewal_decided_at?: string | null
+          renewal_decided_by?: string | null
+          renewal_decision?: string | null
           shift_end_time?: string | null
           shift_start_time?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["contract_status"]
+          termination_notified_at?: string | null
+          termination_reason?: string | null
         }
         Relationships: [
           {
@@ -4580,6 +4653,12 @@ export type Database = {
             foreignKeyName: "employee_contracts_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_contracts_renewal_decided_by_fkey"
+            columns: ["renewal_decided_by"]
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]

@@ -26,13 +26,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
-import { Loader2, Plus, PenLine, CheckCircle2, X } from "lucide-react";
+import { Loader2, Plus, PenLine, CheckCircle2, X, FileText } from "lucide-react";
 import {
   DAYS_OF_WEEK,
   type Client,
   type ClientContract,
   type ClientContractService,
   type ContractAddonOption,
+  type ContractTemplate,
   type ContractType,
   type ServiceCosting,
   type ServiceType,
@@ -78,6 +79,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const [newAddonName, setNewAddonName] = useState("");
   const [creatingAddon, setCreatingAddon] = useState(false);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
+  const [templates, setTemplates] = useState<ContractTemplate[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [costing, setCosting] = useState<ServiceCosting[]>([]);
   const [serviceLines, setServiceLines] = useState<ServiceLine[]>([]);
@@ -128,6 +130,13 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       .eq("applies_to", "cliente")
       .order("name")
       .then(({ data }) => setContractTypes(data ?? []));
+    supabase
+      .from("contract_templates")
+      .select("*")
+      .eq("status", "activo")
+      .eq("applies_to", "cliente")
+      .order("name")
+      .then(({ data }) => setTemplates(data ?? []));
     supabase
       .from("service_types")
       .select("*")
@@ -236,6 +245,32 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
 
   const removeServiceLine = (key: string) => {
     setServiceLines((prev) => prev.filter((line) => line.key !== key));
+  };
+
+  const applyTemplate = (templateId: string) => {
+    const template = templates.find((t) => t.id === templateId);
+    if (!template) return;
+    const values = form.getValues();
+    const servicesLabel = serviceLines
+      .map((line) => serviceTypes.find((s) => s.id === line.service_type_id)?.name)
+      .filter(Boolean)
+      .join(", ");
+    const replacements: Record<string, string> = {
+      "{{cliente_nombre}}": client?.name ?? "",
+      "{{cliente_nit}}": client?.nit ?? "",
+      "{{cliente_direccion}}": client?.address ?? "",
+      "{{fecha_inicio}}": values.start_date || "",
+      "{{fecha_fin}}": values.end_date || "",
+      "{{servicios}}": servicesLabel,
+      "{{tarifa_mensual}}": values.monthly_rate ? `$ ${Number(values.monthly_rate).toLocaleString("es-CO")} COP` : "",
+      "{{condiciones_facturacion}}": values.billing_terms || "",
+    };
+    let text = template.content;
+    for (const [key, value] of Object.entries(replacements)) {
+      text = text.split(key).join(value || key);
+    }
+    form.setValue("custom_clause_text", text);
+    toast.success(`Plantilla "${template.name}" aplicada`);
   };
 
   const serviceLinesTotal = useMemo(
@@ -585,7 +620,24 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
             </div>
           )}
           <div className="space-y-2">
-            <Label htmlFor="custom_clause_text">Cláusulas particulares / texto parametrizado</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="custom_clause_text">Cláusulas particulares / texto parametrizado</Label>
+              {templates.length > 0 && (
+                <Select onValueChange={applyTemplate}>
+                  <SelectTrigger className="h-7 w-[220px] text-xs">
+                    <FileText className="h-3.5 w-3.5" />
+                    <SelectValue placeholder="Cargar desde plantilla" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {templates.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
             <Textarea
               id="custom_clause_text"
               rows={5}

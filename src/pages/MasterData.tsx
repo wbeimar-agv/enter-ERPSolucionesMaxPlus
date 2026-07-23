@@ -5,6 +5,7 @@ import { JobPositionsPanel } from "@/components/master-data/job-positions-panel"
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
 import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
 import { ContractTypesPanel } from "@/components/master-data/contract-types-panel";
+import { ContractTemplatesPanel } from "@/components/master-data/contract-templates-panel";
 import { InterviewQuestionsPanel } from "@/components/master-data/interview-questions-panel";
 import { InterviewTypesPanel } from "@/components/master-data/interview-types-panel";
 import { LoyaltyTypesPanel } from "@/components/master-data/loyalty-types-panel";
@@ -171,6 +172,7 @@ const MasterData = () => {
               <Tabs defaultValue="tipos-contrato">
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="tipos-contrato">Tipos de contrato</TabsTrigger>
+                  <TabsTrigger value="plantillas">Plantillas de contrato</TabsTrigger>
                   <TabsTrigger value="valores-agregados">Valores agregados</TabsTrigger>
                   <TabsTrigger value="tiempo-asignacion">Tiempo de asignación</TabsTrigger>
                   <TabsTrigger value="tipos-servicio">Tipos de servicio</TabsTrigger>
@@ -178,6 +180,9 @@ const MasterData = () => {
                 </TabsList>
                 <TabsContent value="tipos-contrato" className="pt-4">
                   <ContractTypesPanel />
+                </TabsContent>
+                <TabsContent value="plantillas" className="pt-4">
+                  <ContractTemplatesPanel />
                 </TabsContent>
                 <TabsContent value="valores-agregados" className="pt-4">
                   <AddonOptionsPanel />

@@ -26,8 +26,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
-import { Loader2, PenLine, CheckCircle2 } from "lucide-react";
-import { DAYS_OF_WEEK, type ContractType, type Employee, type EmployeeContract } from "@/lib/types";
+import { Loader2, PenLine, CheckCircle2, FileText } from "lucide-react";
+import { DAYS_OF_WEEK, type ContractTemplate, type ContractType, type Employee, type EmployeeContract } from "@/lib/types";
 
 const schema = z.object({
   contract_type_id: z.string().optional(),
@@ -41,6 +41,7 @@ const schema = z.object({
   status: z.enum(["vigente", "vencido", "terminado"]),
   notes: z.string().optional(),
   custom_clause_text: z.string().optional(),
+  has_probation_period: z.boolean(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -67,6 +68,7 @@ export function EmployeeContractFormDialog({
   const [submitting, setSubmitting] = useState(false);
   const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
+  const [templates, setTemplates] = useState<ContractTemplate[]>([]);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [currentContract, setCurrentContract] = useState<EmployeeContract | null | undefined>(contract);
   const isEdit = !!contract;
@@ -89,6 +91,7 @@ export function EmployeeContractFormDialog({
       status: contract?.status ?? "vigente",
       notes: contract?.notes ?? "",
       custom_clause_text: contract?.custom_clause_text ?? "",
+      has_probation_period: contract?.has_probation_period ?? false,
     },
   });
 
@@ -105,6 +108,13 @@ export function EmployeeContractFormDialog({
       .eq("applies_to", "empleado")
       .order("name")
       .then(({ data }) => setContractTypes(data ?? []));
+    supabase
+      .from("contract_templates")
+      .select("*")
+      .eq("status", "activo")
+      .eq("applies_to", "empleado")
+      .order("name")
+      .then(({ data }) => setTemplates(data ?? []));
   }, [open]);
 
   const selectedTypeId = form.watch("contract_type_id");
@@ -118,6 +128,30 @@ export function EmployeeContractFormDialog({
 
   const toggleDay = (day: string) => {
     setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
+  };
+
+  const applyTemplate = (templateId: string) => {
+    const template = templates.find((t) => t.id === templateId);
+    if (!template) return;
+    const values = form.getValues();
+    const replacements: Record<string, string> = {
+      "{{empleado_nombre}}": employee?.full_name ?? "",
+      "{{empleado_documento}}": employee?.document_id ?? "",
+      "{{cargo}}": values.position_title || "",
+      "{{fecha_inicio}}": values.start_date || "",
+      "{{salario_mensual}}": values.monthly_rate ? `$ ${Number(values.monthly_rate).toLocaleString("es-CO")} COP` : "",
+      "{{horario}}":
+        values.shift_start_time && values.shift_end_time
+          ? `${values.shift_start_time} - ${values.shift_end_time}`
+          : "",
+      "{{periodo_prueba}}": values.has_probation_period ? "2 meses (60 días)" : "No aplica",
+    };
+    let text = template.content;
+    for (const [key, value] of Object.entries(replacements)) {
+      text = text.split(key).join(value || key);
+    }
+    form.setValue("custom_clause_text", text);
+    toast.success(`Plantilla "${template.name}" aplicada`);
   };
 
   const onSubmit = async (values: FormValues) => {
@@ -137,6 +171,7 @@ export function EmployeeContractFormDialog({
       status: values.status,
       notes: values.notes || null,
       custom_clause_text: values.custom_clause_text || null,
+      has_probation_period: values.has_probation_period,
     };
 
     const { data: savedContract, error } = currentContract
@@ -266,6 +301,25 @@ export function EmployeeContractFormDialog({
             </div>
           )}
 
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <Checkbox
+                checked={form.watch("has_probation_period")}
+                onCheckedChange={(checked) => form.setValue("has_probation_period", !!checked)}
+              />
+              Aplica periodo de prueba (2 meses)
+            </label>
+            <p className="text-xs text-muted-foreground">
+              La fecha de vencimiento del periodo de prueba se calcula automáticamente sumando 60 días a partir
+              de la fecha en que el empleado firme el contrato.
+            </p>
+            {currentContract?.probation_end_date && (
+              <p className="text-xs font-medium text-foreground">
+                Vence el: {currentContract.probation_end_date}
+              </p>
+            )}
+          </div>
+
           {scope.requires_billing_terms && (
             <div className="space-y-2">
               <Label htmlFor="billing_terms">Condiciones</Label>
@@ -273,7 +327,24 @@ export function EmployeeContractFormDialog({
             </div>
           )}
           <div className="space-y-2">
-            <Label htmlFor="custom_clause_text">Cláusulas particulares / texto parametrizado</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="custom_clause_text">Cláusulas particulares / texto parametrizado</Label>
+              {templates.length > 0 && (
+                <Select onValueChange={applyTemplate}>
+                  <SelectTrigger className="h-7 w-[220px] text-xs">
+                    <FileText className="h-3.5 w-3.5" />
+                    <SelectValue placeholder="Cargar desde plantilla" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {templates.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
             <Textarea
               id="custom_clause_text"
               rows={5}

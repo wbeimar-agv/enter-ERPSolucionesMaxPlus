@@ -21,6 +21,7 @@ import {
   HeartHandshake,
   ClipboardSignature,
   History,
+  FileSignature,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -103,6 +104,13 @@ const NAV_ENTRIES: NavEntry[] = [
         icon: HeartHandshake,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
       },
+      {
+        type: "link",
+        to: "/clientes/contratos",
+        label: "Contratos",
+        icon: FileSignature,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
     ],
   },
   {
@@ -125,6 +133,13 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Empleados",
         icon: IdCard,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
+      {
+        type: "link",
+        to: "/empleados/contratos",
+        label: "Contratos",
+        icon: FileSignature,
+        roles: ["admin", "director_operativo", "coordinador_rrhh"],
       },
       {
         type: "link",

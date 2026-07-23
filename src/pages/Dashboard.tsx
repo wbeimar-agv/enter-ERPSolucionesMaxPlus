@@ -19,6 +19,7 @@ import {
   Shirt,
   ScrollText,
   ClipboardSignature,
+  ShieldAlert,
 } from "lucide-react";
 import {
   PAYROLL_STATUS_LABELS,
@@ -33,6 +34,7 @@ import {
   type InventoryItem,
   type Memo,
   type PermissionRequest,
+  type EmployeeContract,
 } from "@/lib/types";
 
 interface Stats {
@@ -64,6 +66,7 @@ const Dashboard = () => {
   const [lowStockItems, setLowStockItems] = useState<InventoryItem[]>([]);
   const [pendingMemos, setPendingMemos] = useState<Memo[]>([]);
   const [permissionRequests, setPermissionRequests] = useState<PermissionRequest[]>([]);
+  const [probationContracts, setProbationContracts] = useState<EmployeeContract[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -99,6 +102,7 @@ const Dashboard = () => {
           inventoryRes,
           memosRes,
           permissionsRes,
+          probationContractsRes,
         ] = await Promise.all([
           supabase.from("employees").select("id", { count: "exact", head: true }).eq("status", "activo"),
           supabase.from("clients").select("id", { count: "exact", head: true }).eq("status", "activo"),
@@ -111,6 +115,12 @@ const Dashboard = () => {
           supabase.from("inventory_items").select("*").eq("status", "activo"),
           supabase.from("memos").select("*").eq("status", "enviado"),
           supabase.from("permission_requests").select("*"),
+          supabase
+            .from("employee_contracts")
+            .select("*")
+            .eq("has_probation_period", true)
+            .is("renewal_decision", null)
+            .not("probation_end_date", "is", null),
         ]);
         setStats({
           activeEmployees: employeesRes.count ?? 0,
@@ -135,6 +145,7 @@ const Dashboard = () => {
         );
         setPendingMemos(memosRes.data ?? []);
         setPermissionRequests(permissionsRes.data ?? []);
+        setProbationContracts(probationContractsRes.data ?? []);
       }
       setLoading(false);
     };
@@ -241,6 +252,12 @@ const Dashboard = () => {
     (c) => c.end_date != null && c.end_date >= today && c.end_date <= in15Days
   );
 
+  // Employee probation periods (pending renew/terminate decision)
+  const overdueProbations = probationContracts.filter((c) => c.probation_end_date! < today);
+  const dueSoonProbations = probationContracts.filter(
+    (c) => c.probation_end_date! >= today && c.probation_end_date! <= in15Days
+  );
+
   // Payroll events by type
   const payrollByType: Record<string, number> = {};
   for (const e of pendingPayrollEvents) {
@@ -263,6 +280,16 @@ const Dashboard = () => {
     { label: "Vencidos", value: overdueContracts.length, variant: "destructive" },
     { label: "Por vencer (15 días)", value: dueSoonContracts.length, variant: "warning" },
     { label: "Vigentes", value: contracts.length - overdueContracts.length - dueSoonContracts.length, variant: "success" },
+  ];
+
+  const probationBlocks: ReminderBlock[] = [
+    { label: "Vencidos sin decisión", value: overdueProbations.length, variant: "destructive" },
+    { label: "Por vencer (15 días)", value: dueSoonProbations.length, variant: "warning" },
+    {
+      label: "En periodo, sin alerta",
+      value: probationContracts.length - overdueProbations.length - dueSoonProbations.length,
+      variant: "neutral",
+    },
   ];
 
   const payrollBlocks: ReminderBlock[] = [
@@ -380,7 +407,14 @@ const Dashboard = () => {
             description="Vigencia de contratos con clientes"
             icon={FileSpreadsheet}
             blocks={contractsBlocks}
-            viewAllPath="/clientes"
+            viewAllPath="/clientes/contratos"
+          />
+          <ReminderCard
+            title="Periodos de prueba por vencer"
+            description="Contratos de empleados pendientes de decisión (renovar / terminar)"
+            icon={ShieldAlert}
+            blocks={probationBlocks}
+            viewAllPath="/empleados/contratos"
           />
           <ReminderCard
             title="Novedades de nómina"

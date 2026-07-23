@@ -1,0 +1,122 @@
+-- ============================================================
+-- PART A: Contract templates (parametrized contract text by type)
+-- ============================================================
+create table public.contract_templates (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  contract_type_id uuid references public.contract_types(id) on delete set null,
+  applies_to text not null default 'cliente' check (applies_to in ('cliente','empleado')),
+  name text not null,
+  content text not null,
+  status employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+
+alter table public.contract_templates enable row level security;
+
+create policy "contract_templates_select_company" on public.contract_templates for select using (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "contract_templates_insert" on public.contract_templates for insert with check (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "contract_templates_update" on public.contract_templates for update using (
+  company_id = public.get_current_company_id(auth.uid())
+) with check (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "contract_templates_delete_admin" on public.contract_templates for delete using (
+  company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(), 'admin')
+);
+
+-- ============================================================
+-- PART B: employee_contracts — probation period & renewal/termination decision
+-- ============================================================
+alter table public.employee_contracts
+  add column has_probation_period boolean not null default false,
+  add column probation_end_date date,
+  add column renewal_decision text check (renewal_decision in ('renovado','terminado')),
+  add column renewal_decided_at timestamptz,
+  add column renewal_decided_by uuid references public.profiles(id) on delete set null,
+  add column termination_reason text,
+  add column termination_notified_at timestamptz,
+  add column employee_ack_signature_data text,
+  add column employee_ack_signed_at timestamptz;
+
+-- Automatically compute probation_end_date (60 days) once the employee (counterpart) signs.
+create or replace function public.set_employee_probation_end_date()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.has_probation_period
+     and new.counterpart_signed_at is not null
+     and (old.counterpart_signed_at is distinct from new.counterpart_signed_at)
+  then
+    new.probation_end_date := (new.counterpart_signed_at::date) + interval '60 days';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_set_employee_probation on public.employee_contracts;
+create trigger trg_set_employee_probation
+before update on public.employee_contracts
+for each row execute function public.set_employee_probation_end_date();
+
+-- ============================================================
+-- PART C: Attach audit trigger to the new table
+-- ============================================================
+drop trigger if exists trg_audit_log on public.contract_templates;
+create trigger trg_audit_log after insert or update or delete on public.contract_templates
+for each row execute function public.log_audit_event();
+
+-- Also strip the new sensitive signature column from audit payloads.
+create or replace function public.log_audit_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_profile record;
+  v_job_position_name text;
+  v_record_id uuid;
+  v_company_id uuid;
+  v_strip_keys constant text[] := array[
+    'signature_data','employee_signature_data','approver_signature_data',
+    'company_rep_signature_data','counterpart_signature_data','client_signature_data',
+    'employee_ack_signature_data',
+    'photo_url','client_photo_url','counterpart_photo_url','logo_url','legal_rep_signature_url'
+  ];
+begin
+  select p.id, p.full_name, p.role, p.employee_id, p.company_id
+    into v_profile
+  from public.profiles p where p.id = auth.uid();
+
+  if v_profile.employee_id is not null then
+    select jp.name into v_job_position_name
+    from public.employees e join public.job_positions jp on jp.id = e.job_position_id
+    where e.id = v_profile.employee_id;
+  end if;
+
+  v_record_id := case when TG_OP = 'DELETE' then old.id else new.id end;
+  v_company_id := coalesce(
+    v_profile.company_id,
+    case when TG_OP = 'DELETE' then old.company_id else new.company_id end
+  );
+
+  insert into public.audit_logs (
+    company_id, table_name, record_id, action,
+    performed_by, performed_by_name, performed_by_role, job_position_name,
+    old_data, new_data
+  ) values (
+    v_company_id, TG_TABLE_NAME, v_record_id, lower(TG_OP),
+    v_profile.id, coalesce(v_profile.full_name, 'Sistema'), v_profile.role, v_job_position_name,
+    case when TG_OP in ('UPDATE','DELETE') then to_jsonb(old) - v_strip_keys else null end,
+    case when TG_OP in ('UPDATE','INSERT') then to_jsonb(new) - v_strip_keys else null end
+  );
+  return null;
+end;
+$$;

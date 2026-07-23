@@ -1609,4 +1609,65 @@ export function generateAuditLogPdf(logs: AuditLog[], company?: CompanyProfile |
   saveDoc(doc, `log-auditoria-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
+/** Generates the termination/notification act for an employee contract (motivo + acuse de recibo del empleado). */
+export function generateContractTerminationActPdf(
+  contract: EmployeeContract,
+  employee: Employee,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  let y = addHeader(doc, "Acta de Finalización de Contrato", employee.full_name, colors, company);
+
+  y = addSectionTitle(doc, "Datos del contrato", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Empleado", employee.full_name],
+      ["Documento", employee.document_id],
+      ["N.º de contrato", contract.contract_number ?? "—"],
+      ["Cargo", contract.position_title ?? "—"],
+      ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
+      [
+        "Fecha de notificación",
+        contract.termination_notified_at
+          ? new Date(contract.termination_notified_at).toLocaleString("es-CO")
+          : "—",
+      ],
+    ],
+    colors
+  );
+
+  y += 8;
+  y = addSectionTitle(doc, "Motivo de terminación", y, colors);
+  doc.setFontSize(9);
+  const lines = doc.splitTextToSize(contract.termination_reason ?? "—", 180);
+  doc.text(lines, 14, y);
+  y += lines.length * 4.5 + 12;
+
+  y = ensureSpace(doc, y, 60);
+  y = addSectionTitle(doc, "Firma", y, colors);
+  const boxWidth = 85;
+  const boxHeight = 32;
+  doc.setFontSize(9);
+  doc.text("Firma de notificación del empleado:", 14, y);
+  doc.setDrawColor(200, 200, 200);
+  doc.rect(14, y + 3, boxWidth, boxHeight);
+  if (contract.employee_ack_signature_data) {
+    try {
+      doc.addImage(contract.employee_ack_signature_data, "PNG", 16, y + 5, boxWidth - 4, boxHeight - 4);
+    } catch {
+      // ignore malformed signature image
+    }
+  }
+  doc.setFontSize(8);
+  doc.text(employee.full_name, 14, y + boxHeight + 8);
+  if (contract.employee_ack_signed_at) {
+    doc.text(new Date(contract.employee_ack_signed_at).toLocaleString("es-CO"), 14, y + boxHeight + 13);
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `acta-finalizacion-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
 
