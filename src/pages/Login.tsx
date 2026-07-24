@@ -22,6 +22,7 @@ const Login = () => {
   const [fullName, setFullName] = useState("");
   const [signupEmail, setSignupEmail] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
+  const [signupCode, setSignupCode] = useState("");
   const [signingUp, setSigningUp] = useState(false);
 
   if (!loading && session) {
@@ -43,14 +44,29 @@ const Login = () => {
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setSigningUp(true);
-    const { error } = await supabase.auth.signUp({
-      email: signupEmail,
-      password: signupPassword,
-      options: { data: { full_name: fullName, company_name: companyName } },
+    const { data, error } = await supabase.functions.invoke("signup-company", {
+      body: {
+        company_name: companyName,
+        full_name: fullName,
+        email: signupEmail,
+        password: signupPassword,
+        code: signupCode,
+      },
     });
+    const payload = data as { error?: string; success?: boolean } | null;
+    if (error || payload?.error) {
+      setSigningUp(false);
+      toast.error("No se pudo registrar la empresa", {
+        description: payload?.error ?? error?.message,
+      });
+      return;
+    }
+    const { error: signInError } = await signIn(signupEmail, signupPassword);
     setSigningUp(false);
-    if (error) {
-      toast.error("No se pudo registrar la empresa", { description: error.message });
+    if (signInError) {
+      toast.error("Empresa registrada, pero no se pudo iniciar sesión automáticamente", {
+        description: signInError,
+      });
       return;
     }
     toast.success("Empresa registrada correctamente");
@@ -155,6 +171,19 @@ const Login = () => {
                     onChange={(e) => setSignupPassword(e.target.value)}
                     placeholder="Mínimo 6 caracteres"
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="signup-code">Código de autorización</Label>
+                  <Input
+                    id="signup-code"
+                    required
+                    value={signupCode}
+                    onChange={(e) => setSignupCode(e.target.value)}
+                    placeholder="Código entregado por el administrador"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Solicita este código al administrador de la plataforma para registrar tu empresa.
+                  </p>
                 </div>
                 <Button type="submit" className="w-full" disabled={signingUp}>
                   {signingUp && <Loader2 className="h-4 w-4 animate-spin" />}
