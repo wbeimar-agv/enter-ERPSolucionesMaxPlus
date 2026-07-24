@@ -34,6 +34,7 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { SiteFormDialog } from "@/components/clients/site-form-dialog";
 import { ContractFormDialog } from "@/components/clients/contract-form-dialog";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 import { generateContractPdf } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
@@ -41,10 +42,13 @@ import {
   CONTRACT_STATUS_LABELS,
   type City,
   type Client,
+  type ClientBusinessType,
   type ClientContract,
   type ClientContractService,
   type ClientSite,
   type ContractAddonOption,
+  type Department,
+  type Neighborhood,
   type ServiceType,
 } from "@/lib/types";
 import {
@@ -61,6 +65,7 @@ import {
   FileText,
   FileClock,
   Download,
+  Upload,
 } from "lucide-react";
 
 const Clients = () => {
@@ -78,6 +83,10 @@ const Clients = () => {
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [businessTypes, setBusinessTypes] = useState<ClientBusinessType[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [siteFormTarget, setSiteFormTarget] = useState<Client | null>(null);
   const [contractFormTarget, setContractFormTarget] = useState<Client | null>(null);
@@ -92,7 +101,18 @@ const Clients = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [clientsRes, sitesRes, contractsRes, contractServicesRes, serviceTypesRes, citiesRes, addonsRes] = await Promise.all([
+    const [
+      clientsRes,
+      sitesRes,
+      contractsRes,
+      contractServicesRes,
+      serviceTypesRes,
+      citiesRes,
+      addonsRes,
+      businessTypesRes,
+      departmentsRes,
+      neighborhoodsRes,
+    ] = await Promise.all([
       supabase.from("clients").select("*").order("name"),
       supabase.from("client_sites").select("*").order("name"),
       supabase.from("client_contracts").select("*").order("start_date", { ascending: false }),
@@ -100,6 +120,9 @@ const Clients = () => {
       supabase.from("service_types").select("*"),
       supabase.from("cities").select("*"),
       supabase.from("contract_addon_options").select("*"),
+      supabase.from("client_business_types").select("*"),
+      supabase.from("departments").select("*"),
+      supabase.from("neighborhoods").select("*"),
     ]);
     if (clientsRes.error) {
       toast.error("No se pudieron cargar los clientes", { description: clientsRes.error.message });
@@ -131,6 +154,9 @@ const Clients = () => {
     setServiceTypes(serviceTypesRes.data ?? []);
     setCities(citiesRes.data ?? []);
     setAddonOptions(addonsRes.data ?? []);
+    setBusinessTypes(businessTypesRes.data ?? []);
+    setDepartments(departmentsRes.data ?? []);
+    setNeighborhoods(neighborhoodsRes.data ?? []);
     setLoading(false);
   };
 
@@ -173,6 +199,88 @@ const Clients = () => {
     setDeleteContractTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+
+      let business_type_id: string | null = null;
+      if (row.categoria) {
+        const found = businessTypes.find((b) => b.name.toLowerCase() === row.categoria.toLowerCase());
+        if (!found) {
+          errors.push(`${rowLabel}: no se encontró la categoría "${row.categoria}"`);
+          continue;
+        }
+        business_type_id = found.id;
+      }
+
+      let department_id: string | null = null;
+      if (row.departamento) {
+        const found = departments.find((d) => d.name.toLowerCase() === row.departamento.toLowerCase());
+        if (!found) {
+          errors.push(`${rowLabel}: no se encontró el departamento "${row.departamento}"`);
+          continue;
+        }
+        department_id = found.id;
+      }
+
+      let city_id: string | null = null;
+      if (row.ciudad) {
+        const found = cities.find(
+          (c) => c.name.toLowerCase() === row.ciudad.toLowerCase() && (!department_id || c.department_id === department_id)
+        );
+        if (!found) {
+          errors.push(`${rowLabel}: no se encontró la ciudad "${row.ciudad}"`);
+          continue;
+        }
+        city_id = found.id;
+      }
+
+      let neighborhood_id: string | null = null;
+      if (row.barrio) {
+        const found = neighborhoods.find(
+          (n) => n.name.toLowerCase() === row.barrio.toLowerCase() && (!city_id || n.city_id === city_id)
+        );
+        if (!found) {
+          errors.push(`${rowLabel}: no se encontró el barrio "${row.barrio}"`);
+          continue;
+        }
+        neighborhood_id = found.id;
+      }
+
+      const payload = {
+        name: rowName,
+        nit: row.nit || null,
+        business_type_id,
+        address: row.direccion || null,
+        department_id,
+        city_id,
+        neighborhood_id,
+        contact_name: row.contacto || null,
+        contact_phone: row.telefono || null,
+        contact_mobile: row.celular || null,
+        contact_email: row.correo || null,
+        status: "activo" as const,
+      };
+
+      const { error } = await supabase.from("clients").insert(payload);
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchData();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -183,15 +291,21 @@ const Clients = () => {
           </p>
         </div>
         {canManage && (
-          <Button
-            onClick={() => {
-              setEditingClient(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo cliente
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button
+              onClick={() => {
+                setEditingClient(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo cliente
+            </Button>
+          </div>
         )}
       </div>
 
@@ -413,6 +527,29 @@ const Clients = () => {
         onOpenChange={setFormOpen}
         client={editingClient}
         onSaved={fetchData}
+      />
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar Clientes"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, nit, categoria, departamento, ciudad, barrio, direccion, contacto, telefono, celular, correo."
+        templateHeaders={[
+          "nombre",
+          "nit",
+          "categoria",
+          "departamento",
+          "ciudad",
+          "barrio",
+          "direccion",
+          "contacto",
+          "telefono",
+          "celular",
+          "correo",
+        ]}
+        templateFileName="plantilla-clientes"
+        onImport={handleImportRows}
+        onImported={fetchData}
       />
 
       <SiteFormDialog

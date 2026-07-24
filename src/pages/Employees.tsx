@@ -46,6 +46,7 @@ import {
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 import { generateEmployeeRecordsBatchPdf, type EmployeeFullRecordInput } from "@/lib/pdf";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
@@ -68,7 +69,7 @@ import {
   type WellnessFund,
 } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
-import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload } from "lucide-react";
 
 const Employees = () => {
   const { profile } = useAuth();
@@ -82,6 +83,12 @@ const Employees = () => {
   const [jobPositionFilter, setJobPositionFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
+  const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
+  const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
+  const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
+  const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [accessTarget, setAccessTarget] = useState<Employee | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
@@ -95,11 +102,17 @@ const Employees = () => {
 
   const fetchEmployees = async () => {
     setLoading(true);
-    const [employeesRes, jobPositionsRes, areasRes] = await Promise.all([
-      supabase.from("employees").select("*").order("full_name"),
-      supabase.from("job_positions").select("*").order("name"),
-      supabase.from("areas").select("*").order("name"),
-    ]);
+    const [employeesRes, jobPositionsRes, areasRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes] =
+      await Promise.all([
+        supabase.from("employees").select("*").order("full_name"),
+        supabase.from("job_positions").select("*").order("name"),
+        supabase.from("areas").select("*").order("name"),
+        supabase.from("eps_providers").select("*"),
+        supabase.from("arl_providers").select("*"),
+        supabase.from("pension_funds").select("*"),
+        supabase.from("severance_funds").select("*"),
+        supabase.from("wellness_funds").select("*"),
+      ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
     } else {
@@ -107,6 +120,11 @@ const Employees = () => {
     }
     setJobPositions(jobPositionsRes.data ?? []);
     setAreas(areasRes.data ?? []);
+    setEpsOptions(epsRes.data ?? []);
+    setArlOptions(arlRes.data ?? []);
+    setPensionOptions(pensionRes.data ?? []);
+    setSeveranceOptions(severanceRes.data ?? []);
+    setWellnessOptions(wellnessRes.data ?? []);
     setLoading(false);
   };
 
@@ -136,6 +154,97 @@ const Employees = () => {
       fetchEmployees();
     }
     setDeleteTarget(null);
+  };
+
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const fullName = row.nombre || row["nombre completo"];
+      const documentId = row.documento || row.cedula;
+      if (!fullName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      if (!documentId) {
+        errors.push(`${rowLabel}: falta la columna "documento"`);
+        continue;
+      }
+
+      let job_position_id: string | null = null;
+      if (row.cargo) {
+        const found = jobPositions.find((p) => p.name.toLowerCase() === row.cargo.toLowerCase());
+        if (!found) {
+          errors.push(`${rowLabel}: no se encontró el cargo "${row.cargo}"`);
+          continue;
+        }
+        job_position_id = found.id;
+      } else {
+        errors.push(`${rowLabel}: falta la columna "cargo"`);
+        continue;
+      }
+      const area_id = jobPositions.find((p) => p.id === job_position_id)?.area_id ?? null;
+
+      const lookupOrError = (
+        value: string | undefined,
+        options: { id: string; name: string }[],
+        label: string
+      ): { id: string | null; error?: string } => {
+        if (!value) return { id: null };
+        const found = options.find((o) => o.name.toLowerCase() === value.toLowerCase());
+        if (!found) return { id: null, error: `no se encontró ${label} "${value}"` };
+        return { id: found.id };
+      };
+
+      const epsResult = lookupOrError(row.eps, epsOptions, "la EPS");
+      const arlResult = lookupOrError(row.arl, arlOptions, "la ARL");
+      const pensionResult = lookupOrError(row.pension || row["fondo de pension"], pensionOptions, "el fondo de pensión");
+      const severanceResult = lookupOrError(
+        row.cesantias || row["fondo de cesantias"],
+        severanceOptions,
+        "el fondo de cesantías"
+      );
+      const wellnessResult = lookupOrError(
+        row.bienestar || row["fondo de bienestar"],
+        wellnessOptions,
+        "el fondo de bienestar"
+      );
+      const lookupError =
+        epsResult.error || arlResult.error || pensionResult.error || severanceResult.error || wellnessResult.error;
+      if (lookupError) {
+        errors.push(`${rowLabel}: ${lookupError}`);
+        continue;
+      }
+
+      const payload = {
+        full_name: fullName,
+        document_id: documentId,
+        phone: row.telefono || null,
+        email: row.correo || null,
+        job_position_id,
+        area_id,
+        hire_date: row["fecha de ingreso"] || row.ingreso || null,
+        status: "activo" as const,
+        eps_id: epsResult.id,
+        arl_id: arlResult.id,
+        pension_fund_id: pensionResult.id,
+        severance_fund_id: severanceResult.id,
+        wellness_fund_id: wellnessResult.id,
+        base_salary: row.salario ? Number(row.salario.replace(/[^0-9.]/g, "")) || null : null,
+        notes: row.notas || null,
+      };
+
+      const { error } = await supabase.from("employees").insert(payload);
+      if (error) {
+        errors.push(`${rowLabel} (${fullName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchEmployees();
+    return { success, errors };
   };
 
   const handlePrintFilteredRecords = async () => {
@@ -211,6 +320,10 @@ const Employees = () => {
             <Button variant="outline" onClick={handlePrintFilteredRecords} disabled={printingAll || filtered.length === 0}>
               {printingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
               Imprimir hojas de vida agrupadas ({filtered.length})
+            </Button>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
             </Button>
             <Button
               onClick={() => {
@@ -362,6 +475,31 @@ const Employees = () => {
         employee={editingEmployee}
         onSaved={fetchEmployees}
         onCreated={(emp) => setContractPromptEmployee(emp)}
+      />
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar Empleados"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, documento, cargo, telefono, correo, fecha de ingreso, salario, eps, arl, pension, cesantias, bienestar, notas. El cargo debe existir previamente en Tablas maestras."
+        templateHeaders={[
+          "nombre",
+          "documento",
+          "cargo",
+          "telefono",
+          "correo",
+          "fecha de ingreso",
+          "salario",
+          "eps",
+          "arl",
+          "pension",
+          "cesantias",
+          "bienestar",
+          "notas",
+        ]}
+        templateFileName="plantilla-empleados"
+        onImport={handleImportRows}
+        onImported={fetchEmployees}
       />
 
       <EmployeeContractFormDialog
