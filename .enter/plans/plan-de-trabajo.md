@@ -1,128 +1,53 @@
-# Submódulo "Plan de trabajo" + Tablas maestras "Actividades" y "Cronograma"
+# Código de autorización para registrar nueva empresa + favicon de publicación
 
-## Resumen de alcance (confirmado con el usuario)
-1. **Cronograma** = plantilla maestra por cargo (matriz actividad × día/hora). Al crear el Plan de trabajo de un empleado se autocarga el cronograma de su cargo, editable libremente para ese plan específico sin afectar la plantilla maestra.
-2. Un empleado tiene **un solo Plan de trabajo activo** (se edita el mismo registro, sin historial de versiones).
-3. **Actividades** están asociadas a **un único cargo** y llevan **un PDF de instrucciones específico** de esa combinación actividad+cargo.
+## Contexto
+1. Hoy cualquiera puede crear una empresa nueva desde la pestaña "Registrar mi empresa" en `/login` (`src/pages/Login.tsx`), llamando directamente a `supabase.auth.signUp(...)`. El trigger `handle_new_user()` (migración `migration_20260721_010252000`) detecta que no viene `role` en los metadatos y automáticamente crea una fila en `companies` + un perfil `admin` para el usuario. No hay ninguna validación de por medio.
+2. Se pide agregar un código de autorización (dado por el administrador/propietario del sistema) que se debe ingresar para poder completar ese registro.
+3. Se pide ocultar la marca "Build With </> Enter" del sitio publicado — esto es un toggle de la plataforma (Settings del proyecto → "Watermark"), no código editable en el repo; no requiere cambios de código, solo se le indica al usuario dónde desactivarlo (requiere plan pago Basic+).
+4. Se pide colocar el logo del propietario del proyecto (adjuntado: `Logo2.jpeg`, un logo tipo "HTC" en bloques) como favicon del sitio publicado. Esto es un favicon de plataforma/branding a nivel de `index.html`, distinto al logo por-empresa-cliente (`company_profile.logo_url`, usado en PDFs).
 
-## Modelo de datos (nueva migración)
+## Diseño de la validación por código
 
-### 1. `activities` (tabla maestra "Actividades")
-```sql
-create table public.activities (
-  id uuid primary key default gen_random_uuid(),
-  company_id uuid not null default get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
-  job_position_id uuid not null references public.job_positions(id) on delete cascade,
-  name text not null,
-  description text,
-  instructions_pdf_url text,
-  status employee_status not null default 'activo',
-  created_at timestamptz not null default now()
-);
-```
-- RLS: select_company / insert / update (roles: admin, director_operativo, coordinador_rrhh) / delete_admin — mismo patrón que `contract_types`.
-- Trigger `trg_audit_log`.
-- Storage bucket nuevo **`activity-instructions`** (público, igual patrón que `contract-evidence`) para subir el PDF.
+Como el endpoint público `supabase.auth.signUp` no puede validar un secreto de servidor (el anon key es público), la única forma de garantizar el control es:
 
-### 2. `schedules` (tabla maestra "Cronograma", matriz por cargo)
-Modelo de "cabecera + líneas" (igual patrón que `client_contracts` + `client_contract_services`):
+1. **Deshabilitar el registro público directo** con `supabase_configure_auth({ disable_signup: true })`. Esto bloquea el endpoint `/auth/v1/signup` para cualquier llamada directa, pero **no afecta** `admin.auth.admin.createUser(...)` (usa `service_role`, como ya hace `create-employee-user` y `manage-user`), así que la creación de usuarios "empleado" (que ya usa una función backend) sigue funcionando igual.
+2. **Nueva función backend `signup-company`** que:
+   - Recibe `{ company_name, full_name, email, password, code }`.
+   - Compara `code` contra el secreto `COMPANY_SIGNUP_CODE` (guardado con `supabase_add_secret`, el administrador define su valor una sola vez).
+   - Si no coincide → responde 403 "Código de autorización inválido".
+   - Si coincide → llama `admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name, company_name } })` (sin `role`, igual que el flujo actual), lo que dispara `handle_new_user()` y crea la empresa + el perfil admin automáticamente, tal como sucede hoy.
+   - Devuelve `{ success: true }`.
+3. **Frontend (`src/pages/Login.tsx`)**: en la pestaña "Registrar mi empresa" se agrega el campo **"Código de autorización"** (requerido). `handleSignup` deja de llamar `supabase.auth.signUp` directamente y en su lugar invoca `supabase.functions.invoke("signup-company", { body: {...} })`; si es exitoso, hace `signIn(email, password)` (ya expuesto por `useAuth`) y navega a `/`.
 
-```sql
--- Cabecera: una plantilla de cronograma por cargo (1:1 opcional, se crea bajo demanda)
-create table public.schedule_entries (
-  id uuid primary key default gen_random_uuid(),
-  company_id uuid not null default get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
-  job_position_id uuid not null references public.job_positions(id) on delete cascade,
-  activity_id uuid not null references public.activities(id) on delete cascade,
-  days_of_week text[] not null default '{}',
-  start_time time,
-  end_time time,
-  created_at timestamptz not null default now()
-);
-```
-- Cada fila = una actividad dentro del cronograma de un cargo, con sus días/horas (igual estructura que `assignments.days_of_week` + `shift_start_time/shift_end_time`).
-- La "matriz" se arma en el frontend: filas = actividades del cargo seleccionado, columnas = días de la semana, celda = checkbox + horas.
-- RLS: como `activities` (select_company con roles de gestión para insert/update, delete_admin).
-- Trigger `trg_audit_log`.
-- Nota: solo se permiten actividades cuyo `job_position_id` coincida con el del `schedule_entries.job_position_id` (validado en frontend al filtrar el selector de actividades).
+Este enfoque reutiliza el mismo mecanismo de auditoría/roles ya usado por `create-employee-user` y `manage-user` (mismo patrón de función backend con `service_role`), sin tocar el trigger `handle_new_user()` existente.
 
-### 3. `work_plans` (Plan de trabajo del empleado) — cabecera
-```sql
-create table public.work_plans (
-  id uuid primary key default gen_random_uuid(),
-  company_id uuid not null default get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
-  employee_id uuid not null unique references public.employees(id) on delete cascade,
-  job_position_id uuid references public.job_positions(id) on delete set null,
-  recommendations text,
-  status employee_status not null default 'activo',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-```
-- `unique (employee_id)` garantiza "un plan activo por empleado" (se actualiza el mismo registro).
-- `recommendations`: campo de texto libre para las recomendaciones que se tendrán en cuenta cuando el cliente las desee realizar.
-- RLS: select (staff o el propio empleado vía `profiles.employee_id`, igual patrón que `employee_contracts_select_staff_or_self`), insert/update (roles gestión), delete_admin.
-- Trigger `trg_audit_log` + `trg_set_updated_at` (si existe patrón, si no, se maneja en el update del frontend).
+## Favicon del sitio publicado
 
-### 4. `work_plan_activities` (líneas del plan, copiadas/editables desde el cronograma del cargo)
-```sql
-create table public.work_plan_activities (
-  id uuid primary key default gen_random_uuid(),
-  work_plan_id uuid not null references public.work_plans(id) on delete cascade,
-  activity_id uuid not null references public.activities(id) on delete cascade,
-  days_of_week text[] not null default '{}',
-  start_time time,
-  end_time time,
-  created_at timestamptz not null default now()
-);
-```
-- RLS vía join a `work_plans` (igual patrón que `client_contract_services` → `client_contracts`).
+- Descargar la imagen adjunta (`Logo2.jpeg`) a `public/favicon-logo.jpeg` dentro del repo (para no depender de un dominio externo de adjuntos a futuro).
+- Editar `index.html`: reemplazar `<link href="/favicon.ico" rel="icon shortcut">` por `<link rel="icon" type="image/jpeg" href="/favicon-logo.jpeg">` (y opcionalmente `<link rel="apple-touch-icon" href="/favicon-logo.jpeg">`).
 
-### 5. Actualizar `AUDIT_TABLE_LABELS` y roles
-- Nuevas entradas: `activities` → Tablas maestras, `schedule_entries` → Tablas maestras, `work_plans` → Personal.
-- Nuevo permiso: `CAN_MANAGE_WORK_PLANS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"]` y `CAN_MANAGE_ACTIVITIES` / reutilizar `CAN_MANAGE_JOB_POSITIONS` para Actividades y Cronograma (mismo grupo que gestiona cargos).
+## Marca "Build With Enter"
 
-## Tipos (`src/lib/types.ts`)
-- `Activity`, `ScheduleEntry`, `WorkPlan`, `WorkPlanActivity` (vía `Tables<...>`).
-- Reutilizar `DAYS_OF_WEEK` ya existente.
+No es editable desde el código del proyecto — se controla desde **Settings del proyecto → pestaña "Project" → toggle "Watermark"** (requiere plan Basic o superior; los usuarios Free no pueden desactivarlo). Se le indicará esto al usuario en la respuesta final; no se incluye como tarea de código.
 
-## Tablas maestras (Tablas maestras → nueva pestaña "Plan de trabajo")
-En `MasterData.tsx`, agregar pestaña principal **"Plan de trabajo"** con dos sub-pestañas:
-- **Actividades** (`src/components/master-data/activities-panel.tsx`): CRUD con selector de cargo (obligatorio), nombre, descripción, subida de PDF de instrucciones (reutilizando patrón `sanitizeStorageKey` + bucket `activity-instructions`), estado. Tabla lista con badge de cargo y enlace "Ver PDF".
-- **Cronograma** (`src/components/master-data/schedule-panel.tsx`): 
-  - Selector de cargo arriba.
-  - Grid/matriz: filas = actividades activas de ese cargo (cargadas desde `activities`), columnas = 7 días de la semana + columna de horario.
-  - Cada celda día = checkbox (pertenece a `schedule_entries.days_of_week`); dos inputs de hora (inicio/fin) por fila de actividad.
-  - Botón "Agregar actividad al cronograma" (por si aún no tiene fila) y guardar hace upsert de `schedule_entries` para ese cargo.
+## Archivos a crear / editar
+- **Crear**: `supabase/functions/signup-company/index.ts` (función backend, patrón igual a `create-employee-user/index.ts`).
+- **Editar**: `src/pages/Login.tsx` — agregar campo "Código de autorización" y cambiar `handleSignup` para usar la función backend + `signIn`.
+- **Editar**: `index.html` — favicon.
+- **Crear**: `public/favicon-logo.jpeg` (descarga del logo adjunto).
+- **Acción de plataforma**: `supabase_add_secret` para `COMPANY_SIGNUP_CODE`; `supabase_configure_auth({ disable_signup: true })`.
 
-## Submódulo "Plan de trabajo" en Personal
-- **Ruta**: `/empleados/planes-trabajo` → página `src/pages/WorkPlans.tsx`. Grupo `moduleKey="personal"`, roles `["admin","director_operativo","coordinador_rrhh","supervisor"]`.
-- **Menú**: nuevo link "Plan de trabajo" bajo el grupo Personal en `app-layout.tsx` (ícono `ClipboardList` o `CalendarCheck`).
-- **Página `WorkPlans.tsx`**:
-  - Selector de empleado (como en `EmployeeContracts.tsx`).
-  - Al seleccionar empleado sin plan existente: botón "Crear plan de trabajo" → autocompleta `job_position_id` desde `employee.job_position_id`, y al guardar copia automáticamente las filas de `schedule_entries` del cargo hacia `work_plan_activities` (snapshot editable).
-  - Si ya existe plan: se abre directo en modo edición.
-  - Formulario/página de plan: 
-    - Datos del empleado y cargo (solo lectura).
-    - Matriz de actividades (misma UI que el Cronograma maestro) pre-cargada y editable libremente para ese empleado.
-    - Campo de texto "Recomendaciones" (textarea) — visible para que el cliente las tenga en cuenta.
-    - Botón guardar (upsert de `work_plans` + reemplazo de `work_plan_activities`, igual patrón que `contract-form-dialog.tsx` con `delete + insert` de líneas).
-  - Listado principal de la página: tabla de empleados con su estado de plan (Con plan / Sin plan), buscador, y click abre el editor.
+## Implementation checklist
+- [ ] Guardar secreto `COMPANY_SIGNUP_CODE` vía `supabase_add_secret` (el usuario ingresa el código que quiere exigir).
+- [ ] Deshabilitar registro público directo con `supabase_configure_auth({ disable_signup: true })`.
+- [ ] Crear función backend `supabase/functions/signup-company/index.ts`: valida `code` contra `Deno.env.get("COMPANY_SIGNUP_CODE")`, y si es válido crea el usuario con `admin.auth.admin.createUser` sin `role` en los metadatos (mismo shape que usa hoy `supabase.auth.signUp`), devolviendo error 403 claro si el código no coincide o si falta.
+- [ ] Actualizar `src/pages/Login.tsx`: agregar input "Código de autorización" (requerido) al formulario de registro; `handleSignup` invoca `supabase.functions.invoke("signup-company", {...})`, maneja errores (código inválido, email duplicado, etc.), y en éxito llama `signIn(email, password)` de `useAuth` + navega a `/`.
+- [ ] Descargar el logo adjunto a `public/favicon-logo.jpeg`.
+- [ ] Editar `index.html` para usar `public/favicon-logo.jpeg` como `<link rel="icon">` (y `apple-touch-icon`).
 
-## Archivos a crear
-- `supabase/migrations/migration_YYYYMMDDHHMMSS` (tablas, RLS, triggers, bucket storage)
-- `src/components/master-data/activities-panel.tsx`
-- `src/components/master-data/schedule-panel.tsx`
-- `src/pages/WorkPlans.tsx`
-- `src/components/employees/work-plan-editor-dialog.tsx` (o sección embebida en la misma página, se decide al implementar según tamaño)
-
-## Archivos a editar
-- `src/lib/types.ts` (tipos, labels de auditoría, permisos)
-- `src/pages/MasterData.tsx` (pestaña "Plan de trabajo" con sub-pestañas Actividades/Cronograma)
-- `src/router.tsx` (ruta `/empleados/planes-trabajo`)
-- `src/components/layout/app-layout.tsx` (link de menú en grupo Personal)
-
-## Fuera de alcance
-- Historial de versiones de planes de trabajo (el usuario indicó que no es necesario).
-- Notificación automática al cliente de las recomendaciones (solo se almacena el texto; se puede agregar después si se solicita).
-- Vista del plan de trabajo por el propio empleado (`role: empleado`) — se puede añadir luego si se pide; por ahora queda restringido a roles de gestión y supervisión.
+## Verification checklist
+- [ ] Intentar registrar una empresa sin código o con código incorrecto → debe rechazarse con mensaje claro, sin crear empresa ni usuario.
+- [ ] Registrar una empresa con el código correcto → se crea la empresa, el perfil queda con rol `admin`, y el usuario inicia sesión automáticamente.
+- [ ] Confirmar que la creación de usuarios "empleado" desde `create-employee-user` sigue funcionando (no afectada por `disable_signup`).
+- [ ] Confirmar visualmente (pestaña del navegador / `website_screenshot`) que el favicon del proyecto muestra el logo HTC adjuntado.
+- [ ] Indicar al usuario en la respuesta final cómo desactivar la marca de agua "Build With Enter" desde Settings → Project → Watermark (plan Basic+).
