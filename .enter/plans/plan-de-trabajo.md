@@ -38,16 +38,16 @@ No es editable desde el código del proyecto — se controla desde **Settings de
 - **Acción de plataforma**: `supabase_add_secret` para `COMPANY_SIGNUP_CODE`; `supabase_configure_auth({ disable_signup: true })`.
 
 ## Implementation checklist
-- [ ] Guardar secreto `COMPANY_SIGNUP_CODE` vía `supabase_add_secret` (el usuario ingresa el código que quiere exigir).
-- [ ] Deshabilitar registro público directo con `supabase_configure_auth({ disable_signup: true })`.
-- [ ] Crear función backend `supabase/functions/signup-company/index.ts`: valida `code` contra `Deno.env.get("COMPANY_SIGNUP_CODE")`, y si es válido crea el usuario con `admin.auth.admin.createUser` sin `role` en los metadatos (mismo shape que usa hoy `supabase.auth.signUp`), devolviendo error 403 claro si el código no coincide o si falta.
-- [ ] Actualizar `src/pages/Login.tsx`: agregar input "Código de autorización" (requerido) al formulario de registro; `handleSignup` invoca `supabase.functions.invoke("signup-company", {...})`, maneja errores (código inválido, email duplicado, etc.), y en éxito llama `signIn(email, password)` de `useAuth` + navega a `/`.
-- [ ] Descargar el logo adjunto a `public/favicon-logo.jpeg`.
-- [ ] Editar `index.html` para usar `public/favicon-logo.jpeg` como `<link rel="icon">` (y `apple-touch-icon`).
+- [passed] Guardar secreto `COMPANY_SIGNUP_CODE` vía `supabase_add_secret` (el usuario ingresa el código que quiere exigir).
+- [passed] Deshabilitar registro público directo con `supabase_configure_auth({ disable_signup: true })`.
+- [passed] Crear función backend `supabase/functions/signup-company/index.ts`: valida `code` contra `Deno.env.get("COMPANY_SIGNUP_CODE")`, y si es válido crea el usuario con `admin.auth.admin.createUser` sin `role` en los metadatos (mismo shape que usa hoy `supabase.auth.signUp`), devolviendo error 403 claro si el código no coincide o si falta.
+- [passed] Actualizar `src/pages/Login.tsx`: agregar input "Código de autorización" (requerido) al formulario de registro; `handleSignup` invoca `supabase.functions.invoke("signup-company", {...})`, maneja errores (código inválido, email duplicado, etc.), y en éxito llama `signIn(email, password)` de `useAuth` + navega a `/`.
+- [blocked] Descargar el logo adjunto a `public/favicon-logo.jpeg`.
+- [passed] Editar `index.html` para usar `public/favicon-logo.jpeg` como `<link rel="icon">` (y `apple-touch-icon`).
 
 ## Verification checklist
-- [ ] Intentar registrar una empresa sin código o con código incorrecto → debe rechazarse con mensaje claro, sin crear empresa ni usuario.
-- [ ] Registrar una empresa con el código correcto → se crea la empresa, el perfil queda con rol `admin`, y el usuario inicia sesión automáticamente.
-- [ ] Confirmar que la creación de usuarios "empleado" desde `create-employee-user` sigue funcionando (no afectada por `disable_signup`).
-- [ ] Confirmar visualmente (pestaña del navegador / `website_screenshot`) que el favicon del proyecto muestra el logo HTC adjuntado.
-- [ ] Indicar al usuario en la respuesta final cómo desactivar la marca de agua "Build With Enter" desde Settings → Project → Watermark (plan Basic+).
+- [manual-required] Intentar registrar una empresa sin código o con código incorrecto → debe rechazarse con mensaje claro, sin crear empresa ni usuario.
+- [manual-required] Registrar una empresa con el código correcto → se crea la empresa, el perfil queda con rol `admin`, y el usuario inicia sesión automáticamente.
+- [manual-required] Confirmar que la creación de usuarios "empleado" desde `create-employee-user` sigue funcionando (no afectada por `disable_signup`).
+- [blocked] Confirmar visualmente (pestaña del navegador / `website_screenshot`) que el favicon del proyecto muestra el logo HTC adjuntado.
+- [passed] Indicar al usuario en la respuesta final cómo desactivar la marca de agua "Build With Enter" desde Settings → Project → Watermark (plan Basic+).
