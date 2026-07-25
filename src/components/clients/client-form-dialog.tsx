@@ -23,6 +23,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
+import { PhotoUploadField } from "@/components/shared/photo-upload-field";
+import { sanitizeStorageKey } from "@/lib/storage";
 import type { City, Client, ClientBusinessType, Department, Neighborhood } from "@/lib/types";
 
 const schema = z.object({
@@ -61,8 +63,15 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
   const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
   const [businessTypes, setBusinessTypes] = useState<ClientBusinessType[]>([]);
 
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [photoFieldKey, setPhotoFieldKey] = useState(0);
+
   useEffect(() => {
     if (!open) return;
+    setPhotoFile(null);
+    setPhotoRemoved(false);
+    setPhotoFieldKey((k) => k + 1);
     supabase
       .from("departments")
       .select("*")
@@ -75,7 +84,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       .eq("status", "activo")
       .order("name")
       .then(({ data }) => setBusinessTypes(data ?? []));
-  }, [open]);
+  }, [open, client?.id]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -129,6 +138,25 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
+
+    let photoUrl: string | null = client?.photo_url ?? null;
+    if (photoFile) {
+      const fileExt = photoFile.name.split(".").pop() || "jpg";
+      const filePath = `clients/${sanitizeStorageKey(values.name)}-${Date.now()}.${fileExt}`;
+      const { error: uploadError } = await supabase.storage
+        .from("profile-photos")
+        .upload(filePath, photoFile, { upsert: true });
+      if (uploadError) {
+        setSubmitting(false);
+        toast.error("No se pudo subir la foto", { description: uploadError.message });
+        return;
+      }
+      const { data: publicUrlData } = supabase.storage.from("profile-photos").getPublicUrl(filePath);
+      photoUrl = publicUrlData.publicUrl;
+    } else if (photoRemoved) {
+      photoUrl = null;
+    }
+
     const payload = {
       name: values.name,
       nit: values.nit || null,
@@ -143,6 +171,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       contact_mobile: values.contact_mobile || null,
       contact_email: values.contact_email || null,
       status: values.status,
+      photo_url: photoUrl,
     };
 
     const { error } = isEdit
@@ -169,6 +198,15 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <PhotoUploadField
+            key={photoFieldKey}
+            label="Foto del cliente"
+            value={client?.photo_url ?? null}
+            onFileSelected={(file) => {
+              setPhotoFile(file);
+              setPhotoRemoved(file === null);
+            }}
+          />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="name">Nombre del cliente</Label>

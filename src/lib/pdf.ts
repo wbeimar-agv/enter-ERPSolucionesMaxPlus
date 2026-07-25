@@ -93,6 +93,11 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
   }
 }
 
+/** Picks the jsPDF image format from a data URL's MIME prefix (PNG vs JPEG). */
+function imageFormatFromDataUrl(dataUrl: string): "PNG" | "JPEG" {
+  return dataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
+}
+
 /**
  * Draws the shared branded header. When a CompanyProfile is provided, renders the real company
  * name/NIT/logo instead of the generic document title only, so every generated document looks
@@ -776,6 +781,35 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
   let y = addHeader(doc, "Hoja de Vida del Empleado", employee.full_name, colors, company, logo);
 
   y = addSectionTitle(doc, "Datos generales", y + 2, colors);
+
+  // Small bordered employee photo at the top-right of the general data section
+  // (same visual pattern as the attendees photo in the commitment PDF).
+  const employeePhotoData = employee.photo_url
+    ? await loadImageAsDataUrl(employee.photo_url)
+    : null;
+  if (employeePhotoData) {
+    const photoW = 24;
+    const photoH = 30;
+    const photoX = doc.internal.pageSize.getWidth() - 14 - photoW;
+    const photoY = y - 2;
+    doc.setDrawColor(210, 210, 210);
+    doc.setLineWidth(0.3);
+    try {
+      doc.addImage(
+        employeePhotoData,
+        imageFormatFromDataUrl(employeePhotoData),
+        photoX,
+        photoY,
+        photoW,
+        photoH
+      );
+      doc.rect(photoX, photoY, photoW, photoH);
+    } catch {
+      // ignore malformed photo
+    }
+    y = Math.max(y, photoY + photoH + 2);
+  }
+
   y = drawMatrix(
     doc,
     y,

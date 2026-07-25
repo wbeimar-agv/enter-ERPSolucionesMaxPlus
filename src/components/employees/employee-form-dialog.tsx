@@ -25,6 +25,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
+import { PhotoUploadField } from "@/components/shared/photo-upload-field";
+import { sanitizeStorageKey } from "@/lib/storage";
 import {
   type Area,
   type ArlProvider,
@@ -83,8 +85,15 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
   const [wageSelections, setWageSelections] = useState<Record<string, { applies: boolean; quantity: string }>>({});
   const areasMap = new Map(areas.map((a) => [a.id, a.name]));
 
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [photoFieldKey, setPhotoFieldKey] = useState(0);
+
   useEffect(() => {
     if (!open) return;
+    setPhotoFile(null);
+    setPhotoRemoved(false);
+    setPhotoFieldKey((k) => k + 1);
     const load = async () => {
       const [eps, pension, arl, severance, wellness, rates, jobPositions, costing, areasRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
@@ -196,6 +205,25 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
+
+    let photoUrl: string | null = employee?.photo_url ?? null;
+    if (photoFile) {
+      const fileExt = photoFile.name.split(".").pop() || "jpg";
+      const filePath = `employees/${sanitizeStorageKey(values.document_id)}-${Date.now()}.${fileExt}`;
+      const { error: uploadError } = await supabase.storage
+        .from("profile-photos")
+        .upload(filePath, photoFile, { upsert: true });
+      if (uploadError) {
+        setSubmitting(false);
+        toast.error("No se pudo subir la foto", { description: uploadError.message });
+        return;
+      }
+      const { data: publicUrlData } = supabase.storage.from("profile-photos").getPublicUrl(filePath);
+      photoUrl = publicUrlData.publicUrl;
+    } else if (photoRemoved) {
+      photoUrl = null;
+    }
+
     const selectedPosition = jobPositionOptions.find((p) => p.id === values.job_position_id);
     const payload = {
       full_name: values.full_name,
@@ -213,6 +241,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
       wellness_fund_id: values.wellness_fund_id || null,
       base_salary: values.base_salary ? Number(values.base_salary) : null,
       notes: values.notes || null,
+      photo_url: photoUrl,
     };
 
     const { data: savedEmployee, error } = isEdit
@@ -258,6 +287,15 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <PhotoUploadField
+            key={photoFieldKey}
+            label="Foto del empleado"
+            value={employee?.photo_url ?? null}
+            onFileSelected={(file) => {
+              setPhotoFile(file);
+              setPhotoRemoved(file === null);
+            }}
+          />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="full_name">Nombre completo</Label>

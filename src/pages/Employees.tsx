@@ -70,6 +70,10 @@ import {
 } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
 import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+const initialsOf = (name: string) =>
+  name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
 const Employees = () => {
   const { profile } = useAuth();
@@ -394,6 +398,7 @@ const Employees = () => {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-12" />
                   <TableHead>Nombre</TableHead>
                   <TableHead>Documento</TableHead>
                   <TableHead>Cargo</TableHead>
@@ -406,6 +411,14 @@ const Employees = () => {
               <TableBody>
                 {filtered.map((emp) => (
                   <TableRow key={emp.id}>
+                    <TableCell>
+                      <Avatar className="h-8 w-8">
+                        {emp.photo_url && <AvatarImage src={emp.photo_url} alt={emp.full_name} />}
+                        <AvatarFallback className="bg-muted text-xs text-muted-foreground">
+                          {initialsOf(emp.full_name)}
+                        </AvatarFallback>
+                      </Avatar>
+                    </TableCell>
                     <TableCell className="font-medium">{emp.full_name}</TableCell>
                     <TableCell>{emp.document_id}</TableCell>
                     <TableCell>

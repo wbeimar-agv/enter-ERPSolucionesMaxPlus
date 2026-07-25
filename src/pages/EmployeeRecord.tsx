@@ -34,6 +34,7 @@ import {
   Pencil,
   FileSignature,
 } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   CAN_MANAGE_EMPLOYEE_CONTRACTS,
   CAN_MANAGE_EMPLOYEES,
@@ -66,6 +67,9 @@ import {
 } from "@/lib/types";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
+
+const initialsOf = (name: string) =>
+  name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
 const EmployeeRecord = () => {
   const { id } = useParams<{ id: string }>();
@@ -270,11 +274,19 @@ const EmployeeRecord = () => {
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="font-display text-2xl">{employee.full_name}</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Hoja de vida — {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
-            </p>
+          <div className="flex items-center gap-4">
+            <Avatar className="h-16 w-16 border border-module-border">
+              {employee.photo_url && <AvatarImage src={employee.photo_url} alt={employee.full_name} />}
+              <AvatarFallback className="bg-module-soft text-module text-lg font-semibold">
+                {initialsOf(employee.full_name)}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <CardTitle className="font-display text-2xl">{employee.full_name}</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Hoja de vida — {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
+              </p>
+            </div>
           </div>
           <Badge variant={employee.status === "activo" ? "success" : "secondary"} className="w-fit">
             {employee.status === "activo" ? "Activo" : "Inactivo"}

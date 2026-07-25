@@ -4168,6 +4168,7 @@ export type Database = {
           name: string
           neighborhood_id: string | null
           nit: string | null
+          photo_url: string | null
           status: Database["public"]["Enums"]["employee_status"]
           updated_at: string
         }
@@ -4188,6 +4189,7 @@ export type Database = {
           name: string
           neighborhood_id?: string | null
           nit?: string | null
+          photo_url?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
         }
@@ -4208,6 +4210,7 @@ export type Database = {
           name?: string
           neighborhood_id?: string | null
           nit?: string | null
+          photo_url?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
         }
@@ -4790,6 +4793,7 @@ export type Database = {
           notes: string | null
           pension_fund_id: string | null
           phone: string | null
+          photo_url: string | null
           severance_fund_id: string | null
           status: Database["public"]["Enums"]["employee_status"]
           updated_at: string
@@ -4811,6 +4815,7 @@ export type Database = {
           notes?: string | null
           pension_fund_id?: string | null
           phone?: string | null
+          photo_url?: string | null
           severance_fund_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
@@ -4832,6 +4837,7 @@ export type Database = {
           notes?: string | null
           pension_fund_id?: string | null
           phone?: string | null
+          photo_url?: string | null
           severance_fund_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
@@ -5688,100 +5694,6 @@ export type Database = {
             foreignKeyName: "memos_memo_type_id_fkey"
             columns: ["memo_type_id"]
             referencedRelation: "memo_types"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      memo_commitments: {
-        Row: {
-          attendees_photo_url: string | null
-          company_id: string
-          commitments_text: string
-          created_at: string
-          created_by: string | null
-          employee_id: string
-          employee_signature_data: string | null
-          employee_signed_at: string | null
-          employer_signature_data: string | null
-          employer_signed_at: string | null
-          id: string
-          issuer_job_position_id: string | null
-          issuer_name: string
-          legal_clause: string
-          memo_id: string
-          witness_name: string | null
-          witness_signature_data: string | null
-          witness_signed_at: string | null
-        }
-        Insert: {
-          attendees_photo_url?: string | null
-          company_id?: string
-          commitments_text: string
-          created_at?: string
-          created_by?: string | null
-          employee_id: string
-          employee_signature_data?: string | null
-          employee_signed_at?: string | null
-          employer_signature_data?: string | null
-          employer_signed_at?: string | null
-          id?: string
-          issuer_job_position_id?: string | null
-          issuer_name: string
-          legal_clause: string
-          memo_id: string
-          witness_name?: string | null
-          witness_signature_data?: string | null
-          witness_signed_at?: string | null
-        }
-        Update: {
-          attendees_photo_url?: string | null
-          company_id?: string
-          commitments_text?: string
-          created_at?: string
-          created_by?: string | null
-          employee_id?: string
-          employee_signature_data?: string | null
-          employee_signed_at?: string | null
-          employer_signature_data?: string | null
-          employer_signed_at?: string | null
-          id?: string
-          issuer_job_position_id?: string | null
-          issuer_name?: string
-          legal_clause?: string
-          memo_id?: string
-          witness_name?: string | null
-          witness_signature_data?: string | null
-          witness_signed_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "memo_commitments_company_id_fkey"
-            columns: ["company_id"]
-            referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "memo_commitments_created_by_fkey"
-            columns: ["created_by"]
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "memo_commitments_employee_id_fkey"
-            columns: ["employee_id"]
-            referencedRelation: "employees"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "memo_commitments_issuer_job_position_id_fkey"
-            columns: ["issuer_job_position_id"]
-            referencedRelation: "job_positions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "memo_commitments_memo_id_fkey"
-            columns: ["memo_id"]
-            referencedRelation: "memos"
             referencedColumns: ["id"]
           },
         ]

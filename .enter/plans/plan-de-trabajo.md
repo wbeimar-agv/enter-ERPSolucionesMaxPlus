@@ -60,19 +60,19 @@ Extrae el patrón repetido (preview + botón "Tomar o subir foto" + quitar) a un
 - No se agrega la foto del cliente a ningún PDF (no existe un documento "hoja de vida" para clientes; los PDF de clientes son cotizaciones/contratos con logo de empresa, no de la persona/cliente).
 
 ## Implementation checklist
-- [ ] Migración: `employees.photo_url`, `clients.photo_url`, bucket `profile-photos` con políticas de lectura pública / escritura autenticada.
-- [ ] `photo-upload-field.tsx`: componente compartido de captura/preview/quitar foto.
-- [ ] `employee-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
-- [ ] `client-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
-- [ ] `EmployeeRecord.tsx`: `Avatar` con foto/iniciales junto al nombre en el header.
-- [ ] `Employees.tsx`: columna de avatar en el listado.
-- [ ] `Clients.tsx`: avatar con foto reemplazando el ícono genérico en el listado.
-- [ ] `pdf.ts`: `generateEmployeeFullRecordPdf` dibuja la foto del empleado si existe.
+- [passed] Migración: `employees.photo_url`, `clients.photo_url`, bucket `profile-photos` con políticas de lectura pública / escritura autenticada.
+- [passed] `photo-upload-field.tsx`: componente compartido de captura/preview/quitar foto.
+- [passed] `employee-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
+- [passed] `client-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
+- [passed] `EmployeeRecord.tsx`: `Avatar` con foto/iniciales junto al nombre en el header.
+- [passed] `Employees.tsx`: columna de avatar en el listado.
+- [passed] `Clients.tsx`: avatar con foto reemplazando el ícono genérico en el listado.
+- [passed] `pdf.ts`: `generateEmployeeFullRecordPdf` dibuja la foto del empleado si existe.
 
 ## Verification checklist
-- [ ] Crear/editar un empleado subiendo una foto desde archivo → se guarda y aparece en `EmployeeRecord.tsx`, en el listado de `Employees.tsx` y en el PDF de hoja de vida.
-- [ ] En un dispositivo móvil, confirmar que el input abre la cámara directamente (atributo `capture`).
-- [ ] Crear/editar un cliente subiendo una foto → aparece en el listado de `Clients.tsx` y en el formulario de edición.
-- [ ] Un empleado/cliente sin foto sigue mostrando el fallback (iniciales o ícono) sin errores.
-- [ ] Quitar una foto ya cargada (botón X) y guardar → `photo_url` queda en null y se muestra el fallback.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Crear/editar un empleado subiendo una foto desde archivo → se guarda y aparece en `EmployeeRecord.tsx`, en el listado de `Employees.tsx` y en el PDF de hoja de vida.
+- [manual-required] En un dispositivo móvil, confirmar que el input abre la cámara directamente (atributo `capture`).
+- [manual-required] Crear/editar un cliente subiendo una foto → aparece en el listado de `Clients.tsx` y en el formulario de edición.
+- [manual-required] Un empleado/cliente sin foto sigue mostrando el fallback (iniciales o ícono) sin errores.
+- [manual-required] Quitar una foto ya cargada (botón X) y guardar → `photo_url` queda en null y se muestra el fallback.
+- [manual-required] Build/lint del proyecto sin errores tras los cambios.

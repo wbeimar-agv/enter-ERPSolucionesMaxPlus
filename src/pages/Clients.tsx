@@ -67,6 +67,7 @@ import {
   Download,
   Upload,
 } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const Clients = () => {
   const { profile } = useAuth();
@@ -353,9 +354,12 @@ const Clients = () => {
                         ) : (
                           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                         )}
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-                          <Building2 className="h-4 w-4" />
-                        </div>
+                        <Avatar className="h-9 w-9 shrink-0">
+                          {client.photo_url && <AvatarImage src={client.photo_url} alt={client.name} />}
+                          <AvatarFallback className="bg-secondary text-secondary-foreground">
+                            <Building2 className="h-4 w-4" />
+                          </AvatarFallback>
+                        </Avatar>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="truncate font-medium text-foreground">{client.name}</span>
