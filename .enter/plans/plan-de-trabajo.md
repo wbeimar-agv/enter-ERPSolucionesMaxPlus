@@ -1,81 +1,78 @@
-# Botón "Importar Excel" en todas las tablas maestras que aún no lo tienen
+# Foto de perfil para Empleados y Clientes
 
 ## Contexto
-El componente genérico `MasterCatalogPanel` ya trae importación Excel integrada (todo catálogo simple la hereda automáticamente). El patrón reutilizable (`ImportExcelDialog` + `downloadExcelTemplate` + `handleImportRows`) también ya está implementado en `job-positions-panel.tsx`, `wage-rate-panel.tsx`, `social-security-provider-panel.tsx`, `interview-types-panel.tsx``, `loyalty-types-panel.tsx` y `permission-types-panel.tsx`.
+Se pide agregar una foto al registro de cada empleado (capturable desde cámara de celular/tablet/computador o cargada como imagen), visible en la hoja de vida del empleado, y la misma capacidad para clientes. El patrón de captura de foto (`input type="file" accept="image/*" capture="environment"` + preview + subida a Storage) ya existe repetido en 4 diálogos (`sign-delivery-dialog.tsx`, `sign-contract-dialog.tsx`, `memo-commitment-dialog.tsx`, `PublicQuoteSign.tsx`). En vez de duplicarlo una quinta y sexta vez, se extrae a un componente compartido reutilizable.
 
-Faltan 5 paneles personalizados con datos en forma de lista simple (nombre + campos propios) que aún no lo tienen:
-1. **`activities-panel.tsx`** (Actividades — Plan de trabajo) ← el ejemplo mencionado explícitamente por el usuario.
-2. **`contract-types-panel.tsx`** (Tipos de contrato)
-3. **`addon-options-panel.tsx`** (Valores agregados)
-4. **`service-costing-panel.tsx`** (Costeo)
-5. **`interview-questions-panel.tsx`** (Banco de preguntas)
+**Decisiones de alcance:**
+- No existe página "ClientRecord" (hoja de vida de cliente); el cliente se gestiona en `Clients.tsx` mediante tarjetas colapsables. La foto de cliente se mostrará ahí (reemplazando el ícono genérico `Building2`) y en el formulario de edición — no se crea una página nueva para esto (fuera de alcance, evita scope creep).
+- La foto del empleado se agrega tanto en la vista on-screen (`EmployeeRecord.tsx`) como en el PDF de "Hoja de Vida del Empleado" (`generateEmployeeFullRecordPdf`), ya que ese documento es literalmente la hoja de vida impresa.
+- Un solo bucket de Storage compartido `profile-photos` (con subcarpetas `employees/` y `clients/`) en vez de dos buckets, siguiendo el patrón público ya usado (lectura pública, escritura solo autenticados, igual que `company-assets`).
 
-**Quedan fuera de alcance** (confirmado en la auditoría, no son listas de registros simples):
-- `schedule-panel.tsx` (Cronograma): es una matriz día/hora por cargo, no una lista de filas.
-- `contract-templates-panel.tsx`: texto largo con variables, no datos tabulares.
-- `access-profiles-panel.tsx` / `roles-panel.tsx`: matrices de permisos por módulo, no listas nombradas.
-- `company-profile-panel.tsx`: registro único de configuración, no una lista.
+## Backend (migración)
+```sql
+alter table public.employees add column photo_url text;
+alter table public.clients add column photo_url text;
 
-## Diseño por panel (mismo patrón: `ImportExcelDialog` + `handleImportRows` + `downloadExcelTemplate` con `templateExampleRow`)
+insert into storage.buckets (id, name, public) values ('profile-photos', 'profile-photos', true) on conflict (id) do nothing;
+create policy "profile_photos_read" on storage.objects for select using (bucket_id = 'profile-photos');
+create policy "profile_photos_insert" on storage.objects for insert with check (bucket_id = 'profile-photos' and auth.uid() is not null);
+create policy "profile_photos_update" on storage.objects for update using (bucket_id = 'profile-photos' and auth.uid() is not null);
+```
+Se ejecuta con la herramienta de migración (regenera `src/integrations/supabase/types.ts` automáticamente, igual que en cambios previos).
 
-### 1. `activities-panel.tsx`
-- Columnas: `nombre, cargo, descripcion`.
-- `cargo` → lookup exacto en `positions` (ya cargado en el panel) por nombre → `job_position_id` (obligatorio, igual que en el formulario manual).
-- El PDF de instrucciones **no** se importa por Excel (requiere subir archivo); se puede agregar después editando el registro.
-- Ejemplo: `"Barrido de zonas comunes", "Auxiliar de Aseo", "Barrido y trapeado de pasillos y áreas comunes"`.
-- Permiso: `CAN_MANAGE_ACTIVITIES`.
+## Frontend
 
-### 2. `contract-types-panel.tsx`
-- Columnas: `nombre, aplica_a, cantidad_personal, horario, dias_semana, tarifa_mensual, condiciones_facturacion`.
-- `aplica_a` → debe ser exactamente `cliente` o `empleado` (por defecto `cliente` si viene vacío o inválido).
-- Las 5 columnas de alcance son booleanas (`parseBoolean`, ya usado en otros importadores), por defecto `true` si vienen vacías (igual que `EMPTY_SCOPE`).
-- Ejemplo: `"Contrato civil por servicios", "cliente", "si", "si", "si", "si", "si"`.
-- Permiso: `CAN_MANAGE_CONTRACT_TYPES`.
+### 1. Nuevo componente compartido `src/components/shared/photo-upload-field.tsx`
+Extrae el patrón repetido (preview + botón "Tomar o subir foto" + quitar) a un componente controlado:
+- Props: `label`, `value: string | null` (URL actual), `onFileSelected: (file: File | null) => void`, tamaño de preview opcional.
+- Reutiliza exactamente el mismo markup/clases ya usadas en `sign-delivery-dialog.tsx` (`capture="environment"`, ícono `Camera`, botón `X` para quitar) para mantener consistencia visual.
 
-### 3. `addon-options-panel.tsx`
-- Columnas: `nombre, tiempo_asignacion`.
-- `tiempo_asignacion` → lookup opcional en `addon_durations` (ya cargado en el panel) por nombre → `duration_id`.
-- Ejemplo: `"Turno adicional nocturno", "1 mes"`.
-- Permiso: reutilizar el mismo rol ya usado por el panel (`CAN_MANAGE_CONTRACTS`, confirmado en la auditoría).
+### 2. `employee-form-dialog.tsx`
+- Usa `PhotoUploadField`. Al guardar: si se seleccionó un archivo nuevo, se sube a `profile-photos/employees/{sanitize(document_id)}-{Date.now()}.{ext}` (mismo patrón de subida-antes-de-insertar usado en `activities-panel.tsx`), se obtiene la URL pública y se incluye `photo_url` en el payload de insert/update.
+- Muestra la foto actual (`employee.photo_url`) al editar.
 
-### 4. `service-costing-panel.tsx`
-- Columnas: `tipo_servicio, tarifa_mensual`.
-- `tipo_servicio` → lookup obligatorio en `service_types` por nombre → `service_type_id`.
-- La vinculación con cargos (many-to-many) **no** se incluye en el import (se deja para edición manual posterior, ya que requiere selección múltiple); se documenta en la descripción del diálogo.
-- Ejemplo: `"Aseo y cafetería", "1800000"`.
-- Permiso: `CAN_MANAGE_SERVICE_COSTING`.
+### 3. `client-form-dialog.tsx`
+- Mismo componente `PhotoUploadField`, subiendo a `profile-photos/clients/{sanitize(name)}-{Date.now()}.{ext}`, `photo_url` incluido en el payload.
 
-### 5. `interview-questions-panel.tsx`
-- Columnas: `pregunta, categoria, tipo_entrevista, tipo_pregunta, opciones`.
-- `tipo_entrevista` → lookup obligatorio en `interview_types` por nombre → `interview_type_id`.
-- `tipo_pregunta` → debe ser `opcion_unica` u `abierta` (por defecto `abierta` si viene vacío/ inválido).
-- `opciones` → solo aplica si `tipo_pregunta = opcion_unica`; formato `"Etiqueta:puntaje; Etiqueta:puntaje"` (se parsea dividiendo por `;` y luego por `:`), se insertan en `interview_question_options` tras crear la pregunta (mismo patrón ya usado en el alta manual).
-- Ejemplo: `"¿Cómo calificaría el trato del personal?", "Servicio", "Encuesta de Percepción de Servicio", "opcion_unica", "Excelente:5; Bueno:3; Deficiente:1"`.
-- Permiso: reutilizar el mismo rol ya usado por el panel de preguntas (`CAN_MANAGE_INTERVIEW_TYPES`, a confirmar en el archivo).
+### 4. Visualización
+- **`EmployeeRecord.tsx`**: `Avatar` (shadcn, ya usado en `app-layout.tsx`) a la izquierda del nombre en el `CardHeader`, `AvatarImage` con `employee.photo_url`, `AvatarFallback` con iniciales (mismo patrón que el avatar del usuario actual en el layout).
+- **`Employees.tsx`** (listado): nueva columna angosta con `Avatar` antes de "Nombre".
+- **`Clients.tsx`** (listado): reemplazar el bloque de ícono `Building2` por `Avatar` con `client.photo_url`, fallback al ícono actual.
+- **`client-form-dialog.tsx`** / **`employee-form-dialog.tsx`**: preview inline ya cubierto por `PhotoUploadField`.
 
-## Regla para tablas maestras nuevas (a futuro)
-Se agrega una sección a `CodeGuideline.md` (Convenciones de Tablas maestras) indicando: todo panel nuevo de tabla maestra que muestre una lista simple de registros nombrados **debe** incluir el botón "Importar Excel" (`ImportExcelDialog` + `downloadExcelTemplate` + `handleImportRows`, con `templateExampleRow`), salvo que sea: (a) un registro único de configuración, (b) una matriz de permisos/horarios, o (c) contenido de texto largo/plantillas. Si se usa `MasterCatalogPanel`, la importación ya viene incluida automáticamente y no requiere nada adicional.
+### 5. PDF — `generateEmployeeFullRecordPdf` en `src/lib/pdf.ts`
+- Si `employee.photo_url` existe, cargar con `loadImageAsDataUrl` (ya existente) y dibujar una foto pequeña con borde junto a los datos del empleado, en la sección de datos generales (mismo patrón visual que la foto de asistentes en `generateMemoCommitmentPdf`).
+
+## Archivos a crear
+- `src/components/shared/photo-upload-field.tsx`
 
 ## Archivos a editar
-- `src/components/master-data/activities-panel.tsx`
-- `src/components/master-data/contract-types-panel.tsx`
-- `src/components/master-data/addon-options-panel.tsx`
-- `src/components/master-data/service-costing-panel.tsx`
-- `src/components/master-data/interview-questions-panel.tsx`
-- `CodeGuideline.md` (nueva sección de convención)
+- Migración nueva (columnas `photo_url` + bucket `profile-photos`).
+- `src/components/employees/employee-form-dialog.tsx`
+- `src/components/clients/client-form-dialog.tsx`
+- `src/pages/EmployeeRecord.tsx`
+- `src/pages/Employees.tsx`
+- `src/pages/Clients.tsx`
+- `src/lib/pdf.ts` (`generateEmployeeFullRecordPdf`)
+
+## Fuera de alcance
+- No se crea una página "ClientRecord" nueva.
+- No se agrega la foto del cliente a ningún PDF (no existe un documento "hoja de vida" para clientes; los PDF de clientes son cotizaciones/contratos con logo de empresa, no de la persona/cliente).
 
 ## Implementation checklist
-- [passed] `activities-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de cargo, sin PDF) + botón "Importar Excel" junto a "Nueva actividad".
-- [passed] `contract-types-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (enum `aplica_a` + 5 booleanos de alcance) + botón.
-- [passed] `addon-options-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup opcional de duración) + botón.
-- [passed] `service-costing-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de servicio + tarifa numérica) + botón.
-- [passed] `interview-questions-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de entrevista, enum tipo de pregunta, parseo de opciones "etiqueta:puntaje") + botón.
-- [passed] `CodeGuideline.md`: agregar la sección de convención de importación para tablas maestras nuevas.
+- [ ] Migración: `employees.photo_url`, `clients.photo_url`, bucket `profile-photos` con políticas de lectura pública / escritura autenticada.
+- [ ] `photo-upload-field.tsx`: componente compartido de captura/preview/quitar foto.
+- [ ] `employee-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
+- [ ] `client-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
+- [ ] `EmployeeRecord.tsx`: `Avatar` con foto/iniciales junto al nombre en el header.
+- [ ] `Employees.tsx`: columna de avatar en el listado.
+- [ ] `Clients.tsx`: avatar con foto reemplazando el ícono genérico en el listado.
+- [ ] `pdf.ts`: `generateEmployeeFullRecordPdf` dibuja la foto del empleado si existe.
 
 ## Verification checklist
-- [manual-required] Descargar y revisar la plantilla de cada uno de los 5 paneles: encabezados correctos y fila de ejemplo visible en gris/cursiva.
-- [manual-required] Importar un archivo válido en cada panel y confirmar que los registros aparecen en la tabla tras el import.
-- [manual-required] Probar un valor de lookup inexistente (ej. cargo/tipo de servicio/tipo de entrevista que no existe) → debe reportarse como error de fila sin romper el resto del import.
-- [manual-required] En `interview-questions-panel.tsx`, importar una pregunta `opcion_unica` con 3 opciones y confirmar que las opciones y puntajes quedan guardados correctamente.
-- [manual-required] Confirmar que un usuario sin el rol de gestión correspondiente no ve el botón "Importar Excel" en ninguno de los 5 paneles.
-- [passed] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Crear/editar un empleado subiendo una foto desde archivo → se guarda y aparece en `EmployeeRecord.tsx`, en el listado de `Employees.tsx` y en el PDF de hoja de vida.
+- [ ] En un dispositivo móvil, confirmar que el input abre la cámara directamente (atributo `capture`).
+- [ ] Crear/editar un cliente subiendo una foto → aparece en el listado de `Clients.tsx` y en el formulario de edición.
+- [ ] Un empleado/cliente sin foto sigue mostrando el fallback (iniciales o ícono) sin errores.
+- [ ] Quitar una foto ya cargada (botón X) y guardar → `photo_url` queda en null y se muestra el fallback.
+- [ ] Build/lint del proyecto sin errores tras los cambios.
