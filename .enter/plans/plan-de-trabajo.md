@@ -1,157 +1,63 @@
-# Submódulo "Solicitud de personal" (Personal) + parámetro en Cargos
+# Campos adicionales en tablas maestras de seguridad social (EPS, ARL, Pensión, Cesantías, Bienestar)
 
-## Decisiones confirmadas con el usuario
-1. No existe rol `director_general` en el sistema — la aprobación final la realiza el rol **`admin`** (actúa como director general).
-2. Roles que pueden **diligenciar** (crear) una solicitud: `admin`, `director_operativo`, `coordinador_rrhh`.
-3. Flujo de dos etapas: **RRHH valida** (`admin` o `coordinador_rrhh`) → **Dirección general aprueba** (`admin`), o rechazo en cualquiera de las dos etapas.
-4. "Horarios necesarios para el cargo" = matriz editable actividad × día/hora (mismo componente `ActivityScheduleMatrix` ya usado en Cronograma/Plan de trabajo), autocargada desde `schedule_entries` del cargo solicitado y editable libremente para la solicitud.
-5. "Perfil o funciones del cargo" = panel de solo lectura con las `activities` (nombre + descripción + PDF) del cargo solicitado, informativo, no editable.
+## Contexto
+Las 5 tablas maestras (`eps_providers`, `arl_providers`, `pension_funds`, `severance_funds`, `wellness_funds`) hoy solo tienen `name`, `code`, `status` y se gestionan con el componente genérico `MasterCatalogPanel` (reutilizado también por ~10 catálogos simples no relacionados: departamentos, ciudades, tipos de servicio, etc.). Como los campos pedidos (teléfono, asesor, dirección, correo, página de gestión, usuario/clave de acceso, observaciones) son específicos de estas 5 entidades y no aplican a los demás catálogos, se creará un **componente nuevo y dedicado** en vez de sobrecargar `MasterCatalogPanel`.
 
-## Modelo de datos (nueva migración)
-
-### 1. Nuevo parámetro en `job_positions`
+## Modelo de datos (migración)
+Agregar a las 5 tablas las mismas columnas nuevas:
 ```sql
-alter table public.job_positions
-  add column can_request_personnel boolean not null default false;
+alter table public.eps_providers
+  add column phone text,
+  add column advisor_name text,
+  add column address text,
+  add column email text,
+  add column management_url text,
+  add column access_username text,
+  add column access_password text,
+  add column notes text;
+-- (idéntico para arl_providers, pension_funds, severance_funds, wellness_funds)
 ```
-Se expone como checkbox "Puede solicitar personal" en `job-positions-panel.tsx` (tabla y formulario).
+- No se requieren cambios de RLS: las políticas actuales (`..._select_company` / `..._write_admin_rrhh`) ya cubren todas las columnas de la fila.
+- Se actualizará el archivo generado `src/integrations/supabase/types.ts` (Row/Insert/Update) para las 5 tablas con las nuevas columnas.
 
-### 2. `personnel_request_types` (tabla maestra simple, reutiliza `MasterCatalogPanel`)
-```sql
-create table public.personnel_request_types (
-  id uuid primary key default gen_random_uuid(),
-  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
-  name text not null,
-  status public.employee_status not null default 'activo',
-  created_at timestamptz not null default now(),
-  constraint personnel_request_types_company_id_name_key unique (company_id, name)
-);
-```
-RLS: select por compañía; insert/update con roles `CAN_MANAGE_MASTER_DATA` (admin, coordinador_rrhh); delete solo admin. Mismo patrón que `contract_types`/`service_types`.
+## Frontend
 
-### 3. `personnel_requests` (cabecera de la solicitud)
-```sql
-create table public.personnel_requests (
-  id uuid primary key default gen_random_uuid(),
-  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
-  request_type_id uuid not null references public.personnel_request_types(id) on delete restrict,
-  requesting_area_id uuid not null references public.areas(id) on delete restrict,
-  requesting_job_position_id uuid not null references public.job_positions(id) on delete restrict,
-  requested_job_position_id uuid not null references public.job_positions(id) on delete restrict,
-  quantity integer not null check (quantity > 0),
-  client_id uuid not null references public.clients(id) on delete restrict,
-  request_date date not null default current_date,
-  justification text,
-  status text not null default 'pendiente' check (status in ('pendiente','validado_rrhh','aprobado','rechazado')),
-  rrhh_validated_by uuid references public.profiles(id) on delete set null,
-  rrhh_validated_at timestamptz,
-  rrhh_notes text,
-  approved_by uuid references public.profiles(id) on delete set null,
-  approved_at timestamptz,
-  rejection_reason text,
-  rejected_by uuid references public.profiles(id) on delete set null,
-  rejected_stage text check (rejected_stage in ('rrhh','direccion')),
-  created_by uuid references public.profiles(id) on delete set null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-```
-- RLS select: staff (`is_staff`) dentro de la misma compañía (roles gestión ven todas; no aplica a `empleado`, que no tiene acceso al módulo).
-- RLS insert: roles `admin`/`director_operativo`/`coordinador_rrhh`, y además exige que `requesting_job_position_id` pertenezca a un cargo con `can_request_personnel = true` (mediante `exists` subquery en el `with check`).
-- RLS update: roles `admin`/`coordinador_rrhh` (RRHH valida o rechaza en etapa 1; solo `admin` aprueba en etapa 2 — la restricción de "solo admin puede pasar de `validado_rrhh` a `aprobado`" se controla en el diálogo de revisión del frontend, igual patrón que `permission-approval-dialog.tsx`).
-- RLS delete: solo `admin`.
-- Trigger `trg_set_updated_at` (nueva función `set_personnel_requests_updated_at`, mismo patrón que `work_plans`).
-- Trigger `trg_audit_log`.
+### Nuevo componente: `src/components/master-data/social-security-provider-panel.tsx`
+Reemplaza a `MasterCatalogPanel` solo para estas 5 tablas (mismo patrón visual y de permisos, extendido):
+- **Tabla de listado**: Nombre, Asesor, Teléfono, Correo, Estado, acciones (editar/eliminar) — columnas compactas; el resto de campos se ven/editan en el diálogo.
+- **Formulario (crear/editar)**: Nombre, Código (opcional, igual que hoy), Teléfono, Nombre del asesor, Dirección, Correo electrónico, Página de gestión (URL), Usuario de acceso, Clave de acceso (input tipo password con botón mostrar/ocultar usando íconos `Eye`/`EyeOff` de lucide-react), Observaciones (textarea), Estado (checkbox activo, igual que hoy).
+- Reutiliza el mismo patrón de permisos: `CAN_MANAGE_MASTER_DATA` (admin, coordinador_rrhh) para gestionar, `CAN_DELETE_RECORDS` (admin) para eliminar.
+- Reutiliza `ImportExcelDialog` igual que `MasterCatalogPanel` (plantilla ampliada con las columnas nuevas, todas opcionales excepto nombre).
+- Mantiene el `AlertDialog` de confirmación de borrado, igual patrón.
 
-### 4. `personnel_request_schedules` (líneas de horario, snapshot editable del cronograma del cargo solicitado)
-```sql
-create table public.personnel_request_schedules (
-  id uuid primary key default gen_random_uuid(),
-  personnel_request_id uuid not null references public.personnel_requests(id) on delete cascade,
-  activity_id uuid not null references public.activities(id) on delete cascade,
-  days_of_week text[] not null default '{}',
-  start_time time,
-  end_time time,
-  created_at timestamptz not null default now()
-);
-```
-RLS vía join a `personnel_requests` (mismo patrón que `work_plan_activities` → `work_plans`).
+### `src/pages/MasterData.tsx`
+Reemplazar las 5 instancias de `<MasterCatalogPanel table="eps_providers" .../>` (y las otras 4) por `<SocialSecurityProviderPanel table="eps_providers" .../>` con los mismos `title`/`description` actuales.
 
-## Tipos y permisos (`src/lib/types.ts`)
-- `PersonnelRequestType`, `PersonnelRequest`, `PersonnelRequestSchedule`, `PersonnelRequestStatus`.
-- `PERSONNEL_REQUEST_STATUS_LABELS`: pendiente / validado_rrhh / aprobado / rechazado.
-- `CAN_CREATE_PERSONNEL_REQUESTS: AppRole[] = ["admin","director_operativo","coordinador_rrhh"]`.
-- `CAN_VALIDATE_PERSONNEL_REQUESTS_RRHH: AppRole[] = ["admin","coordinador_rrhh"]`.
-- `CAN_APPROVE_PERSONNEL_REQUESTS: AppRole[] = ["admin"]`.
-- Entradas nuevas en `AUDIT_TABLE_LABELS`: `personnel_request_types` → Tablas maestras; `personnel_requests` → Personal.
-
-## Tablas maestras
-- Agregar `personnel_request_types` al union `CatalogTable` en `master-catalog-panel.tsx`.
-- Nueva pestaña "Solicitudes de personal" en `MasterData.tsx` con `<MasterCatalogPanel table="personnel_request_types" title="Tipos de solicitud" description="..." hasCode={false} />`.
-- `job-positions-panel.tsx`: agregar checkbox "Puede solicitar personal" en el formulario (crear/editar) y columna/badge en la tabla; incluir el campo en insert/update payload.
-
-## Submódulo "Solicitud de personal" en Personal
-- **Ruta**: `/empleados/solicitudes-personal` → página `src/pages/PersonnelRequests.tsx`. `RoleGuard allow={["admin","director_operativo","coordinador_rrhh"]} moduleKey="personal"`.
-- **Menú**: nuevo link "Solicitud de personal" en el grupo Personal (`app-layout.tsx`), ícono `UserPlus` (o similar no repetido).
-- **Página `PersonnelRequests.tsx`** (mismo patrón que `PermissionRequests.tsx`):
-  - Filtro por estado (Todas/Pendientes/Validadas RRHH/Aprobadas/Rechazadas).
-  - Tabla: Fecha, Área solicitante, Cargo solicitado, Cantidad, Cliente, Estado, Acciones.
-  - Botón "Nueva solicitud" (visible solo si `CAN_CREATE_PERSONNEL_REQUESTS`).
-  - Botón "Validar" cuando `status === 'pendiente'` y el usuario tiene `CAN_VALIDATE_PERSONNEL_REQUESTS_RRHH`.
-  - Botón "Revisar (Dirección)" cuando `status === 'validado_rrhh'` y el usuario tiene `CAN_APPROVE_PERSONNEL_REQUESTS`.
-  - Eliminar solo para `CAN_DELETE_RECORDS` (admin).
-- **`src/components/personnel-requests/personnel-request-form-dialog.tsx`**:
-  - Tipo de solicitud (select `personnel_request_types`).
-  - Área que solicita (select `areas`).
-  - Cargo que solicita/director (select `job_positions` filtrado por `can_request_personnel = true`).
-  - Cargo/perfil solicitado (select `job_positions`, cualquiera).
-  - Cantidad de personas (input numérico ≥ 1).
-  - Cliente donde será asignado (select `clients`).
-  - Fecha de la solicitud (date input, default hoy).
-  - Panel de solo lectura "Funciones del cargo": lista `activities` del cargo solicitado (nombre, descripción, link PDF si existe) — se recarga cuando cambia el cargo solicitado.
-  - "Horarios requeridos": `ActivityScheduleMatrix` (reutilizado) autocargado desde `schedule_entries` del cargo solicitado, editable.
-  - Justificación (textarea opcional).
-  - Al guardar: insert en `personnel_requests` (`status: 'pendiente'`, `created_by`) + insert de líneas en `personnel_request_schedules`.
-- **`src/components/personnel-requests/personnel-request-review-dialog.tsx`**:
-  - Si `status === 'pendiente'`: acciones "Validar" (→ `validado_rrhh`, guarda `rrhh_validated_by/at`, `rrhh_notes` opcional) o "Rechazar" (→ `rechazado`, `rejected_stage: 'rrhh'`, `rejection_reason`).
-  - Si `status === 'validado_rrhh'`: acciones "Aprobar" (→ `aprobado`, `approved_by/at`) o "Rechazar" (→ `rechazado`, `rejected_stage: 'direccion'`, `rejection_reason`).
-  - Mismo patrón de alternancia aprobar/rechazar que `permission-approval-dialog.tsx` (sin firma digital, ya que no se pidió).
+### `src/lib/types.ts`
+No requiere nuevos tipos: `EpsProvider`, `ArlProvider`, etc. ya son `Tables<"...">`, así que las nuevas columnas quedan tipadas automáticamente al actualizar `types.ts`.
 
 ## Archivos a crear
-- `supabase/migrations/migration_<timestamp>` (columna en `job_positions`, tablas nuevas, RLS, triggers).
-- `src/pages/PersonnelRequests.tsx`
-- `src/components/personnel-requests/personnel-request-form-dialog.tsx`
-- `src/components/personnel-requests/personnel-request-review-dialog.tsx`
+- `supabase/migrations/migration_<timestamp>` (columnas nuevas en las 5 tablas).
+- `src/components/master-data/social-security-provider-panel.tsx`
 
 ## Archivos a editar
-- `src/lib/types.ts` (tipos, labels, permisos, auditoría)
-- `src/components/master-data/master-catalog-panel.tsx` (union `CatalogTable`)
-- `src/pages/MasterData.tsx` (pestaña "Solicitudes de personal")
-- `src/components/master-data/job-positions-panel.tsx` (checkbox `can_request_personnel`)
-- `src/router.tsx` (ruta `/empleados/solicitudes-personal`)
-- `src/components/layout/app-layout.tsx` (link de menú en grupo Personal)
+- `src/integrations/supabase/types.ts` (Row/Insert/Update de las 5 tablas).
+- `src/pages/MasterData.tsx` (usar el nuevo componente en las 5 pestañas).
 
 ## Fuera de alcance
-- Generación de PDF de la solicitud (no se solicitó; se puede agregar después).
-- Firma digital en la validación/aprobación (el flujo de permisos la usa, pero aquí no se pidió).
-- Conversión automática de la solicitud aprobada en un registro de vacante/proceso de contratación — solo se pide el flujo de solicitud + aprobación.
+- No se agrega cifrado adicional para `access_password` más allá de la protección estándar de RLS por compañía (ya que no hay precedente de almacenamiento cifrado de credenciales en el proyecto); el campo se muestra oculto por defecto en el formulario mediante toggle de visibilidad.
+- No se modifica el formulario de empleados ni la vinculación `eps_id`/`arl_id`/etc.
 
 ## Implementation checklist
-- [passed] Migración: `job_positions.can_request_personnel`, tablas `personnel_request_types`, `personnel_requests`, `personnel_request_schedules`, RLS, triggers de auditoría y `updated_at`.
-- [passed] `src/lib/types.ts`: tipos, `PERSONNEL_REQUEST_STATUS_LABELS`, constantes de permisos, entradas de auditoría.
-- [passed] `master-catalog-panel.tsx`: agregar `"personnel_request_types"` al union `CatalogTable`.
-- [passed] `MasterData.tsx`: nueva pestaña "Solicitudes de personal" con el catálogo de tipos.
-- [passed] `job-positions-panel.tsx`: checkbox y columna "Puede solicitar personal".
-- [passed] `PersonnelRequests.tsx`: listado con filtro por estado y acciones según rol/etapa.
-- [passed] `personnel-request-form-dialog.tsx`: formulario completo con autocarga de funciones (`activities`) y horarios (`schedule_entries`) según cargo solicitado.
-- [passed] `personnel-request-review-dialog.tsx`: validación RRHH (etapa 1) y aprobación Dirección/admin (etapa 2), con rechazo en cualquier etapa.
-- [passed] `router.tsx` + `app-layout.tsx`: ruta y link de menú bajo Personal.
+- [ ] Migración: agregar `phone, advisor_name, address, email, management_url, access_username, access_password, notes` a `eps_providers`, `arl_providers`, `pension_funds`, `severance_funds`, `wellness_funds`.
+- [ ] Actualizar `src/integrations/supabase/types.ts` con las columnas nuevas en las 5 tablas (Row/Insert/Update).
+- [ ] Crear `social-security-provider-panel.tsx`: tabla compacta + formulario completo con toggle mostrar/ocultar clave.
+- [ ] Actualizar `MasterData.tsx`: reemplazar `MasterCatalogPanel` por `SocialSecurityProviderPanel` en las pestañas EPS, ARL, Pensión, Cesantías, Bienestar.
+- [ ] Plantilla de importación Excel ampliada con las columnas nuevas (todas opcionales salvo nombre).
 
 ## Verification checklist
-- [manual-required] Un cargo sin `can_request_personnel = true` no debe poder usarse como "cargo que solicita" en el formulario (el select solo lista cargos habilitados).
-- [manual-required] Crear una solicitud como `director_operativo` → queda en estado "Pendiente".
-- [manual-required] Validar como `coordinador_rrhh` → pasa a "Validado RRHH"; un `director_operativo` no debe ver el botón de validar.
-- [manual-required] Aprobar como `admin` → pasa a "Aprobado"; un `coordinador_rrhh` no debe ver el botón de aprobar (solo admin).
-- [manual-required] Rechazar en cualquiera de las dos etapas → queda "Rechazado" con motivo visible.
-- [manual-required] Las funciones del cargo (activities) y horarios (schedule_entries) mostrados coinciden con los definidos en Tablas maestras para el cargo solicitado.
-- [manual-required] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Crear un registro EPS con todos los campos nuevos diligenciados → se guarda y se refleja en la tabla/listado.
+- [ ] El campo "Clave de acceso" se muestra oculto por defecto y el botón de mostrar/ocultar funciona.
+- [ ] Un usuario con rol distinto a admin/coordinador_rrhh no ve botones de crear/editar/eliminar (permisos sin cambios).
+- [ ] Repetir la verificación para ARL, Fondo de pensión, Fondo de cesantías y Fondo de bienestar.
+- [ ] Build/lint del proyecto sin errores tras los cambios.
