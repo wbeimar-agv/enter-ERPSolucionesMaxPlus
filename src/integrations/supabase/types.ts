@@ -5692,6 +5692,100 @@ export type Database = {
           },
         ]
       }
+      memo_commitments: {
+        Row: {
+          attendees_photo_url: string | null
+          company_id: string
+          commitments_text: string
+          created_at: string
+          created_by: string | null
+          employee_id: string
+          employee_signature_data: string | null
+          employee_signed_at: string | null
+          employer_signature_data: string | null
+          employer_signed_at: string | null
+          id: string
+          issuer_job_position_id: string | null
+          issuer_name: string
+          legal_clause: string
+          memo_id: string
+          witness_name: string | null
+          witness_signature_data: string | null
+          witness_signed_at: string | null
+        }
+        Insert: {
+          attendees_photo_url?: string | null
+          company_id?: string
+          commitments_text: string
+          created_at?: string
+          created_by?: string | null
+          employee_id: string
+          employee_signature_data?: string | null
+          employee_signed_at?: string | null
+          employer_signature_data?: string | null
+          employer_signed_at?: string | null
+          id?: string
+          issuer_job_position_id?: string | null
+          issuer_name: string
+          legal_clause: string
+          memo_id: string
+          witness_name?: string | null
+          witness_signature_data?: string | null
+          witness_signed_at?: string | null
+        }
+        Update: {
+          attendees_photo_url?: string | null
+          company_id?: string
+          commitments_text?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id?: string
+          employee_signature_data?: string | null
+          employee_signed_at?: string | null
+          employer_signature_data?: string | null
+          employer_signed_at?: string | null
+          id?: string
+          issuer_job_position_id?: string | null
+          issuer_name?: string
+          legal_clause?: string
+          memo_id?: string
+          witness_name?: string | null
+          witness_signature_data?: string | null
+          witness_signed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memo_commitments_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memo_commitments_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memo_commitments_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memo_commitments_issuer_job_position_id_fkey"
+            columns: ["issuer_job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memo_commitments_memo_id_fkey"
+            columns: ["memo_id"]
+            referencedRelation: "memos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       neighborhoods: {
         Row: {
           city_id: string

@@ -27,6 +27,7 @@ import {
   type InterviewQuestionOption,
   type EducationLevel,
   type Memo,
+  type MemoCommitment,
   type PayrollEvent,
   type PermissionRequest,
   type PermissionType,
@@ -245,6 +246,60 @@ function drawContractSignatures(
   }
 
   return y + boxHeight + 20;
+}
+
+interface CommitmentSigner {
+  label: string;
+  signature: string | null;
+  name: string | null;
+  signedAt: string | null;
+}
+
+/**
+ * Draws the signature block for a memo commitment act. Renders two columns
+ * (employee + employer) when there is no witness, or three narrower columns
+ * when a witness is present, so the layout never leaves a broken empty gap.
+ */
+function drawCommitmentSignatures(
+  doc: jsPDF,
+  y: number,
+  signers: CommitmentSigner[],
+  colors: DocColors
+) {
+  const active = signers.filter((s) => s.name || s.signature);
+  if (active.length === 0) return y;
+  y = addSectionTitle(doc, "Firmas", y, colors);
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 14;
+  const gap = 6;
+  const usableWidth = pageWidth - margin * 2;
+  const colWidth = (usableWidth - gap * (active.length - 1)) / active.length;
+  const boxHeight = 30;
+
+  doc.setFontSize(8.5);
+  let x = margin;
+  for (const signer of active) {
+    doc.text(signer.label, x, y);
+    doc.setDrawColor(200, 200, 200);
+    doc.rect(x, y + 3, colWidth, boxHeight);
+    if (signer.signature) {
+      try {
+        doc.addImage(signer.signature, "PNG", x + 2, y + 5, colWidth - 4, boxHeight - 4);
+      } catch {
+        // ignore malformed signature image
+      }
+    }
+    doc.setFontSize(7.5);
+    doc.text(signer.name ?? "", x, y + boxHeight + 7);
+    if (signer.signedAt) {
+      doc.text(new Date(signer.signedAt).toLocaleString("es-CO"), x, y + boxHeight + 12);
+    }
+    doc.setFontSize(8.5);
+    x += colWidth + gap;
+  }
+
+  return y + boxHeight + 18;
 }
 
 /** Draws a signature box and, when present, a photo box side by side (used by deliveries). */
@@ -683,6 +738,7 @@ export interface EmployeeFullRecordInput {
   wellnessMap: Map<string, string>;
   approvedByMap?: Map<string, string>;
   jobPositionsMap?: Map<string, string>;
+  commitmentsByMemo?: Map<string, MemoCommitment>;
   company?: CompanyProfile | null;
 }
 
@@ -708,6 +764,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
     wellnessMap,
     approvedByMap,
     jobPositionsMap,
+    commitmentsByMemo,
     company,
   } = input;
 
@@ -871,6 +928,103 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
           // ignore
         }
         y += boxH + 8;
+      }
+
+      const commitment = commitmentsByMemo?.get(m.id);
+      if (commitment) {
+        y = ensureSpace(doc, y, 40);
+        doc.setFontSize(9);
+        doc.setTextColor(...colors.brand);
+        doc.text("Acta de compromiso", 14, y);
+        doc.setTextColor(20, 20, 20);
+        y += 4;
+
+        autoTable(doc, {
+          startY: y,
+          theme: "grid",
+          styles: { fontSize: 7.5, cellPadding: 2 },
+          body: [
+            [
+              "Quien hace el llamado",
+              commitment.issuer_name,
+              "Cargo",
+              commitment.issuer_job_position_id
+                ? jobPositionsMap?.get(commitment.issuer_job_position_id) ?? "—"
+                : "—",
+            ],
+            [
+              "Fecha",
+              commitment.created_at
+                ? new Date(commitment.created_at).toLocaleDateString("es-CO")
+                : "—",
+              "Testigo",
+              commitment.witness_name ?? "—",
+            ],
+          ],
+          columnStyles: {
+            0: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 34 },
+            2: { fontStyle: "bold", fillColor: colors.soft, cellWidth: 28 },
+          },
+        });
+        y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3;
+
+        doc.setFontSize(7.5);
+        doc.text("Compromisos:", 14, y);
+        y += 3;
+        y = drawNumberedCommitments(doc, y, commitment.commitments_text, colors, 180);
+        y += 2;
+
+        const clauseLines = doc.splitTextToSize(commitment.legal_clause, 180);
+        y = ensureSpace(doc, y, clauseLines.length * 3.6 + 4);
+        doc.setFontSize(7.5);
+        doc.setTextColor(60, 60, 60);
+        doc.text(clauseLines, 14, y);
+        doc.setTextColor(20, 20, 20);
+        y += clauseLines.length * 3.6 + 4;
+
+        if (commitment.attendees_photo_url) {
+          const photoData = await loadImageAsDataUrl(commitment.attendees_photo_url);
+          if (photoData) {
+            y = ensureSpace(doc, y, 30);
+            doc.setFontSize(7);
+            doc.text("Foto de asistentes:", 14, y);
+            const photoW = 50;
+            const photoH = 25;
+            doc.setDrawColor(210, 210, 210);
+            doc.rect(14, y + 2, photoW, photoH);
+            try {
+              doc.addImage(photoData, "JPEG", 15, y + 3, photoW - 2, photoH - 2);
+            } catch {
+              // ignore malformed photo
+            }
+            y += photoH + 6;
+          }
+        }
+
+        y = ensureSpace(doc, y, 45);
+        const signers: CommitmentSigner[] = [
+          {
+            label: "Trabajador:",
+            signature: commitment.employee_signature_data,
+            name: employee.full_name,
+            signedAt: commitment.employee_signed_at,
+          },
+          {
+            label: "Empleador:",
+            signature: commitment.employer_signature_data,
+            name: commitment.issuer_name,
+            signedAt: commitment.employer_signed_at,
+          },
+        ];
+        if (commitment.witness_name && commitment.witness_name.trim()) {
+          signers.push({
+            label: "Testigo:",
+            signature: commitment.witness_signature_data,
+            name: commitment.witness_name,
+            signedAt: commitment.witness_signed_at,
+          });
+        }
+        y = drawCommitmentSignatures(doc, y, signers, colors);
       }
       y += 4;
     }
@@ -1565,6 +1719,125 @@ export async function generatePermissionRequestPdf(
 
   addFooter(doc, company);
   saveDoc(doc, `permiso-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+/**
+ * Splits the raw commitments text (one commitment per line) into a numbered
+ * list, wrapping each item with `doc.splitTextToSize` so long lines break
+ * cleanly beneath their number rather than running off the page.
+ */
+function drawNumberedCommitments(doc: jsPDF, y: number, rawText: string, colors: DocColors, maxWidth = 180) {
+  const items = rawText
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*\d+\.\s*/, "").trim())
+    .filter((line) => line.length > 0);
+
+  doc.setFontSize(9);
+  doc.setTextColor(20, 20, 20);
+  let cursorY = y;
+  items.forEach((item, idx) => {
+    const numbered = `${idx + 1}. ${item}`;
+    const lines = doc.splitTextToSize(numbered, maxWidth);
+    cursorY = ensureSpace(doc, cursorY, lines.length * 4.5 + 2);
+    doc.text(lines, 14, cursorY);
+    cursorY += lines.length * 4.5 + 2;
+  });
+  return cursorY;
+}
+
+/**
+ * Generates the printable "acta de compromiso" PDF for a memo: header with
+ * employee + memo reference, numbered commitments, the legal clause, the
+ * attendees photo (when present) and the signature block (2 or 3 signers).
+ */
+export async function generateMemoCommitmentPdf(
+  commitment: MemoCommitment,
+  memo: Memo,
+  employee: Employee,
+  company?: CompanyProfile | null,
+  issuerJobPositionName?: string | null,
+  employeeJobPositionName?: string | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Acta de Compromiso", employee.full_name, colors, company, logo);
+
+  y = addSectionTitle(doc, "Datos del empleado y memorando de referencia", y + 2, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Empleado", employee.full_name],
+      ["Documento", employee.document_id],
+      ["Cargo", employeeJobPositionName ?? "—"],
+      ["Asunto del memorando", memo.subject],
+      ["Fecha del memorando", new Date(memo.issued_at).toLocaleDateString("es-CO")],
+      ["Quien hace el llamado", commitment.issuer_name],
+      ["Cargo del llamante", issuerJobPositionName ?? "—"],
+      ["Fecha del compromiso", commitment.created_at ? new Date(commitment.created_at).toLocaleDateString("es-CO") : "—"],
+    ],
+    colors
+  );
+
+  y = ensureSpace(doc, y + 8, 30);
+  y = addSectionTitle(doc, "Compromisos del trabajador", y, colors);
+  y = drawNumberedCommitments(doc, y, commitment.commitments_text, colors);
+
+  y = ensureSpace(doc, y + 8, 40);
+  y = addSectionTitle(doc, "Declaración y leyenda legal", y, colors);
+  doc.setFontSize(9);
+  doc.setTextColor(20, 20, 20);
+  const clauseLines = doc.splitTextToSize(commitment.legal_clause, 180);
+  y = ensureSpace(doc, y, clauseLines.length * 4.5 + 4);
+  doc.text(clauseLines, 14, y);
+  y += clauseLines.length * 4.5 + 8;
+
+  if (commitment.attendees_photo_url) {
+    const photoData = await loadImageAsDataUrl(commitment.attendees_photo_url);
+    if (photoData) {
+      y = ensureSpace(doc, y, 50);
+      y = addSectionTitle(doc, "Foto de los asistentes a la reunión", y, colors);
+      const photoW = 80;
+      const photoH = 40;
+      doc.setDrawColor(210, 210, 210);
+      doc.rect(14, y, photoW, photoH);
+      try {
+        doc.addImage(photoData, "JPEG", 15, y + 1, photoW - 2, photoH - 2);
+      } catch {
+        // ignore malformed photo
+      }
+      y += photoH + 8;
+    }
+  }
+
+  y = ensureSpace(doc, y, 55);
+  const signers: CommitmentSigner[] = [
+    {
+      label: "Firma del trabajador:",
+      signature: commitment.employee_signature_data,
+      name: employee.full_name,
+      signedAt: commitment.employee_signed_at,
+    },
+    {
+      label: "Firma de quien hace el llamado (empleador):",
+      signature: commitment.employer_signature_data,
+      name: commitment.issuer_name,
+      signedAt: commitment.employer_signed_at,
+    },
+  ];
+  if (commitment.witness_name && commitment.witness_name.trim()) {
+    signers.push({
+      label: "Firma del testigo:",
+      signature: commitment.witness_signature_data,
+      name: commitment.witness_name,
+      signedAt: commitment.witness_signed_at,
+    });
+  }
+  y = drawCommitmentSignatures(doc, y, signers, colors);
+
+  addFooter(doc, company);
+  saveDoc(doc, `acta-compromiso-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
 
 /** Generates a PDF listing of audit log entries (who did what, when, with which role/position). */

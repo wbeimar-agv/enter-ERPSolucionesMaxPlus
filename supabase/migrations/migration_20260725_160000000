@@ -1,0 +1,128 @@
+-- ============================================================
+-- Acta de compromiso del empleado (módulo Memorandos)
+-- Documento 1:1 con un memorando: el empleado se compromete por
+-- escrito a cumplir unos puntos numerados, reconociendo el
+-- incumplimiento normativo. Se firma en una sola reunión:
+-- empleado, empleador (quien hace el llamado) y testigo opcional.
+-- ============================================================
+
+create table public.memo_commitments (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  memo_id uuid not null unique references public.memos(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  commitments_text text not null,              -- lista numerada de compromisos (texto plano, se numera en UI/PDF)
+  legal_clause text not null,                  -- leyenda legal (editable, precargada con la propuesta en términos de ley colombiana)
+  issuer_job_position_id uuid references public.job_positions(id) on delete set null, -- cargo de quien hace el llamado de atención
+  issuer_name text not null,                   -- nombre de quien hace el llamado (empleador/representante)
+  attendees_photo_url text,                    -- foto de los asistentes a la reunión
+  employee_signature_data text,
+  employee_signed_at timestamptz,
+  employer_signature_data text,
+  employer_signed_at timestamptz,
+  witness_name text,                           -- testigo opcional
+  witness_signature_data text,
+  witness_signed_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.memo_commitments
+  for each row execute function public.set_company_id();
+
+-- ============================================================
+-- RLS — mismo patrón que memos:
+--   select: staff o el propio empleado
+--   insert/update: roles que gestionan memorandos (admin / coordinador_rrhh / supervisor)
+--   delete: solo admin
+-- ============================================================
+alter table public.memo_commitments enable row level security;
+
+create policy "memo_commitments_select_staff_or_self" on public.memo_commitments for select using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+);
+create policy "memo_commitments_insert_staff" on public.memo_commitments for insert with check (
+  public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')
+);
+create policy "memo_commitments_update_staff" on public.memo_commitments for update using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor'))
+);
+create policy "memo_commitments_delete_admin" on public.memo_commitments for delete using (
+  company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(),'admin')
+);
+
+-- ============================================================
+-- Audit trigger — mismo patrón que memos. Ampliamos además la
+-- lista de columnas sensibles (firmas/fotos) que se descartan
+-- del payload de auditoría para que no crezca innecesariamente.
+-- `create or replace` actualiza la función globalmente; los
+-- triggers ya existentes la invocan por nombre y picks up la
+-- nueva lista automáticamente, por lo que sólo adjuntamos el
+-- trigger nuevo sobre memo_commitments.
+-- ============================================================
+create or replace function public.log_audit_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_profile record;
+  v_job_position_name text;
+  v_record_id uuid;
+  v_company_id uuid;
+  v_strip_keys constant text[] := array[
+    'signature_data','employee_signature_data','employer_signature_data',
+    'witness_signature_data','approver_signature_data',
+    'company_rep_signature_data','counterpart_signature_data','client_signature_data',
+    'photo_url','client_photo_url','counterpart_photo_url','attendees_photo_url',
+    'logo_url','legal_rep_signature_url'
+  ];
+begin
+  select p.id, p.full_name, p.role, p.employee_id, p.company_id
+    into v_profile
+  from public.profiles p where p.id = auth.uid();
+
+  if v_profile.employee_id is not null then
+    select jp.name into v_job_position_name
+    from public.employees e join public.job_positions jp on jp.id = e.job_position_id
+    where e.id = v_profile.employee_id;
+  end if;
+
+  v_record_id := case when TG_OP = 'DELETE' then old.id else new.id end;
+  v_company_id := coalesce(
+    v_profile.company_id,
+    case when TG_OP = 'DELETE' then old.company_id else new.company_id end
+  );
+
+  insert into public.audit_logs (
+    company_id, table_name, record_id, action,
+    performed_by, performed_by_name, performed_by_role, job_position_name,
+    old_data, new_data
+  ) values (
+    v_company_id, TG_TABLE_NAME, v_record_id, lower(TG_OP),
+    v_profile.id, coalesce(v_profile.full_name, 'Sistema'), v_profile.role, v_job_position_name,
+    case when TG_OP in ('UPDATE','DELETE') then to_jsonb(old) - v_strip_keys else null end,
+    case when TG_OP in ('UPDATE','INSERT') then to_jsonb(new) - v_strip_keys else null end
+  );
+  return null;
+end;
+$$;
+
+drop trigger if exists trg_audit_log on public.memo_commitments;
+create trigger trg_audit_log after insert or update or delete on public.memo_commitments
+  for each row execute function public.log_audit_event();
+
+-- ============================================================
+-- Storage bucket público para la foto de los asistentes a la
+-- reunión (mismo patrón que contract-evidence / uniform-deliveries)
+-- ============================================================
+insert into storage.buckets (id, name, public)
+values ('memo-commitment-evidence', 'memo-commitment-evidence', true)
+on conflict (id) do nothing;
+
+create policy "memo_commitment_evidence_read" on storage.objects for select using (bucket_id = 'memo-commitment-evidence');
+create policy "memo_commitment_evidence_insert" on storage.objects for insert with check (bucket_id = 'memo-commitment-evidence');
+create policy "memo_commitment_evidence_update" on storage.objects for update using (bucket_id = 'memo-commitment-evidence' and auth.uid() is not null);

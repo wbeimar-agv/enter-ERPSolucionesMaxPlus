@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/table";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
-import { generateEmployeeFullRecordPdf } from "@/lib/pdf";
+import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
+import { generateEmployeeFullRecordPdf, generateMemoCommitmentPdf } from "@/lib/pdf";
 import {
   ArrowLeft,
   Loader2,
@@ -31,10 +32,12 @@ import {
   PenLine,
   CheckCircle2,
   Pencil,
+  FileSignature,
 } from "lucide-react";
 import {
   CAN_MANAGE_EMPLOYEE_CONTRACTS,
   CAN_MANAGE_EMPLOYEES,
+  CAN_MANAGE_MEMOS,
   CONTRACT_STATUS_LABELS,
   DAYS_OF_WEEK,
   DELIVERY_STATUS_LABELS,
@@ -53,6 +56,7 @@ import {
   type Interview,
   type JobPosition,
   type Memo,
+  type MemoCommitment,
   type PayrollEvent,
   type PensionFund,
   type Profile,
@@ -75,6 +79,7 @@ const EmployeeRecord = () => {
   const [payrollEvents, setPayrollEvents] = useState<PayrollEvent[]>([]);
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [memos, setMemos] = useState<Memo[]>([]);
+  const [commitments, setCommitments] = useState<MemoCommitment[]>([]);
   const [contracts, setContracts] = useState<EmployeeContract[]>([]);
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -88,10 +93,12 @@ const EmployeeRecord = () => {
   const [contractFormOpen, setContractFormOpen] = useState(false);
   const [editingContract, setEditingContract] = useState<EmployeeContract | null>(null);
   const [editFormOpen, setEditFormOpen] = useState(false);
+  const [commitmentTarget, setCommitmentTarget] = useState<Memo | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
   const canManageContracts = profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false;
   const canEditEmployee = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
+  const canManageMemos = profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false;
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const epsMap = useMemo(() => new Map(epsOptions.map((o) => [o.id, o.name])), [epsOptions]);
@@ -102,6 +109,7 @@ const EmployeeRecord = () => {
   const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
+  const commitmentsByMemo = useMemo(() => new Map(commitments.map((c) => [c.memo_id, c])), [commitments]);
 
   const load = async () => {
     if (!id) return;
@@ -113,6 +121,7 @@ const EmployeeRecord = () => {
       payrollRes,
       deliveriesRes,
       memosRes,
+      commitmentsRes,
       contractsRes,
       interviewsRes,
       profilesRes,
@@ -130,6 +139,7 @@ const EmployeeRecord = () => {
       supabase.from("payroll_events").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
       supabase.from("uniform_deliveries").select("*").eq("employee_id", id).order("scheduled_date", { ascending: false }),
       supabase.from("memos").select("*").eq("employee_id", id).order("issued_at", { ascending: false }),
+      supabase.from("memo_commitments").select("*").eq("employee_id", id),
       supabase.from("employee_contracts").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
       supabase.from("interviews").select("*").eq("employee_id", id).order("interview_date", { ascending: false }),
       supabase.from("profiles").select("*"),
@@ -151,6 +161,7 @@ const EmployeeRecord = () => {
     setPayrollEvents(payrollRes.data ?? []);
     setDeliveries(deliveriesRes.data ?? []);
     setMemos(memosRes.data ?? []);
+    setCommitments(commitmentsRes.data ?? []);
     setContracts(contractsRes.data ?? []);
     setInterviews(interviewsRes.data ?? []);
     setProfiles(profilesRes.data ?? []);
@@ -189,7 +200,31 @@ const EmployeeRecord = () => {
         wellnessMap,
         approvedByMap: profilesMap,
         jobPositionsMap,
+        commitmentsByMemo,
         company: companyProfile,
+      });
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const handleDownloadCommitment = async (m: Memo, commitment: MemoCommitment) => {
+    if (!employee) return;
+    setGeneratingPdf(true);
+    try {
+      await generateMemoCommitmentPdf(
+        commitment,
+        m,
+        employee,
+        companyProfile,
+        commitment.issuer_job_position_id
+          ? jobPositionsMap.get(commitment.issuer_job_position_id) ?? null
+          : null,
+        employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? null : null
+      );
+    } catch (err) {
+      toast.error("No se pudo generar el PDF del acta de compromiso", {
+        description: err instanceof Error ? err.message : undefined,
       });
     } finally {
       setGeneratingPdf(false);
@@ -397,22 +432,64 @@ const EmployeeRecord = () => {
                       <TableHead>Asunto</TableHead>
                       <TableHead>Fecha</TableHead>
                       <TableHead>Estado</TableHead>
+                      <TableHead>Compromiso</TableHead>
+                      <TableHead className="w-32" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {memos.map((m) => (
-                      <TableRow key={m.id}>
-                        <TableCell className="font-medium">{m.subject}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {new Date(m.issued_at).toLocaleDateString("es-CO")}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={m.status === "firmado" || m.status === "cerrado" ? "success" : "warning"}>
-                            {MEMO_STATUS_LABELS[m.status]}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {memos.map((m) => {
+                      const commitment = commitmentsByMemo.get(m.id);
+                      return (
+                        <TableRow key={m.id}>
+                          <TableCell className="font-medium">{m.subject}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {new Date(m.issued_at).toLocaleDateString("es-CO")}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={m.status === "firmado" || m.status === "cerrado" ? "success" : "warning"}>
+                              {MEMO_STATUS_LABELS[m.status]}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {commitment ? (
+                              <Badge variant="success">
+                                <CheckCircle2 className="mr-1 h-3 w-3" />
+                                Generado
+                              </Badge>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-1">
+                              {commitment && (
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 text-module hover:bg-module-soft"
+                                  title="Descargar acta de compromiso (PDF)"
+                                  disabled={generatingPdf}
+                                  onClick={() => handleDownloadCommitment(m, commitment)}
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                              {canManageMemos && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="border-module-border text-module hover:bg-module-soft"
+                                  onClick={() => setCommitmentTarget(m)}
+                                >
+                                  <FileSignature className="h-3.5 w-3.5" />
+                                  {commitment ? "Ver" : "Generar"}
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}
@@ -536,6 +613,16 @@ const EmployeeRecord = () => {
         onOpenChange={setContractFormOpen}
         employee={employee}
         contract={editingContract}
+        onSaved={load}
+      />
+
+      <MemoCommitmentDialog
+        open={!!commitmentTarget}
+        onOpenChange={(open) => !open && setCommitmentTarget(null)}
+        memo={commitmentTarget}
+        employee={employee}
+        jobPositions={jobPositions}
+        existing={commitmentTarget ? commitmentsByMemo.get(commitmentTarget.id) ?? null : null}
         onSaved={load}
       />
 

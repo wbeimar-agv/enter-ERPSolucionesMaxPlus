@@ -87,17 +87,17 @@ Nueva función `generateMemoCommitmentPdf(commitment, memo, employee, company)`:
 - Permitir múltiples actas de compromiso por memorando (el usuario confirmó una sola).
 
 ## Implementation checklist
-- [ ] Migración: tabla `memo_commitments` con RLS (select staff-or-self, insert/update `CAN_MANAGE_MEMOS`, delete admin), trigger de auditoría, bucket `memo-commitment-evidence`.
-- [ ] `src/lib/types.ts`: tipo `MemoCommitment`, entrada de auditoría `memo_commitments` → módulo Personal.
-- [ ] `memo-commitment-dialog.tsx`: formulario con compromisos numerados automáticamente, leyenda legal editable precargada, selector de cargo + nombre de quien hace el llamado, foto de asistentes, y 3 `SignaturePad` (empleado/empleador/testigo opcional).
-- [ ] `Memos.tsx`: botón "Generar compromiso" / "Ver compromiso" por fila, cargando `memo_commitments` en el fetch inicial.
-- [ ] `EmployeeRecord.tsx`: indicador de compromiso en la pestaña Memorandos + carga de `memo_commitments` + inclusión en `generateEmployeeFullRecordPdf`.
-- [ ] `pdf.ts`: función `generateMemoCommitmentPdf` con numeración automática de compromisos, leyenda legal, foto de asistentes y bloque de 3 firmas (testigo condicional).
+- [passed] Migración: tabla `memo_commitments` con RLS (select staff-or-self, insert/update `CAN_MANAGE_MEMOS`, delete admin), trigger de auditoría, bucket `memo-commitment-evidence`.
+- [passed] `src/lib/types.ts`: tipo `MemoCommitment`, entrada de auditoría `memo_commitments` → módulo Personal.
+- [passed] `memo-commitment-dialog.tsx`: formulario con compromisos numerados automáticamente, leyenda legal editable precargada, selector de cargo + nombre de quien hace el llamado, foto de asistentes, y 3 `SignaturePad` (empleado/empleador/testigo opcional).
+- [passed] `Memos.tsx`: botón "Generar compromiso" / "Ver compromiso" por fila, cargando `memo_commitments` en el fetch inicial.
+- [passed] `EmployeeRecord.tsx`: indicador de compromiso en la pestaña Memorandos + carga de `memo_commitments` + inclusión en `generateEmployeeFullRecordPdf`.
+- [passed] `pdf.ts`: función `generateMemoCommitmentPdf` con numeración automática de compromisos, leyenda legal, foto de asistentes y bloque de 3 firmas (testigo condicional).
 
 ## Verification checklist
-- [ ] Generar un compromiso para un memorando sin testigo → se guarda y el PDF omite la columna de testigo sin dejar espacio en blanco roto.
-- [ ] Generar un compromiso con testigo (nombre + firma) → aparecen las 3 firmas en el PDF.
-- [ ] Intentar generar un segundo compromiso para el mismo memorando → el botón cambia a "Ver/Reimprimir" y no permite duplicar (constraint `unique(memo_id)`).
-- [ ] El compromiso aparece en la hoja de vida del empleado (`EmployeeRecord.tsx`) y se puede descargar/imprimir individualmente y dentro del PDF completo.
-- [ ] Un usuario con rol `empleado` puede ver (no editar) su propio compromiso vía RLS `select staff-or-self`.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Generar un compromiso para un memorando sin testigo → se guarda y el PDF omite la columna de testigo sin dejar espacio en blanco roto.
+- [manual-required] Generar un compromiso con testigo (nombre + firma) → aparecen las 3 firmas en el PDF.
+- [manual-required] Intentar generar un segundo compromiso para el mismo memorando → el botón cambia a "Ver/Reimprimir" y no permite duplicar (constraint `unique(memo_id)`).
+- [manual-required] El compromiso aparece en la hoja de vida del empleado (`EmployeeRecord.tsx`) y se puede descargar/imprimir individualmente y dentro del PDF completo.
+- [manual-required] Un usuario con rol `empleado` puede ver (no editar) su propio compromiso vía RLS `select staff-or-self`.
+- [manual-required] Build/lint del proyecto sin errores tras los cambios.

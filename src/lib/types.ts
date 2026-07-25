@@ -26,6 +26,7 @@ export type DeliveryStatus = Tables<"uniform_deliveries">["status"];
 export type MemoType = Tables<"memo_types">;
 export type Memo = Tables<"memos">;
 export type MemoStatus = Tables<"memos">["status"];
+export type MemoCommitment = Tables<"memo_commitments">;
 
 export type ClientContract = Tables<"client_contracts">;
 export type ContractStatus = Tables<"client_contracts">["status"];
@@ -258,6 +259,7 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   employees: { module: "Personal", label: "Empleados" },
   employee_contracts: { module: "Personal", label: "Contratos de empleados" },
   memos: { module: "Personal", label: "Memorandos" },
+  memo_commitments: { module: "Personal", label: "Actas de compromiso" },
   permission_requests: { module: "Personal", label: "Permisos" },
   uniform_deliveries: { module: "Personal", label: "Dotación" },
   interviews: { module: "Personal", label: "Entrevistas" },

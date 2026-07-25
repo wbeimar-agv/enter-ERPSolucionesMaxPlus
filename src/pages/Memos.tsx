@@ -33,6 +33,7 @@ import {
 import { MemoTypesPanel } from "@/components/memos/memo-types-panel";
 import { CreateMemoDialog } from "@/components/memos/create-memo-dialog";
 import { SignMemoDialog } from "@/components/memos/sign-memo-dialog";
+import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_MEMOS,
@@ -40,9 +41,10 @@ import {
   type Employee,
   type JobPosition,
   type Memo,
+  type MemoCommitment,
   type MemoType,
 } from "@/lib/types";
-import { Loader2, Mail, MessageCircle, PenLine, Plus, ScrollText, Trash2 } from "lucide-react";
+import { FileSignature, Loader2, Mail, MessageCircle, PenLine, Plus, ScrollText, Trash2 } from "lucide-react";
 
 const Memos = () => {
   const { profile } = useAuth();
@@ -50,9 +52,11 @@ const Memos = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [memoTypes, setMemoTypes] = useState<MemoType[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [commitments, setCommitments] = useState<MemoCommitment[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [signTarget, setSignTarget] = useState<Memo | null>(null);
+  const [commitmentTarget, setCommitmentTarget] = useState<Memo | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Memo | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -61,14 +65,16 @@ const Memos = () => {
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const commitmentsByMemo = useMemo(() => new Map(commitments.map((c) => [c.memo_id, c])), [commitments]);
 
   const fetchData = async () => {
     setLoading(true);
-    const [memosRes, employeesRes, typesRes, jobPositionsRes] = await Promise.all([
+    const [memosRes, employeesRes, typesRes, jobPositionsRes, commitmentsRes] = await Promise.all([
       supabase.from("memos").select("*").order("issued_at", { ascending: false }),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("memo_types").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*"),
+      supabase.from("memo_commitments").select("*"),
     ]);
     if (memosRes.error) {
       toast.error("No se pudieron cargar los memorandos", { description: memosRes.error.message });
@@ -78,6 +84,7 @@ const Memos = () => {
     setEmployees(employeesRes.data ?? []);
     setMemoTypes(typesRes.data ?? []);
     setJobPositions(jobPositionsRes.data ?? []);
+    setCommitments(commitmentsRes.data ?? []);
     setLoading(false);
   };
 
@@ -123,7 +130,7 @@ const Memos = () => {
                 <TableHead>Fecha</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead>Seguimiento</TableHead>
-                <TableHead className="w-40" />
+                <TableHead className="w-48" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -154,7 +161,7 @@ const Memos = () => {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap gap-1">
                       {m.status === "enviado" && (isEmployee || canManage) && (
                         <Button
                           size="sm"
@@ -164,6 +171,18 @@ const Memos = () => {
                         >
                           <PenLine className="h-3.5 w-3.5" />
                           Firmar
+                        </Button>
+                      )}
+                      {canManage && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-module-border text-module hover:bg-module-soft"
+                          onClick={() => setCommitmentTarget(m)}
+                          title={commitmentsByMemo.get(m.id) ? "Ver / reimprimir acta de compromiso" : "Generar acta de compromiso"}
+                        >
+                          <FileSignature className="h-3.5 w-3.5" />
+                          {commitmentsByMemo.get(m.id) ? "Ver compromiso" : "Generar compromiso"}
                         </Button>
                       )}
                       {canDelete && (
@@ -247,6 +266,16 @@ const Memos = () => {
             : employeesMap.get(signTarget?.employee_id ?? "")?.full_name ?? ""
         }
         onSigned={fetchData}
+      />
+
+      <MemoCommitmentDialog
+        open={!!commitmentTarget}
+        onOpenChange={(open) => !open && setCommitmentTarget(null)}
+        memo={commitmentTarget}
+        employee={commitmentTarget ? employeesMap.get(commitmentTarget.employee_id) ?? null : null}
+        jobPositions={jobPositions}
+        existing={commitmentTarget ? commitmentsByMemo.get(commitmentTarget.id) ?? null : null}
+        onSaved={fetchData}
       />
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
