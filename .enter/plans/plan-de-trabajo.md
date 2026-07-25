@@ -1,103 +1,61 @@
-# Formato de compromiso del empleado (módulo Memorandos)
+# Logo de la empresa en todos los PDF y reportes Excel
 
 ## Contexto
-Después de emitir un memorando/llamado de atención, se necesita generar un **acta de compromiso** donde el empleado se compromete por escrito a cumplir unos puntos numerados, reconociendo el incumplimiento normativo. Se firma en una sola reunión: empleado, empleador (quien hace el llamado) y testigo opcional (con foto de los asistentes). El documento debe integrarse a la hoja de vida del empleado (`EmployeeRecord.tsx`) y ser imprimible en PDF igual que el resto de documentos.
+La auditoría del código confirma que el patrón de logo ya existe (`loadImageAsDataUrl` + `addHeader(..., logo)` en `src/lib/pdf.ts`), pero **8 funciones de PDF** no lo usan (llaman `addHeader` sin cargar el logo), **1 pantalla** no pasa el perfil de la empresa a un PDF por lotes, y **`exportToExcel`** (usado por todos los reportes Excel) no tiene ningún branding — es una tabla plana sin logo ni nombre de la empresa.
 
-## Modelo de datos (nueva migración)
+## PDF — completar el logo en las funciones que faltan
+En `src/lib/pdf.ts`, para cada una de estas funciones, agregar `const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;` justo antes de su llamada a `addHeader`, y pasar `logo` como sexto argumento (mismo patrón ya usado en `buildContractPdf`, `generateEmployeeContractPdf`, etc.):
 
-### Tabla `memo_commitments` (1:1 con `memos`)
-```sql
-create table public.memo_commitments (
-  id uuid primary key default gen_random_uuid(),
-  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
-  memo_id uuid not null unique references public.memos(id) on delete cascade,
-  employee_id uuid not null references public.employees(id) on delete cascade,
-  commitments_text text not null,              -- lista numerada de compromisos (texto plano, se numera en UI/PDF)
-  legal_clause text not null,                  -- leyenda legal (editable, precargada con la propuesta en términos de ley colombiana)
-  issuer_job_position_id uuid references public.job_positions(id) on delete set null, -- cargo de quien hace el llamado de atención
-  issuer_name text not null,                   -- nombre de quien hace el llamado (empleador/representante)
-  attendees_photo_url text,                    -- foto de los asistentes a la reunión
-  employee_signature_data text,
-  employee_signed_at timestamptz,
-  employer_signature_data text,
-  employer_signed_at timestamptz,
-  witness_name text,                           -- testigo opcional
-  witness_signature_data text,
-  witness_signed_at timestamptz,
-  created_by uuid references public.profiles(id) on delete set null,
-  created_at timestamptz not null default now()
-);
-```
-- `unique (memo_id)`: un solo compromiso por memorando (confirmado con el usuario).
-- RLS: mismo patrón que `memos` — `select`: staff o el propio empleado (`is_staff() or employee_id = get_current_employee_id()`); `insert`: `admin`/`coordinador_rrhh`/`supervisor` (igual que `CAN_MANAGE_MEMOS`); `update`: mismos roles (permite reabrir para corregir firma si se equivocan antes de imprimir); `delete`: solo `admin`.
-- Trigger `trg_audit_log` (igual patrón que `memos`).
-- Bucket de storage nuevo `memo-commitment-evidence` (público, igual patrón que `contract-evidence`/`uniform-deliveries`) para la foto de asistentes.
+1. `generateAssignmentsPdf`
+2. `generatePayrollPdf`
+3. `generateAllContractsPdf`
+4. `generateAllPayrollPdf`
+5. `generateAllDeliveriesPdf`
+6. `generateAuditLogPdf`
+7. `generateContractTerminationActPdf`
+8. `generateWorkPlanPdf`
 
-### Tipos (`src/lib/types.ts`)
-- `MemoCommitment = Tables<"memo_commitments">`.
-- Reutilizar `CAN_MANAGE_MEMOS` para permisos de creación/edición (mismos roles que gestionan memorandos: admin, coordinador_rrhh, supervisor).
+Además, en `src/pages/Interviews.tsx`, la llamada a `generateInterviewsBatchPdf(...)` no incluye `company: companyProfile` en el mapeo de cada entrevista — se agrega ese campo para que el reporte por lotes también lleve el logo (mismo patrón que `generateEmployeeRecordsBatchPdf` en `Employees.tsx`).
 
-## Frontend
+## Excel — agregar encabezado con logo a `exportToExcel`
+En `src/lib/excel.ts`:
+- Ampliar la firma: `exportToExcel(sheetName, columns, rows, fileName, company?: CompanyProfile | null)`.
+- Nuevo helper `loadImageBufferForExcel(url)` (análogo a `loadImageAsDataUrl` de `pdf.ts` pero devolviendo `ArrayBuffer` + extensión, que es lo que espera `workbook.addImage`).
+- Cuando se reciba `company`, en vez de escribir el header de columnas directamente en la fila 1 (como hoy, vía `sheet.columns = columns.map(...)` con `header`), se define `sheet.columns` **sin** `header` (solo `key`/`width`) y se construyen manualmente estas filas antes de los datos:
+  1. Fila 1 (columnas B en adelante, combinadas): nombre legal de la empresa, negrita, tamaño grande.
+  2. Fila 2 (combinada igual): NIT (si existe) + nombre de la hoja/reporte, texto gris pequeño.
+  3. Fila 3: vacía (espaciador).
+  4. Fila 4: encabezados de columna (con el mismo estilo de fondo/color de marca que ya existe hoy).
+  - El logo se inserta como imagen flotante superpuesta en la columna A, filas 1–3 (`worksheet.addImage`), igual que en el PDF donde el texto se desplaza para dejar espacio a la izquierda al logo.
+- Si no se pasa `company` (o no tiene `logo_url`), se mantiene exactamente el comportamiento actual (fila de encabezado en la fila 1), para no romper ningún llamador que no lo actualice.
 
-### 1. `src/components/memos/memo-commitment-dialog.tsx` (nuevo)
-Diálogo único (confirmado: todo en un solo paso) que:
-- Si no existe `memo_commitments` para el memo → modo creación.
-- Si ya existe → modo solo lectura/reimpresión (muestra los datos y el botón imprimir; no se permite duplicar).
-- **Campos del formulario**:
-  - Datos de cabecera de solo lectura: empleado, documento, cargo (ya vinculados al memo).
-  - **Cargo que hace el llamado de atención**: `<Select>` de `job_positions` (reutilizando el patrón ya usado en otros formularios) + campo de texto "Nombre de quien hace el llamado" (precargado con `profile.full_name` del usuario actual, editable).
-  - **Compromisos**: `<Textarea>` grande donde el usuario escribe un compromiso por línea; se numeran automáticamente en la vista previa y en el PDF (se parte el texto por saltos de línea y se antepone "1.", "2.", etc. — no se pide que el usuario numere manualmente).
-  - **Leyenda legal**: `<Textarea>` precargada (editable) con el texto propuesto (ver abajo), en términos de ley colombiana.
-  - **Foto de los asistentes**: mismo patrón `capture="environment"` + preview + upload a bucket `memo-commitment-evidence` (igual que `sign-delivery-dialog.tsx`).
-  - **Firma del empleado**: `SignaturePad` + nombre (precargado con el nombre del empleado).
-  - **Firma del empleador**: `SignaturePad` + nombre (precargado con "Nombre de quien hace el llamado").
-  - **Testigo (opcional)**: nombre de texto libre + `SignaturePad` — si el nombre queda vacío, no se exige firma.
-- Al guardar: sube la foto (si existe), guarda commitment con las 3 firmas, y llama a `generateMemoCommitmentPdf` para descarga inmediata (igual patrón que otros documentos firmados que se descargan tras firmar).
-
-**Texto legal propuesto (precargado, editable)**:
-> "El trabajador declara que ha sido informado y comprende el contenido del presente llamado de atención, y **reconoce haber incumplido la normatividad que rige la prestación del servicio, así como el reglamento interno de trabajo y las políticas de la empresa**. En consecuencia, el trabajador se compromete de manera libre y voluntaria a **cumplir cabalmente los acuerdos y compromisos aquí suscritos a partir de la fecha de firma del presente documento**, entendiendo que su incumplimiento podrá dar lugar a las acciones disciplinarias contempladas en el Código Sustantivo del Trabajo, el Reglamento Interno de Trabajo y demás normas concordantes vigentes en Colombia."
-
-### 2. `src/pages/Memos.tsx`
-- Agregar botón "Generar compromiso" (ícono `FileSignature` o similar) en la fila de cada memorando, visible cuando `canManage` (mismo rol que gestiona memorandos) y el memo ya fue creado (no depende del estado de firma del memo en sí, ya que el compromiso es un documento adicional posterior al llamado).
-- Si ya existe `memo_commitments` para ese memo, el botón cambia a "Ver / Reimprimir compromiso".
-- Se necesita cargar `memo_commitments` junto con `memos` en el `fetchData()` para saber cuáles ya tienen compromiso generado.
-
-### 3. `src/pages/EmployeeRecord.tsx`
-- En la pestaña "Memorandos", agregar columna/indicador "Compromiso" (badge "Generado"/"—") y botón de descarga de PDF individual del compromiso si existe.
-- Cargar `memo_commitments` filtrados por los memos del empleado en el `load()`.
-- Incluir el/los compromiso(s) dentro de `generateEmployeeFullRecordPdf` (hoja de vida completa) como sección adicional dentro de cada memorando que tenga compromiso asociado.
-
-### 4. `src/lib/pdf.ts`
-Nueva función `generateMemoCommitmentPdf(commitment, memo, employee, company)`:
-- Reutiliza `addHeader`/`addFooter`/`addSectionTitle`/`loadImageAsDataUrl` ya existentes.
-- Secciones: datos del empleado y del memorando de referencia; lista numerada de compromisos; leyenda legal (texto en párrafo, con `doc.splitTextToSize`); foto de asistentes (si existe, usando el patrón `drawSignatureAndPhotoRow`/`loadImageAsDataUrl`); bloque de 3 firmas (empleado / empleador / testigo) — se extiende el patrón de `drawContractSignatures` (que dibuja 2 firmas lado a lado) a un layout de 3 columnas más angostas para incluir el testigo cuando exista, u omitir su columna si no hay testigo.
-
-## Archivos a crear
-- `supabase/migrations/migration_<timestamp>` (tabla `memo_commitments`, RLS, trigger de auditoría, bucket de storage).
-- `src/components/memos/memo-commitment-dialog.tsx`
+### Actualizar todos los llamadores de `exportToExcel` para pasar la empresa
+Todos ya tienen `companyProfile` disponible vía `useCompanyProfile()` (confirmado en la auditoría), solo falta pasarlo como 5.º argumento:
+- `src/pages/Reports.tsx` (8 exportaciones: contratos, nómina, dotación, empleados, clientes, cotizaciones, permisos, memorandos)
+- `src/pages/Interviews.tsx`
+- `src/pages/AuditLog.tsx`
+- `src/pages/ClientContracts.tsx`
+- `src/pages/EmployeeContracts.tsx`
 
 ## Archivos a editar
-- `src/lib/types.ts` (tipo `MemoCommitment`, entrada en `AUDIT_TABLE_LABELS`).
-- `src/pages/Memos.tsx` (botón "Generar/Ver compromiso" por fila).
-- `src/pages/EmployeeRecord.tsx` (indicador de compromiso en la pestaña Memorandos + inclusión en el PDF de hoja de vida completa).
-- `src/lib/pdf.ts` (nueva función `generateMemoCommitmentPdf` + helper de firmas a 3 columnas).
+- `src/lib/pdf.ts` (8 funciones + import ya existente de `loadImageAsDataUrl`).
+- `src/lib/excel.ts` (firma ampliada, nuevo helper de imagen, encabezado con logo).
+- `src/pages/Interviews.tsx` (companyProfile en `generateInterviewsBatchPdf` + en su llamada a `exportToExcel`).
+- `src/pages/Reports.tsx`, `src/pages/AuditLog.tsx`, `src/pages/ClientContracts.tsx`, `src/pages/EmployeeContracts.tsx` (pasar `companyProfile` a cada `exportToExcel`).
 
 ## Fuera de alcance
-- Envío automático por correo del acta de compromiso (los memorandos ya tienen `send-memo-email`; se puede agregar después si se solicita).
-- Permitir múltiples actas de compromiso por memorando (el usuario confirmó una sola).
+- No se cambia el diseño general de los PDF que ya tienen logo (solo se completan los que faltan).
+- No se agrega un logo por defecto si la empresa no ha subido uno (`company?.logo_url` sigue siendo opcional; sin logo, el documento se ve igual que hoy).
 
 ## Implementation checklist
-- [passed] Migración: tabla `memo_commitments` con RLS (select staff-or-self, insert/update `CAN_MANAGE_MEMOS`, delete admin), trigger de auditoría, bucket `memo-commitment-evidence`.
-- [passed] `src/lib/types.ts`: tipo `MemoCommitment`, entrada de auditoría `memo_commitments` → módulo Personal.
-- [passed] `memo-commitment-dialog.tsx`: formulario con compromisos numerados automáticamente, leyenda legal editable precargada, selector de cargo + nombre de quien hace el llamado, foto de asistentes, y 3 `SignaturePad` (empleado/empleador/testigo opcional).
-- [passed] `Memos.tsx`: botón "Generar compromiso" / "Ver compromiso" por fila, cargando `memo_commitments` en el fetch inicial.
-- [passed] `EmployeeRecord.tsx`: indicador de compromiso en la pestaña Memorandos + carga de `memo_commitments` + inclusión en `generateEmployeeFullRecordPdf`.
-- [passed] `pdf.ts`: función `generateMemoCommitmentPdf` con numeración automática de compromisos, leyenda legal, foto de asistentes y bloque de 3 firmas (testigo condicional).
+- [ ] `pdf.ts`: agregar carga y paso de `logo` en `generateAssignmentsPdf`, `generatePayrollPdf`, `generateAllContractsPdf`, `generateAllPayrollPdf`, `generateAllDeliveriesPdf`, `generateAuditLogPdf`, `generateContractTerminationActPdf`, `generateWorkPlanPdf`.
+- [ ] `Interviews.tsx`: agregar `company: companyProfile` al mapeo de `generateInterviewsBatchPdf`.
+- [ ] `excel.ts`: nuevo helper de carga de imagen para exceljs; `exportToExcel` acepta `company` opcional y dibuja logo + nombre legal + NIT antes de la tabla de datos; sin `company`, comportamiento idéntico al actual.
+- [ ] Actualizar las 12 llamadas a `exportToExcel` (Reports.tsx ×8, Interviews.tsx, AuditLog.tsx, ClientContracts.tsx, EmployeeContracts.tsx) para pasar `companyProfile`.
 
 ## Verification checklist
-- [manual-required] Generar un compromiso para un memorando sin testigo → se guarda y el PDF omite la columna de testigo sin dejar espacio en blanco roto.
-- [manual-required] Generar un compromiso con testigo (nombre + firma) → aparecen las 3 firmas en el PDF.
-- [manual-required] Intentar generar un segundo compromiso para el mismo memorando → el botón cambia a "Ver/Reimprimir" y no permite duplicar (constraint `unique(memo_id)`).
-- [manual-required] El compromiso aparece en la hoja de vida del empleado (`EmployeeRecord.tsx`) y se puede descargar/imprimir individualmente y dentro del PDF completo.
-- [manual-required] Un usuario con rol `empleado` puede ver (no editar) su propio compromiso vía RLS `select staff-or-self`.
-- [manual-required] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Generar cada uno de los 8 PDF corregidos con una empresa que tiene `logo_url` configurado → el logo aparece en el encabezado igual que en los PDF que ya lo mostraban.
+- [ ] Generar el mismo PDF con una empresa sin `logo_url` → el documento se ve igual que antes del cambio (sin errores ni espacios rotos).
+- [ ] Exportar un reporte Excel con empresa con logo → el archivo .xlsx muestra el logo y el nombre legal antes de la tabla de datos, y las columnas de datos siguen correctas.
+- [ ] Exportar un reporte Excel con empresa sin logo → se comporta igual que antes (tabla con encabezado en fila 1).
+- [ ] Build/lint del proyecto sin errores tras los cambios.
