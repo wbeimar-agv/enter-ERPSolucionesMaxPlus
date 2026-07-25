@@ -78,6 +78,26 @@ interface ParentConfig {
   label: string;
 }
 
+/**
+ * Example values for the template's row 2, keyed by catalog table. `name` is the
+ * example record name; `parent` is the example value for the parent column when
+ * the catalog has one. Tables not listed here fall back to a generic "Ejemplo 1".
+ */
+const EXAMPLE_BY_TABLE: Record<string, { name: string; parent?: string }> = {
+  departments: { name: "Antioquia" },
+  cities: { name: "Medellín", parent: "Antioquia" },
+  neighborhoods: { name: "El Poblado", parent: "Medellín" },
+  client_business_types: { name: "Logística" },
+  areas: { name: "Operaciones" },
+  addon_durations: { name: "3 meses" },
+  service_types: { name: "Aseo" },
+  inventory_categories: { name: "Uniformes" },
+  inventory_item_types: { name: "Camisa" },
+  inventory_responsibles: { name: "Almacén Central" },
+  garment_sizes: { name: "M" },
+  personnel_request_types: { name: "Reemplazo" },
+};
+
 interface MasterCatalogPanelProps {
   table: CatalogTable;
   title: string;
@@ -236,6 +256,13 @@ export function MasterCatalogPanel({
     ...(parent ? [parent.label.toLowerCase()] : []),
   ];
 
+  const example = EXAMPLE_BY_TABLE[table] ?? { name: "Ejemplo 1" };
+  const templateExampleRow = [
+    example.name,
+    ...(hasCode ? ["001"] : []),
+    ...(parent ? [example.parent ?? ""] : []),
+  ];
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -391,6 +418,7 @@ export function MasterCatalogPanel({
         description={`Sube un archivo Excel (.xlsx) con las columnas: ${templateHeaders.join(", ")}.`}
         templateHeaders={templateHeaders}
         templateFileName={`plantilla-${table}`}
+        templateExampleRow={templateExampleRow}
         onImport={handleImportRows}
         onImported={fetchRows}
       />

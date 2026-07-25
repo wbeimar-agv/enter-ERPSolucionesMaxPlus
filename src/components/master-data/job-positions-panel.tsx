@@ -324,6 +324,7 @@ export function JobPositionsPanel() {
         description="Sube un archivo Excel (.xlsx) con las columnas: nombre, area."
         templateHeaders={["nombre", "area"]}
         templateFileName="plantilla-cargos"
+        templateExampleRow={["Auxiliar de Aseo", "Operaciones"]}
         onImport={handleImportRows}
         onImported={fetchAll}
       />

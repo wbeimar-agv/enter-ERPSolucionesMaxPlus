@@ -548,6 +548,19 @@ const Clients = () => {
           "correo",
         ]}
         templateFileName="plantilla-clientes"
+        templateExampleRow={[
+          "ACME Colombia S.A.S.",
+          "900123456-1",
+          "Logística",
+          "Antioquia",
+          "Medellín",
+          "El Poblado",
+          "Calle 10 # 40-50",
+          "Carlos Pérez",
+          "6041234567",
+          "3001234567",
+          "carlos.perez@acme.com",
+        ]}
         onImport={handleImportRows}
         onImported={fetchData}
       />

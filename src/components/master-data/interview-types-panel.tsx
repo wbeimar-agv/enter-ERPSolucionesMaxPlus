@@ -305,6 +305,7 @@ export function InterviewTypesPanel() {
         description="Sube un archivo Excel (.xlsx) con las columnas: nombre, aplica_a (empleado/cliente/otro)."
         templateHeaders={["nombre", "aplica_a"]}
         templateFileName="plantilla-tipos-entrevista"
+        templateExampleRow={["Entrevista de Selección Operativo", "cliente"]}
         onImport={handleImportRows}
         onImported={fetchTypes}
       />

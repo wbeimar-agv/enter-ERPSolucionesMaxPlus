@@ -25,6 +25,7 @@ interface ImportExcelDialogProps {
   description: string;
   templateHeaders: string[];
   templateFileName: string;
+  templateExampleRow?: (string | number)[];
   onImport: (rows: Record<string, string>[]) => Promise<ImportResult>;
   onImported: () => void;
 }
@@ -37,6 +38,7 @@ export function ImportExcelDialog({
   description,
   templateHeaders,
   templateFileName,
+  templateExampleRow,
   onImport,
   onImported,
 }: ImportExcelDialogProps) {
@@ -106,11 +108,17 @@ export function ImportExcelDialog({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => downloadExcelTemplate(templateHeaders, templateFileName)}
+            onClick={() => downloadExcelTemplate(templateHeaders, templateFileName, templateExampleRow)}
           >
             <Download className="h-3.5 w-3.5" />
             Descargar plantilla
           </Button>
+          {templateExampleRow && (
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+              La plantilla incluye una fila de ejemplo en gris — elimínala antes de subir tu archivo.
+            </p>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="import-excel-file">Archivo Excel (.xlsx)</Label>

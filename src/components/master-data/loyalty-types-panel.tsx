@@ -405,6 +405,14 @@ export function LoyaltyTypesPanel() {
         description="Sube un archivo Excel (.xlsx) con las columnas: nombre, descripcion, dias_ejecucion, enviar_encuesta (si/no), dias_encuesta, tipo_entrevista."
         templateHeaders={["nombre", "descripcion", "dias_ejecucion", "enviar_encuesta", "dias_encuesta", "tipo_entrevista"]}
         templateFileName="plantilla-tipos-fidelizacion"
+        templateExampleRow={[
+          "Visita de Cortesía Trimestral",
+          "Seguimiento de satisfacción del cliente",
+          "90",
+          "si",
+          "93",
+          "Encuesta de Percepción de Servicio",
+        ]}
         onImport={handleImportRows}
         onImported={fetchAll}
       />

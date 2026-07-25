@@ -46,15 +46,15 @@ Cada `templateExampleRow` debe respetar exactamente el orden/longitud de su `tem
 - `src/pages/Employees.tsx`
 
 ## Implementation checklist
-- [ ] `excel-import.ts`: `downloadExcelTemplate` acepta `exampleRow?` y lo escribe en la fila 2 con estilo gris/cursiva.
-- [ ] `import-excel-dialog.tsx`: prop `templateExampleRow`, se pasa a `downloadExcelTemplate`, y se muestra la nota de advertencia cuando está presente.
-- [ ] Los 9 usos de `ImportExcelDialog` reciben `templateExampleRow` con el contenido de la tabla anterior (arrays alineados 1 a 1 con sus `templateHeaders`).
-- [ ] `master-catalog-panel.tsx`: mapa de ejemplo por tabla (12 catálogos) + fallback genérico, ensamblado dinámicamente según `hasCode`/`parent` igual que ya se arma `templateHeaders`.
-- [ ] `social-security-provider-panel.tsx`: mapa de nombre de ejemplo por `table` (5 variantes), resto de columnas del `EXCEL_FIELD_MAP` con valores genéricos.
+- [passed] `excel-import.ts`: `downloadExcelTemplate` acepta `exampleRow?` y lo escribe en la fila 2 con estilo gris/cursiva.
+- [passed] `import-excel-dialog.tsx`: prop `templateExampleRow`, se pasa a `downloadExcelTemplate`, y se muestra la nota de advertencia cuando está presente.
+- [passed] Los 9 usos de `ImportExcelDialog` reciben `templateExampleRow` con el contenido de la tabla anterior (arrays alineados 1 a 1 con sus `templateHeaders`).
+- [passed] `master-catalog-panel.tsx`: mapa de ejemplo por tabla (12 catálogos) + fallback genérico, ensamblado dinámicamente según `hasCode`/`parent` igual que ya se arma `templateHeaders`.
+- [passed] `social-security-provider-panel.tsx`: mapa de nombre de ejemplo por `table` (5 variantes), resto de columnas del `EXCEL_FIELD_MAP` con valores genéricos.
 
 ## Verification checklist
-- [ ] Descargar la plantilla de cada uno de los 9 importadores y confirmar que la fila 2 muestra el registro de ejemplo con relleno gris/cursiva, alineado correctamente bajo cada encabezado.
-- [ ] Confirmar visualmente la nota de advertencia bajo el botón "Descargar plantilla" en el diálogo de importación.
-- [ ] Para el catálogo genérico (`MasterCatalogPanel`), descargar la plantilla de al menos "Ciudades" (con columna de padre) y "Tallas" (sin padre) y confirmar que el ejemplo trae el valor de departamento/ciudad correspondiente cuando aplica.
-- [ ] Para `SocialSecurityProviderPanel`, descargar la plantilla de EPS y de ARL y confirmar que el nombre de ejemplo cambia según la pestaña.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Descargar la plantilla de cada uno de los 9 importadores y confirmar que la fila 2 muestra el registro de ejemplo con relleno gris/cursiva, alineado correctamente bajo cada encabezado.
+- [manual-required] Confirmar visualmente la nota de advertencia bajo el botón "Descargar plantilla" en el diálogo de importación.
+- [manual-required] Para el catálogo genérico (`MasterCatalogPanel`), descargar la plantilla de al menos "Ciudades" (con columna de padre) y "Tallas" (sin padre) y confirmar que el ejemplo trae el valor de departamento/ciudad correspondiente cuando aplica.
+- [manual-required] Para `SocialSecurityProviderPanel`, descargar la plantilla de EPS y de ARL y confirmar que el nombre de ejemplo cambia según la pestaña.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

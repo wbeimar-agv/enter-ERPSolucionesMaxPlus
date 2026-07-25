@@ -498,6 +498,21 @@ const Employees = () => {
           "notas",
         ]}
         templateFileName="plantilla-empleados"
+        templateExampleRow={[
+          "Juan Sebastián Gómez",
+          "1023456789",
+          "Auxiliar de Aseo",
+          "3159876543",
+          "juan.gomez@example.com",
+          "2025-01-15",
+          "1500000",
+          "EPS Sanitas",
+          "ARL Colmena",
+          "Protección",
+          "Porvenir",
+          "Comfama",
+          "",
+        ]}
         onImport={handleImportRows}
         onImported={fetchEmployees}
       />

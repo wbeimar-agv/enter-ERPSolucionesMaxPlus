@@ -43,12 +43,30 @@ export async function parseExcelFile(file: File): Promise<Record<string, string>
   return rows;
 }
 
-/** Downloads a blank .xlsx template with the given headers, so users know the expected format. */
-export async function downloadExcelTemplate(headers: string[], fileName: string) {
+/**
+ * Downloads a blank .xlsx template with the given headers, so users know the expected format.
+ * When `exampleRow` is provided, it is written as row 2 with a distinctive gray italic style
+ * (matching the zebra tone used in excel.ts) so users can see an example of the expected data.
+ * The example row MUST be deleted before uploading the file, or it will be imported as a record.
+ */
+export async function downloadExcelTemplate(
+  headers: string[],
+  fileName: string,
+  exampleRow?: (string | number)[]
+) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Plantilla");
   sheet.addRow(headers);
   sheet.getRow(1).font = { bold: true };
+
+  if (exampleRow && exampleRow.length > 0) {
+    const row = sheet.addRow(exampleRow);
+    row.eachCell((cell) => {
+      cell.font = { italic: true, color: { argb: "FF6B7280" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F4F1" } };
+    });
+  }
+
   sheet.columns = headers.map(() => ({ width: 24 }));
 
   const buffer = await workbook.xlsx.writeBuffer();

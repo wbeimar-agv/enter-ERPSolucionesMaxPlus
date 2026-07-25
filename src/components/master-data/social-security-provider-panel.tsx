@@ -105,6 +105,28 @@ const EXCEL_FIELD_MAP: { header: string; field: keyof Omit<FormState, "status"> 
   { header: "observaciones", field: "notes" },
 ];
 
+/** Example name shown in the template's row 2, varying by social-security tab. */
+const EXAMPLE_NAME_BY_TABLE: Record<SocialSecurityTable, string> = {
+  eps_providers: "EPS Sanitas",
+  arl_providers: "ARL Colmena",
+  pension_funds: "Protección",
+  severance_funds: "Porvenir Cesantías",
+  wellness_funds: "Comfama",
+};
+
+/** Generic example values for the non-name columns shared across all tabs. */
+const EXAMPLE_VALUES: Record<Exclude<keyof FormState, "name" | "status">, string> = {
+  code: "001",
+  phone: "6041234567",
+  advisor_name: "Ana Martínez",
+  address: "Cra 50 # 25-30",
+  email: "contacto@proveedor.com",
+  management_url: "https://gestion.proveedor.com",
+  access_username: "usuario_empresa",
+  access_password: "clave123",
+  notes: "Ejemplo de observaciones",
+};
+
 interface SocialSecurityProviderPanelProps {
   table: SocialSecurityTable;
   title: string;
@@ -252,6 +274,9 @@ export function SocialSecurityProviderPanel({
   };
 
   const templateHeaders = EXCEL_FIELD_MAP.map((f) => f.header);
+  const templateExampleRow = EXCEL_FIELD_MAP.map(({ field }) =>
+    field === "name" ? EXAMPLE_NAME_BY_TABLE[table] : EXAMPLE_VALUES[field]
+  );
 
   return (
     <div className="space-y-4">
@@ -479,6 +504,7 @@ export function SocialSecurityProviderPanel({
         description={`Sube un archivo Excel (.xlsx) con las columnas: ${templateHeaders.join(", ")}. Solo "nombre" es obligatorio.`}
         templateHeaders={templateHeaders}
         templateFileName={`plantilla-${table}`}
+        templateExampleRow={templateExampleRow}
         onImport={handleImportRows}
         onImported={fetchRows}
       />

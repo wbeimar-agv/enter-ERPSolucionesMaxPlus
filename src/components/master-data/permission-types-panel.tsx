@@ -368,6 +368,7 @@ export function PermissionTypesPanel() {
         description="Sube un archivo Excel (.xlsx) con las columnas: nombre, es_ley (si/no), hace_deduccion (si/no), horas_deduccion, cargo_autoriza."
         templateHeaders={["nombre", "es_ley", "hace_deduccion", "horas_deduccion", "cargo_autoriza"]}
         templateFileName="plantilla-tipos-permiso"
+        templateExampleRow={["Licencia por Luto", "si", "no", "", "Director de Gestión Humana"]}
         onImport={handleImportRows}
         onImported={fetchAll}
       />

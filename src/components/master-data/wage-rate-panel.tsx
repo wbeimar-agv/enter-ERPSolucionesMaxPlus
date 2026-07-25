@@ -350,6 +350,7 @@ export function WageRatePanel() {
         description="Sube un archivo Excel (.xlsx) con las columnas: codigo, nombre, valor, unidad (cop/percent), descripcion."
         templateHeaders={["codigo", "nombre", "valor", "unidad", "descripcion"]}
         templateFileName="plantilla-tarifas"
+        templateExampleRow={["auxilio_transporte", "Auxilio de Transporte", "200000", "cop", "Valor legal vigente"]}
         onImport={handleImportRows}
         onImported={fetchRates}
       />
