@@ -1,60 +1,81 @@
-# Fila de ejemplo en las plantillas de importación Excel
+# Botón "Importar Excel" en todas las tablas maestras que aún no lo tienen
 
 ## Contexto
-El botón "Descargar plantilla" (presente en 9 importadores distintos, todos usando el componente genérico `ImportExcelDialog` + `downloadExcelTemplate` de `src/lib/excel-import.ts`) hoy solo genera una fila de encabezados en negrita, sin ningún dato de ejemplo. Se pide agregar, en cada plantilla, una fila de registro ejemplo justo debajo del encabezado para que el usuario vea el formato/tipo de dato esperado por columna (texto libre, fecha, número, booleano "si/no", o nombre exacto que debe coincidir con un catálogo).
+El componente genérico `MasterCatalogPanel` ya trae importación Excel integrada (todo catálogo simple la hereda automáticamente). El patrón reutilizable (`ImportExcelDialog` + `downloadExcelTemplate` + `handleImportRows`) también ya está implementado en `job-positions-panel.tsx`, `wage-rate-panel.tsx`, `social-security-provider-panel.tsx`, `interview-types-panel.tsx``, `loyalty-types-panel.tsx` y `permission-types-panel.tsx`.
 
-**Importante:** como `parseExcelFile` importa cualquier fila con datos después de la fila 1, si el usuario sube el archivo sin borrar la fila de ejemplo, esa fila se intentaría importar como un registro real. Por eso la fila de ejemplo se pinta visualmente distinta (fondo gris + cursiva) y se agrega una nota visible en el diálogo de importación advirtiendo que debe eliminarse antes de subir el archivo.
+Faltan 5 paneles personalizados con datos en forma de lista simple (nombre + campos propios) que aún no lo tienen:
+1. **`activities-panel.tsx`** (Actividades — Plan de trabajo) ← el ejemplo mencionado explícitamente por el usuario.
+2. **`contract-types-panel.tsx`** (Tipos de contrato)
+3. **`addon-options-panel.tsx`** (Valores agregados)
+4. **`service-costing-panel.tsx`** (Costeo)
+5. **`interview-questions-panel.tsx`** (Banco de preguntas)
 
-## Cambios
+**Quedan fuera de alcance** (confirmado en la auditoría, no son listas de registros simples):
+- `schedule-panel.tsx` (Cronograma): es una matriz día/hora por cargo, no una lista de filas.
+- `contract-templates-panel.tsx`: texto largo con variables, no datos tabulares.
+- `access-profiles-panel.tsx` / `roles-panel.tsx`: matrices de permisos por módulo, no listas nombradas.
+- `company-profile-panel.tsx`: registro único de configuración, no una lista.
 
-### 1. `src/lib/excel-import.ts`
-Ampliar `downloadExcelTemplate(headers, fileName)` → `downloadExcelTemplate(headers, fileName, exampleRow?)`:
-- Si se recibe `exampleRow` (array de strings/números, mismo orden y longitud que `headers`), se agrega como fila 2 con estilo distintivo: `font.italic = true`, color gris (`FF6B7280`), y relleno gris claro (`FFF3F4F1`) — mismo tono "zebra" ya usado en `excel.ts`.
-- Sin `exampleRow`, el comportamiento es idéntico al actual (solo encabezado).
+## Diseño por panel (mismo patrón: `ImportExcelDialog` + `handleImportRows` + `downloadExcelTemplate` con `templateExampleRow`)
 
-### 2. `src/components/master-data/import-excel-dialog.tsx`
-- Nueva prop opcional `templateExampleRow?: (string | number)[]`.
-- Se pasa como tercer argumento a `downloadExcelTemplate(templateHeaders, templateFileName, templateExampleRow)`.
-- Se agrega una nota visible (ícono `AlertTriangle` + texto pequeño) debajo del botón "Descargar plantilla", solo cuando `templateExampleRow` está definido: *"La plantilla incluye una fila de ejemplo en gris — elimínala antes de subir tu archivo."*
+### 1. `activities-panel.tsx`
+- Columnas: `nombre, cargo, descripcion`.
+- `cargo` → lookup exacto en `positions` (ya cargado en el panel) por nombre → `job_position_id` (obligatorio, igual que en el formulario manual).
+- El PDF de instrucciones **no** se importa por Excel (requiere subir archivo); se puede agregar después editando el registro.
+- Ejemplo: `"Barrido de zonas comunes", "Auxiliar de Aseo", "Barrido y trapeado de pasillos y áreas comunes"`.
+- Permiso: `CAN_MANAGE_ACTIVITIES`.
 
-### 3. Fila de ejemplo por cada uno de los 9 importadores
-Cada `templateExampleRow` debe respetar exactamente el orden/longitud de su `templateHeaders` ya existente:
+### 2. `contract-types-panel.tsx`
+- Columnas: `nombre, aplica_a, cantidad_personal, horario, dias_semana, tarifa_mensual, condiciones_facturacion`.
+- `aplica_a` → debe ser exactamente `cliente` o `empleado` (por defecto `cliente` si viene vacío o inválido).
+- Las 5 columnas de alcance son booleanas (`parseBoolean`, ya usado en otros importadores), por defecto `true` si vienen vacías (igual que `EMPTY_SCOPE`).
+- Ejemplo: `"Contrato civil por servicios", "cliente", "si", "si", "si", "si", "si"`.
+- Permiso: `CAN_MANAGE_CONTRACT_TYPES`.
 
-| Archivo | Headers (ya existentes) | Fila de ejemplo propuesta |
-|---|---|---|
-| `interview-types-panel.tsx` | nombre, aplica_a | "Entrevista de Selección Operativo", "cliente" |
-| `job-positions-panel.tsx` | nombre, area | "Auxiliar de Aseo", "Operaciones" |
-| `loyalty-types-panel.tsx` | nombre, descripcion, dias_ejecucion, enviar_encuesta, dias_encuesta, tipo_entrevista | "Visita de Cortesía Trimestral", "Seguimiento de satisfacción del cliente", "90", "si", "93", "Encuesta de Percepción de Servicio" |
-| `permission-types-panel.tsx` | nombre, es_ley, hace_deduccion, horas_deduccion, cargo_autoriza | "Licencia por Luto", "si", "no", "", "Director de Gestión Humana" |
-| `wage-rate-panel.tsx` | codigo, nombre, valor, unidad, descripcion | "auxilio_transporte", "Auxilio de Transporte", "200000", "cop", "Valor legal vigente" |
-| `Clients.tsx` | nombre, nit, categoria, departamento, ciudad, barrio, direccion, contacto, telefono, celular, correo | "ACME Colombia S.A.S.", "900123456-1", "Logística", "Antioquia", "Medellín", "El Poblado", "Calle 10 # 40-50", "Carlos Pérez", "6041234567", "3001234567", "carlos.perez@acme.com" |
-| `Employees.tsx` | nombre, documento, cargo, telefono, correo, fecha de ingreso, salario, eps, arl, pension, cesantias, bienestar, notas | "Juan Sebastián Gómez", "1023456789", "Auxiliar de Aseo", "3159876543", "juan.gomez@example.com", "2025-01-15", "1500000", "EPS Sanitas", "ARL Colmena", "Protección", "Porvenir", "Comfama", "" |
-| `social-security-provider-panel.tsx` (EPS/ARL/Pensión/Cesantías/Bienestar — 5 pestañas, mismo componente) | nombre, codigo, telefono, asesor, direccion, correo, pagina_gestion, usuario_acceso, clave_acceso, observaciones | Nombre varía según `table` (mapa: EPS→"EPS Sanitas", ARL→"ARL Colmena", pensión→"Protección", cesantías→"Porvenir Cesantías", bienestar→"Comfama"); resto de columnas con datos de ejemplo genéricos plausibles |
-| `master-catalog-panel.tsx` (reutilizado por 12 catálogos: departamentos, ciudades, barrios, categoría de empresa, áreas, tiempo de asignación, tipos de servicio, categoría/tipo/responsable de inventario, tallas, tipos de solicitud de personal) | nombre (+ código si aplica, + columna del padre si aplica) | Ejemplo específico por tabla mediante un pequeño mapa `table → { name, parent? }` (ej. departamentos→"Antioquia"; ciudades→"Medellín" con departamento="Antioquia"; barrios→"El Poblado" con ciudad="Medellín"; tallas→"M"; etc.), con fallback genérico "Ejemplo 1" para cualquier tabla no mapeada |
+### 3. `addon-options-panel.tsx`
+- Columnas: `nombre, tiempo_asignacion`.
+- `tiempo_asignacion` → lookup opcional en `addon_durations` (ya cargado en el panel) por nombre → `duration_id`.
+- Ejemplo: `"Turno adicional nocturno", "1 mes"`.
+- Permiso: reutilizar el mismo rol ya usado por el panel (`CAN_MANAGE_CONTRACTS`, confirmado en la auditoría).
+
+### 4. `service-costing-panel.tsx`
+- Columnas: `tipo_servicio, tarifa_mensual`.
+- `tipo_servicio` → lookup obligatorio en `service_types` por nombre → `service_type_id`.
+- La vinculación con cargos (many-to-many) **no** se incluye en el import (se deja para edición manual posterior, ya que requiere selección múltiple); se documenta en la descripción del diálogo.
+- Ejemplo: `"Aseo y cafetería", "1800000"`.
+- Permiso: `CAN_MANAGE_SERVICE_COSTING`.
+
+### 5. `interview-questions-panel.tsx`
+- Columnas: `pregunta, categoria, tipo_entrevista, tipo_pregunta, opciones`.
+- `tipo_entrevista` → lookup obligatorio en `interview_types` por nombre → `interview_type_id`.
+- `tipo_pregunta` → debe ser `opcion_unica` u `abierta` (por defecto `abierta` si viene vacío/ inválido).
+- `opciones` → solo aplica si `tipo_pregunta = opcion_unica`; formato `"Etiqueta:puntaje; Etiqueta:puntaje"` (se parsea dividiendo por `;` y luego por `:`), se insertan en `interview_question_options` tras crear la pregunta (mismo patrón ya usado en el alta manual).
+- Ejemplo: `"¿Cómo calificaría el trato del personal?", "Servicio", "Encuesta de Percepción de Servicio", "opcion_unica", "Excelente:5; Bueno:3; Deficiente:1"`.
+- Permiso: reutilizar el mismo rol ya usado por el panel de preguntas (`CAN_MANAGE_INTERVIEW_TYPES`, a confirmar en el archivo).
+
+## Regla para tablas maestras nuevas (a futuro)
+Se agrega una sección a `CodeGuideline.md` (Convenciones de Tablas maestras) indicando: todo panel nuevo de tabla maestra que muestre una lista simple de registros nombrados **debe** incluir el botón "Importar Excel" (`ImportExcelDialog` + `downloadExcelTemplate` + `handleImportRows`, con `templateExampleRow`), salvo que sea: (a) un registro único de configuración, (b) una matriz de permisos/horarios, o (c) contenido de texto largo/plantillas. Si se usa `MasterCatalogPanel`, la importación ya viene incluida automáticamente y no requiere nada adicional.
 
 ## Archivos a editar
-- `src/lib/excel-import.ts`
-- `src/components/master-data/import-excel-dialog.tsx`
-- `src/components/master-data/interview-types-panel.tsx`
-- `src/components/master-data/job-positions-panel.tsx`
-- `src/components/master-data/loyalty-types-panel.tsx`
-- `src/components/master-data/permission-types-panel.tsx`
-- `src/components/master-data/wage-rate-panel.tsx`
-- `src/components/master-data/social-security-provider-panel.tsx`
-- `src/components/master-data/master-catalog-panel.tsx`
-- `src/pages/Clients.tsx`
-- `src/pages/Employees.tsx`
+- `src/components/master-data/activities-panel.tsx`
+- `src/components/master-data/contract-types-panel.tsx`
+- `src/components/master-data/addon-options-panel.tsx`
+- `src/components/master-data/service-costing-panel.tsx`
+- `src/components/master-data/interview-questions-panel.tsx`
+- `CodeGuideline.md` (nueva sección de convención)
 
 ## Implementation checklist
-- [passed] `excel-import.ts`: `downloadExcelTemplate` acepta `exampleRow?` y lo escribe en la fila 2 con estilo gris/cursiva.
-- [passed] `import-excel-dialog.tsx`: prop `templateExampleRow`, se pasa a `downloadExcelTemplate`, y se muestra la nota de advertencia cuando está presente.
-- [passed] Los 9 usos de `ImportExcelDialog` reciben `templateExampleRow` con el contenido de la tabla anterior (arrays alineados 1 a 1 con sus `templateHeaders`).
-- [passed] `master-catalog-panel.tsx`: mapa de ejemplo por tabla (12 catálogos) + fallback genérico, ensamblado dinámicamente según `hasCode`/`parent` igual que ya se arma `templateHeaders`.
-- [passed] `social-security-provider-panel.tsx`: mapa de nombre de ejemplo por `table` (5 variantes), resto de columnas del `EXCEL_FIELD_MAP` con valores genéricos.
+- [ ] `activities-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de cargo, sin PDF) + botón "Importar Excel" junto a "Nueva actividad".
+- [ ] `contract-types-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (enum `aplica_a` + 5 booleanos de alcance) + botón.
+- [ ] `addon-options-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup opcional de duración) + botón.
+- [ ] `service-costing-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de servicio + tarifa numérica) + botón.
+- [ ] `interview-questions-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de entrevista, enum tipo de pregunta, parseo de opciones "etiqueta:puntaje") + botón.
+- [ ] `CodeGuideline.md`: agregar la sección de convención de importación para tablas maestras nuevas.
 
 ## Verification checklist
-- [manual-required] Descargar la plantilla de cada uno de los 9 importadores y confirmar que la fila 2 muestra el registro de ejemplo con relleno gris/cursiva, alineado correctamente bajo cada encabezado.
-- [manual-required] Confirmar visualmente la nota de advertencia bajo el botón "Descargar plantilla" en el diálogo de importación.
-- [manual-required] Para el catálogo genérico (`MasterCatalogPanel`), descargar la plantilla de al menos "Ciudades" (con columna de padre) y "Tallas" (sin padre) y confirmar que el ejemplo trae el valor de departamento/ciudad correspondiente cuando aplica.
-- [manual-required] Para `SocialSecurityProviderPanel`, descargar la plantilla de EPS y de ARL y confirmar que el nombre de ejemplo cambia según la pestaña.
-- [passed] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Descargar y revisar la plantilla de cada uno de los 5 paneles: encabezados correctos y fila de ejemplo visible en gris/cursiva.
+- [ ] Importar un archivo válido en cada panel y confirmar que los registros aparecen en la tabla tras el import.
+- [ ] Probar un valor de lookup inexistente (ej. cargo/tipo de servicio/tipo de entrevista que no existe) → debe reportarse como error de fila sin romper el resto del import.
+- [ ] En `interview-questions-panel.tsx`, importar una pregunta `opcion_unica` con 3 opciones y confirmar que las opciones y puntajes quedan guardados correctamente.
+- [ ] Confirmar que un usuario sin el rol de gestión correspondiente no ve el botón "Importar Excel" en ninguno de los 5 paneles.
+- [ ] Build/lint del proyecto sin errores tras los cambios.
