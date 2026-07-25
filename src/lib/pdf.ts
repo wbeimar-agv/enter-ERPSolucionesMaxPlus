@@ -647,7 +647,7 @@ export async function generateDeliveryPdf(
   saveDoc(doc, `dotacion-${employee.full_name.replace(/\s+/g, "_")}-${delivery.period_label.replace(/\s+/g, "_")}.pdf`);
 }
 
-export function generateAssignmentsPdf(
+export async function generateAssignmentsPdf(
   assignments: Assignment[],
   employeesMap: Map<string, Employee>,
   clientsMap: Map<string, Client>,
@@ -655,12 +655,14 @@ export function generateAssignmentsPdf(
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF({ orientation: "landscape" });
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const y = addHeader(
     doc,
     "Programación de Personal",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
     colors,
-    company
+    company,
+    logo
   );
 
   autoTable(doc, {
@@ -687,19 +689,21 @@ export function generateAssignmentsPdf(
   saveDoc(doc, `programacion-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
-export function generatePayrollPdf(
+export async function generatePayrollPdf(
   events: PayrollEvent[],
   employeesMap: Map<string, Employee>,
   company?: CompanyProfile | null
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const y = addHeader(
     doc,
     "Novedades de Nómina",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
     colors,
-    company
+    company,
+    logo
   );
 
   autoTable(doc, {
@@ -1137,7 +1141,7 @@ export async function generateEmployeeRecordsBatchPdf(inputs: EmployeeFullRecord
  * Builds one combined PDF with ALL contracts (client contracts + employee contracts), grouped
  * first by client and then by employee, using the matrix/table style shared across the app.
  */
-export function generateAllContractsPdf(
+export async function generateAllContractsPdf(
   clientContracts: ClientContract[],
   employeeContracts: EmployeeContract[],
   clientsMap: Map<string, Client>,
@@ -1147,12 +1151,14 @@ export function generateAllContractsPdf(
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(
     doc,
     "Reporte General de Contratos",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
     colors,
-    company
+    company,
+    logo
   );
 
   y = addSectionTitle(doc, `Contratos con clientes (${clientContracts.length})`, y + 2, colors);
@@ -1209,19 +1215,21 @@ export function generateAllContractsPdf(
 }
 
 /** Builds one combined PDF with ALL payroll events, grouped by employee, in matrix/table style. */
-export function generateAllPayrollPdf(
+export async function generateAllPayrollPdf(
   events: PayrollEvent[],
   employeesMap: Map<string, Employee>,
   company?: CompanyProfile | null
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(
     doc,
     "Reporte General de Novedades de Nómina",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
     colors,
-    company
+    company,
+    logo
   );
 
   const byEmployee = new Map<string, PayrollEvent[]>();
@@ -1272,12 +1280,14 @@ export async function generateAllDeliveriesPdf(
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(
     doc,
     "Reporte General de Dotación",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
     colors,
-    company
+    company,
+    logo
   );
 
   const byEmployee = new Map<string, UniformDelivery[]>();
@@ -1841,15 +1851,17 @@ export async function generateMemoCommitmentPdf(
 }
 
 /** Generates a PDF listing of audit log entries (who did what, when, with which role/position). */
-export function generateAuditLogPdf(logs: AuditLog[], company?: CompanyProfile | null) {
+export async function generateAuditLogPdf(logs: AuditLog[], company?: CompanyProfile | null) {
   const colors = resolveColors(company);
   const doc = new jsPDF({ orientation: "landscape" });
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const y = addHeader(
     doc,
     "Log Transaccional de Auditoría",
     `Generado el ${new Date().toLocaleDateString("es-CO")}`,
     colors,
-    company
+    company,
+    logo
   );
 
   if (logs.length === 0) {
@@ -1883,14 +1895,15 @@ export function generateAuditLogPdf(logs: AuditLog[], company?: CompanyProfile |
 }
 
 /** Generates the termination/notification act for an employee contract (motivo + acuse de recibo del empleado). */
-export function generateContractTerminationActPdf(
+export async function generateContractTerminationActPdf(
   contract: EmployeeContract,
   employee: Employee,
   company?: CompanyProfile | null
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
-  let y = addHeader(doc, "Acta de Finalización de Contrato", employee.full_name, colors, company);
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Acta de Finalización de Contrato", employee.full_name, colors, company, logo);
 
   y = addSectionTitle(doc, "Datos del contrato", y + 2, colors);
   y = drawMatrix(
@@ -1945,7 +1958,7 @@ export function generateContractTerminationActPdf(
 }
 
 /** Generates the printable weekly work plan (schedule + recommendations) for a single employee. */
-export function generateWorkPlanPdf(
+export async function generateWorkPlanPdf(
   employee: Employee,
   jobPositionName: string | null,
   recommendations: string | null,
@@ -1959,7 +1972,8 @@ export function generateWorkPlanPdf(
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
-  let y = addHeader(doc, "Plan de Trabajo", employee.full_name, colors, company);
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Plan de Trabajo", employee.full_name, colors, company, logo);
 
   y = addSectionTitle(doc, "Datos del empleado", y + 2, colors);
   y = drawMatrix(

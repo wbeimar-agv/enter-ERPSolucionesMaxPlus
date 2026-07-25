@@ -48,14 +48,14 @@ Todos ya tienen `companyProfile` disponible vía `useCompanyProfile()` (confirma
 - No se agrega un logo por defecto si la empresa no ha subido uno (`company?.logo_url` sigue siendo opcional; sin logo, el documento se ve igual que hoy).
 
 ## Implementation checklist
-- [ ] `pdf.ts`: agregar carga y paso de `logo` en `generateAssignmentsPdf`, `generatePayrollPdf`, `generateAllContractsPdf`, `generateAllPayrollPdf`, `generateAllDeliveriesPdf`, `generateAuditLogPdf`, `generateContractTerminationActPdf`, `generateWorkPlanPdf`.
-- [ ] `Interviews.tsx`: agregar `company: companyProfile` al mapeo de `generateInterviewsBatchPdf`.
-- [ ] `excel.ts`: nuevo helper de carga de imagen para exceljs; `exportToExcel` acepta `company` opcional y dibuja logo + nombre legal + NIT antes de la tabla de datos; sin `company`, comportamiento idéntico al actual.
-- [ ] Actualizar las 12 llamadas a `exportToExcel` (Reports.tsx ×8, Interviews.tsx, AuditLog.tsx, ClientContracts.tsx, EmployeeContracts.tsx) para pasar `companyProfile`.
+- [passed] `pdf.ts`: agregar carga y paso de `logo` en `generateAssignmentsPdf`, `generatePayrollPdf`, `generateAllContractsPdf`, `generateAllPayrollPdf`, `generateAllDeliveriesPdf`, `generateAuditLogPdf`, `generateContractTerminationActPdf`, `generateWorkPlanPdf`.
+- [passed] `Interviews.tsx`: agregar `company: companyProfile` al mapeo de `generateInterviewsBatchPdf`.
+- [passed] `excel.ts`: nuevo helper de carga de imagen para exceljs; `exportToExcel` acepta `company` opcional y dibuja logo + nombre legal + NIT antes de la tabla de datos; sin `company`, comportamiento idéntico al actual.
+- [passed] Actualizar las 12 llamadas a `exportToExcel` (Reports.tsx ×8, Interviews.tsx, AuditLog.tsx, ClientContracts.tsx, EmployeeContracts.tsx) para pasar `companyProfile`.
 
 ## Verification checklist
-- [ ] Generar cada uno de los 8 PDF corregidos con una empresa que tiene `logo_url` configurado → el logo aparece en el encabezado igual que en los PDF que ya lo mostraban.
-- [ ] Generar el mismo PDF con una empresa sin `logo_url` → el documento se ve igual que antes del cambio (sin errores ni espacios rotos).
-- [ ] Exportar un reporte Excel con empresa con logo → el archivo .xlsx muestra el logo y el nombre legal antes de la tabla de datos, y las columnas de datos siguen correctas.
-- [ ] Exportar un reporte Excel con empresa sin logo → se comporta igual que antes (tabla con encabezado en fila 1).
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Generar cada uno de los 8 PDF corregidos con una empresa que tiene `logo_url` configurado → el logo aparece en el encabezado igual que en los PDF que ya lo mostraban.
+- [manual-required] Generar el mismo PDF con una empresa sin `logo_url` → el documento se ve igual que antes del cambio (sin errores ni espacios rotos).
+- [manual-required] Exportar un reporte Excel con empresa con logo → el archivo .xlsx muestra el logo y el nombre legal antes de la tabla de datos, y las columnas de datos siguen correctas.
+- [manual-required] Exportar un reporte Excel con empresa sin logo → se comporta igual que antes (tabla con encabezado en fila 1).
+- [passed] Build/lint del proyecto sin errores tras los cambios.

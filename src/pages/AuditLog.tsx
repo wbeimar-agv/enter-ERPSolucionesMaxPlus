@@ -139,7 +139,8 @@ const AuditLogPage = () => {
         { header: "Detalle", key: "detalle", width: 28 },
       ],
       rows,
-      "log-auditoria"
+      "log-auditoria",
+      companyProfile
     );
   };
 

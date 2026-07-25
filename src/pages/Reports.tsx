@@ -342,7 +342,8 @@ const Reports = () => {
         ...Object.values(PAYROLL_TYPE_LABELS).map((label) => ({ header: label, key: label, width: 20 })),
       ],
       rows,
-      "novedades-por-empleado"
+      "novedades-por-empleado",
+      companyProfile
     );
   };
 
@@ -366,7 +367,8 @@ const Reports = () => {
         { header: "Estado", key: "estado", width: 14 },
       ],
       rows,
-      "novedades-por-tipo"
+      "novedades-por-tipo",
+      companyProfile
     );
   };
 
@@ -400,7 +402,8 @@ const Reports = () => {
         { header: "Estado", key: "estado", width: 12 },
       ],
       rows,
-      "contratos-por-tipo-municipio"
+      "contratos-por-tipo-municipio",
+      companyProfile
     );
   };
 
@@ -424,7 +427,8 @@ const Reports = () => {
         { header: "Días de atraso", key: "dias_atraso", width: 14 },
       ],
       rows,
-      "dotacion-pendiente"
+      "dotacion-pendiente",
+      companyProfile
     );
   };
 
@@ -465,7 +469,8 @@ const Reports = () => {
         { header: "Salario base", key: "salario_base", width: 14 },
       ],
       rows,
-      status === "activo" ? "empleados-activos" : status === "inactivo" ? "empleados-retirados" : "empleados-todos"
+      status === "activo" ? "empleados-activos" : status === "inactivo" ? "empleados-retirados" : "empleados-todos",
+      companyProfile
     );
   };
 
@@ -496,7 +501,8 @@ const Reports = () => {
         { header: "Última actividad", key: "ultima_actividad", width: 22 },
       ],
       rows,
-      "seguimiento-cuidado-cliente"
+      "seguimiento-cuidado-cliente",
+      companyProfile
     );
   };
 
@@ -517,7 +523,8 @@ const Reports = () => {
         { header: "Fecha de respuesta", key: "fecha_respuesta", width: 18 },
       ],
       rows,
-      "percepcion-clientes"
+      "percepcion-clientes",
+      companyProfile
     );
   };
 
@@ -553,7 +560,8 @@ const Reports = () => {
         { header: "Fecha aprobación", key: "fecha_aprobacion", width: 16 },
       ],
       rows,
-      "permisos-por-cargo-empleado"
+      "permisos-por-cargo-empleado",
+      companyProfile
     );
   };
 
@@ -562,7 +570,7 @@ const Reports = () => {
   const handlePrintAllContracts = async () => {
     setGeneratingPdf("contracts");
     try {
-      generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile, contractServiceLabelsMap);
+      await generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile, contractServiceLabelsMap);
     } finally {
       setGeneratingPdf(null);
     }
@@ -571,7 +579,7 @@ const Reports = () => {
   const handlePrintAllPayroll = async () => {
     setGeneratingPdf("payroll");
     try {
-      generateAllPayrollPdf(allEvents, employeesMap, companyProfile);
+      await generateAllPayrollPdf(allEvents, employeesMap, companyProfile);
     } finally {
       setGeneratingPdf(null);
     }

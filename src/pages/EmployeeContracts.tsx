@@ -132,14 +132,15 @@ const EmployeeContracts = () => {
         { header: "Estado", key: "estado", width: 14 },
       ],
       rows,
-      "contratos-empleados"
+      "contratos-empleados",
+      companyProfile
     );
   };
 
   const handleDownloadPdf = async () => {
     setGeneratingPdf(true);
     try {
-      generateAllContractsPdf([], filteredContracts, new Map(), employeesMap, companyProfile);
+      await generateAllContractsPdf([], filteredContracts, new Map(), employeesMap, companyProfile);
     } finally {
       setGeneratingPdf(false);
     }

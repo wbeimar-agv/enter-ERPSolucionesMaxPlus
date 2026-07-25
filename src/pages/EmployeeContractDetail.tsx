@@ -102,11 +102,11 @@ const EmployeeContractDetail = () => {
     }
   };
 
-  const handleDownloadTerminationAct = () => {
+  const handleDownloadTerminationAct = async () => {
     if (!contract || !employee) return;
     setGeneratingAct(true);
     try {
-      generateContractTerminationActPdf(contract, employee, companyProfile);
+      await generateContractTerminationActPdf(contract, employee, companyProfile);
     } finally {
       setGeneratingAct(false);
     }

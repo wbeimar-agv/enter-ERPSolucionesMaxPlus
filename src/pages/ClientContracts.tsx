@@ -171,14 +171,15 @@ const ClientContracts = () => {
         { header: "Estado", key: "estado", width: 14 },
       ],
       rows,
-      "contratos-clientes"
+      "contratos-clientes",
+      companyProfile
     );
   };
 
   const handleDownloadPdf = async () => {
     setGeneratingPdf(true);
     try {
-      generateAllContractsPdf(filteredContracts, [], clientsMap, new Map(), companyProfile, contractServiceLabelsMap);
+      await generateAllContractsPdf(filteredContracts, [], clientsMap, new Map(), companyProfile, contractServiceLabelsMap);
     } finally {
       setGeneratingPdf(false);
     }

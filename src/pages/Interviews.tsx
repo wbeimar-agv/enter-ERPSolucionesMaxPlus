@@ -156,7 +156,8 @@ const Interviews = () => {
         { header: "Estado", key: "estado", width: 14 },
       ],
       rows,
-      "entrevistas"
+      "entrevistas",
+      companyProfile
     );
   };
 
