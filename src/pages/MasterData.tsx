@@ -49,6 +49,7 @@ const MasterData = () => {
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
               <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
               <TabsTrigger value="permisos">Permisos</TabsTrigger>
+              <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
               <TabsTrigger value="perfiles-acceso">Perfiles</TabsTrigger>
               <TabsTrigger value="roles">Roles</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
@@ -301,6 +302,15 @@ const MasterData = () => {
 
             <TabsContent value="permisos" className="pt-4">
               <PermissionTypesPanel />
+            </TabsContent>
+
+            <TabsContent value="solicitudes-personal" className="pt-4">
+              <MasterCatalogPanel
+                table="personnel_request_types"
+                title="Tipos de solicitud"
+                description="Tipos de solicitud de personal disponibles al radicar una solicitud (ej. Reemplazo, Vacante nueva, Incremento de dotación)."
+                hasCode={false}
+              />
             </TabsContent>
 
             <TabsContent value="perfiles-acceso" className="pt-4">

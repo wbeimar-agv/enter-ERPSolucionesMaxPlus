@@ -18,6 +18,7 @@ import Payroll from "./pages/Payroll";
 import UniformDeliveries from "./pages/UniformDeliveries";
 import Memos from "./pages/Memos";
 import PermissionRequests from "./pages/PermissionRequests";
+import PersonnelRequests from "./pages/PersonnelRequests";
 import MasterData from "./pages/MasterData";
 import Reports from "./pages/Reports";
 import Interviews from "./pages/Interviews";
@@ -93,6 +94,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "coordinador_rrhh", "supervisor"]} moduleKey="personal">
             <WorkPlans />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "empleados/solicitudes-personal",
+        name: "personnel-requests",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+            <PersonnelRequests />
           </RoleGuard>
         ),
       },

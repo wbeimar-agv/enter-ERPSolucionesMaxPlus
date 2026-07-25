@@ -96,6 +96,11 @@ export type ScheduleEntry = Tables<"schedule_entries">;
 export type WorkPlan = Tables<"work_plans">;
 export type WorkPlanActivity = Tables<"work_plan_activities">;
 
+export type PersonnelRequestType = Tables<"personnel_request_types">;
+export type PersonnelRequest = Tables<"personnel_requests">;
+export type PersonnelRequestSchedule = Tables<"personnel_request_schedules">;
+export type PersonnelRequestStatus = PersonnelRequest["status"];
+
 export type AuditLog = Tables<"audit_logs">;
 export type AuditAction = AuditLog["action"];
 
@@ -232,6 +237,13 @@ export const PERMISSION_REQUEST_STATUS_LABELS: Record<PermissionRequestStatus, s
   rechazado: "Rechazado",
 };
 
+export const PERSONNEL_REQUEST_STATUS_LABELS: Record<string, string> = {
+  pendiente: "Pendiente",
+  validado_rrhh: "Validado RRHH",
+  aprobado: "Aprobado",
+  rechazado: "Rechazado",
+};
+
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   insert: "Creación",
   update: "Actualización",
@@ -263,6 +275,8 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   activities: { module: "Tablas maestras", label: "Actividades" },
   schedule_entries: { module: "Tablas maestras", label: "Cronograma" },
   work_plans: { module: "Personal", label: "Planes de trabajo" },
+  personnel_request_types: { module: "Tablas maestras", label: "Tipos de solicitud de personal" },
+  personnel_requests: { module: "Personal", label: "Solicitudes de personal" },
   profiles: { module: "Usuarios", label: "Usuarios" },
 };
 
@@ -331,6 +345,9 @@ export const CAN_MANAGE_QUOTES: AppRole[] = ["admin", "director_operativo", "coo
 export const CAN_MANAGE_PERMISSION_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_ACTIVITIES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_WORK_PLANS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
+export const CAN_CREATE_PERSONNEL_REQUESTS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_VALIDATE_PERSONNEL_REQUESTS_RRHH: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_APPROVE_PERSONNEL_REQUESTS: AppRole[] = ["admin"];
 export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"];
 /** Only the system administrator (superuser) can permanently delete records, across every module. */
 export const CAN_DELETE_RECORDS: AppRole[] = ["admin"];

@@ -137,21 +137,21 @@ RLS vía join a `personnel_requests` (mismo patrón que `work_plan_activities` �
 - Conversión automática de la solicitud aprobada en un registro de vacante/proceso de contratación — solo se pide el flujo de solicitud + aprobación.
 
 ## Implementation checklist
-- [ ] Migración: `job_positions.can_request_personnel`, tablas `personnel_request_types`, `personnel_requests`, `personnel_request_schedules`, RLS, triggers de auditoría y `updated_at`.
-- [ ] `src/lib/types.ts`: tipos, `PERSONNEL_REQUEST_STATUS_LABELS`, constantes de permisos, entradas de auditoría.
-- [ ] `master-catalog-panel.tsx`: agregar `"personnel_request_types"` al union `CatalogTable`.
-- [ ] `MasterData.tsx`: nueva pestaña "Solicitudes de personal" con el catálogo de tipos.
-- [ ] `job-positions-panel.tsx`: checkbox y columna "Puede solicitar personal".
-- [ ] `PersonnelRequests.tsx`: listado con filtro por estado y acciones según rol/etapa.
-- [ ] `personnel-request-form-dialog.tsx`: formulario completo con autocarga de funciones (`activities`) y horarios (`schedule_entries`) según cargo solicitado.
-- [ ] `personnel-request-review-dialog.tsx`: validación RRHH (etapa 1) y aprobación Dirección/admin (etapa 2), con rechazo en cualquier etapa.
-- [ ] `router.tsx` + `app-layout.tsx`: ruta y link de menú bajo Personal.
+- [passed] Migración: `job_positions.can_request_personnel`, tablas `personnel_request_types`, `personnel_requests`, `personnel_request_schedules`, RLS, triggers de auditoría y `updated_at`.
+- [passed] `src/lib/types.ts`: tipos, `PERSONNEL_REQUEST_STATUS_LABELS`, constantes de permisos, entradas de auditoría.
+- [passed] `master-catalog-panel.tsx`: agregar `"personnel_request_types"` al union `CatalogTable`.
+- [passed] `MasterData.tsx`: nueva pestaña "Solicitudes de personal" con el catálogo de tipos.
+- [passed] `job-positions-panel.tsx`: checkbox y columna "Puede solicitar personal".
+- [passed] `PersonnelRequests.tsx`: listado con filtro por estado y acciones según rol/etapa.
+- [passed] `personnel-request-form-dialog.tsx`: formulario completo con autocarga de funciones (`activities`) y horarios (`schedule_entries`) según cargo solicitado.
+- [passed] `personnel-request-review-dialog.tsx`: validación RRHH (etapa 1) y aprobación Dirección/admin (etapa 2), con rechazo en cualquier etapa.
+- [passed] `router.tsx` + `app-layout.tsx`: ruta y link de menú bajo Personal.
 
 ## Verification checklist
-- [ ] Un cargo sin `can_request_personnel = true` no debe poder usarse como "cargo que solicita" en el formulario (el select solo lista cargos habilitados).
-- [ ] Crear una solicitud como `director_operativo` → queda en estado "Pendiente".
-- [ ] Validar como `coordinador_rrhh` → pasa a "Validado RRHH"; un `director_operativo` no debe ver el botón de validar.
-- [ ] Aprobar como `admin` → pasa a "Aprobado"; un `coordinador_rrhh` no debe ver el botón de aprobar (solo admin).
-- [ ] Rechazar en cualquiera de las dos etapas → queda "Rechazado" con motivo visible.
-- [ ] Las funciones del cargo (activities) y horarios (schedule_entries) mostrados coinciden con los definidos en Tablas maestras para el cargo solicitado.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Un cargo sin `can_request_personnel = true` no debe poder usarse como "cargo que solicita" en el formulario (el select solo lista cargos habilitados).
+- [manual-required] Crear una solicitud como `director_operativo` → queda en estado "Pendiente".
+- [manual-required] Validar como `coordinador_rrhh` → pasa a "Validado RRHH"; un `director_operativo` no debe ver el botón de validar.
+- [manual-required] Aprobar como `admin` → pasa a "Aprobado"; un `coordinador_rrhh` no debe ver el botón de aprobar (solo admin).
+- [manual-required] Rechazar en cualquiera de las dos etapas → queda "Rechazado" con motivo visible.
+- [manual-required] Las funciones del cargo (activities) y horarios (schedule_entries) mostrados coinciden con los definidos en Tablas maestras para el cargo solicitado.
+- [manual-required] Build/lint del proyecto sin errores tras los cambios.

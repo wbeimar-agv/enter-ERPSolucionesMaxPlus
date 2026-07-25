@@ -57,6 +57,7 @@ export function JobPositionsPanel() {
 
   const [name, setName] = useState("");
   const [areaId, setAreaId] = useState("");
+  const [canRequestPersonnel, setCanRequestPersonnel] = useState(false);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -87,6 +88,7 @@ export function JobPositionsPanel() {
     setEditing(null);
     setName("");
     setAreaId("");
+    setCanRequestPersonnel(false);
     setStatus("activo");
     setFormOpen(true);
   };
@@ -95,6 +97,7 @@ export function JobPositionsPanel() {
     setEditing(position);
     setName(position.name);
     setAreaId(position.area_id ?? "");
+    setCanRequestPersonnel(position.can_request_personnel);
     setStatus(position.status);
     setFormOpen(true);
   };
@@ -102,7 +105,7 @@ export function JobPositionsPanel() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, area_id: areaId || null, status };
+    const payload = { name, area_id: areaId || null, can_request_personnel: canRequestPersonnel, status };
     const { error } = editing
       ? await supabase.from("job_positions").update(payload).eq("id", editing.id)
       : await supabase.from("job_positions").insert(payload);
@@ -192,6 +195,7 @@ export function JobPositionsPanel() {
             <TableRow>
               <TableHead>Nombre</TableHead>
               <TableHead>Área</TableHead>
+              <TableHead>Solicita personal</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -202,6 +206,11 @@ export function JobPositionsPanel() {
                 <TableCell className="font-medium">{p.name}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {p.area_id ? areasMap.get(p.area_id) ?? "—" : "—"}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={p.can_request_personnel ? "success" : "secondary"}>
+                    {p.can_request_personnel ? "Sí" : "No"}
+                  </Badge>
                 </TableCell>
                 <TableCell>
                   <Badge variant={p.status === "activo" ? "success" : "secondary"}>
@@ -261,6 +270,16 @@ export function JobPositionsPanel() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="job-position-can-request">Puede solicitar personal</Label>
+              <input
+                id="job-position-can-request"
+                type="checkbox"
+                checked={canRequestPersonnel}
+                onChange={(e) => setCanRequestPersonnel(e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
             </div>
             <div className="flex items-center gap-2">
               <Label htmlFor="job-position-status">Activo</Label>

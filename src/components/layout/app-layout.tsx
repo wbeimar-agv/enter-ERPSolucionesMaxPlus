@@ -23,6 +23,7 @@ import {
   ClipboardSignature,
   History,
   FileSignature,
+  UserPlus,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -148,6 +149,13 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Plan de trabajo",
         icon: CalendarCheck,
         roles: ["admin", "coordinador_rrhh", "supervisor"],
+      },
+      {
+        type: "link",
+        to: "/empleados/solicitudes-personal",
+        label: "Solicitud de personal",
+        icon: UserPlus,
+        roles: ["admin", "director_operativo", "coordinador_rrhh"],
       },
       {
         type: "link",

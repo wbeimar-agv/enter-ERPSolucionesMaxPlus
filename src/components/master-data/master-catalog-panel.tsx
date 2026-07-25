@@ -61,7 +61,8 @@ export type CatalogTable =
   | "job_positions"
   | "service_types"
   | "addon_durations"
-  | "areas";
+  | "areas"
+  | "personnel_request_types";
 
 interface CatalogRow {
   id: string;
