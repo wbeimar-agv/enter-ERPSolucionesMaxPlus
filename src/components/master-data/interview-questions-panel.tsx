@@ -48,7 +48,8 @@ import {
   type InterviewQuestionType,
   type InterviewType,
 } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, X, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 interface OptionDraft {
   id?: string;
@@ -68,6 +69,7 @@ export function InterviewQuestionsPanel() {
   const [interviewTypes, setInterviewTypes] = useState<InterviewType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<InterviewQuestion | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<InterviewQuestion | null>(null);
 
@@ -205,6 +207,86 @@ export function InterviewQuestionsPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const questionText = (row.pregunta || "").trim();
+      if (!questionText) {
+        errors.push(`${rowLabel}: falta la columna "pregunta"`);
+        continue;
+      }
+      const typeName = (row.tipo_entrevista || "").trim();
+      if (!typeName) {
+        errors.push(`${rowLabel}: falta la columna "tipo_entrevista"`);
+        continue;
+      }
+      const interviewType = interviewTypes.find(
+        (t) => t.name.toLowerCase() === typeName.toLowerCase()
+      );
+      if (!interviewType) {
+        errors.push(`${rowLabel}: no se encontró el tipo de entrevista "${typeName}"`);
+        continue;
+      }
+      const rawQuestionType = (row.tipo_pregunta || "abierta").toLowerCase();
+      const question_type: InterviewQuestionType =
+        rawQuestionType === "opcion_unica" ? "opcion_unica" : "abierta";
+
+      const { data: savedQuestion, error: questionError } = await supabase
+        .from("interview_questions")
+        .insert({
+          question_text: questionText,
+          category: (row.categoria || "").trim() || null,
+          interview_type_id: interviewType.id,
+          question_type,
+          status: "activo",
+        })
+        .select()
+        .single();
+
+      if (questionError || !savedQuestion) {
+        errors.push(`${rowLabel} (${questionText}): ${questionError?.message ?? "error desconocido"}`);
+        continue;
+      }
+
+      if (question_type === "opcion_unica") {
+        // Options format: "Etiqueta:puntaje; Etiqueta:puntaje" — split by ';' then by ':'.
+        const parsed = (row.opciones ?? "")
+          .split(";")
+          .map((part) => {
+            const [label, score] = part.split(":");
+            return {
+              option_label: (label ?? "").trim(),
+              score: Number((score ?? "").trim()) || 0,
+            };
+          })
+          .filter((o) => o.option_label);
+        if (parsed.length > 0) {
+          const { error: optionsError } = await supabase
+            .from("interview_question_options")
+            .insert(
+              parsed.map((o, idx) => ({
+                question_id: savedQuestion.id,
+                option_label: o.option_label,
+                score: o.score,
+                sort_order: idx,
+              }))
+            );
+          if (optionsError) {
+            errors.push(
+              `${rowLabel} (${questionText}): no se guardaron las opciones — ${optionsError.message}`
+            );
+          }
+        }
+      }
+      success++;
+    }
+    await fetchAll();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -212,10 +294,16 @@ export function InterviewQuestionsPanel() {
           Banco único de preguntas de entrevista/evaluación. Cada opción de respuesta tiene su propio puntaje.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nueva pregunta
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nueva pregunta
+            </Button>
+          </div>
         )}
       </div>
 
@@ -410,6 +498,24 @@ export function InterviewQuestionsPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar preguntas de entrevista"
+        description="Sube un archivo Excel (.xlsx) con las columnas: pregunta, categoria, tipo_entrevista, tipo_pregunta (opcion_unica/abierta), opciones. El tipo de entrevista debe coincidir exactamente con uno existente. Las opciones solo aplican para 'opcion_unica' con el formato 'Etiqueta:puntaje; Etiqueta:puntaje'."
+        templateHeaders={["pregunta", "categoria", "tipo_entrevista", "tipo_pregunta", "opciones"]}
+        templateFileName="plantilla-preguntas-entrevista"
+        templateExampleRow={[
+          "¿Cómo calificaría el trato del personal?",
+          "Servicio",
+          "Encuesta de Percepción de Servicio",
+          "opcion_unica",
+          "Excelente:5; Bueno:3; Deficiente:1",
+        ]}
+        onImport={handleImportRows}
+        onImported={fetchAll}
+      />
     </div>
   );
 }

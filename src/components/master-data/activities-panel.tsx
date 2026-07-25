@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CAN_DELETE_RECORDS, CAN_MANAGE_ACTIVITIES, type Activity, type JobPosition } from "@/lib/types";
 import { Loader2, Plus, Pencil, Trash2, FileText, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 function sanitizeStorageKey(value: string): string {
   return value
@@ -59,6 +60,7 @@ export function ActivitiesPanel() {
   const [positions, setPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Activity | null>(null);
 
@@ -170,6 +172,47 @@ export function ActivitiesPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      const cargoName = (row.cargo || "").trim();
+      if (!cargoName) {
+        errors.push(`${rowLabel} (${rowName}): falta la columna "cargo"`);
+        continue;
+      }
+      const position = positions.find(
+        (p) => p.name.toLowerCase() === cargoName.toLowerCase()
+      );
+      if (!position) {
+        errors.push(`${rowLabel} (${rowName}): no se encontró el cargo "${cargoName}"`);
+        continue;
+      }
+      const description = (row.descripcion || "").trim();
+      const { error } = await supabase.from("activities").insert({
+        name: rowName,
+        description: description || null,
+        job_position_id: position.id,
+        instructions_pdf_url: null,
+        status: "activo",
+      });
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchAll();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -178,10 +221,16 @@ export function ActivitiesPanel() {
           cronograma del cargo y los planes de trabajo de los empleados.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nueva actividad
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nueva actividad
+            </Button>
+          </div>
         )}
       </div>
 
@@ -351,6 +400,22 @@ export function ActivitiesPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar actividades"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, cargo, descripcion. El cargo debe coincidir exactamente con un cargo activo. El PDF de instrucciones no se importa; puedes agregarlo luego editando la actividad."
+        templateHeaders={["nombre", "cargo", "descripcion"]}
+        templateFileName="plantilla-actividades"
+        templateExampleRow={[
+          "Barrido de zonas comunes",
+          "Auxiliar de Aseo",
+          "Barrido y trapeado de pasillos y áreas comunes",
+        ]}
+        onImport={handleImportRows}
+        onImported={fetchAll}
+      />
     </div>
   );
 }

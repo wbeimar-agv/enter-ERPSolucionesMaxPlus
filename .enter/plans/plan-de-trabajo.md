@@ -65,17 +65,17 @@ Se agrega una sección a `CodeGuideline.md` (Convenciones de Tablas maestras) in
 - `CodeGuideline.md` (nueva sección de convención)
 
 ## Implementation checklist
-- [ ] `activities-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de cargo, sin PDF) + botón "Importar Excel" junto a "Nueva actividad".
-- [ ] `contract-types-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (enum `aplica_a` + 5 booleanos de alcance) + botón.
-- [ ] `addon-options-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup opcional de duración) + botón.
-- [ ] `service-costing-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de servicio + tarifa numérica) + botón.
-- [ ] `interview-questions-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de entrevista, enum tipo de pregunta, parseo de opciones "etiqueta:puntaje") + botón.
-- [ ] `CodeGuideline.md`: agregar la sección de convención de importación para tablas maestras nuevas.
+- [passed] `activities-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de cargo, sin PDF) + botón "Importar Excel" junto a "Nueva actividad".
+- [passed] `contract-types-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (enum `aplica_a` + 5 booleanos de alcance) + botón.
+- [passed] `addon-options-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup opcional de duración) + botón.
+- [passed] `service-costing-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de servicio + tarifa numérica) + botón.
+- [passed] `interview-questions-panel.tsx`: agregar `ImportExcelDialog` + `handleImportRows` (lookup de tipo de entrevista, enum tipo de pregunta, parseo de opciones "etiqueta:puntaje") + botón.
+- [passed] `CodeGuideline.md`: agregar la sección de convención de importación para tablas maestras nuevas.
 
 ## Verification checklist
-- [ ] Descargar y revisar la plantilla de cada uno de los 5 paneles: encabezados correctos y fila de ejemplo visible en gris/cursiva.
-- [ ] Importar un archivo válido en cada panel y confirmar que los registros aparecen en la tabla tras el import.
-- [ ] Probar un valor de lookup inexistente (ej. cargo/tipo de servicio/tipo de entrevista que no existe) → debe reportarse como error de fila sin romper el resto del import.
-- [ ] En `interview-questions-panel.tsx`, importar una pregunta `opcion_unica` con 3 opciones y confirmar que las opciones y puntajes quedan guardados correctamente.
-- [ ] Confirmar que un usuario sin el rol de gestión correspondiente no ve el botón "Importar Excel" en ninguno de los 5 paneles.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Descargar y revisar la plantilla de cada uno de los 5 paneles: encabezados correctos y fila de ejemplo visible en gris/cursiva.
+- [manual-required] Importar un archivo válido en cada panel y confirmar que los registros aparecen en la tabla tras el import.
+- [manual-required] Probar un valor de lookup inexistente (ej. cargo/tipo de servicio/tipo de entrevista que no existe) → debe reportarse como error de fila sin romper el resto del import.
+- [manual-required] En `interview-questions-panel.tsx`, importar una pregunta `opcion_unica` con 3 opciones y confirmar que las opciones y puntajes quedan guardados correctamente.
+- [manual-required] Confirmar que un usuario sin el rol de gestión correspondiente no ve el botón "Importar Excel" en ninguno de los 5 paneles.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

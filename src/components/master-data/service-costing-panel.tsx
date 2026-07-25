@@ -47,7 +47,8 @@ import {
   type ServiceCosting,
   type ServiceType,
 } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 export function ServiceCostingPanel() {
   const { profile } = useAuth();
@@ -56,6 +57,7 @@ export function ServiceCostingPanel() {
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceCosting | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ServiceCosting | null>(null);
 
@@ -170,6 +172,44 @@ export function ServiceCostingPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const serviceName = (row.tipo_servicio || "").trim();
+      if (!serviceName) {
+        errors.push(`${rowLabel}: falta la columna "tipo_servicio"`);
+        continue;
+      }
+      const serviceType = serviceTypes.find(
+        (s) => s.name.toLowerCase() === serviceName.toLowerCase()
+      );
+      if (!serviceType) {
+        errors.push(`${rowLabel}: no se encontró el tipo de servicio "${serviceName}"`);
+        continue;
+      }
+      // The many-to-many link to job positions is intentionally not imported (it requires a
+      // multi-select); users can associate cargos afterwards by editing the costing record.
+      const { error } = await supabase.from("service_costing").insert({
+        service_type_id: serviceType.id,
+        monthly_rate: Number(row.tarifa_mensual) || 0,
+        status: "activo",
+      });
+      if (error) {
+        const message = error.message.includes("duplicate")
+          ? "Ya existe un costeo para este tipo de servicio."
+          : error.message;
+        errors.push(`${rowLabel} (${serviceName}): ${message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchData();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -178,10 +218,16 @@ export function ServiceCostingPanel() {
           él. Al elegir uno de esos cargos en un empleado, su salario se autocompleta con esta tarifa.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nuevo costeo
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nuevo costeo
+            </Button>
+          </div>
         )}
       </div>
 
@@ -353,6 +399,18 @@ export function ServiceCostingPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar costeos"
+        description="Sube un archivo Excel (.xlsx) con las columnas: tipo_servicio, tarifa_mensual. El tipo de servicio debe coincidir exactamente con uno activo existente. La vinculación de cargos no se importa; asígnela luego editando cada costeo."
+        templateHeaders={["tipo_servicio", "tarifa_mensual"]}
+        templateFileName="plantilla-costeos"
+        templateExampleRow={["Aseo y cafetería", "1800000"]}
+        onImport={handleImportRows}
+        onImported={fetchData}
+      />
     </div>
   );
 }

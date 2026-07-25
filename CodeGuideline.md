@@ -129,3 +129,28 @@ Whenever a new module (such as a component, hook, or utility) or a new page is a
    <Route path="/profile" element={<Profile />} />
    ```
 5. **If you need a reusable button, add it to `src/components/ui/button.tsx`.**
+
+## Master Data Panels (Tablas Maestras)
+
+Master-data panels under `src/components/master-data/` list simple, named records that staff manage as reference catalogs (cargos, tipos de contrato, actividades, banco de preguntas, etc.).
+
+### Excel import convention
+
+Every master-data panel that shows a **simple list of named records** MUST include an "Importar Excel" button so staff can bulk-create rows from a `.xlsx` file. The reusable building blocks are:
+
+- `ImportExcelDialog` (`src/components/master-data/import-excel-dialog.tsx`) — the upload/result dialog.
+- `downloadExcelTemplate` + `parseExcelFile` + `parseBoolean` (`src/lib/excel-import.ts`) — template generation, parsing, and boolean coercion.
+- A panel-local `handleImportRows(rows): Promise<ImportResult>` that iterates rows, validates lookups, inserts each record, and returns `{ success, errors }`.
+
+Each `ImportExcelDialog` must pass `templateHeaders`, `templateFileName`, a `templateExampleRow` (shown in gray italic on row 2 of the downloaded template), `onImport={handleImportRows}`, and `onImported={refresh}`. The button is gated by the same `canManage` permission that controls the rest of the panel's write actions.
+
+**Lookup handling.** When a column references another catalog by name (e.g. `cargo` → `job_positions`, `tipo_servicio` → `service_types`), resolve it with an exact, case-insensitive match against the records already loaded in the panel. If the lookup is required and the name is not found, report a per-row error (`Fila N: no se encontró ...`) and `continue` — never let one bad row abort the whole import. Optional lookups may stay `null` when the column is empty.
+
+**Exceptions — do NOT add Excel import when the panel is:**
+- (a) A single configuration record (e.g. company profile), not a list.
+- (b) A permission/schedule matrix (e.g. roles, access profiles, cronograma) — not a flat list of rows.
+- (c) Long-form text or templates (e.g. contract templates) — not tabular data.
+
+### Using `MasterCatalogPanel`
+
+If the new catalog is a simple name-only (or name + a few scalar fields) list, prefer the generic `MasterCatalogPanel` component: it already bundles the Excel import end-to-end, so no additional import code is needed. Only build a custom panel (and wire up the import manually as described above) when the form needs non-trivial fields, lookups, or nested children that the generic component cannot express.

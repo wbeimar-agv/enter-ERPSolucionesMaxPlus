@@ -40,7 +40,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CAN_DELETE_RECORDS, CAN_MANAGE_CONTRACTS, type AddonDuration, type ContractAddonOption } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 const NONE = "none";
 
@@ -50,6 +51,7 @@ export function AddonOptionsPanel() {
   const [durations, setDurations] = useState<AddonDuration[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<ContractAddonOption | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContractAddonOption | null>(null);
 
@@ -126,6 +128,44 @@ export function AddonOptionsPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      let duration_id: string | null = null;
+      const durationName = (row.tiempo_asignacion || "").trim();
+      if (durationName) {
+        const duration = durations.find(
+          (d) => d.name.toLowerCase() === durationName.toLowerCase()
+        );
+        if (!duration) {
+          errors.push(`${rowLabel} (${rowName}): no se encontró el tiempo de asignación "${durationName}"`);
+          continue;
+        }
+        duration_id = duration.id;
+      }
+      const { error } = await supabase.from("contract_addon_options").insert({
+        name: rowName,
+        duration_id,
+        status: "activo",
+      });
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchData();
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -134,10 +174,16 @@ export function AddonOptionsPanel() {
           cliente, con su tiempo de asignación parametrizado.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nuevo valor agregado
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nuevo valor agregado
+            </Button>
+          </div>
         )}
       </div>
 
@@ -260,6 +306,18 @@ export function AddonOptionsPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar valores agregados"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, tiempo_asignacion. El tiempo de asignación es opcional y debe coincidir exactamente con uno activo existente."
+        templateHeaders={["nombre", "tiempo_asignacion"]}
+        templateFileName="plantilla-valores-agregados"
+        templateExampleRow={["Turno adicional nocturno", "1 mes"]}
+        onImport={handleImportRows}
+        onImported={fetchData}
+      />
     </div>
   );
 }

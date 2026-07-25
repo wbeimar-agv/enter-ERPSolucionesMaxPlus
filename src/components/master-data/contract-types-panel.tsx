@@ -41,7 +41,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CAN_DELETE_RECORDS, CAN_MANAGE_CONTRACT_TYPES, type ContractAppliesTo, type ContractType } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
+import { parseBoolean } from "@/lib/excel-import";
 
 const EMPTY_SCOPE = {
   requires_staff_count: true,
@@ -56,6 +58,7 @@ export function ContractTypesPanel() {
   const [types, setTypes] = useState<ContractType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<ContractType | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContractType | null>(null);
 
@@ -136,6 +139,45 @@ export function ContractTypesPanel() {
     setDeleteTarget(null);
   };
 
+  const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+      const rowName = row.nombre || row.name;
+      if (!rowName) {
+        errors.push(`${rowLabel}: falta la columna "nombre"`);
+        continue;
+      }
+      const rawAppliesTo = (row.aplica_a || "cliente").toLowerCase();
+      const applies_to: ContractAppliesTo = rawAppliesTo === "empleado" ? "empleado" : "cliente";
+      // The 5 scope flags default to true when empty (same as EMPTY_SCOPE in the manual form).
+      const scope = {
+        requires_staff_count: row.cantidad_personal ? parseBoolean(row.cantidad_personal) : true,
+        requires_shift_times: row.horario ? parseBoolean(row.horario) : true,
+        requires_days_of_week: row.dias_semana ? parseBoolean(row.dias_semana) : true,
+        requires_monthly_rate: row.tarifa_mensual ? parseBoolean(row.tarifa_mensual) : true,
+        requires_billing_terms: row.condiciones_facturacion
+          ? parseBoolean(row.condiciones_facturacion)
+          : true,
+      };
+      const { error } = await supabase.from("contract_types").insert({
+        name: rowName,
+        applies_to,
+        status: "activo",
+        ...scope,
+      });
+      if (error) {
+        errors.push(`${rowLabel} (${rowName}): ${error.message}`);
+      } else {
+        success++;
+      }
+    }
+    await fetchTypes();
+    return { success, errors };
+  };
+
   const scopeFields: { key: keyof typeof EMPTY_SCOPE; label: string }[] = [
     { key: "requires_staff_count", label: "Cantidad de personal pactado" },
     { key: "requires_shift_times", label: "Horario (hora inicio/fin)" },
@@ -152,10 +194,16 @@ export function ContractTypesPanel() {
           controla qué campos de alcance se piden al crear el contrato.
         </p>
         {canManage && (
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
-            Nuevo tipo
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" />
+              Importar Excel
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              Nuevo tipo
+            </Button>
+          </div>
         )}
       </div>
 
@@ -290,6 +338,34 @@ export function ContractTypesPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar tipos de contrato"
+        description="Sube un archivo Excel (.xlsx) con las columnas: nombre, aplica_a (cliente/empleado), cantidad_personal, horario, dias_semana, tarifa_mensual, condiciones_facturacion. Las 5 últimas columnas son si/no; si se dejan vacías se asume 'si'."
+        templateHeaders={[
+          "nombre",
+          "aplica_a",
+          "cantidad_personal",
+          "horario",
+          "dias_semana",
+          "tarifa_mensual",
+          "condiciones_facturacion",
+        ]}
+        templateFileName="plantilla-tipos-contrato"
+        templateExampleRow={[
+          "Contrato civil por servicios",
+          "cliente",
+          "si",
+          "si",
+          "si",
+          "si",
+          "si",
+        ]}
+        onImport={handleImportRows}
+        onImported={fetchTypes}
+      />
     </div>
   );
 }
