@@ -49,15 +49,15 @@ No requiere nuevos tipos: `EpsProvider`, `ArlProvider`, etc. ya son `Tables<"...
 - No se modifica el formulario de empleados ni la vinculación `eps_id`/`arl_id`/etc.
 
 ## Implementation checklist
-- [ ] Migración: agregar `phone, advisor_name, address, email, management_url, access_username, access_password, notes` a `eps_providers`, `arl_providers`, `pension_funds`, `severance_funds`, `wellness_funds`.
-- [ ] Actualizar `src/integrations/supabase/types.ts` con las columnas nuevas en las 5 tablas (Row/Insert/Update).
-- [ ] Crear `social-security-provider-panel.tsx`: tabla compacta + formulario completo con toggle mostrar/ocultar clave.
-- [ ] Actualizar `MasterData.tsx`: reemplazar `MasterCatalogPanel` por `SocialSecurityProviderPanel` en las pestañas EPS, ARL, Pensión, Cesantías, Bienestar.
-- [ ] Plantilla de importación Excel ampliada con las columnas nuevas (todas opcionales salvo nombre).
+- [passed] Migración: agregar `phone, advisor_name, address, email, management_url, access_username, access_password, notes` a `eps_providers`, `arl_providers`, `pension_funds`, `severance_funds`, `wellness_funds`.
+- [passed] Actualizar `src/integrations/supabase/types.ts` con las columnas nuevas en las 5 tablas (Row/Insert/Update).
+- [passed] Crear `social-security-provider-panel.tsx`: tabla compacta + formulario completo con toggle mostrar/ocultar clave.
+- [passed] Actualizar `MasterData.tsx`: reemplazar `MasterCatalogPanel` por `SocialSecurityProviderPanel` en las pestañas EPS, ARL, Pensión, Cesantías, Bienestar.
+- [passed] Plantilla de importación Excel ampliada con las columnas nuevas (todas opcionales salvo nombre).
 
 ## Verification checklist
-- [ ] Crear un registro EPS con todos los campos nuevos diligenciados → se guarda y se refleja en la tabla/listado.
-- [ ] El campo "Clave de acceso" se muestra oculto por defecto y el botón de mostrar/ocultar funciona.
-- [ ] Un usuario con rol distinto a admin/coordinador_rrhh no ve botones de crear/editar/eliminar (permisos sin cambios).
-- [ ] Repetir la verificación para ARL, Fondo de pensión, Fondo de cesantías y Fondo de bienestar.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Crear un registro EPS con todos los campos nuevos diligenciados → se guarda y se refleja en la tabla/listado.
+- [manual-required] El campo "Clave de acceso" se muestra oculto por defecto y el botón de mostrar/ocultar funciona.
+- [manual-required] Un usuario con rol distinto a admin/coordinador_rrhh no ve botones de crear/editar/eliminar (permisos sin cambios).
+- [manual-required] Repetir la verificación para ARL, Fondo de pensión, Fondo de cesantías y Fondo de bienestar.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

@@ -3507,27 +3507,51 @@ export type Database = {
       }
       arl_providers: {
         Row: {
+          access_password: string | null
+          access_username: string | null
+          address: string | null
+          advisor_name: string | null
           code: string | null
           company_id: string
           created_at: string
+          email: string | null
           id: string
+          management_url: string | null
           name: string
+          notes: string | null
+          phone: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name?: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -4866,27 +4890,51 @@ export type Database = {
       }
       eps_providers: {
         Row: {
+          access_password: string | null
+          access_username: string | null
+          address: string | null
+          advisor_name: string | null
           code: string | null
           company_id: string
           created_at: string
+          email: string | null
           id: string
+          management_url: string | null
           name: string
+          notes: string | null
+          phone: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name?: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -5415,7 +5463,6 @@ export type Database = {
       job_positions: {
         Row: {
           area_id: string | null
-          can_request_personnel: boolean
           company_id: string
           created_at: string
           id: string
@@ -5425,7 +5472,6 @@ export type Database = {
         }
         Insert: {
           area_id?: string | null
-          can_request_personnel?: boolean
           company_id?: string
           created_at?: string
           id?: string
@@ -5435,7 +5481,6 @@ export type Database = {
         }
         Update: {
           area_id?: string | null
-          can_request_personnel?: boolean
           company_id?: string
           created_at?: string
           id?: string
@@ -5762,27 +5807,51 @@ export type Database = {
       }
       pension_funds: {
         Row: {
+          access_password: string | null
+          access_username: string | null
+          address: string | null
+          advisor_name: string | null
           code: string | null
           company_id: string
           created_at: string
+          email: string | null
           id: string
+          management_url: string | null
           name: string
+          notes: string | null
+          phone: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name?: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -5790,216 +5859,6 @@ export type Database = {
             foreignKeyName: "pension_funds_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      personnel_request_schedules: {
-        Row: {
-          activity_id: string
-          created_at: string
-          days_of_week: string[]
-          end_time: string | null
-          id: string
-          personnel_request_id: string
-          start_time: string | null
-        }
-        Insert: {
-          activity_id: string
-          created_at?: string
-          days_of_week?: string[]
-          end_time?: string | null
-          id?: string
-          personnel_request_id: string
-          start_time?: string | null
-        }
-        Update: {
-          activity_id?: string
-          created_at?: string
-          days_of_week?: string[]
-          end_time?: string | null
-          id?: string
-          personnel_request_id?: string
-          start_time?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "personnel_request_schedules_activity_id_fkey"
-            columns: ["activity_id"]
-            referencedRelation: "activities"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_request_schedules_personnel_request_id_fkey"
-            columns: ["personnel_request_id"]
-            referencedRelation: "personnel_requests"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      personnel_request_types: {
-        Row: {
-          company_id: string
-          created_at: string
-          id: string
-          name: string
-          status: Database["public"]["Enums"]["employee_status"]
-        }
-        Insert: {
-          company_id?: string
-          created_at?: string
-          id?: string
-          name: string
-          status?: Database["public"]["Enums"]["employee_status"]
-        }
-        Update: {
-          company_id?: string
-          created_at?: string
-          id?: string
-          name?: string
-          status?: Database["public"]["Enums"]["employee_status"]
-        }
-        Relationships: [
-          {
-            foreignKeyName: "personnel_request_types_company_id_fkey"
-            columns: ["company_id"]
-            referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      personnel_requests: {
-        Row: {
-          approved_at: string | null
-          approved_by: string | null
-          client_id: string
-          company_id: string
-          created_at: string
-          created_by: string | null
-          id: string
-          justification: string | null
-          quantity: number
-          rejected_by: string | null
-          rejected_stage: string | null
-          rejection_reason: string | null
-          request_date: string
-          request_type_id: string
-          requested_job_position_id: string
-          requesting_area_id: string
-          requesting_job_position_id: string
-          rrhh_notes: string | null
-          rrhh_validated_at: string | null
-          rrhh_validated_by: string | null
-          status: string
-          updated_at: string
-        }
-        Insert: {
-          approved_at?: string | null
-          approved_by?: string | null
-          client_id: string
-          company_id?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          justification?: string | null
-          quantity: number
-          rejected_by?: string | null
-          rejected_stage?: string | null
-          rejection_reason?: string | null
-          request_date?: string
-          request_type_id: string
-          requested_job_position_id: string
-          requesting_area_id: string
-          requesting_job_position_id: string
-          rrhh_notes?: string | null
-          rrhh_validated_at?: string | null
-          rrhh_validated_by?: string | null
-          status?: string
-          updated_at?: string
-        }
-        Update: {
-          approved_at?: string | null
-          approved_by?: string | null
-          client_id?: string
-          company_id?: string
-          created_at?: string
-          created_by?: string | null
-          id?: string
-          justification?: string | null
-          quantity?: number
-          rejected_by?: string | null
-          rejected_stage?: string | null
-          rejection_reason?: string | null
-          request_date?: string
-          request_type_id?: string
-          requested_job_position_id?: string
-          requesting_area_id?: string
-          requesting_job_position_id?: string
-          rrhh_notes?: string | null
-          rrhh_validated_at?: string | null
-          rrhh_validated_by?: string | null
-          status?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "personnel_requests_approved_by_fkey"
-            columns: ["approved_by"]
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_client_id_fkey"
-            columns: ["client_id"]
-            referencedRelation: "clients"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_company_id_fkey"
-            columns: ["company_id"]
-            referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_created_by_fkey"
-            columns: ["created_by"]
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_rejected_by_fkey"
-            columns: ["rejected_by"]
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_requested_job_position_id_fkey"
-            columns: ["requested_job_position_id"]
-            referencedRelation: "job_positions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_requesting_area_id_fkey"
-            columns: ["requesting_area_id"]
-            referencedRelation: "areas"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_requesting_job_position_id_fkey"
-            columns: ["requesting_job_position_id"]
-            referencedRelation: "job_positions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_request_type_id_fkey"
-            columns: ["request_type_id"]
-            referencedRelation: "personnel_request_types"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "personnel_requests_rrhh_validated_by_fkey"
-            columns: ["rrhh_validated_by"]
-            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -6516,27 +6375,51 @@ export type Database = {
       }
       severance_funds: {
         Row: {
+          access_password: string | null
+          access_username: string | null
+          address: string | null
+          advisor_name: string | null
           code: string | null
           company_id: string
           created_at: string
+          email: string | null
           id: string
+          management_url: string | null
           name: string
+          notes: string | null
+          phone: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name?: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -6675,27 +6558,51 @@ export type Database = {
       }
       wellness_funds: {
         Row: {
+          access_password: string | null
+          access_username: string | null
+          address: string | null
+          advisor_name: string | null
           code: string | null
           company_id: string
           created_at: string
+          email: string | null
           id: string
+          management_url: string | null
           name: string
+          notes: string | null
+          phone: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          access_password?: string | null
+          access_username?: string | null
+          address?: string | null
+          advisor_name?: string | null
           code?: string | null
           company_id?: string
           created_at?: string
+          email?: string | null
           id?: string
+          management_url?: string | null
           name?: string
+          notes?: string | null
+          phone?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [

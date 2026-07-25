@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
+import { SocialSecurityProviderPanel } from "@/components/master-data/social-security-provider-panel";
 import { JobPositionsPanel } from "@/components/master-data/job-positions-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
 import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
@@ -65,35 +66,35 @@ const MasterData = () => {
                   <TabsTrigger value="bienestar">Fondo de bienestar</TabsTrigger>
                 </TabsList>
                 <TabsContent value="eps" className="pt-4">
-                  <MasterCatalogPanel
+                  <SocialSecurityProviderPanel
                     table="eps_providers"
                     title="EPS"
                     description="Entidades Promotoras de Salud disponibles para asignar a los empleados."
                   />
                 </TabsContent>
                 <TabsContent value="pension" className="pt-4">
-                  <MasterCatalogPanel
+                  <SocialSecurityProviderPanel
                     table="pension_funds"
                     title="Fondo de pensión"
                     description="Administradoras de fondos de pensión (AFP) disponibles."
                   />
                 </TabsContent>
                 <TabsContent value="arl" className="pt-4">
-                  <MasterCatalogPanel
+                  <SocialSecurityProviderPanel
                     table="arl_providers"
                     title="ARL"
                     description="Administradoras de Riesgos Laborales disponibles."
                   />
                 </TabsContent>
                 <TabsContent value="cesantias" className="pt-4">
-                  <MasterCatalogPanel
+                  <SocialSecurityProviderPanel
                     table="severance_funds"
                     title="Fondo de cesantías"
                     description="Administradoras de cesantías disponibles."
                   />
                 </TabsContent>
                 <TabsContent value="bienestar" className="pt-4">
-                  <MasterCatalogPanel
+                  <SocialSecurityProviderPanel
                     table="wellness_funds"
                     title="Fondo de bienestar"
                     description="Cajas de compensación familiar / fondos de bienestar disponibles."

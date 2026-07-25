@@ -1,0 +1,54 @@
+-- Add contact / access fields to the 5 social-security master tables.
+-- Columns are shared by EPS, ARL, pension, severance and wellness funds.
+-- RLS already scopes every row by company_id (select/update/delete) and
+-- restricts delete to admins, so the new columns are covered without policy changes.
+
+alter table public.eps_providers
+  add column if not exists phone text,
+  add column if not exists advisor_name text,
+  add column if not exists address text,
+  add column if not exists email text,
+  add column if not exists management_url text,
+  add column if not exists access_username text,
+  add column if not exists access_password text,
+  add column if not exists notes text;
+
+alter table public.arl_providers
+  add column if not exists phone text,
+  add column if not exists advisor_name text,
+  add column if not exists address text,
+  add column if not exists email text,
+  add column if not exists management_url text,
+  add column if not exists access_username text,
+  add column if not exists access_password text,
+  add column if not exists notes text;
+
+alter table public.pension_funds
+  add column if not exists phone text,
+  add column if not exists advisor_name text,
+  add column if not exists address text,
+  add column if not exists email text,
+  add column if not exists management_url text,
+  add column if not exists access_username text,
+  add column if not exists access_password text,
+  add column if not exists notes text;
+
+alter table public.severance_funds
+  add column if not exists phone text,
+  add column if not exists advisor_name text,
+  add column if not exists address text,
+  add column if not exists email text,
+  add column if not exists management_url text,
+  add column if not exists access_username text,
+  add column if not exists access_password text,
+  add column if not exists notes text;
+
+alter table public.wellness_funds
+  add column if not exists phone text,
+  add column if not exists advisor_name text,
+  add column if not exists address text,
+  add column if not exists email text,
+  add column if not exists management_url text,
+  add column if not exists access_username text,
+  add column if not exists access_password text,
+  add column if not exists notes text;
