@@ -1,63 +1,103 @@
-# Campos adicionales en tablas maestras de seguridad social (EPS, ARL, Pensión, Cesantías, Bienestar)
+# Formato de compromiso del empleado (módulo Memorandos)
 
 ## Contexto
-Las 5 tablas maestras (`eps_providers`, `arl_providers`, `pension_funds`, `severance_funds`, `wellness_funds`) hoy solo tienen `name`, `code`, `status` y se gestionan con el componente genérico `MasterCatalogPanel` (reutilizado también por ~10 catálogos simples no relacionados: departamentos, ciudades, tipos de servicio, etc.). Como los campos pedidos (teléfono, asesor, dirección, correo, página de gestión, usuario/clave de acceso, observaciones) son específicos de estas 5 entidades y no aplican a los demás catálogos, se creará un **componente nuevo y dedicado** en vez de sobrecargar `MasterCatalogPanel`.
+Después de emitir un memorando/llamado de atención, se necesita generar un **acta de compromiso** donde el empleado se compromete por escrito a cumplir unos puntos numerados, reconociendo el incumplimiento normativo. Se firma en una sola reunión: empleado, empleador (quien hace el llamado) y testigo opcional (con foto de los asistentes). El documento debe integrarse a la hoja de vida del empleado (`EmployeeRecord.tsx`) y ser imprimible en PDF igual que el resto de documentos.
 
-## Modelo de datos (migración)
-Agregar a las 5 tablas las mismas columnas nuevas:
+## Modelo de datos (nueva migración)
+
+### Tabla `memo_commitments` (1:1 con `memos`)
 ```sql
-alter table public.eps_providers
-  add column phone text,
-  add column advisor_name text,
-  add column address text,
-  add column email text,
-  add column management_url text,
-  add column access_username text,
-  add column access_password text,
-  add column notes text;
--- (idéntico para arl_providers, pension_funds, severance_funds, wellness_funds)
+create table public.memo_commitments (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  memo_id uuid not null unique references public.memos(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  commitments_text text not null,              -- lista numerada de compromisos (texto plano, se numera en UI/PDF)
+  legal_clause text not null,                  -- leyenda legal (editable, precargada con la propuesta en términos de ley colombiana)
+  issuer_job_position_id uuid references public.job_positions(id) on delete set null, -- cargo de quien hace el llamado de atención
+  issuer_name text not null,                   -- nombre de quien hace el llamado (empleador/representante)
+  attendees_photo_url text,                    -- foto de los asistentes a la reunión
+  employee_signature_data text,
+  employee_signed_at timestamptz,
+  employer_signature_data text,
+  employer_signed_at timestamptz,
+  witness_name text,                           -- testigo opcional
+  witness_signature_data text,
+  witness_signed_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
 ```
-- No se requieren cambios de RLS: las políticas actuales (`..._select_company` / `..._write_admin_rrhh`) ya cubren todas las columnas de la fila.
-- Se actualizará el archivo generado `src/integrations/supabase/types.ts` (Row/Insert/Update) para las 5 tablas con las nuevas columnas.
+- `unique (memo_id)`: un solo compromiso por memorando (confirmado con el usuario).
+- RLS: mismo patrón que `memos` — `select`: staff o el propio empleado (`is_staff() or employee_id = get_current_employee_id()`); `insert`: `admin`/`coordinador_rrhh`/`supervisor` (igual que `CAN_MANAGE_MEMOS`); `update`: mismos roles (permite reabrir para corregir firma si se equivocan antes de imprimir); `delete`: solo `admin`.
+- Trigger `trg_audit_log` (igual patrón que `memos`).
+- Bucket de storage nuevo `memo-commitment-evidence` (público, igual patrón que `contract-evidence`/`uniform-deliveries`) para la foto de asistentes.
+
+### Tipos (`src/lib/types.ts`)
+- `MemoCommitment = Tables<"memo_commitments">`.
+- Reutilizar `CAN_MANAGE_MEMOS` para permisos de creación/edición (mismos roles que gestionan memorandos: admin, coordinador_rrhh, supervisor).
 
 ## Frontend
 
-### Nuevo componente: `src/components/master-data/social-security-provider-panel.tsx`
-Reemplaza a `MasterCatalogPanel` solo para estas 5 tablas (mismo patrón visual y de permisos, extendido):
-- **Tabla de listado**: Nombre, Asesor, Teléfono, Correo, Estado, acciones (editar/eliminar) — columnas compactas; el resto de campos se ven/editan en el diálogo.
-- **Formulario (crear/editar)**: Nombre, Código (opcional, igual que hoy), Teléfono, Nombre del asesor, Dirección, Correo electrónico, Página de gestión (URL), Usuario de acceso, Clave de acceso (input tipo password con botón mostrar/ocultar usando íconos `Eye`/`EyeOff` de lucide-react), Observaciones (textarea), Estado (checkbox activo, igual que hoy).
-- Reutiliza el mismo patrón de permisos: `CAN_MANAGE_MASTER_DATA` (admin, coordinador_rrhh) para gestionar, `CAN_DELETE_RECORDS` (admin) para eliminar.
-- Reutiliza `ImportExcelDialog` igual que `MasterCatalogPanel` (plantilla ampliada con las columnas nuevas, todas opcionales excepto nombre).
-- Mantiene el `AlertDialog` de confirmación de borrado, igual patrón.
+### 1. `src/components/memos/memo-commitment-dialog.tsx` (nuevo)
+Diálogo único (confirmado: todo en un solo paso) que:
+- Si no existe `memo_commitments` para el memo → modo creación.
+- Si ya existe → modo solo lectura/reimpresión (muestra los datos y el botón imprimir; no se permite duplicar).
+- **Campos del formulario**:
+  - Datos de cabecera de solo lectura: empleado, documento, cargo (ya vinculados al memo).
+  - **Cargo que hace el llamado de atención**: `<Select>` de `job_positions` (reutilizando el patrón ya usado en otros formularios) + campo de texto "Nombre de quien hace el llamado" (precargado con `profile.full_name` del usuario actual, editable).
+  - **Compromisos**: `<Textarea>` grande donde el usuario escribe un compromiso por línea; se numeran automáticamente en la vista previa y en el PDF (se parte el texto por saltos de línea y se antepone "1.", "2.", etc. — no se pide que el usuario numere manualmente).
+  - **Leyenda legal**: `<Textarea>` precargada (editable) con el texto propuesto (ver abajo), en términos de ley colombiana.
+  - **Foto de los asistentes**: mismo patrón `capture="environment"` + preview + upload a bucket `memo-commitment-evidence` (igual que `sign-delivery-dialog.tsx`).
+  - **Firma del empleado**: `SignaturePad` + nombre (precargado con el nombre del empleado).
+  - **Firma del empleador**: `SignaturePad` + nombre (precargado con "Nombre de quien hace el llamado").
+  - **Testigo (opcional)**: nombre de texto libre + `SignaturePad` — si el nombre queda vacío, no se exige firma.
+- Al guardar: sube la foto (si existe), guarda commitment con las 3 firmas, y llama a `generateMemoCommitmentPdf` para descarga inmediata (igual patrón que otros documentos firmados que se descargan tras firmar).
 
-### `src/pages/MasterData.tsx`
-Reemplazar las 5 instancias de `<MasterCatalogPanel table="eps_providers" .../>` (y las otras 4) por `<SocialSecurityProviderPanel table="eps_providers" .../>` con los mismos `title`/`description` actuales.
+**Texto legal propuesto (precargado, editable)**:
+> "El trabajador declara que ha sido informado y comprende el contenido del presente llamado de atención, y **reconoce haber incumplido la normatividad que rige la prestación del servicio, así como el reglamento interno de trabajo y las políticas de la empresa**. En consecuencia, el trabajador se compromete de manera libre y voluntaria a **cumplir cabalmente los acuerdos y compromisos aquí suscritos a partir de la fecha de firma del presente documento**, entendiendo que su incumplimiento podrá dar lugar a las acciones disciplinarias contempladas en el Código Sustantivo del Trabajo, el Reglamento Interno de Trabajo y demás normas concordantes vigentes en Colombia."
 
-### `src/lib/types.ts`
-No requiere nuevos tipos: `EpsProvider`, `ArlProvider`, etc. ya son `Tables<"...">`, así que las nuevas columnas quedan tipadas automáticamente al actualizar `types.ts`.
+### 2. `src/pages/Memos.tsx`
+- Agregar botón "Generar compromiso" (ícono `FileSignature` o similar) en la fila de cada memorando, visible cuando `canManage` (mismo rol que gestiona memorandos) y el memo ya fue creado (no depende del estado de firma del memo en sí, ya que el compromiso es un documento adicional posterior al llamado).
+- Si ya existe `memo_commitments` para ese memo, el botón cambia a "Ver / Reimprimir compromiso".
+- Se necesita cargar `memo_commitments` junto con `memos` en el `fetchData()` para saber cuáles ya tienen compromiso generado.
+
+### 3. `src/pages/EmployeeRecord.tsx`
+- En la pestaña "Memorandos", agregar columna/indicador "Compromiso" (badge "Generado"/"—") y botón de descarga de PDF individual del compromiso si existe.
+- Cargar `memo_commitments` filtrados por los memos del empleado en el `load()`.
+- Incluir el/los compromiso(s) dentro de `generateEmployeeFullRecordPdf` (hoja de vida completa) como sección adicional dentro de cada memorando que tenga compromiso asociado.
+
+### 4. `src/lib/pdf.ts`
+Nueva función `generateMemoCommitmentPdf(commitment, memo, employee, company)`:
+- Reutiliza `addHeader`/`addFooter`/`addSectionTitle`/`loadImageAsDataUrl` ya existentes.
+- Secciones: datos del empleado y del memorando de referencia; lista numerada de compromisos; leyenda legal (texto en párrafo, con `doc.splitTextToSize`); foto de asistentes (si existe, usando el patrón `drawSignatureAndPhotoRow`/`loadImageAsDataUrl`); bloque de 3 firmas (empleado / empleador / testigo) — se extiende el patrón de `drawContractSignatures` (que dibuja 2 firmas lado a lado) a un layout de 3 columnas más angostas para incluir el testigo cuando exista, u omitir su columna si no hay testigo.
 
 ## Archivos a crear
-- `supabase/migrations/migration_<timestamp>` (columnas nuevas en las 5 tablas).
-- `src/components/master-data/social-security-provider-panel.tsx`
+- `supabase/migrations/migration_<timestamp>` (tabla `memo_commitments`, RLS, trigger de auditoría, bucket de storage).
+- `src/components/memos/memo-commitment-dialog.tsx`
 
 ## Archivos a editar
-- `src/integrations/supabase/types.ts` (Row/Insert/Update de las 5 tablas).
-- `src/pages/MasterData.tsx` (usar el nuevo componente en las 5 pestañas).
+- `src/lib/types.ts` (tipo `MemoCommitment`, entrada en `AUDIT_TABLE_LABELS`).
+- `src/pages/Memos.tsx` (botón "Generar/Ver compromiso" por fila).
+- `src/pages/EmployeeRecord.tsx` (indicador de compromiso en la pestaña Memorandos + inclusión en el PDF de hoja de vida completa).
+- `src/lib/pdf.ts` (nueva función `generateMemoCommitmentPdf` + helper de firmas a 3 columnas).
 
 ## Fuera de alcance
-- No se agrega cifrado adicional para `access_password` más allá de la protección estándar de RLS por compañía (ya que no hay precedente de almacenamiento cifrado de credenciales en el proyecto); el campo se muestra oculto por defecto en el formulario mediante toggle de visibilidad.
-- No se modifica el formulario de empleados ni la vinculación `eps_id`/`arl_id`/etc.
+- Envío automático por correo del acta de compromiso (los memorandos ya tienen `send-memo-email`; se puede agregar después si se solicita).
+- Permitir múltiples actas de compromiso por memorando (el usuario confirmó una sola).
 
 ## Implementation checklist
-- [passed] Migración: agregar `phone, advisor_name, address, email, management_url, access_username, access_password, notes` a `eps_providers`, `arl_providers`, `pension_funds`, `severance_funds`, `wellness_funds`.
-- [passed] Actualizar `src/integrations/supabase/types.ts` con las columnas nuevas en las 5 tablas (Row/Insert/Update).
-- [passed] Crear `social-security-provider-panel.tsx`: tabla compacta + formulario completo con toggle mostrar/ocultar clave.
-- [passed] Actualizar `MasterData.tsx`: reemplazar `MasterCatalogPanel` por `SocialSecurityProviderPanel` en las pestañas EPS, ARL, Pensión, Cesantías, Bienestar.
-- [passed] Plantilla de importación Excel ampliada con las columnas nuevas (todas opcionales salvo nombre).
+- [ ] Migración: tabla `memo_commitments` con RLS (select staff-or-self, insert/update `CAN_MANAGE_MEMOS`, delete admin), trigger de auditoría, bucket `memo-commitment-evidence`.
+- [ ] `src/lib/types.ts`: tipo `MemoCommitment`, entrada de auditoría `memo_commitments` → módulo Personal.
+- [ ] `memo-commitment-dialog.tsx`: formulario con compromisos numerados automáticamente, leyenda legal editable precargada, selector de cargo + nombre de quien hace el llamado, foto de asistentes, y 3 `SignaturePad` (empleado/empleador/testigo opcional).
+- [ ] `Memos.tsx`: botón "Generar compromiso" / "Ver compromiso" por fila, cargando `memo_commitments` en el fetch inicial.
+- [ ] `EmployeeRecord.tsx`: indicador de compromiso en la pestaña Memorandos + carga de `memo_commitments` + inclusión en `generateEmployeeFullRecordPdf`.
+- [ ] `pdf.ts`: función `generateMemoCommitmentPdf` con numeración automática de compromisos, leyenda legal, foto de asistentes y bloque de 3 firmas (testigo condicional).
 
 ## Verification checklist
-- [manual-required] Crear un registro EPS con todos los campos nuevos diligenciados → se guarda y se refleja en la tabla/listado.
-- [manual-required] El campo "Clave de acceso" se muestra oculto por defecto y el botón de mostrar/ocultar funciona.
-- [manual-required] Un usuario con rol distinto a admin/coordinador_rrhh no ve botones de crear/editar/eliminar (permisos sin cambios).
-- [manual-required] Repetir la verificación para ARL, Fondo de pensión, Fondo de cesantías y Fondo de bienestar.
-- [passed] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Generar un compromiso para un memorando sin testigo → se guarda y el PDF omite la columna de testigo sin dejar espacio en blanco roto.
+- [ ] Generar un compromiso con testigo (nombre + firma) → aparecen las 3 firmas en el PDF.
+- [ ] Intentar generar un segundo compromiso para el mismo memorando → el botón cambia a "Ver/Reimprimir" y no permite duplicar (constraint `unique(memo_id)`).
+- [ ] El compromiso aparece en la hoja de vida del empleado (`EmployeeRecord.tsx`) y se puede descargar/imprimir individualmente y dentro del PDF completo.
+- [ ] Un usuario con rol `empleado` puede ver (no editar) su propio compromiso vía RLS `select staff-or-self`.
+- [ ] Build/lint del proyecto sin errores tras los cambios.
