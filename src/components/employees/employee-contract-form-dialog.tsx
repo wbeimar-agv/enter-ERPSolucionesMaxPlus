@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
 import { Loader2, PenLine, CheckCircle2, FileText } from "lucide-react";
-import { DAYS_OF_WEEK, type ContractTemplate, type ContractType, type Employee, type EmployeeContract } from "@/lib/types";
+import { DAYS_OF_WEEK, type ContractTemplate, type ContractType, type Employee, type EmployeeContract, type JobPosition, type WageRateParameter } from "@/lib/types";
 
 const schema = z.object({
   contract_type_id: z.string().optional(),
@@ -35,6 +35,11 @@ const schema = z.object({
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
   end_date: z.string().optional(),
   monthly_rate: z.string().optional(),
+  minimum_wage_value: z.string().optional(),
+  transport_allowance_value: z.string().optional(),
+  non_salary_allowance_value: z.string().optional(),
+  non_salary_bonus_value: z.string().optional(),
+  is_indefinite: z.boolean(),
   shift_start_time: z.string().optional(),
   shift_end_time: z.string().optional(),
   billing_terms: z.string().optional(),
@@ -69,6 +74,8 @@ export function EmployeeContractFormDialog({
   const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
   const [templates, setTemplates] = useState<ContractTemplate[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [wageRates, setWageRates] = useState<WageRateParameter[]>([]);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [currentContract, setCurrentContract] = useState<EmployeeContract | null | undefined>(contract);
   const isEdit = !!contract;
@@ -85,6 +92,11 @@ export function EmployeeContractFormDialog({
       start_date: contract?.start_date ?? "",
       end_date: contract?.end_date ?? "",
       monthly_rate: contract?.monthly_rate != null ? String(contract.monthly_rate) : "",
+      minimum_wage_value: contract?.minimum_wage_value != null ? String(contract.minimum_wage_value) : "",
+      transport_allowance_value: contract?.transport_allowance_value != null ? String(contract.transport_allowance_value) : "",
+      non_salary_allowance_value: contract?.non_salary_allowance_value != null ? String(contract.non_salary_allowance_value) : "",
+      non_salary_bonus_value: contract?.non_salary_bonus_value != null ? String(contract.non_salary_bonus_value) : "",
+      is_indefinite: contract?.is_indefinite ?? false,
       shift_start_time: contract?.shift_start_time ?? "",
       shift_end_time: contract?.shift_end_time ?? "",
       billing_terms: contract?.billing_terms ?? "",
@@ -115,6 +127,17 @@ export function EmployeeContractFormDialog({
       .eq("applies_to", "empleado")
       .order("name")
       .then(({ data }) => setTemplates(data ?? []));
+    supabase
+      .from("job_positions")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setJobPositions(data ?? []));
+    supabase
+      .from("wage_rate_parameters")
+      .select("*")
+      .eq("status", "activo")
+      .then(({ data }) => setWageRates(data ?? []));
   }, [open]);
 
   const selectedTypeId = form.watch("contract_type_id");
@@ -125,6 +148,34 @@ export function EmployeeContractFormDialog({
     requires_monthly_rate: true,
     requires_billing_terms: true,
   };
+
+  // Cargo is auto-loaded from the employee's current job position and shown read-only.
+  const employeePositionName = employee?.job_position_id
+    ? jobPositions.find((p) => p.id === employee.job_position_id)?.name ?? defaultPositionTitle ?? ""
+    : defaultPositionTitle ?? "";
+
+  const isInfinite = form.watch("is_indefinite");
+
+  // Keep the read-only "Cargo" field synced with the employee's current job position.
+  useEffect(() => {
+    if (employeePositionName) {
+      form.setValue("position_title", employeePositionName);
+    }
+  }, [employeePositionName, form]);
+
+  // When creating a new contract, auto-load the salary snapshots from the active Tarifas.
+  // On edit, the snapshot already stored on the contract is kept (no overwrite).
+  useEffect(() => {
+    if (!open || contract || wageRates.length === 0) return;
+    const rateValue = (code: string) => {
+      const v = wageRates.find((r) => r.code === code)?.value;
+      return v != null ? String(v) : "";
+    };
+    form.setValue("minimum_wage_value", rateValue("smmlv"));
+    form.setValue("transport_allowance_value", rateValue("auxilio_transporte"));
+    form.setValue("non_salary_allowance_value", rateValue("auxilio_no_salarial"));
+    form.setValue("non_salary_bonus_value", rateValue("bonificacion"));
+  }, [open, wageRates, contract, form]);
 
   const toggleDay = (day: string) => {
     setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
@@ -160,10 +211,16 @@ export function EmployeeContractFormDialog({
     const payload = {
       employee_id: employee.id,
       contract_type_id: values.contract_type_id || null,
-      position_title: values.position_title || null,
+      job_position_id: employee.job_position_id ?? null,
+      position_title: employeePositionName || values.position_title || null,
       start_date: values.start_date,
-      end_date: values.end_date || null,
+      end_date: values.is_indefinite ? null : values.end_date || null,
       monthly_rate: scope.requires_monthly_rate && values.monthly_rate ? Number(values.monthly_rate) : null,
+      minimum_wage_value: scope.requires_monthly_rate && values.minimum_wage_value ? Number(values.minimum_wage_value) : null,
+      transport_allowance_value: scope.requires_monthly_rate && values.transport_allowance_value ? Number(values.transport_allowance_value) : null,
+      non_salary_allowance_value: scope.requires_monthly_rate && values.non_salary_allowance_value ? Number(values.non_salary_allowance_value) : null,
+      non_salary_bonus_value: scope.requires_monthly_rate && values.non_salary_bonus_value ? Number(values.non_salary_bonus_value) : null,
+      is_indefinite: values.is_indefinite,
       shift_start_time: scope.requires_shift_times ? values.shift_start_time || null : null,
       shift_end_time: scope.requires_shift_times ? values.shift_end_time || null : null,
       days_of_week: scope.requires_days_of_week ? selectedDays : [],
@@ -235,7 +292,10 @@ export function EmployeeContractFormDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="position_title">Cargo</Label>
-              <Input id="position_title" {...form.register("position_title")} />
+              <Input id="position_title" disabled {...form.register("position_title")} />
+              <p className="text-xs text-muted-foreground">
+                Se autocarga desde el cargo asignado al empleado.
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="start_date">Fecha inicio</Label>
@@ -246,13 +306,41 @@ export function EmployeeContractFormDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="end_date">Fecha fin</Label>
-              <Input id="end_date" type="date" {...form.register("end_date")} />
+              <Input id="end_date" type="date" disabled={isInfinite} {...form.register("end_date")} />
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={isInfinite}
+                  onCheckedChange={(checked) => {
+                    form.setValue("is_indefinite", !!checked);
+                    if (checked) form.setValue("end_date", "");
+                  }}
+                />
+                Contrato a término indefinido
+              </label>
             </div>
             {scope.requires_monthly_rate && (
-              <div className="space-y-2">
-                <Label htmlFor="monthly_rate">Salario mensual (COP)</Label>
-                <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
-              </div>
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="monthly_rate">Salario mensual (COP)</Label>
+                  <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="minimum_wage_value">Salario mínimo legal vigente (COP)</Label>
+                  <Input id="minimum_wage_value" type="number" step="1000" disabled {...form.register("minimum_wage_value")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="transport_allowance_value">Auxilio de transporte (COP)</Label>
+                  <Input id="transport_allowance_value" type="number" step="1000" disabled {...form.register("transport_allowance_value")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="non_salary_allowance_value">Auxilio no salarial (COP)</Label>
+                  <Input id="non_salary_allowance_value" type="number" step="1000" {...form.register("non_salary_allowance_value")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="non_salary_bonus_value">Bonificación no salarial (COP)</Label>
+                  <Input id="non_salary_bonus_value" type="number" step="1000" {...form.register("non_salary_bonus_value")} />
+                </div>
+              </>
             )}
             <div className="space-y-2">
               <Label>Estado</Label>

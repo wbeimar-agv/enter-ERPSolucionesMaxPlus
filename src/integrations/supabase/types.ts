@@ -4625,7 +4625,12 @@ export type Database = {
           end_date: string | null
           has_probation_period: boolean
           id: string
+          is_indefinite: boolean
+          job_position_id: string | null
+          minimum_wage_value: number | null
           monthly_rate: number | null
+          non_salary_allowance_value: number | null
+          non_salary_bonus_value: number | null
           notes: string | null
           position_title: string | null
           probation_end_date: string | null
@@ -4638,6 +4643,7 @@ export type Database = {
           status: Database["public"]["Enums"]["contract_status"]
           termination_notified_at: string | null
           termination_reason: string | null
+          transport_allowance_value: number | null
         }
         Insert: {
           billing_terms?: string | null
@@ -4660,7 +4666,12 @@ export type Database = {
           end_date?: string | null
           has_probation_period?: boolean
           id?: string
+          is_indefinite?: boolean
+          job_position_id?: string | null
+          minimum_wage_value?: number | null
           monthly_rate?: number | null
+          non_salary_allowance_value?: number | null
+          non_salary_bonus_value?: number | null
           notes?: string | null
           position_title?: string | null
           probation_end_date?: string | null
@@ -4673,6 +4684,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["contract_status"]
           termination_notified_at?: string | null
           termination_reason?: string | null
+          transport_allowance_value?: number | null
         }
         Update: {
           billing_terms?: string | null
@@ -4695,7 +4707,12 @@ export type Database = {
           end_date?: string | null
           has_probation_period?: boolean
           id?: string
+          is_indefinite?: boolean
+          job_position_id?: string | null
+          minimum_wage_value?: number | null
           monthly_rate?: number | null
+          non_salary_allowance_value?: number | null
+          non_salary_bonus_value?: number | null
           notes?: string | null
           position_title?: string | null
           probation_end_date?: string | null
@@ -4708,6 +4725,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["contract_status"]
           termination_notified_at?: string | null
           termination_reason?: string | null
+          transport_allowance_value?: number | null
         }
         Relationships: [
           {
@@ -4726,6 +4744,12 @@ export type Database = {
             foreignKeyName: "employee_contracts_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_contracts_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
             referencedColumns: ["id"]
           },
           {

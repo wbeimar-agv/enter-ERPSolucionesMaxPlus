@@ -70,18 +70,18 @@ delete from public.employee_wage_selections;
 - No se elimina la tabla `employee_wage_selections`; solo se borran sus filas actuales y se retira la funcionalidad de la interfaz de empleado.
 
 ## Implementation checklist
-- [ ] Migración: `employee_contracts` gana `job_position_id`, `minimum_wage_value`, `transport_allowance_value`, `non_salary_allowance_value`, `non_salary_bonus_value`, `is_indefinite`; se borran las filas de `employee_wage_selections`.
-- [ ] `employee-contract-form-dialog.tsx`: cargo autocargado y de solo lectura desde `employee.job_position_id`; 4 campos salariales autocargados desde `wage_rate_parameters` (2 solo lectura, 2 editables); checkbox de contrato indefinido que limpia/deshabilita la fecha fin.
-- [ ] `generateEmployeeContractPdf`: imprime "Salario mínimo legal vigente" y "Auxilio de transporte"; muestra "Indefinido" cuando `is_indefinite`; nunca imprime los dos campos no salariales.
-- [ ] `employee-form-dialog.tsx`: etiqueta renombrada a "Salario estimado"; bloque completo de "Parámetros salariales aplicables" eliminado (estado, efectos y JSX).
-- [ ] Etiquetas visibles "Salario base" renombradas a "Salario estimado" en `generateEmployeeFullRecordPdf` y en cualquier columna visible de `Employees.tsx`/`Reports.tsx`.
+- [passed] Migración: `employee_contracts` gana `job_position_id`, `minimum_wage_value`, `transport_allowance_value`, `non_salary_allowance_value`, `non_salary_bonus_value`, `is_indefinite`; se borran las filas de `employee_wage_selections`.
+- [passed] `employee-contract-form-dialog.tsx`: cargo autocargado y de solo lectura desde `employee.job_position_id`; 4 campos salariales autocargados desde `wage_rate_parameters` (2 solo lectura, 2 editables); checkbox de contrato indefinido que limpia/deshabilita la fecha fin.
+- [passed] `generateEmployeeContractPdf`: imprime "Salario mínimo legal vigente" y "Auxilio de transporte"; muestra "Indefinido" cuando `is_indefinite`; nunca imprime los dos campos no salariales.
+- [passed] `employee-form-dialog.tsx`: etiqueta renombrada a "Salario estimado"; bloque completo de "Parámetros salariales aplicables" eliminado (estado, efectos y JSX).
+- [passed] Etiquetas visibles "Salario base" renombradas a "Salario estimado" en `generateEmployeeFullRecordPdf` y en cualquier columna visible de `Employees.tsx`/`Reports.tsx`.
 
 ## Verification checklist
-- [ ] Crear un contrato nuevo para un empleado con cargo asignado → el campo Cargo muestra el cargo actual, deshabilitado, y coincide con la ficha del empleado.
-- [ ] Al crear el contrato, los 4 campos salariales se autocargan con los valores vigentes de Tarifas (`smmlv`, `auxilio_transporte`, `auxilio_no_salarial`, `bonificacion`).
-- [ ] Editar manualmente "Auxilio no salarial" y "Bonificación no salarial" antes de guardar → el valor editado persiste tras guardar y al reabrir el contrato.
-- [ ] Marcar "Contrato a término indefinido" → el campo fecha fin se deshabilita/limpia; al guardar, el PDF muestra "Indefinido".
-- [ ] Descargar el PDF del contrato → aparecen "Salario mínimo legal vigente" y "Auxilio de transporte"; NO aparecen "Auxilio no salarial" ni "Bonificación no salarial".
-- [ ] En el formulario de empleado, el campo se ve como "Salario estimado" y la sección "Parámetros salariales aplicables" ya no existe.
-- [ ] Un empleado que antes tenía parámetros salariales seleccionados ya no los tiene (datos borrados) sin errores al abrir su ficha.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Crear un contrato nuevo para un empleado con cargo asignado → el campo Cargo muestra el cargo actual, deshabilitado, y coincide con la ficha del empleado.
+- [manual-required] Al crear el contrato, los 4 campos salariales se autocargan con los valores vigentes de Tarifas (`smmlv`, `auxilio_transporte`, `auxilio_no_salarial`, `bonificacion`).
+- [manual-required] Editar manualmente "Auxilio no salarial" y "Bonificación no salarial" antes de guardar → el valor editado persiste tras guardar y al reabrir el contrato.
+- [manual-required] Marcar "Contrato a término indefinido" → el campo fecha fin se deshabilita/limpia; al guardar, el PDF muestra "Indefinido".
+- [manual-required] Descargar el PDF del contrato → aparecen "Salario mínimo legal vigente" y "Auxilio de transporte"; NO aparecen "Auxilio no salarial" ni "Bonificación no salarial".
+- [manual-required] En el formulario de empleado, el campo se ve como "Salario estimado" y la sección "Parámetros salariales aplicables" ya no existe.
+- [manual-required] Un empleado que antes tenía parámetros salariales seleccionados ya no los tiene (datos borrados) sin errores al abrir su ficha.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

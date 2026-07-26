@@ -521,10 +521,23 @@ export async function generateEmployeeContractPdf(
     y,
     [
       ["N.º de contrato", contract.contract_number ?? "—"],
-      ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
+      [
+        "Vigencia",
+        contract.is_indefinite
+          ? `${contract.start_date} → Indefinido`
+          : `${contract.start_date} → ${contract.end_date ?? "indefinido"}`,
+      ],
       [
         "Salario mensual",
         contract.monthly_rate != null ? `$ ${contract.monthly_rate.toLocaleString("es-CO")} COP` : "—",
+      ],
+      [
+        "Salario mínimo legal vigente",
+        contract.minimum_wage_value != null ? `$ ${contract.minimum_wage_value.toLocaleString("es-CO")} COP` : "—",
+      ],
+      [
+        "Auxilio de transporte",
+        contract.transport_allowance_value != null ? `$ ${contract.transport_allowance_value.toLocaleString("es-CO")} COP` : "—",
       ],
       [
         "Horario",
@@ -824,7 +837,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
       ["Teléfono", employee.phone ?? "—"],
       ["Correo", employee.email ?? "—"],
       ["Fecha de ingreso", employee.hire_date ?? "—"],
-      ["Salario base", employee.base_salary != null ? `$ ${employee.base_salary.toLocaleString("es-CO")}` : "—"],
+      ["Salario estimado", employee.base_salary != null ? `$ ${employee.base_salary.toLocaleString("es-CO")}` : "—"],
       ["EPS", employee.eps_id ? epsMap.get(employee.eps_id) ?? "—" : "—"],
       ["ARL", employee.arl_id ? arlMap.get(employee.arl_id) ?? "—" : "—"],
       ["Fondo de pensión", employee.pension_fund_id ? pensionMap.get(employee.pension_fund_id) ?? "—" : "—"],

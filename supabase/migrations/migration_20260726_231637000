@@ -1,0 +1,14 @@
+-- Employee contracts: auto-loaded position + salary field snapshots from Tarifas (wage_rate_parameters),
+-- plus an "indefinite term" flag. Values are stored as a snapshot at contract creation time so the
+-- contract is not affected if the master rate changes later (same pattern as unit_rate in services).
+alter table public.employee_contracts
+  add column job_position_id uuid references public.job_positions(id) on delete set null,
+  add column minimum_wage_value numeric,
+  add column transport_allowance_value numeric,
+  add column non_salary_allowance_value numeric,
+  add column non_salary_bonus_value numeric,
+  add column is_indefinite boolean not null default false;
+
+-- Requested cleanup: remove the per-employee wage parameter selections already saved. The master
+-- table wage_rate_parameters (Tarifas) is NOT touched and remains the source for auto-loads.
+delete from public.employee_wage_selections;

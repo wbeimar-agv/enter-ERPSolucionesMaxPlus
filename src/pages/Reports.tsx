@@ -466,7 +466,7 @@ const Reports = () => {
         { header: "Fondo de pensión", key: "fondo_pension", width: 20 },
         { header: "Fondo de cesantías", key: "fondo_cesantias", width: 20 },
         { header: "Fondo de bienestar", key: "fondo_bienestar", width: 20 },
-        { header: "Salario base", key: "salario_base", width: 14 },
+        { header: "Salario estimado", key: "salario_base", width: 14 },
       ],
       rows,
       status === "activo" ? "empleados-activos" : status === "inactivo" ? "empleados-retirados" : "empleados-todos",
