@@ -1,78 +1,87 @@
-# Foto de perfil para Empleados y Clientes
+# Contrato de empleado: autocargue de cargo y campos salariales desde Tarifas
 
 ## Contexto
-Se pide agregar una foto al registro de cada empleado (capturable desde cámara de celular/tablet/computador o cargada como imagen), visible en la hoja de vida del empleado, y la misma capacidad para clientes. El patrón de captura de foto (`input type="file" accept="image/*" capture="environment"` + preview + subida a Storage) ya existe repetido en 4 diálogos (`sign-delivery-dialog.tsx`, `sign-contract-dialog.tsx`, `memo-commitment-dialog.tsx`, `PublicQuoteSign.tsx`). En vez de duplicarlo una quinta y sexta vez, se extrae a un componente compartido reutilizable.
-
-**Decisiones de alcance:**
-- No existe página "ClientRecord" (hoja de vida de cliente); el cliente se gestiona en `Clients.tsx` mediante tarjetas colapsables. La foto de cliente se mostrará ahí (reemplazando el ícono genérico `Building2`) y en el formulario de edición — no se crea una página nueva para esto (fuera de alcance, evita scope creep).
-- La foto del empleado se agrega tanto en la vista on-screen (`EmployeeRecord.tsx`) como en el PDF de "Hoja de Vida del Empleado" (`generateEmployeeFullRecordPdf`), ya que ese documento es literalmente la hoja de vida impresa.
-- Un solo bucket de Storage compartido `profile-photos` (con subcarpetas `employees/` y `clients/`) en vez de dos buckets, siguiendo el patrón público ya usado (lectura pública, escritura solo autenticados, igual que `company-assets`).
+1. El contrato de empleado (`employee-contract-form-dialog.tsx`) tiene un campo de texto libre "Cargo" (`position_title`) que no se autocompleta desde el empleado.
+2. Se piden 4 campos nuevos en el contrato, autocargados desde la tabla maestra **Tarifas** (`wage_rate_parameters`, que ya tiene los códigos `smmlv`, `auxilio_transporte`, `bonificacion`, `auxilio_no_salarial` sembrados):
+   - **Salario mínimo legal vigente** (código `smmlv`) — solo lectura, se imprime en el PDF.
+   - **Valor auxilio de transporte** (código `auxilio_transporte`) — solo lectura, se imprime en el PDF.
+   - **Auxilio no salarial** (código `auxilio_no_salarial`) — autocargado pero **editable**, **no se imprime**.
+   - **Bonificación no salarial** (código `bonificacion`) — autocargado pero **editable**, **no se imprime**.
+   Los valores se guardan como snapshot en el contrato (igual patrón que `unit_rate` en `client_contract_services`), para no verse afectados si la tarifa maestra cambia después.
+3. **Contrato indefinido**: checkbox "Contrato a término indefinido" que al marcarse limpia/oculta la fecha fin.
+4. **Empleado**: el campo "Salario base" se renombra a **"Salario estimado"** en toda la interfaz (no se elimina la columna `base_salary` ni su lógica de autocompletado desde costeo del cargo — solo cambia la etiqueta visible, según lo pedido por el usuario).
+5. Se elimina de la interfaz del empleado la sección **"Parámetros salariales aplicables"** (la matriz de checkboxes). La tabla maestra `wage_rate_parameters` (Tarifas) permanece intacta. Se borran los datos ya guardados en `employee_wage_selections` (la tabla de selección por empleado), sin eliminar la tabla en sí.
 
 ## Backend (migración)
 ```sql
-alter table public.employees add column photo_url text;
-alter table public.clients add column photo_url text;
+alter table public.employee_contracts
+  add column job_position_id uuid references public.job_positions(id) on delete set null,
+  add column minimum_wage_value numeric,
+  add column transport_allowance_value numeric,
+  add column non_salary_allowance_value numeric,
+  add column non_salary_bonus_value numeric,
+  add column is_indefinite boolean not null default false;
 
-insert into storage.buckets (id, name, public) values ('profile-photos', 'profile-photos', true) on conflict (id) do nothing;
-create policy "profile_photos_read" on storage.objects for select using (bucket_id = 'profile-photos');
-create policy "profile_photos_insert" on storage.objects for insert with check (bucket_id = 'profile-photos' and auth.uid() is not null);
-create policy "profile_photos_update" on storage.objects for update using (bucket_id = 'profile-photos' and auth.uid() is not null);
+-- Limpieza pedida: se borran las selecciones de parámetros salariales ya
+-- guardadas por empleado. La tabla maestra wage_rate_parameters NO se toca.
+delete from public.employee_wage_selections;
 ```
-Se ejecuta con la herramienta de migración (regenera `src/integrations/supabase/types.ts` automáticamente, igual que en cambios previos).
+- `job_position_id`: guarda el cargo autocargado (además de mantener `position_title` como texto para no romper el PDF/impresión existente, que se sigue llenando automáticamente con el nombre del cargo).
+- Los 4 valores numéricos son snapshots al momento de crear/guardar el contrato (igual patrón que costeo de servicios).
 
 ## Frontend
 
-### 1. Nuevo componente compartido `src/components/shared/photo-upload-field.tsx`
-Extrae el patrón repetido (preview + botón "Tomar o subir foto" + quitar) a un componente controlado:
-- Props: `label`, `value: string | null` (URL actual), `onFileSelected: (file: File | null) => void`, tamaño de preview opcional.
-- Reutiliza exactamente el mismo markup/clases ya usadas en `sign-delivery-dialog.tsx` (`capture="environment"`, ícono `Camera`, botón `X` para quitar) para mantener consistencia visual.
+### `employee-contract-form-dialog.tsx`
+- Al abrir el diálogo, cargar `job_positions` (para resolver el nombre) y `wage_rate_parameters` activos (para los 4 autocargues).
+- **Cargo**: input deshabilitado (solo lectura) que siempre muestra el nombre del cargo actual del empleado (`employee.job_position_id` → nombre); se guarda tanto `job_position_id` como `position_title` (texto) en el payload.
+- Nuevos campos, visibles solo cuando `scope.requires_monthly_rate` (mismo condicional que ya usa "Salario mensual"):
+  - "Salario mínimo legal vigente (COP)" — input deshabilitado, autocargado desde `wage_rate_parameters` código `smmlv`.
+  - "Auxilio de transporte (COP)" — input deshabilitado, autocargado desde código `auxilio_transporte`.
+  - "Auxilio no salarial (COP)" — input editable, precargado desde código `auxilio_no_salarial`; si se edita, prevalece el valor manual al guardar.
+  - "Bonificación no salarial (COP)" — input editable, precargado desde código `bonificacion`.
+  - Al crear un contrato nuevo, los 4 campos se autocargan desde las tarifas activas; al editar uno existente, se muestran los valores ya guardados (snapshot), sin volver a sobreescribirlos automáticamente.
+- **Contrato indefinido**: checkbox "Contrato a término indefinido" junto al campo "Fecha fin"; al marcarlo, el campo fecha fin se deshabilita y se limpia (`end_date: null`, `is_indefinite: true`). Al desmarcarlo, vuelve a ser editable.
+- `onSubmit`: agrega `job_position_id`, `minimum_wage_value`, `transport_allowance_value`, `non_salary_allowance_value`, `non_salary_bonus_value`, `is_indefinite` al payload de insert/update.
 
-### 2. `employee-form-dialog.tsx`
-- Usa `PhotoUploadField`. Al guardar: si se seleccionó un archivo nuevo, se sube a `profile-photos/employees/{sanitize(document_id)}-{Date.now()}.{ext}` (mismo patrón de subida-antes-de-insertar usado en `activities-panel.tsx`), se obtiene la URL pública y se incluye `photo_url` en el payload de insert/update.
-- Muestra la foto actual (`employee.photo_url`) al editar.
+### `src/lib/pdf.ts` — `generateEmployeeContractPdf`
+- En la sección "Condiciones del contrato", agregar dos filas: "Salario mínimo legal vigente" y "Auxilio de transporte" (formateadas como moneda), inmediatamente después de "Salario mensual".
+- La vigencia ya usa `contract.end_date ?? "indefinido"`; se ajusta para mostrar "Indefinido" explícitamente cuando `contract.is_indefinite` sea `true` (en vez de depender solo de `end_date` nulo).
+- **No se imprime** `non_salary_allowance_value` ni `non_salary_bonus_value` (quedan fuera del PDF, solo visibles/editables en el formulario).
 
-### 3. `client-form-dialog.tsx`
-- Mismo componente `PhotoUploadField`, subiendo a `profile-photos/clients/{sanitize(name)}-{Date.now()}.{ext}`, `photo_url` incluido en el payload.
+### `employee-form-dialog.tsx`
+- Renombrar la etiqueta del campo `base_salary` de "Salario base (COP)" a **"Salario estimado (COP)"** (sin tocar la columna ni la lógica de autocompletado por costeo).
+- Eliminar por completo el bloque "Parámetros salariales aplicables" (estado `wageRates`, `wageSelections`, `toggleWageParameter`, `setWageQuantity`, `estimatedTotal`, el JSX de la matriz, la carga de `employee_wage_selections` en el `useEffect`, y el bloque de sincronización delete/insert en `onSubmit`).
+- Ajustar el texto de ayuda del total estimado, si aplica, ya que desaparece el bloque de parámetros (el campo de salario estimado queda solo, sin el resumen combinado).
 
-### 4. Visualización
-- **`EmployeeRecord.tsx`**: `Avatar` (shadcn, ya usado en `app-layout.tsx`) a la izquierda del nombre en el `CardHeader`, `AvatarImage` con `employee.photo_url`, `AvatarFallback` con iniciales (mismo patrón que el avatar del usuario actual en el layout).
-- **`Employees.tsx`** (listado): nueva columna angosta con `Avatar` antes de "Nombre".
-- **`Clients.tsx`** (listado): reemplazar el bloque de ícono `Building2` por `Avatar` con `client.photo_url`, fallback al ícono actual.
-- **`client-form-dialog.tsx`** / **`employee-form-dialog.tsx`**: preview inline ya cubierto por `PhotoUploadField`.
-
-### 5. PDF — `generateEmployeeFullRecordPdf` en `src/lib/pdf.ts`
-- Si `employee.photo_url` existe, cargar con `loadImageAsDataUrl` (ya existente) y dibujar una foto pequeña con borde junto a los datos del empleado, en la sección de datos generales (mismo patrón visual que la foto de asistentes en `generateMemoCommitmentPdf`).
-
-## Archivos a crear
-- `src/components/shared/photo-upload-field.tsx`
+### Otras referencias a renombrar (mismo texto visible, sin tocar nombres de columna/clave internos)
+- `src/lib/pdf.ts` (`generateEmployeeFullRecordPdf`): etiqueta "Salario base" → "Salario estimado" en la matriz de datos generales.
+- Cualquier otra etiqueta visible "Salario base" encontrada en `Employees.tsx` / `Reports.tsx` (solo el texto de la columna visible al usuario, no la clave interna `base_salary`/`salario_base`).
 
 ## Archivos a editar
-- Migración nueva (columnas `photo_url` + bucket `profile-photos`).
+- Migración nueva (columnas en `employee_contracts`, limpieza de `employee_wage_selections`).
+- `src/components/employees/employee-contract-form-dialog.tsx`
 - `src/components/employees/employee-form-dialog.tsx`
-- `src/components/clients/client-form-dialog.tsx`
-- `src/pages/EmployeeRecord.tsx`
-- `src/pages/Employees.tsx`
-- `src/pages/Clients.tsx`
-- `src/lib/pdf.ts` (`generateEmployeeFullRecordPdf`)
+- `src/lib/pdf.ts` (`generateEmployeeContractPdf`, `generateEmployeeFullRecordPdf`)
+- `src/pages/Employees.tsx` / `src/pages/Reports.tsx` (solo si tienen la etiqueta visible "Salario base")
 
 ## Fuera de alcance
-- No se crea una página "ClientRecord" nueva.
-- No se agrega la foto del cliente a ningún PDF (no existe un documento "hoja de vida" para clientes; los PDF de clientes son cotizaciones/contratos con logo de empresa, no de la persona/cliente).
+- No se elimina la columna `base_salary` de `employees` ni su uso en entrevistas/reportes/PDF (solo cambia la etiqueta visible a "Salario estimado", según lo pedido).
+- No se elimina la tabla `wage_rate_parameters` (Tarifas) ni su panel de gestión — sigue siendo la fuente de los autocargues.
+- No se elimina la tabla `employee_wage_selections`; solo se borran sus filas actuales y se retira la funcionalidad de la interfaz de empleado.
 
 ## Implementation checklist
-- [passed] Migración: `employees.photo_url`, `clients.photo_url`, bucket `profile-photos` con políticas de lectura pública / escritura autenticada.
-- [passed] `photo-upload-field.tsx`: componente compartido de captura/preview/quitar foto.
-- [passed] `employee-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
-- [passed] `client-form-dialog.tsx`: campo de foto, subida antes de guardar, `photo_url` en el payload.
-- [passed] `EmployeeRecord.tsx`: `Avatar` con foto/iniciales junto al nombre en el header.
-- [passed] `Employees.tsx`: columna de avatar en el listado.
-- [passed] `Clients.tsx`: avatar con foto reemplazando el ícono genérico en el listado.
-- [passed] `pdf.ts`: `generateEmployeeFullRecordPdf` dibuja la foto del empleado si existe.
+- [ ] Migración: `employee_contracts` gana `job_position_id`, `minimum_wage_value`, `transport_allowance_value`, `non_salary_allowance_value`, `non_salary_bonus_value`, `is_indefinite`; se borran las filas de `employee_wage_selections`.
+- [ ] `employee-contract-form-dialog.tsx`: cargo autocargado y de solo lectura desde `employee.job_position_id`; 4 campos salariales autocargados desde `wage_rate_parameters` (2 solo lectura, 2 editables); checkbox de contrato indefinido que limpia/deshabilita la fecha fin.
+- [ ] `generateEmployeeContractPdf`: imprime "Salario mínimo legal vigente" y "Auxilio de transporte"; muestra "Indefinido" cuando `is_indefinite`; nunca imprime los dos campos no salariales.
+- [ ] `employee-form-dialog.tsx`: etiqueta renombrada a "Salario estimado"; bloque completo de "Parámetros salariales aplicables" eliminado (estado, efectos y JSX).
+- [ ] Etiquetas visibles "Salario base" renombradas a "Salario estimado" en `generateEmployeeFullRecordPdf` y en cualquier columna visible de `Employees.tsx`/`Reports.tsx`.
 
 ## Verification checklist
-- [manual-required] Crear/editar un empleado subiendo una foto desde archivo → se guarda y aparece en `EmployeeRecord.tsx`, en el listado de `Employees.tsx` y en el PDF de hoja de vida.
-- [manual-required] En un dispositivo móvil, confirmar que el input abre la cámara directamente (atributo `capture`).
-- [manual-required] Crear/editar un cliente subiendo una foto → aparece en el listado de `Clients.tsx` y en el formulario de edición.
-- [manual-required] Un empleado/cliente sin foto sigue mostrando el fallback (iniciales o ícono) sin errores.
-- [manual-required] Quitar una foto ya cargada (botón X) y guardar → `photo_url` queda en null y se muestra el fallback.
-- [manual-required] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Crear un contrato nuevo para un empleado con cargo asignado → el campo Cargo muestra el cargo actual, deshabilitado, y coincide con la ficha del empleado.
+- [ ] Al crear el contrato, los 4 campos salariales se autocargan con los valores vigentes de Tarifas (`smmlv`, `auxilio_transporte`, `auxilio_no_salarial`, `bonificacion`).
+- [ ] Editar manualmente "Auxilio no salarial" y "Bonificación no salarial" antes de guardar → el valor editado persiste tras guardar y al reabrir el contrato.
+- [ ] Marcar "Contrato a término indefinido" → el campo fecha fin se deshabilita/limpia; al guardar, el PDF muestra "Indefinido".
+- [ ] Descargar el PDF del contrato → aparecen "Salario mínimo legal vigente" y "Auxilio de transporte"; NO aparecen "Auxilio no salarial" ni "Bonificación no salarial".
+- [ ] En el formulario de empleado, el campo se ve como "Salario estimado" y la sección "Parámetros salariales aplicables" ya no existe.
+- [ ] Un empleado que antes tenía parámetros salariales seleccionados ya no los tiene (datos borrados) sin errores al abrir su ficha.
+- [ ] Build/lint del proyecto sin errores tras los cambios.
