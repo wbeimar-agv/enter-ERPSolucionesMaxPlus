@@ -45,7 +45,6 @@ const MasterData = () => {
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
               <TabsTrigger value="tarifas">Tarifas</TabsTrigger>
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
-              <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
 
@@ -163,6 +162,7 @@ const MasterData = () => {
                   <TabsTrigger value="areas">Áreas</TabsTrigger>
                   <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
                   <TabsTrigger value="permisos">Permisos</TabsTrigger>
+                  <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
                 </TabsList>
                 <TabsContent value="lista-cargos" className="pt-4">
                   <JobPositionsPanel />
@@ -192,6 +192,14 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="permisos" className="pt-4">
                   <PermissionTypesPanel />
+                </TabsContent>
+                <TabsContent value="solicitudes-personal" className="pt-4">
+                  <MasterCatalogPanel
+                    table="personnel_request_types"
+                    title="Tipos de solicitud"
+                    description="Tipos de solicitud de personal disponibles al radicar una solicitud (ej. Reemplazo, Vacante nueva, Incremento de dotación)."
+                    hasCode={false}
+                  />
                 </TabsContent>
               </Tabs>
             </TabsContent>
@@ -297,15 +305,6 @@ const MasterData = () => {
                   <InterviewQuestionsPanel />
                 </TabsContent>
               </Tabs>
-            </TabsContent>
-
-            <TabsContent value="solicitudes-personal" className="pt-4">
-              <MasterCatalogPanel
-                table="personnel_request_types"
-                title="Tipos de solicitud"
-                description="Tipos de solicitud de personal disponibles al radicar una solicitud (ej. Reemplazo, Vacante nueva, Incremento de dotación)."
-                hasCode={false}
-              />
             </TabsContent>
 
             <TabsContent value="mi-empresa" className="pt-4">

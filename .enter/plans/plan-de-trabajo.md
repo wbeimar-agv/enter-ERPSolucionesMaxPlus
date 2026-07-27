@@ -37,16 +37,16 @@ En `MasterData.tsx`:
 - No se agregan nuevas acciones más allá de Ver/Editar, Imprimir e Eliminar (no se pidió "duplicar" ni otras).
 
 ## Implementation checklist
-- [ ] `pdf.ts`: nueva función `drawWeeklyScheduleGrid` que agrupa actividades por día de la semana y las dibuja en una tabla de 7 columnas vía `autoTable`.
-- [ ] `generateWorkPlanPdf`: reemplazar la tabla plana actual por `drawWeeklyScheduleGrid`, manteniendo el resto de secciones (datos del empleado, recomendaciones, pie de página) sin cambios.
-- [ ] `WorkPlans.tsx`: reemplazar el botón único por `DropdownMenu` con Ver/Editar (o Crear plan), Imprimir PDF (condicional a que exista plan con actividades) y Eliminar (condicional a rol `CAN_DELETE_RECORDS`), con `AlertDialog` de confirmación para eliminar.
-- [ ] `MasterData.tsx`: mover "Solicitudes de personal" como sub-pestaña dentro de "Empleados" (`cargos`), eliminando la pestaña raíz.
+- [passed] `pdf.ts`: nueva función `drawWeeklyScheduleGrid` que agrupa actividades por día de la semana y las dibuja en una tabla de 7 columnas vía `autoTable`.
+- [passed] `generateWorkPlanPdf`: reemplazar la tabla plana actual por `drawWeeklyScheduleGrid`, manteniendo el resto de secciones (datos del empleado, recomendaciones, pie de página) sin cambios.
+- [passed] `WorkPlans.tsx`: reemplazar el botón único por `DropdownMenu` con Ver/Editar (o Crear plan), Imprimir PDF (condicional a que exista plan con actividades) y Eliminar (condicional a rol `CAN_DELETE_RECORDS`), con `AlertDialog` de confirmación para eliminar.
+- [passed] `MasterData.tsx`: mover "Solicitudes de personal" como sub-pestaña dentro de "Empleados" (`cargos`), eliminando la pestaña raíz.
 
 ## Verification checklist
-- [ ] Descargar el PDF de un plan de trabajo con actividades en varios días → el documento muestra columnas por día de la semana con las actividades ubicadas correctamente, igual que la vista semanal en pantalla.
-- [ ] Un plan sin actividades en un día muestra "Sin actividades" en esa columna del PDF, sin errores.
-- [ ] En `WorkPlans.tsx`, el menú "..." de un empleado sin plan solo ofrece "Crear plan"; uno con plan ofrece Ver/Editar, Imprimir e Eliminar (este último solo visible para admin).
-- [ ] "Imprimir PDF" desde el menú genera el mismo documento calendarizado sin necesidad de abrir el editor.
-- [ ] "Eliminar" desde el menú borra el plan tras confirmar, y la fila vuelve a mostrar "Sin plan"/"Crear plan".
-- [ ] En Tablas maestras, "Solicitudes de personal" ya no aparece como pestaña raíz y sí aparece dentro de "Empleados", funcionando igual que antes (crear/editar/eliminar tipos de solicitud).
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Descargar el PDF de un plan de trabajo con actividades en varios días → el documento muestra columnas por día de la semana con las actividades ubicadas correctamente, igual que la vista semanal en pantalla.
+- [manual-required] Un plan sin actividades en un día muestra "Sin actividades" en esa columna del PDF, sin errores.
+- [manual-required] En `WorkPlans.tsx`, el menú "..." de un empleado sin plan solo ofrece "Crear plan"; uno con plan ofrece Ver/Editar, Imprimir e Eliminar (este último solo visible para admin).
+- [manual-required] "Imprimir PDF" desde el menú genera el mismo documento calendarizado sin necesidad de abrir el editor.
+- [manual-required] "Eliminar" desde el menú borra el plan tras confirmar, y la fila vuelve a mostrar "Sin plan"/"Crear plan".
+- [manual-required] En Tablas maestras, "Solicitudes de personal" ya no aparece como pestaña raíz y sí aparece dentro de "Empleados", funcionando igual que antes (crear/editar/eliminar tipos de solicitud).
+- [manual-required] Build/lint del proyecto sin errores tras los cambios.

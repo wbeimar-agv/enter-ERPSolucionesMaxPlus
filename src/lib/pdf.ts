@@ -2072,6 +2072,86 @@ export async function generateContractTerminationActPdf(
   saveDoc(doc, `acta-finalizacion-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
 
+/**
+ * Draws the weekly schedule as a 7-column grid (one column per day of the week),
+ * mirroring the on-screen WeeklyScheduleView: each activity is placed in the column
+ * of every day it is scheduled on, ordered by start time. Days without activities
+ * show "Sin actividades" in gray. autoTable handles pagination automatically.
+ */
+function drawWeeklyScheduleGrid(
+  doc: jsPDF,
+  startY: number,
+  colors: DocColors,
+  lines: {
+    activityName: string;
+    daysOfWeek: string[];
+    startTime: string | null;
+    endTime: string | null;
+  }[]
+): number {
+  // Group activities by day of week — same logic as WeeklyScheduleView.
+  const tasksByDay: Record<string, { name: string; start: string | null; end: string | null }[]> = {};
+  for (const day of DAYS_OF_WEEK) tasksByDay[day.value] = [];
+  for (const line of lines) {
+    for (const day of line.daysOfWeek) {
+      if (!tasksByDay[day]) continue;
+      tasksByDay[day].push({ name: line.activityName, start: line.startTime, end: line.endTime });
+    }
+  }
+  for (const day of DAYS_OF_WEEK) {
+    tasksByDay[day.value].sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
+  }
+
+  const formatRange = (start: string | null, end: string | null) => {
+    const s = start ? start.slice(0, 5) : null;
+    const e = end ? end.slice(0, 5) : null;
+    if (!s && !e) return null;
+    return `${s ?? "—"} - ${e ?? "—"}`;
+  };
+
+  const head = [DAYS_OF_WEEK.map((d) => d.label)];
+  const body: string[][] = [
+    DAYS_OF_WEEK.map((day) => {
+      const tasks = tasksByDay[day.value];
+      if (tasks.length === 0) return "Sin actividades";
+      return tasks
+        .map((t) => {
+          const range = formatRange(t.start, t.end);
+          return range ? `${t.name}\n${range}` : t.name;
+        })
+        .join("\n");
+    }),
+  ];
+
+  const colWidth = (doc.internal.pageSize.getWidth() - 28) / 7;
+
+  autoTable(doc, {
+    startY,
+    head,
+    body,
+    theme: "grid",
+    headStyles: { fillColor: colors.brand, textColor: 255, halign: "center", fontSize: 8 },
+    bodyStyles: { fontSize: 7, valign: "top", cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    columnStyles: {
+      0: { cellWidth: colWidth },
+      1: { cellWidth: colWidth },
+      2: { cellWidth: colWidth },
+      3: { cellWidth: colWidth },
+      4: { cellWidth: colWidth },
+      5: { cellWidth: colWidth },
+      6: { cellWidth: colWidth },
+    },
+    didParseCell: (data) => {
+      if (data.section === "body" && data.cell.raw === "Sin actividades") {
+        data.cell.styles.textColor = [150, 150, 150];
+        data.cell.styles.halign = "center";
+        data.cell.styles.fontStyle = "italic";
+      }
+    },
+  });
+  return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+}
+
 /** Generates the printable weekly work plan (schedule + recommendations) for a single employee. */
 export async function generateWorkPlanPdf(
   employee: Employee,
@@ -2109,21 +2189,7 @@ export async function generateWorkPlanPdf(
     doc.text("No hay actividades programadas.", 14, y);
     y += 10;
   } else {
-    autoTable(doc, {
-      startY: y,
-      head: [["Actividad", "Días", "Hora inicio", "Hora fin"]],
-      body: lines.map((l) => [
-        l.activityName,
-        l.daysOfWeek.length ? l.daysOfWeek.map(dayLabel).join(", ") : "—",
-        l.startTime ? l.startTime.slice(0, 5) : "—",
-        l.endTime ? l.endTime.slice(0, 5) : "—",
-      ]),
-      theme: "grid",
-      headStyles: { fillColor: colors.brand, textColor: 255 },
-      alternateRowStyles: { fillColor: colors.zebra },
-      styles: { fontSize: 8.5, lineColor: [225, 225, 225], lineWidth: 0.2 },
-    });
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
+    y = drawWeeklyScheduleGrid(doc, y, colors, lines) + 10;
   }
 
   if (recommendations) {

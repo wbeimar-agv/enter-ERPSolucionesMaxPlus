@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -14,12 +15,37 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { WorkPlanEditorDialog } from "@/components/employees/work-plan-editor-dialog";
-import { Loader2, Search, ClipboardList } from "lucide-react";
-import { CAN_MANAGE_WORK_PLANS, type Employee, type JobPosition, type WorkPlan } from "@/lib/types";
+import { generateWorkPlanPdf } from "@/lib/pdf";
+import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2 } from "lucide-react";
+import {
+  CAN_DELETE_RECORDS,
+  CAN_MANAGE_WORK_PLANS,
+  type Employee,
+  type JobPosition,
+  type WorkPlan,
+  type WorkPlanActivity,
+} from "@/lib/types";
 
 const WorkPlans = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [positions, setPositions] = useState<JobPosition[]>([]);
   const [workPlans, setWorkPlans] = useState<WorkPlan[]>([]);
@@ -27,8 +53,12 @@ const WorkPlans = () => {
   const [search, setSearch] = useState("");
   const [editorEmployee, setEditorEmployee] = useState<Employee | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [printingId, setPrintingId] = useState<string | null>(null);
+  const [deletePlan, setDeletePlan] = useState<WorkPlan | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_WORK_PLANS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
 
   const positionsMap = useMemo(() => new Map(positions.map((p) => [p.id, p.name])), [positions]);
   const workPlansByEmployee = useMemo(
@@ -61,6 +91,66 @@ const WorkPlans = () => {
   const openEditor = (employee: Employee) => {
     setEditorEmployee(employee);
     setEditorOpen(true);
+  };
+
+  const handlePrint = async (employee: Employee, plan: WorkPlan) => {
+    setPrintingId(employee.id);
+    try {
+      const { data: planActivities, error } = await supabase
+        .from("work_plan_activities")
+        .select("*")
+        .eq("work_plan_id", plan.id);
+      if (error) throw error;
+      const rows = (planActivities ?? []) as WorkPlanActivity[];
+
+      let nameById = new Map<string, string>();
+      if (rows.length > 0) {
+        const activityIds = Array.from(new Set(rows.map((r) => r.activity_id)));
+        const { data: activitiesData } = await supabase
+          .from("activities")
+          .select("id, name")
+          .in("id", activityIds);
+        nameById = new Map((activitiesData ?? []).map((a) => [a.id, a.name]));
+      }
+
+      const lines = rows.map((r) => ({
+        activityName: nameById.get(r.activity_id) ?? "Actividad",
+        daysOfWeek: r.days_of_week ?? [],
+        startTime: r.start_time ?? null,
+        endTime: r.end_time ?? null,
+      }));
+
+      const jobPositionName = employee.job_position_id
+        ? positionsMap.get(employee.job_position_id) ?? null
+        : null;
+      await generateWorkPlanPdf(
+        employee,
+        jobPositionName,
+        plan.recommendations ?? null,
+        lines,
+        companyProfile
+      );
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setPrintingId(null);
+    }
+  };
+
+  const handleDeletePlan = async () => {
+    if (!deletePlan) return;
+    setDeleting(true);
+    const { error } = await supabase.from("work_plans").delete().eq("id", deletePlan.id);
+    setDeleting(false);
+    if (error) {
+      toast.error("No se pudo eliminar el plan de trabajo", { description: error.message });
+      return;
+    }
+    toast.success("Plan de trabajo eliminado");
+    setDeletePlan(null);
+    load();
   };
 
   return (
@@ -97,7 +187,7 @@ const WorkPlans = () => {
                   <TableHead>Empleado</TableHead>
                   <TableHead>Cargo</TableHead>
                   <TableHead>Plan de trabajo</TableHead>
-                  {canManage && <TableHead className="w-32" />}
+                  {canManage && <TableHead className="w-10" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -116,10 +206,46 @@ const WorkPlans = () => {
                       </TableCell>
                       {canManage && (
                         <TableCell>
-                          <Button size="sm" variant="outline" onClick={() => openEditor(employee)}>
-                            <ClipboardList className="h-3.5 w-3.5" />
-                            {plan ? "Editar" : "Crear plan"}
-                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                disabled={printingId === employee.id}
+                              >
+                                {printingId === employee.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <MoreVertical className="h-4 w-4" />
+                                )}
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => openEditor(employee)}>
+                                {plan ? <Pencil className="h-4 w-4" /> : <ClipboardList className="h-4 w-4" />}
+                                {plan ? "Editar plan" : "Crear plan"}
+                              </DropdownMenuItem>
+                              {plan && (
+                                <DropdownMenuItem
+                                  disabled={printingId === employee.id}
+                                  onClick={() => handlePrint(employee, plan)}
+                                >
+                                  <Printer className="h-4 w-4" />
+                                  Imprimir PDF
+                                </DropdownMenuItem>
+                              )}
+                              {plan && canDelete && (
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onClick={() => setDeletePlan(plan)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  Eliminar plan
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </TableCell>
                       )}
                     </TableRow>
@@ -132,6 +258,24 @@ const WorkPlans = () => {
       </Card>
 
       <WorkPlanEditorDialog open={editorOpen} onOpenChange={setEditorOpen} employee={editorEmployee} onSaved={load} />
+
+      <AlertDialog open={!!deletePlan} onOpenChange={(open) => !open && setDeletePlan(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar plan de trabajo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará por completo el plan de trabajo. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeletePlan} disabled={deleting}>
+              {deleting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
