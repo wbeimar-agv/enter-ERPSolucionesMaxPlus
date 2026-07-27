@@ -73,20 +73,20 @@ alter table public.employees
 - No se imprime automáticamente esta información en ningún PDF salvo que el usuario inserte la variable manualmente en el texto de la plantilla (igual que el resto de variables ya existentes).
 
 ## Implementation checklist
-- [ ] Migración: tabla `bank_entities` (con RLS + auditoría), columnas `clients.legal_rep_name`/`legal_rep_document_id`, columnas `employees.bank_account_number`/`bank_account_type`/`bank_entity_id`.
-- [ ] `master-catalog-panel.tsx`: agregar `"bank_entities"` al union `CatalogTable`.
-- [ ] `MasterData.tsx`: nueva pestaña "Entidades bancarias" dentro de "Empleados" usando `MasterCatalogPanel`.
-- [ ] `client-form-dialog.tsx`: campos representante legal + documento, en schema/formulario/payload.
-- [ ] `employee-form-dialog.tsx`: carga de `bank_entities`, campos número de cuenta / tipo de cuenta / banco, en schema/formulario/payload.
-- [ ] `contract-templates-panel.tsx`: nuevas variables en `CLIENT_VARIABLES` y `EMPLOYEE_VARIABLES`.
-- [ ] `contract-form-dialog.tsx`: nuevas variables en `applyTemplate`.
-- [ ] `employee-contract-form-dialog.tsx`: carga de `bank_entities` + nuevas variables en `applyTemplate`.
+- [passed] Migración: tabla `bank_entities` (con RLS + auditoría), columnas `clients.legal_rep_name`/`legal_rep_document_id`, columnas `employees.bank_account_number`/`bank_account_type`/`bank_entity_id`.
+- [passed] `master-catalog-panel.tsx`: agregar `"bank_entities"` al union `CatalogTable`.
+- [passed] `MasterData.tsx`: nueva pestaña "Entidades bancarias" dentro de "Empleados" usando `MasterCatalogPanel`.
+- [passed] `client-form-dialog.tsx`: campos representante legal + documento, en schema/formulario/payload.
+- [passed] `employee-form-dialog.tsx`: carga de `bank_entities`, campos número de cuenta / tipo de cuenta / banco, en schema/formulario/payload.
+- [passed] `contract-templates-panel.tsx`: nuevas variables en `CLIENT_VARIABLES` y `EMPLOYEE_VARIABLES`.
+- [passed] `contract-form-dialog.tsx`: nuevas variables en `applyTemplate`.
+- [passed] `employee-contract-form-dialog.tsx`: carga de `bank_entities` + nuevas variables en `applyTemplate`.
 
 ## Verification checklist
-- [ ] Crear/editar un cliente con representante legal y documento → se guardan y se recuperan correctamente al reabrir el formulario.
-- [ ] En Tablas maestras → Empleados → Entidades bancarias, se pueden crear/editar/eliminar bancos (ej. Bancolombia, Davivienda).
-- [ ] Crear/editar un empleado seleccionando tipo de cuenta y banco → se guardan y se recuperan correctamente.
-- [ ] Al redactar una plantilla de contrato de cliente, las nuevas variables de representante legal aparecen en la lista y se insertan en el texto.
-- [ ] Al redactar una plantilla de contrato de empleado, las nuevas variables de cuenta/banco aparecen en la lista y se insertan en el texto.
-- [ ] Al aplicar una plantilla con estas variables desde el diálogo de contrato (cliente y empleado), se reemplazan correctamente con los datos reales del registro.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Crear/editar un cliente con representante legal y documento → se guardan y se recuperan correctamente al reabrir el formulario.
+- [manual-required] En Tablas maestras → Empleados → Entidades bancarias, se pueden crear/editar/eliminar bancos (ej. Bancolombia, Davivienda).
+- [manual-required] Crear/editar un empleado seleccionando tipo de cuenta y banco → se guardan y se recuperan correctamente.
+- [manual-required] Al redactar una plantilla de contrato de cliente, las nuevas variables de representante legal aparecen en la lista y se insertan en el texto.
+- [manual-required] Al redactar una plantilla de contrato de empleado, las nuevas variables de cuenta/banco aparecen en la lista y se insertan en el texto.
+- [manual-required] Al aplicar una plantilla con estas variables desde el diálogo de contrato (cliente y empleado), se reemplazan correctamente con los datos reales del registro.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

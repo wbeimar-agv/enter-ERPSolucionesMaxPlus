@@ -40,6 +40,8 @@ const schema = z.object({
   contact_phone: z.string().optional(),
   contact_mobile: z.string().optional(),
   contact_email: z.string().email("Correo inválido").optional().or(z.literal("")),
+  legal_rep_name: z.string().optional(),
+  legal_rep_document_id: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
 });
 
@@ -101,6 +103,8 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       contact_phone: client?.contact_phone ?? "",
       contact_mobile: client?.contact_mobile ?? "",
       contact_email: client?.contact_email ?? "",
+      legal_rep_name: client?.legal_rep_name ?? "",
+      legal_rep_document_id: client?.legal_rep_document_id ?? "",
       status: client?.status ?? "activo",
     },
   });
@@ -170,6 +174,8 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       contact_phone: values.contact_phone || null,
       contact_mobile: values.contact_mobile || null,
       contact_email: values.contact_email || null,
+      legal_rep_name: values.legal_rep_name || null,
+      legal_rep_document_id: values.legal_rep_document_id || null,
       status: values.status,
       photo_url: photoUrl,
     };
@@ -352,6 +358,14 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
               {form.formState.errors.contact_email && (
                 <p className="text-xs text-destructive">{form.formState.errors.contact_email.message}</p>
               )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="legal_rep_name">Representante legal</Label>
+              <Input id="legal_rep_name" {...form.register("legal_rep_name")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="legal_rep_document_id">N.º identificación del representante legal</Label>
+              <Input id="legal_rep_document_id" {...form.register("legal_rep_document_id")} />
             </div>
           </div>
           <DialogFooter>

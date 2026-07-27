@@ -163,6 +163,7 @@ const MasterData = () => {
                   <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
                   <TabsTrigger value="permisos">Permisos</TabsTrigger>
                   <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
+                  <TabsTrigger value="entidades-bancarias">Entidades bancarias</TabsTrigger>
                 </TabsList>
                 <TabsContent value="lista-cargos" className="pt-4">
                   <JobPositionsPanel />
@@ -198,6 +199,14 @@ const MasterData = () => {
                     table="personnel_request_types"
                     title="Tipos de solicitud"
                     description="Tipos de solicitud de personal disponibles al radicar una solicitud (ej. Reemplazo, Vacante nueva, Incremento de dotación)."
+                    hasCode={false}
+                  />
+                </TabsContent>
+                <TabsContent value="entidades-bancarias" className="pt-4">
+                  <MasterCatalogPanel
+                    table="bank_entities"
+                    title="Entidades bancarias"
+                    description="Bancos disponibles para asignar como banco de pago a los empleados."
                     hasCode={false}
                   />
                 </TabsContent>

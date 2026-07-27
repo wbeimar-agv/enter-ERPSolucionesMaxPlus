@@ -302,6 +302,8 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       "{{cliente_nombre}}": client?.name ?? "",
       "{{cliente_nit}}": client?.nit ?? "",
       "{{cliente_direccion}}": client?.address ?? "",
+      "{{cliente_representante_legal}}": client?.legal_rep_name ?? "",
+      "{{cliente_representante_legal_documento}}": client?.legal_rep_document_id ?? "",
       "{{empresa_nombre}}": companyProfile?.legal_name ?? "",
       "{{empresa_nit}}": companyProfile?.nit ?? "",
       "{{empresa_direccion}}": companyProfile?.address ?? "",

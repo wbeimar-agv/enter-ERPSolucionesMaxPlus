@@ -1,0 +1,58 @@
+-- ============================================================
+-- Entidades bancarias (tabla maestra) + representante legal de clientes + datos de pago de empleados
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- 1. Entidades bancarias (tabla maestra simple, igual patrón que personnel_request_types)
+-- ------------------------------------------------------------
+create table public.bank_entities (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  constraint bank_entities_company_id_name_key unique (company_id, name)
+);
+
+create trigger trg_set_company_id before insert or update on public.bank_entities for each row execute function public.set_company_id();
+
+alter table public.bank_entities enable row level security;
+
+create policy "bank_entities_select" on public.bank_entities for select using (
+  company_id = public.get_current_company_id(auth.uid())
+);
+create policy "bank_entities_insert" on public.bank_entities for insert with check (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "bank_entities_update" on public.bank_entities for update using (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  company_id = public.get_current_company_id(auth.uid())
+  and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "bank_entities_delete_admin" on public.bank_entities for delete using (
+  company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(),'admin')
+);
+
+-- ------------------------------------------------------------
+-- 2. Clientes: representante legal + número de identificación
+-- ------------------------------------------------------------
+alter table public.clients
+  add column if not exists legal_rep_name text,
+  add column if not exists legal_rep_document_id text;
+
+-- ------------------------------------------------------------
+-- 3. Empleados: datos de pago (cuenta bancaria)
+-- ------------------------------------------------------------
+alter table public.employees
+  add column if not exists bank_account_number text,
+  add column if not exists bank_account_type text check (bank_account_type in ('ahorros','corriente')),
+  add column if not exists bank_entity_id uuid references public.bank_entities(id) on delete set null;
+
+-- ------------------------------------------------------------
+-- 4. Auditoría (bank_entities; clients/employees ya la tienen)
+-- ------------------------------------------------------------
+drop trigger if exists trg_audit_log on public.bank_entities;
+create trigger trg_audit_log after insert or update or delete on public.bank_entities for each row execute function public.log_audit_event();

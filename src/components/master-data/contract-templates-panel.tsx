@@ -53,6 +53,8 @@ const CLIENT_VARIABLES = [
   "{{cliente_nombre}}",
   "{{cliente_nit}}",
   "{{cliente_direccion}}",
+  "{{cliente_representante_legal}}",
+  "{{cliente_representante_legal_documento}}",
   "{{empresa_nombre}}",
   "{{empresa_nit}}",
   "{{empresa_direccion}}",
@@ -76,6 +78,9 @@ const EMPLOYEE_VARIABLES = [
   "{{salario_mensual}}",
   "{{horario}}",
   "{{periodo_prueba}}",
+  "{{empleado_numero_cuenta}}",
+  "{{empleado_tipo_cuenta}}",
+  "{{empleado_banco}}",
 ];
 
 const CLIENT_PLACEHOLDER = [

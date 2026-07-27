@@ -58,6 +58,7 @@ export type EmployeeWageSelection = Tables<"employee_wage_selections">;
 
 export type CompanyProfile = Tables<"company_profile">;
 export type CompanyBankAccount = Tables<"company_bank_accounts">;
+export type BankEntity = Tables<"bank_entities">;
 
 export type InterviewType = Tables<"interview_types">;
 export type InterviewTypeAppliesTo = InterviewType["applies_to"];
@@ -279,6 +280,7 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   work_plans: { module: "Personal", label: "Planes de trabajo" },
   personnel_request_types: { module: "Tablas maestras", label: "Tipos de solicitud de personal" },
   personnel_requests: { module: "Personal", label: "Solicitudes de personal" },
+  bank_entities: { module: "Tablas maestras", label: "Entidades bancarias" },
   profiles: { module: "Usuarios", label: "Usuarios" },
 };
 

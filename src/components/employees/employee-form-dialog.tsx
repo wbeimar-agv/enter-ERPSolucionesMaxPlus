@@ -29,6 +29,7 @@ import { sanitizeStorageKey } from "@/lib/storage";
 import {
   type Area,
   type ArlProvider,
+  type BankEntity,
   type Employee,
   type EpsProvider,
   type Interview,
@@ -53,6 +54,9 @@ const schema = z.object({
   severance_fund_id: z.string().optional(),
   wellness_fund_id: z.string().optional(),
   base_salary: z.string().optional(),
+  bank_account_number: z.string().optional(),
+  bank_account_type: z.enum(["ahorros", "corriente"]).optional().or(z.literal("")),
+  bank_entity_id: z.string().optional(),
   notes: z.string().optional(),
 });
 
@@ -81,6 +85,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   const [jobPositionOptions, setJobPositionOptions] = useState<JobPosition[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [serviceCosting, setServiceCosting] = useState<ServiceCosting[]>([]);
+  const [bankEntities, setBankEntities] = useState<BankEntity[]>([]);
   const areasMap = new Map(areas.map((a) => [a.id, a.name]));
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -93,7 +98,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     setPhotoRemoved(false);
     setPhotoFieldKey((k) => k + 1);
     const load = async () => {
-      const [eps, pension, arl, severance, wellness, jobPositions, costing, areasRes] = await Promise.all([
+      const [eps, pension, arl, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
@@ -102,6 +107,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
         supabase.from("service_costing").select("*").eq("status", "activo"),
         supabase.from("areas").select("*").eq("status", "activo").order("name"),
+        supabase.from("bank_entities").select("*").eq("status", "activo").order("name"),
       ]);
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
@@ -111,6 +117,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       setJobPositionOptions(jobPositions.data ?? []);
       setServiceCosting(costing.data ?? []);
       setAreas(areasRes.data ?? []);
+      setBankEntities(bankEntitiesRes.data ?? []);
     };
     load();
   }, [open, employee?.id]);
@@ -136,6 +143,9 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
           : prefillFromInterview?.salary_expectation != null
             ? String(prefillFromInterview.salary_expectation)
             : "",
+      bank_account_number: employee?.bank_account_number ?? "",
+      bank_account_type: (employee?.bank_account_type ?? "") as "ahorros" | "corriente" | "",
+      bank_entity_id: employee?.bank_entity_id ?? "",
       notes: employee?.notes ?? "",
     },
   });
@@ -198,6 +208,9 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       severance_fund_id: values.severance_fund_id || null,
       wellness_fund_id: values.wellness_fund_id || null,
       base_salary: values.base_salary ? Number(values.base_salary) : null,
+      bank_account_number: values.bank_account_number || null,
+      bank_account_type: values.bank_account_type || null,
+      bank_entity_id: values.bank_entity_id || null,
       notes: values.notes || null,
       photo_url: photoUrl,
     };
@@ -420,6 +433,58 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+
+          <div className="space-y-4 rounded-lg border border-border p-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Datos de pago</p>
+              <p className="text-xs text-muted-foreground">
+                Cuenta bancaria para consignar el pago de nómina del empleado.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="bank_account_number">Número de cuenta</Label>
+                <Input id="bank_account_number" {...form.register("bank_account_number")} />
+              </div>
+              <div className="space-y-2">
+                <Label>Tipo de cuenta</Label>
+                <Select
+                  value={form.watch("bank_account_type") || NONE}
+                  onValueChange={(v) =>
+                    form.setValue("bank_account_type", (v === NONE ? "" : v) as "ahorros" | "corriente" | "")
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecciona el tipo de cuenta" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    <SelectItem value="ahorros">Ahorros</SelectItem>
+                    <SelectItem value="corriente">Corriente</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Banco</Label>
+                <Select
+                  value={form.watch("bank_entity_id") || NONE}
+                  onValueChange={(v) => form.setValue("bank_entity_id", v === NONE ? "" : v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecciona el banco" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {bankEntities.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
 

@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
 import { Loader2, PenLine, CheckCircle2, FileText } from "lucide-react";
-import { DAYS_OF_WEEK, type ContractTemplate, type ContractType, type Employee, type EmployeeContract, type JobPosition, type WageRateParameter } from "@/lib/types";
+import { DAYS_OF_WEEK, type BankEntity, type ContractTemplate, type ContractType, type Employee, type EmployeeContract, type JobPosition, type WageRateParameter } from "@/lib/types";
 
 const schema = z.object({
   contract_type_id: z.string().min(1, "Selecciona el tipo de contrato"),
@@ -76,6 +76,7 @@ export function EmployeeContractFormDialog({
   const [templates, setTemplates] = useState<ContractTemplate[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [wageRates, setWageRates] = useState<WageRateParameter[]>([]);
+  const [bankEntities, setBankEntities] = useState<BankEntity[]>([]);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [currentContract, setCurrentContract] = useState<EmployeeContract | null | undefined>(contract);
   const isEdit = !!contract;
@@ -138,6 +139,12 @@ export function EmployeeContractFormDialog({
       .select("*")
       .eq("status", "activo")
       .then(({ data }) => setWageRates(data ?? []));
+    supabase
+      .from("bank_entities")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setBankEntities(data ?? []));
   }, [open]);
 
   const selectedTypeId = form.watch("contract_type_id");
@@ -188,6 +195,14 @@ export function EmployeeContractFormDialog({
     const replacements: Record<string, string> = {
       "{{empleado_nombre}}": employee?.full_name ?? "",
       "{{empleado_documento}}": employee?.document_id ?? "",
+      "{{empleado_numero_cuenta}}": employee?.bank_account_number ?? "",
+      "{{empleado_tipo_cuenta}}":
+        employee?.bank_account_type === "ahorros"
+          ? "Ahorros"
+          : employee?.bank_account_type === "corriente"
+            ? "Corriente"
+            : "",
+      "{{empleado_banco}}": bankEntities.find((b) => b.id === employee?.bank_entity_id)?.name ?? "",
       "{{empresa_nombre}}": companyProfile?.legal_name ?? "",
       "{{empresa_nit}}": companyProfile?.nit ?? "",
       "{{empresa_direccion}}": companyProfile?.address ?? "",

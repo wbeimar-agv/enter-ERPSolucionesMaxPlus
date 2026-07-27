@@ -3718,6 +3718,37 @@ export type Database = {
           },
         ]
       }
+      bank_entities: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_entities_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cities: {
         Row: {
           company_id: string
@@ -4173,6 +4204,8 @@ export type Database = {
           created_at: string
           department_id: string | null
           id: string
+          legal_rep_document_id: string | null
+          legal_rep_name: string | null
           location_url: string | null
           name: string
           neighborhood_id: string | null
@@ -4194,6 +4227,8 @@ export type Database = {
           created_at?: string
           department_id?: string | null
           id?: string
+          legal_rep_document_id?: string | null
+          legal_rep_name?: string | null
           location_url?: string | null
           name: string
           neighborhood_id?: string | null
@@ -4215,6 +4250,8 @@ export type Database = {
           created_at?: string
           department_id?: string | null
           id?: string
+          legal_rep_document_id?: string | null
+          legal_rep_name?: string | null
           location_url?: string | null
           name?: string
           neighborhood_id?: string | null
@@ -4331,6 +4368,7 @@ export type Database = {
           header_color: string | null
           hr_phone: string | null
           id: string
+          lawyer_photo_url: string | null
           legal_name: string | null
           legal_rep_name: string | null
           legal_rep_signature_url: string | null
@@ -4352,6 +4390,7 @@ export type Database = {
           header_color?: string | null
           hr_phone?: string | null
           id?: string
+          lawyer_photo_url?: string | null
           legal_name?: string | null
           legal_rep_name?: string | null
           legal_rep_signature_url?: string | null
@@ -4373,6 +4412,7 @@ export type Database = {
           header_color?: string | null
           hr_phone?: string | null
           id?: string
+          lawyer_photo_url?: string | null
           legal_name?: string | null
           legal_rep_name?: string | null
           legal_rep_signature_url?: string | null
@@ -4813,6 +4853,9 @@ export type Database = {
         Row: {
           area_id: string | null
           arl_id: string | null
+          bank_account_number: string | null
+          bank_account_type: string | null
+          bank_entity_id: string | null
           base_salary: number | null
           company_id: string
           created_at: string
@@ -4835,6 +4878,9 @@ export type Database = {
         Insert: {
           area_id?: string | null
           arl_id?: string | null
+          bank_account_number?: string | null
+          bank_account_type?: string | null
+          bank_entity_id?: string | null
           base_salary?: number | null
           company_id?: string
           created_at?: string
@@ -4857,6 +4903,9 @@ export type Database = {
         Update: {
           area_id?: string | null
           arl_id?: string | null
+          bank_account_number?: string | null
+          bank_account_type?: string | null
+          bank_entity_id?: string | null
           base_salary?: number | null
           company_id?: string
           created_at?: string
@@ -4887,6 +4936,12 @@ export type Database = {
             foreignKeyName: "employees_arl_id_fkey"
             columns: ["arl_id"]
             referencedRelation: "arl_providers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_bank_entity_id_fkey"
+            columns: ["bank_entity_id"]
+            referencedRelation: "bank_entities"
             referencedColumns: ["id"]
           },
           {
@@ -5502,6 +5557,7 @@ export type Database = {
       job_positions: {
         Row: {
           area_id: string | null
+          can_request_personnel: boolean
           company_id: string
           created_at: string
           id: string
@@ -5511,6 +5567,7 @@ export type Database = {
         }
         Insert: {
           area_id?: string | null
+          can_request_personnel?: boolean
           company_id?: string
           created_at?: string
           id?: string
@@ -5520,6 +5577,7 @@ export type Database = {
         }
         Update: {
           area_id?: string | null
+          can_request_personnel?: boolean
           company_id?: string
           created_at?: string
           id?: string
@@ -6065,6 +6123,216 @@ export type Database = {
             foreignKeyName: "permission_types_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      personnel_request_schedules: {
+        Row: {
+          activity_id: string
+          created_at: string
+          days_of_week: string[]
+          end_time: string | null
+          id: string
+          personnel_request_id: string
+          start_time: string | null
+        }
+        Insert: {
+          activity_id: string
+          created_at?: string
+          days_of_week?: string[]
+          end_time?: string | null
+          id?: string
+          personnel_request_id: string
+          start_time?: string | null
+        }
+        Update: {
+          activity_id?: string
+          created_at?: string
+          days_of_week?: string[]
+          end_time?: string | null
+          id?: string
+          personnel_request_id?: string
+          start_time?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personnel_request_schedules_activity_id_fkey"
+            columns: ["activity_id"]
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_request_schedules_personnel_request_id_fkey"
+            columns: ["personnel_request_id"]
+            referencedRelation: "personnel_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      personnel_request_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personnel_request_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      personnel_requests: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          client_id: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          justification: string | null
+          quantity: number
+          rejected_by: string | null
+          rejected_stage: string | null
+          rejection_reason: string | null
+          request_date: string
+          request_type_id: string
+          requested_job_position_id: string
+          requesting_area_id: string
+          requesting_job_position_id: string
+          rrhh_notes: string | null
+          rrhh_validated_at: string | null
+          rrhh_validated_by: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          client_id: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          justification?: string | null
+          quantity: number
+          rejected_by?: string | null
+          rejected_stage?: string | null
+          rejection_reason?: string | null
+          request_date?: string
+          request_type_id: string
+          requested_job_position_id: string
+          requesting_area_id: string
+          requesting_job_position_id: string
+          rrhh_notes?: string | null
+          rrhh_validated_at?: string | null
+          rrhh_validated_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          justification?: string | null
+          quantity?: number
+          rejected_by?: string | null
+          rejected_stage?: string | null
+          rejection_reason?: string | null
+          request_date?: string
+          request_type_id?: string
+          requested_job_position_id?: string
+          requesting_area_id?: string
+          requesting_job_position_id?: string
+          rrhh_notes?: string | null
+          rrhh_validated_at?: string | null
+          rrhh_validated_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personnel_requests_approved_by_fkey"
+            columns: ["approved_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_rejected_by_fkey"
+            columns: ["rejected_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_request_type_id_fkey"
+            columns: ["request_type_id"]
+            referencedRelation: "personnel_request_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_requested_job_position_id_fkey"
+            columns: ["requested_job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_requesting_area_id_fkey"
+            columns: ["requesting_area_id"]
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_requesting_job_position_id_fkey"
+            columns: ["requesting_job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personnel_requests_rrhh_validated_by_fkey"
+            columns: ["rrhh_validated_by"]
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -6843,138 +7111,6 @@ export type Database = {
   realtime: {
     Tables: {
       messages: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_20: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_21: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_22: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_23: {
         Row: {
           event: string | null
           extension: string
