@@ -64,20 +64,20 @@ Sin cambios: Seguridad social, Ubicación, Contratos, Inventario, Tarifas, Entre
 - No se toca la paginación de otros documentos PDF ya correctos (ej. `drawNumberedCommitments`, reportes por lote), solo los dos puntos señalados del contrato.
 
 ## Implementation checklist
-- [ ] `pdf.ts`: nuevo helper `drawWrappedText` que pagina línea por línea usando `ensureSpace`.
-- [ ] `buildContractPdf`: reemplazar el renderizado de `billing_terms` y `custom_clause_text` por `drawWrappedText`, con `ensureSpace` antes del título de sección.
-- [ ] `generateEmployeeContractPdf`: mismo reemplazo para `billing_terms` y `custom_clause_text`.
-- [ ] `MasterData.tsx`: renombrar label de la pestaña principal "Cargos" a "Empleados".
-- [ ] `MasterData.tsx`: mover "Plan de trabajo" (con sus sub-pestañas Actividades/Cronograma) como sub-pestaña dentro de "Empleados", junto a "Áreas".
-- [ ] `MasterData.tsx`: mover "Permisos" como sub-pestaña dentro de "Empleados".
-- [ ] `MasterData.tsx`: convertir "Clientes" en pestañas con "Categoría de empresa" y "Fidelización" (movida) como sub-pestañas.
-- [ ] `MasterData.tsx`: eliminar las pestañas principales ahora vacías (`plan-trabajo`, `permisos`, `fidelizacion` a nivel raíz).
+- [passed] `pdf.ts`: nuevo helper `drawWrappedText` que pagina línea por línea usando `ensureSpace`.
+- [passed] `buildContractPdf`: reemplazar el renderizado de `billing_terms` y `custom_clause_text` por `drawWrappedText`, con `ensureSpace` antes del título de sección.
+- [passed] `generateEmployeeContractPdf`: mismo reemplazo para `billing_terms` y `custom_clause_text`.
+- [passed] `MasterData.tsx`: renombrar label de la pestaña principal "Cargos" a "Empleados".
+- [passed] `MasterData.tsx`: mover "Plan de trabajo" (con sus sub-pestañas Actividades/Cronograma) como sub-pestaña dentro de "Empleados", junto a "Áreas".
+- [passed] `MasterData.tsx`: mover "Permisos" como sub-pestaña dentro de "Empleados".
+- [passed] `MasterData.tsx`: convertir "Clientes" en pestañas con "Categoría de empresa" y "Fidelización" (movida) como sub-pestañas.
+- [passed] `MasterData.tsx`: eliminar las pestañas principales ahora vacías (`plan-trabajo`, `permisos`, `fidelizacion` a nivel raíz).
 
 ## Verification checklist
-- [ ] Generar el PDF de un contrato de cliente con una plantilla aplicada de texto largo (varios párrafos) → el texto de "Cláusulas particulares" se ve completo, fluye a páginas adicionales según se necesite, y cada página tiene su pie de página correcto (fecha + "Página X de Y").
-- [ ] Repetir la misma prueba para el PDF de contrato de empleado.
-- [ ] Un contrato con cláusula corta (cabe en una sola página) sigue viéndose igual que antes, sin páginas en blanco de más.
-- [ ] En Tablas maestras, la pestaña principal ahora dice "Empleados" y contiene: Cargos, Áreas, Plan de trabajo (con Actividades/Cronograma) y Permisos, todos funcionando igual que antes.
-- [ ] La pestaña "Clientes" contiene "Categoría de empresa" y "Fidelización", ambas funcionando igual que antes.
-- [ ] Ya no existen pestañas principales sueltas "Plan de trabajo", "Permisos" ni "Fidelización" en el nivel superior.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Generar el PDF de un contrato de cliente con una plantilla aplicada de texto largo (varios párrafos) → el texto de "Cláusulas particulares" se ve completo, fluye a páginas adicionales según se necesite, y cada página tiene su pie de página correcto (fecha + "Página X de Y").
+- [manual-required] Repetir la misma prueba para el PDF de contrato de empleado.
+- [manual-required] Un contrato con cláusula corta (cabe en una sola página) sigue viéndose igual que antes, sin páginas en blanco de más.
+- [manual-required] En Tablas maestras, la pestaña principal ahora dice "Empleados" y contiene: Cargos, Áreas, Plan de trabajo (con Actividades/Cronograma) y Permisos, todos funcionando igual que antes.
+- [manual-required] La pestaña "Clientes" contiene "Categoría de empresa" y "Fidelización", ambas funcionando igual que antes.
+- [manual-required] Ya no existen pestañas principales sueltas "Plan de trabajo", "Permisos" ni "Fidelización" en el nivel superior.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

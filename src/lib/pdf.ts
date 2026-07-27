@@ -382,6 +382,25 @@ function ensureSpace(doc: jsPDF, y: number, needed = 50) {
   return y;
 }
 
+function drawWrappedText(
+  doc: jsPDF,
+  y: number,
+  text: string,
+  colors: DocColors,
+  maxWidth = 180,
+  lineHeight = 4.5
+) {
+  doc.setFontSize(9);
+  doc.setTextColor(20, 20, 20);
+  const lines = doc.splitTextToSize(text, maxWidth);
+  for (const line of lines) {
+    y = ensureSpace(doc, y, lineHeight + 2);
+    doc.text(line, 14, y);
+    y += lineHeight;
+  }
+  return y;
+}
+
 export async function buildContractPdf(
   contract: ClientContract,
   client: Client,
@@ -484,19 +503,17 @@ export async function buildContractPdf(
   }
 
   if (contract.billing_terms) {
+    y = ensureSpace(doc, y, 15);
     y = addSectionTitle(doc, "Condiciones de facturación", y, colors);
-    doc.setFontSize(9);
-    const lines = doc.splitTextToSize(contract.billing_terms, 180);
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 8;
+    y = drawWrappedText(doc, y, contract.billing_terms, colors);
+    y += 8;
   }
 
   if (contract.custom_clause_text) {
+    y = ensureSpace(doc, y, 15);
     y = addSectionTitle(doc, "Cláusulas particulares", y, colors);
-    doc.setFontSize(9);
-    const lines = doc.splitTextToSize(contract.custom_clause_text, 180);
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 10;
+    y = drawWrappedText(doc, y, contract.custom_clause_text, colors);
+    y += 10;
   }
 
   y = drawPaymentInfoSection(doc, y, colors, company, bankAccounts ?? []);
@@ -602,19 +619,17 @@ export async function generateEmployeeContractPdf(
 
   y += 8;
   if (contract.billing_terms) {
+    y = ensureSpace(doc, y, 15);
     y = addSectionTitle(doc, "Condiciones", y, colors);
-    doc.setFontSize(9);
-    const lines = doc.splitTextToSize(contract.billing_terms, 180);
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 8;
+    y = drawWrappedText(doc, y, contract.billing_terms, colors);
+    y += 8;
   }
 
   if (contract.custom_clause_text) {
+    y = ensureSpace(doc, y, 15);
     y = addSectionTitle(doc, "Cláusulas particulares", y, colors);
-    doc.setFontSize(9);
-    const lines = doc.splitTextToSize(contract.custom_clause_text, 180);
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 10;
+    y = drawWrappedText(doc, y, contract.custom_clause_text, colors);
+    y += 10;
   }
 
   if (contract.company_rep_signature_data || contract.counterpart_signature_data) {

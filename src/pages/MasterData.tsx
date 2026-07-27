@@ -42,14 +42,11 @@ const MasterData = () => {
               <TabsTrigger value="seguridad-social">Seguridad social</TabsTrigger>
               <TabsTrigger value="ubicacion">Ubicación</TabsTrigger>
               <TabsTrigger value="clientes">Clientes</TabsTrigger>
-              <TabsTrigger value="cargos">Cargos</TabsTrigger>
+              <TabsTrigger value="cargos">Empleados</TabsTrigger>
               <TabsTrigger value="contratos">Contratos</TabsTrigger>
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
               <TabsTrigger value="tarifas">Tarifas</TabsTrigger>
-              <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
-              <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
-              <TabsTrigger value="permisos">Permisos</TabsTrigger>
               <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
               <TabsTrigger value="perfiles-acceso">Perfiles</TabsTrigger>
               <TabsTrigger value="roles">Roles</TabsTrigger>
@@ -143,13 +140,24 @@ const MasterData = () => {
             </TabsContent>
 
             <TabsContent value="clientes" className="pt-4">
-              <MasterCatalogPanel
-                table="client_business_types"
-                title="Categoría / tipo de empresa"
-                description="Clasificación del cliente según su tipo de empresa, seleccionable al crear un cliente."
-                hasCode={false}
-                allowedRoles={CAN_MANAGE_CLIENTS}
-              />
+              <Tabs defaultValue="categoria-empresa">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="categoria-empresa">Categoría de empresa</TabsTrigger>
+                  <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
+                </TabsList>
+                <TabsContent value="categoria-empresa" className="pt-4">
+                  <MasterCatalogPanel
+                    table="client_business_types"
+                    title="Categoría / tipo de empresa"
+                    description="Clasificación del cliente según su tipo de empresa, seleccionable al crear un cliente."
+                    hasCode={false}
+                    allowedRoles={CAN_MANAGE_CLIENTS}
+                  />
+                </TabsContent>
+                <TabsContent value="fidelizacion" className="pt-4">
+                  <LoyaltyTypesPanel />
+                </TabsContent>
+              </Tabs>
             </TabsContent>
 
             <TabsContent value="cargos" className="pt-4">
@@ -157,6 +165,8 @@ const MasterData = () => {
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="lista-cargos">Cargos</TabsTrigger>
                   <TabsTrigger value="areas">Áreas</TabsTrigger>
+                  <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
+                  <TabsTrigger value="permisos">Permisos</TabsTrigger>
                 </TabsList>
                 <TabsContent value="lista-cargos" className="pt-4">
                   <JobPositionsPanel />
@@ -169,6 +179,23 @@ const MasterData = () => {
                     hasCode={false}
                     allowedRoles={CAN_MANAGE_JOB_POSITIONS}
                   />
+                </TabsContent>
+                <TabsContent value="plan-trabajo" className="pt-4">
+                  <Tabs defaultValue="actividades">
+                    <TabsList className="flex-wrap">
+                      <TabsTrigger value="actividades">Actividades</TabsTrigger>
+                      <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="actividades" className="pt-4">
+                      <ActivitiesPanel />
+                    </TabsContent>
+                    <TabsContent value="cronograma" className="pt-4">
+                      <SchedulePanel />
+                    </TabsContent>
+                  </Tabs>
+                </TabsContent>
+                <TabsContent value="permisos" className="pt-4">
+                  <PermissionTypesPanel />
                 </TabsContent>
               </Tabs>
             </TabsContent>
@@ -261,21 +288,6 @@ const MasterData = () => {
               <WageRatePanel />
             </TabsContent>
 
-            <TabsContent value="plan-trabajo" className="pt-4">
-              <Tabs defaultValue="actividades">
-                <TabsList className="flex-wrap">
-                  <TabsTrigger value="actividades">Actividades</TabsTrigger>
-                  <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
-                </TabsList>
-                <TabsContent value="actividades" className="pt-4">
-                  <ActivitiesPanel />
-                </TabsContent>
-                <TabsContent value="cronograma" className="pt-4">
-                  <SchedulePanel />
-                </TabsContent>
-              </Tabs>
-            </TabsContent>
-
             <TabsContent value="entrevistas" className="pt-4">
               <Tabs defaultValue="tipos-entrevista">
                 <TabsList className="flex-wrap">
@@ -289,14 +301,6 @@ const MasterData = () => {
                   <InterviewQuestionsPanel />
                 </TabsContent>
               </Tabs>
-            </TabsContent>
-
-            <TabsContent value="fidelizacion" className="pt-4">
-              <LoyaltyTypesPanel />
-            </TabsContent>
-
-            <TabsContent value="permisos" className="pt-4">
-              <PermissionTypesPanel />
             </TabsContent>
 
             <TabsContent value="solicitudes-personal" className="pt-4">
