@@ -89,7 +89,7 @@ export function EmployeeContractFormDialog({
     values: {
       contract_type_id: contract?.contract_type_id ?? "",
       position_title: contract?.position_title ?? defaultPositionTitle ?? "",
-      start_date: contract?.start_date ?? "",
+      start_date: contract?.start_date ?? employee?.hire_date ?? "",
       end_date: contract?.end_date ?? "",
       monthly_rate: contract?.monthly_rate != null ? String(contract.monthly_rate) : "",
       minimum_wage_value: contract?.minimum_wage_value != null ? String(contract.minimum_wage_value) : "",

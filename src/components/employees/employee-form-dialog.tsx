@@ -31,6 +31,7 @@ import {
   type ArlProvider,
   type Employee,
   type EpsProvider,
+  type Interview,
   type JobPosition,
   type PensionFund,
   type SeveranceFund,
@@ -61,13 +62,14 @@ interface EmployeeFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   employee?: Employee | null;
+  prefillFromInterview?: Interview | null;
   onSaved: () => void;
   onCreated?: (employee: Employee) => void;
 }
 
 const NONE = "none";
 
-export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCreated }: EmployeeFormDialogProps) {
+export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromInterview, onSaved, onCreated }: EmployeeFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const isEdit = !!employee;
 
@@ -116,11 +118,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     values: {
-      full_name: employee?.full_name ?? "",
-      document_id: employee?.document_id ?? "",
-      phone: employee?.phone ?? "",
+      full_name: employee?.full_name ?? prefillFromInterview?.candidate_name ?? "",
+      document_id: employee?.document_id ?? prefillFromInterview?.candidate_document ?? "",
+      phone: employee?.phone ?? prefillFromInterview?.candidate_phone ?? "",
       email: employee?.email ?? "",
-      job_position_id: employee?.job_position_id ?? "",
+      job_position_id: employee?.job_position_id ?? prefillFromInterview?.job_position_id ?? "",
       hire_date: employee?.hire_date ?? "",
       status: employee?.status ?? "activo",
       eps_id: employee?.eps_id ?? "",
@@ -128,7 +130,12 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, onSaved, onCr
       arl_id: employee?.arl_id ?? "",
       severance_fund_id: employee?.severance_fund_id ?? "",
       wellness_fund_id: employee?.wellness_fund_id ?? "",
-      base_salary: employee?.base_salary != null ? String(employee.base_salary) : "",
+      base_salary:
+        employee?.base_salary != null
+          ? String(employee.base_salary)
+          : prefillFromInterview?.salary_expectation != null
+            ? String(prefillFromInterview.salary_expectation)
+            : "",
       notes: employee?.notes ?? "",
     },
   });

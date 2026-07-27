@@ -40,15 +40,15 @@
 - No se agrega un botón de importar en `InterviewDetail.tsx`; el nuevo flujo vive únicamente en `Employees.tsx`, según lo solicitado.
 
 ## Implementation checklist
-- [ ] Crear `import-from-interview-dialog.tsx`: lista entrevistas `completada` + `employee_id is null`, buscador, selección con callback.
-- [ ] `employee-form-dialog.tsx`: prop `prefillFromInterview`, precarga de `full_name`, `document_id`, `phone`, `job_position_id`, `base_salary` al crear.
-- [ ] `Employees.tsx`: botón "Importar desde entrevista", estados del diálogo y de la entrevista seleccionada, actualización de `interviews.employee_id` tras crear el empleado.
-- [ ] `employee-contract-form-dialog.tsx`: `start_date` se precarga desde `employee.hire_date` al crear un contrato nuevo, permaneciendo editable.
+- [passed] Crear `import-from-interview-dialog.tsx`: lista entrevistas `completada` + `employee_id is null`, buscador, selección con callback.
+- [passed] `employee-form-dialog.tsx`: prop `prefillFromInterview`, precarga de `full_name`, `document_id`, `phone`, `job_position_id`, `base_salary` al crear.
+- [passed] `Employees.tsx`: botón "Importar desde entrevista", estados del diálogo y de la entrevista seleccionada, actualización de `interviews.employee_id` tras crear el empleado.
+- [passed] `employee-contract-form-dialog.tsx`: `start_date` se precarga desde `employee.hire_date` al crear un contrato nuevo, permaneciendo editable.
 
 ## Verification checklist
-- [ ] Con una entrevista en estado "Completada" y sin empleado asociado → aparece en la lista de importación.
-- [ ] Una entrevista "En progreso" o ya vinculada a un empleado → NO aparece en la lista.
-- [ ] Importar una entrevista → el formulario de "Nuevo empleado" abre con nombre, documento, teléfono, cargo y salario estimado precargados; el usuario puede completar el resto (foto, EPS/ARL, fecha de ingreso) antes de guardar.
-- [ ] Tras guardar, la entrevista importada queda con `employee_id` asignado y desaparece de la lista de pendientes por importar.
-- [ ] Crear un contrato nuevo para un empleado con fecha de ingreso definida → "Fecha inicio" aparece precargada con esa fecha y se puede modificar antes de guardar.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Con una entrevista en estado "Completada" y sin empleado asociado → aparece en la lista de importación.
+- [manual-required] Una entrevista "En progreso" o ya vinculada a un empleado → NO aparece en la lista.
+- [manual-required] Importar una entrevista → el formulario de "Nuevo empleado" abre con nombre, documento, teléfono, cargo y salario estimado precargados; el usuario puede completar el resto (foto, EPS/ARL, fecha de ingreso) antes de guardar.
+- [manual-required] Tras guardar, la entrevista importada queda con `employee_id` asignado y desaparece de la lista de pendientes por importar.
+- [manual-required] Crear un contrato nuevo para un empleado con fecha de ingreso definida → "Fecha inicio" aparece precargada con esa fecha y se puede modificar antes de guardar.
+- [manual-required] Build/lint del proyecto sin errores tras los cambios.

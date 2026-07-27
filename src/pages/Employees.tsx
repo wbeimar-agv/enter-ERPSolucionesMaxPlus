@@ -44,6 +44,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
+import { ImportFromInterviewDialog } from "@/components/employees/import-from-interview-dialog";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
@@ -69,7 +70,7 @@ import {
   type WellnessFund,
 } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
-import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload, ClipboardCheck } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const initialsOf = (name: string) =>
@@ -98,6 +99,8 @@ const Employees = () => {
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
   const [printingAll, setPrintingAll] = useState(false);
   const [contractPromptEmployee, setContractPromptEmployee] = useState<Employee | null>(null);
+  const [importInterviewOpen, setImportInterviewOpen] = useState(false);
+  const [selectedInterview, setSelectedInterview] = useState<Interview | null>(null);
 
   const canManage = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
@@ -329,9 +332,14 @@ const Employees = () => {
               <Upload className="h-4 w-4" />
               Importar Excel
             </Button>
+            <Button variant="outline" onClick={() => setImportInterviewOpen(true)}>
+              <ClipboardCheck className="h-4 w-4" />
+              Importar desde entrevista
+            </Button>
             <Button
               onClick={() => {
                 setEditingEmployee(null);
+                setSelectedInterview(null);
                 setFormOpen(true);
               }}
             >
@@ -451,6 +459,7 @@ const Employees = () => {
                             <DropdownMenuItem
                               onClick={() => {
                                 setEditingEmployee(emp);
+                                setSelectedInterview(null);
                                 setFormOpen(true);
                               }}
                             >
@@ -486,8 +495,35 @@ const Employees = () => {
         open={formOpen}
         onOpenChange={setFormOpen}
         employee={editingEmployee}
+        prefillFromInterview={selectedInterview}
         onSaved={fetchEmployees}
-        onCreated={(emp) => setContractPromptEmployee(emp)}
+        onCreated={async (emp) => {
+          const interviewToLink = selectedInterview;
+          setSelectedInterview(null);
+          if (interviewToLink) {
+            const { error: linkError } = await supabase
+              .from("interviews")
+              .update({ employee_id: emp.id })
+              .eq("id", interviewToLink.id);
+            if (linkError) {
+              toast.error("No se pudo vincular la entrevista", { description: linkError.message });
+            } else {
+              toast.success("Entrevista vinculada al empleado");
+            }
+          }
+          setContractPromptEmployee(emp);
+        }}
+      />
+
+      <ImportFromInterviewDialog
+        open={importInterviewOpen}
+        onOpenChange={setImportInterviewOpen}
+        onSelect={(interview) => {
+          setSelectedInterview(interview);
+          setEditingEmployee(null);
+          setFormOpen(true);
+          setImportInterviewOpen(false);
+        }}
       />
 
       <ImportExcelDialog
