@@ -1,92 +1,90 @@
-# Plan de trabajo → Nómina y Contrato de cliente: selección masiva, cliente asignado, generación de programación y propuesta desde cronograma
+# Cotizaciones, firmas con cámara, tipo de contrato obligatorio, PDF de vigencia y datos de pago
 
 ## Contexto
-Se piden 5 mejoras encadenadas:
-1. En el **Plan de trabajo del empleado**, poder marcar todos los días y aplicar una misma hora de inicio/fin a todas las actividades de una sola vez.
-2. El plan de trabajo debe permitir **asignar un cliente**, mostrando de forma **informativa** lo que exige el contrato de ese cliente para el cargo del empleado (días y horas requeridas).
-3. Al guardar el plan con cliente asignado, un botón explícito **"Generar programación en nómina"** crea/actualiza las **asignaciones** (módulo Nómina/Asignaciones) para ese empleado+cliente según las actividades del plan.
-4. Nueva vista **"Por cliente"** en Nómina/Asignaciones: calendario matricial (días de la semana × actividades) de lo generado para un cliente.
-5. En **Tipos de servicio** (tabla maestra), asociar un **cargo**; al agregar ese tipo de servicio en el contrato de cliente, se muestra el cargo asociado y el sistema **propone** días/horas desde el cronograma maestro de ese cargo, editable.
+Seis mejoras encadenadas al flujo comercial (cotizaciones → contratos) y sus documentos impresos:
+1. En **Cotizaciones**, por cada línea de servicio: hora inicio, hora fin y al menos 1 día de la semana pasan a ser obligatorios (hoy son opcionales).
+2. Al **aprobar/firmar** cotizaciones y contratos (cliente o empleado), poder activar la **cámara en vivo** del dispositivo (computador, celular, tablet) además de subir un archivo.
+3. Al **generar un contrato desde una cotización**, el sistema debe pedir seleccionar el **tipo de contrato** (hoy no se pide ninguno). Además, el tipo de contrato pasa a ser **obligatorio** en todos los formularios de contrato (cliente y empleado).
+4. En el **PDF del contrato**, el campo "Vigencia" se desborda del recuadro — se corrige el formato.
+5. En el **PDF del contrato de cliente y de la cotización**, agregar una sección de **datos para el pago**: cuentas bancarias + datos de la empresa (todo ya existe en Tablas maestras → Mi empresa, tablas `company_profile` y `company_bank_accounts`; no se requiere migración).
+6. En esos mismos documentos, mostrar **Contratante = datos del cliente** y **Contratista = datos de la empresa**, y agregar variables `{{empresa_...}}` en las plantillas de contrato, tomadas de "Mi empresa".
 
 ## Decisiones confirmadas con el usuario
-- La generación de nómina es **manual** (botón), no automática al guardar.
-- La vista "Por cliente" vive dentro de **Assignments.tsx** (módulo Nómina), como tercera pestaña junto a Lista/Calendario.
-- Un tipo de servicio se asocia a **un solo cargo** (relación simple).
+- El tipo de contrato es obligatorio en **todos** los contratos (cliente y empleado), no solo los generados desde cotización.
+- La cámara debe ser una **captura en vivo dentro de la app** (nuevo componente con `getUserMedia`), no solo el selector de archivo del sistema operativo.
+- La sección "Datos para el pago" aparece tanto en el **contrato de cliente** como en la **cotización** impresos.
 
-## Modelo de datos (migración)
-```sql
--- 1. Plan de trabajo: cliente asignado (informativo + base para generar nómina)
-alter table public.work_plans
-  add column client_id uuid references public.clients(id) on delete set null;
+## Diseño
 
--- 2. Asignaciones generadas desde un plan de trabajo: trazabilidad + regeneración idempotente
-alter table public.assignments
-  add column source_work_plan_activity_id uuid references public.work_plan_activities(id) on delete set null;
+### A. Cotizaciones — campos obligatorios por línea de servicio
+En `src/components/clients/quote-form-dialog.tsx`: antes de guardar (`onSubmit`), validar cada línea con `service_type_id` definido: `shift_start_time`, `shift_end_time` no vacíos y `days_of_week.length >= 1`. Si falla, `toast.error` señalando la línea específica y abortar el guardado (mismo patrón de validación manual ya usado en otros formularios, ya que estos campos no son parte del `zod` schema sino del estado `serviceLines`). Se agregan asteriscos/indicadores visuales en las etiquetas de esos 3 campos dentro de cada línea.
 
--- 3. Tipo de servicio -> cargo asociado (para proponer cronograma en el contrato de cliente)
-alter table public.service_types
-  add column job_position_id uuid references public.job_positions(id) on delete set null;
-```
-- `source_work_plan_activity_id` permite que "Generar programación en nómina" sea repetible: se borran las asignaciones previas generadas por las actividades de ese plan y se insertan las vigentes, sin duplicar ni dejar huérfanas.
-- No se requieren cambios de RLS (las políticas existentes de `assignments`, `work_plans`, `service_types` ya cubren estas columnas nuevas por ser nullable/company-scoped).
+### B. Captura de cámara en vivo (componente reutilizable)
+Nuevo componente `src/components/shared/camera-capture-button.tsx`:
+- Botón "Usar cámara" que abre un `Dialog` con `<video>` en vivo vía `navigator.mediaDevices.getUserMedia({ video: true })`.
+- Botón "Capturar" dibuja el frame actual en un `<canvas>` oculto y lo convierte a `File` (`canvas.toBlob`), cerrando el stream de la cámara al finalizar o cancelar.
+- Devuelve el `File` capturado mediante el mismo callback `onCapture(file: File)` para integrarse con el patrón ya usado (`onFileSelected`/`handlePhotoChange`).
+- Maneja el caso de permiso denegado o dispositivo sin cámara con un mensaje de error (`toast.error`), sin romper el flujo de subir archivo existente.
+- Se integra **junto al** selector de archivo existente (no lo reemplaza) en:
+  - `src/components/clients/sign-contract-dialog.tsx` (firma de contratos de cliente **y** de empleado, ya que este diálogo es compartido) — foto de la contraparte.
+  - `src/pages/PublicQuoteSign.tsx` (aprobación pública de cotización por el cliente) — foto del firmante.
 
-## A. Selección masiva en `ActivityScheduleMatrix`
-- Nueva prop opcional `enableBulkActions?: boolean` en `src/components/schedule/activity-schedule-matrix.tsx`.
-- Cuando es `true`, se muestra una barra superior con:
-  - Checkbox "Marcar todos los días en todas las actividades" (aplica los 7 días a cada fila vía `onChange`).
-  - Dos inputs de hora + botón "Aplicar a todas las actividades" (aplica esa hora de inicio/fin a cada fila).
-- Se activa **solo** en `work-plan-editor-dialog.tsx` (`<ActivityScheduleMatrix enableBulkActions ... />`), sin tocar Cronograma maestro ni Solicitud de personal (fuera de lo pedido).
+### C. Tipo de contrato obligatorio + selección al generar desde cotización
+- `src/components/clients/contract-form-dialog.tsx`: `contract_type_id: z.string().min(1, "Selecciona el tipo de contrato")`; se quita la opción "Sin definir" del `<Select>`.
+- `src/components/employees/employee-contract-form-dialog.tsx`: mismo cambio de schema y Select.
+- **Solo a nivel de aplicación** (no se agrega `NOT NULL` en la base de datos, para no romper contratos históricos que puedan tener el campo vacío).
+- `src/pages/QuoteDetail.tsx` (`handleGenerateContract`): se agrega un pequeño diálogo previo "Selecciona el tipo de contrato" (obligatorio, lista `contract_types` con `applies_to='cliente'`) que se debe completar antes de crear el `client_contracts`; el valor elegido se incluye en el insert.
 
-## B. Cliente asignado + panel informativo en el plan de trabajo
-En `work-plan-editor-dialog.tsx`:
-- Nuevo `<Select>` "Cliente asignado" (opcional), cargando `clients` activos.
-- Al seleccionar cliente: se busca el `service_type_id` del cargo del empleado (`job_positions.service_type_id`, ya existente), luego el contrato vigente de ese cliente (`client_contracts` + `client_contract_services`) que tenga esa `service_type_id`.
-- Panel informativo de solo lectura (no editable, según "de manera informativa"): "Según el contrato con [cliente]: días requeridos [lista], horario [hh:mm–hh:mm]". Si no hay contrato/línea de servicio coincidente: "Sin información de contrato para este cargo con este cliente".
-- Guardar: `client_id` se incluye en el payload de `work_plans`.
+### D. Corrección del desborde de "Vigencia" en el PDF
+En `src/lib/pdf.ts`, tanto en `buildContractPdf` (contrato de cliente) como en `generateEmployeeContractPdf` (contrato de empleado): se reemplaza la fila combinada `["Vigencia", "{inicio} → {fin}"]` (que desborda por el carácter "→" y la longitud del texto) por **dos filas separadas** dentro del mismo `drawMatrix`: `["Fecha inicio", inicio]` y `["Fecha fin", fin o "Indefinido"]`. Mismo ancho de columna que el resto de la matriz, sin overflow.
 
-## C. Botón "Generar programación en nómina"
-- Visible solo cuando el plan está guardado, tiene `client_id`, y el usuario tiene permiso real de escritura en `assignments` (rol `CAN_MANAGE_ASSIGNMENTS`, no `CAN_MANAGE_WORK_PLANS`, para evitar un botón que falle por RLS a `coordinador_rrhh`).
-- Acción: por cada fila de `work_plan_activities` con días/horas definidas, upsert de una fila en `assignments` (`employee_id`, `client_id`, `service_type` = `employee.specialty` si existe o `'otro'`, `shift_start_time`, `shift_end_time`, `days_of_week`, `status: 'activa'`, `notes: "Generado desde plan de trabajo — {actividad}"`, `source_work_plan_activity_id`).
-- Idempotencia: antes de insertar, se eliminan las asignaciones existentes cuyo `source_work_plan_activity_id` pertenezca a las actividades de este plan, luego se insertan las vigentes.
+### E. Sección "Datos para el pago" en PDF de contrato de cliente y cotización
+- Nueva función auxiliar en `pdf.ts`: `drawPaymentInfoSection(doc, y, colors, company, bankAccounts)` — imprime "Datos para el pago" con el nombre legal/NIT de la empresa y una tabla (`autoTable`) de cuentas bancarias (banco, tipo, número), reutilizando `addSectionTitle`/estilos ya existentes.
+- `buildContractPdf` y `buildQuotePdf` reciben un nuevo parámetro opcional `bankAccounts?: CompanyBankAccount[]` y llaman a `drawPaymentInfoSection` antes del bloque de firmas.
+- Todos los call-sites de `generateContractPdf`/`buildContractPdf`/`generateQuotePdf`/`buildQuotePdf` (se identificarán exhaustivamente por grep durante la implementación: `Clients.tsx`, `QuoteDetail.tsx`, y cualquier otro) se actualizan para además hacer `supabase.from("company_bank_accounts").select("*")` (mismo momento en que ya cargan `companyProfile`) y pasar el resultado.
 
-## D. Vista "Por cliente" en Assignments.tsx
-- Nuevo botón/tab "Por cliente" junto a "Lista"/"Calendario" (mismo grupo de botones ya existente).
-- Selector de cliente; nuevo componente `src/components/assignments/client-schedule-matrix.tsx`: matriz día de la semana × actividad, agregando `assignments` filtradas por `client_id` (mismo patrón de agrupación por `days_of_week` que ya usa `WeeklyScheduleView`, pero mostrando empleado + horario, ya que `assignments` no tiene `activity_id` propio; se usa el `notes` generado en el paso C como etiqueta de actividad cuando esté presente).
-
-## E. Tipos de servicio ↔ Cargo + propuesta en contrato de cliente
-- Nuevo panel dedicado `src/components/master-data/service-types-panel.tsx` (reemplaza el uso de `MasterCatalogPanel` para `service_types` en `MasterData.tsx`, mismo patrón que `SocialSecurityProviderPanel`): campos nombre, estado, y `<Select>` "Cargo asociado" (`job_position_id`), más importación Excel con lookup de cargo por nombre (sigue la convención ya documentada en `CodeGuideline.md`).
-- En `contract-form-dialog.tsx`: al seleccionar `service_type_id` en una línea de servicio, se muestra (informativo) "Cargo asociado: {nombre}". Si la línea es nueva y aún no tiene días/horas definidos, se **propone automáticamente**: unión de `days_of_week` y rango de horas (mínimo `start_time`, máximo `end_time`) de `schedule_entries` del cargo asociado — quedando totalmente editable después, sin sobreescribir si el usuario ya había puesto datos.
+### F. Contratante/Contratista + variables de plantilla `{{empresa_...}}`
+- En `buildContractPdf`, la sección "Datos del cliente" se reetiqueta/organiza como **"Contratante"** (datos del cliente ya existentes) y se agrega una subsección **"Contratista"** con los datos de la empresa (`legal_name`, `nit`, `address`, `legal_rep_name` desde `company_profile`, ya recibido como parámetro `company`).
+- `applyTemplate` en `contract-form-dialog.tsx` y `employee-contract-form-dialog.tsx`: se agregan las variables `{{empresa_nombre}}`, `{{empresa_nit}}`, `{{empresa_direccion}}`, `{{empresa_representante_legal}}`, tomadas de `useCompanyProfile()` (hook ya usado en otros diálogos como `work-plan-editor-dialog.tsx`).
+- `src/components/master-data/contract-templates-panel.tsx`: se amplía la lista de variables disponibles mostrada al usuario para incluir las 4 nuevas de empresa.
 
 ## Archivos a crear
-- `src/components/assignments/client-schedule-matrix.tsx`
-- `src/components/master-data/service-types-panel.tsx`
+- `src/components/shared/camera-capture-button.tsx`
 
 ## Archivos a editar
-- Migración nueva (3 columnas descritas arriba).
-- `src/components/schedule/activity-schedule-matrix.tsx` (bulk actions)
-- `src/components/employees/work-plan-editor-dialog.tsx` (cliente, panel informativo, botón generar nómina)
-- `src/pages/Assignments.tsx` (tercera vista "Por cliente")
-- `src/components/clients/contract-form-dialog.tsx` (mostrar cargo asociado + propuesta de cronograma)
-- `src/pages/MasterData.tsx` (usar `ServiceTypesPanel` en vez de `MasterCatalogPanel` para `service_types`)
+- `src/components/clients/quote-form-dialog.tsx`
+- `src/components/clients/sign-contract-dialog.tsx`
+- `src/pages/PublicQuoteSign.tsx`
+- `src/components/clients/contract-form-dialog.tsx`
+- `src/components/employees/employee-contract-form-dialog.tsx`
+- `src/pages/QuoteDetail.tsx`
+- `src/lib/pdf.ts`
+- `src/components/master-data/contract-templates-panel.tsx`
+- Callers de las funciones de PDF de contrato/cotización (se determinan por grep en la implementación, p. ej. `Clients.tsx`).
 
 ## Fuera de alcance
-- No se toca Cronograma maestro ni el formulario de Solicitud de personal (bulk actions solo en Plan de trabajo, según lo pedido).
-- No se automatiza la generación de nómina al guardar el plan (queda como acción manual explícita, confirmado con el usuario).
-- No se permiten varios cargos por tipo de servicio (relación simple 1 a 1, confirmado).
+- No se agrega `NOT NULL` a `contract_type_id` en la base de datos (solo validación de formulario).
+- No se modifica `photo-upload-field.tsx` (fotos de perfil de empleado/cliente) — la cámara en vivo se agrega solo a los flujos de aprobación/firma explícitamente mencionados.
+- No se crean nuevas tablas maestras: cuentas bancarias y datos de empresa ya existen.
 
 ## Implementation checklist
-- [passed] Migración: `work_plans.client_id`, `assignments.source_work_plan_activity_id`, `service_types.job_position_id`.
-- [passed] `activity-schedule-matrix.tsx`: prop `enableBulkActions` con controles de marcar todos los días y aplicar hora a todas las actividades.
-- [passed] `work-plan-editor-dialog.tsx`: selector de cliente, panel informativo de días/horas del contrato, botón "Generar programación en nómina" con lógica idempotente de regeneración.
-- [passed] `Assignments.tsx` + `client-schedule-matrix.tsx`: tercera vista "Por cliente" con selector de cliente y matriz semanal.
-- [passed] `service-types-panel.tsx`: panel dedicado con cargo asociado + importación Excel; reemplazo en `MasterData.tsx`.
-- [passed] `contract-form-dialog.tsx`: mostrar cargo asociado por línea de servicio y proponer días/horas desde el cronograma del cargo cuando la línea esté vacía.
+- [ ] `quote-form-dialog.tsx`: validación obligatoria de hora inicio/fin y ≥1 día por línea de servicio antes de guardar.
+- [ ] `camera-capture-button.tsx`: componente de captura en vivo con `getUserMedia`, manejo de permisos/errores.
+- [ ] `sign-contract-dialog.tsx`: botón "Usar cámara" junto al selector de archivo para la foto de la contraparte.
+- [ ] `PublicQuoteSign.tsx`: botón "Usar cámara" junto al selector de archivo para la foto del firmante.
+- [ ] `contract-form-dialog.tsx` y `employee-contract-form-dialog.tsx`: `contract_type_id` obligatorio (schema + Select sin "Sin definir").
+- [ ] `QuoteDetail.tsx`: diálogo de selección obligatoria de tipo de contrato antes de generar el contrato desde la cotización.
+- [ ] `pdf.ts`: fila "Vigencia" dividida en "Fecha inicio"/"Fecha fin" en `buildContractPdf` y `generateEmployeeContractPdf`.
+- [ ] `pdf.ts`: `drawPaymentInfoSection` + integración en `buildContractPdf` y `buildQuotePdf`; actualización de todos los call-sites para pasar `company_bank_accounts`.
+- [ ] `pdf.ts`: reetiquetado Contratante/Contratista con datos de cliente y empresa en `buildContractPdf`.
+- [ ] `applyTemplate` (ambos diálogos) + `contract-templates-panel.tsx`: nuevas variables `{{empresa_nombre}}`, `{{empresa_nit}}`, `{{empresa_direccion}}`, `{{empresa_representante_legal}}`.
 
 ## Verification checklist
-- [manual-required] En el plan de trabajo, marcar "todos los días" y aplicar una hora a todas las actividades → todas las filas quedan actualizadas.
-- [manual-required] Asignar un cliente al plan con un contrato que tenga una línea de servicio para el cargo del empleado → el panel informativo muestra días/horas correctos; sin contrato coincidente, muestra el mensaje de "sin información".
-- [manual-required] Generar programación en nómina → aparecen asignaciones nuevas en Assignments.tsx para ese empleado/cliente; volver a generar tras editar el plan no duplica, actualiza.
-- [manual-required] Un rol sin permiso real de escritura en asignaciones no ve el botón de generar nómina.
-- [manual-required] La vista "Por cliente" en Nómina muestra correctamente la matriz semanal para un cliente con asignaciones generadas.
-- [manual-required] Asociar un cargo a un tipo de servicio, luego seleccionar ese tipo de servicio en una línea nueva del contrato de cliente → se muestra el cargo y se autocompletan días/horas propuestos, editables.
-- [passed] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Crear una cotización con una línea de servicio sin hora/días → se bloquea el guardado con mensaje claro; al completarlos, guarda correctamente.
+- [ ] En "Firmar contrato" (cliente y empleado) y en la firma pública de cotización, el botón "Usar cámara" abre la cámara del dispositivo y permite capturar/guardar una foto.
+- [ ] Intentar guardar un contrato de cliente o empleado sin tipo de contrato → bloqueado; al generar un contrato desde una cotización, se exige elegir el tipo antes de crear el registro.
+- [ ] Descargar el PDF de un contrato con fecha fin larga o indefinido → "Fecha inicio"/"Fecha fin" se muestran completos, sin desbordar el recuadro.
+- [ ] Descargar el PDF de un contrato de cliente y de una cotización → aparece la sección "Datos para el pago" con las cuentas bancarias y datos de la empresa registrados en "Mi empresa".
+- [ ] El PDF del contrato de cliente muestra claramente "Contratante" (cliente) y "Contratista" (empresa).
+- [ ] Aplicar una plantilla de contrato que use `{{empresa_nombre}}` (u otra variable nueva) → se reemplaza con el dato real de "Mi empresa".
+- [ ] Build/lint del proyecto sin errores tras los cambios.
