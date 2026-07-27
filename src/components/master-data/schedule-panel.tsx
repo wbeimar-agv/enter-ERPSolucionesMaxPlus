@@ -218,6 +218,7 @@ export function SchedulePanel() {
               value={matrix}
               onChange={updateMatrix}
               onClearRow={canManage ? clearRow : undefined}
+              enableBulkActions
             />
           </TabsContent>
           <TabsContent value="semana" className="pt-4">

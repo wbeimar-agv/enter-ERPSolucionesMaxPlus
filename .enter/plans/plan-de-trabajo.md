@@ -26,12 +26,12 @@
 - No se modifica el contenido interno de `AccessProfilesPanel` ni `RolesPanel`, solo su ubicación.
 
 ## Implementation checklist
-- [ ] `Users.tsx`: envolver la tabla de usuarios existente en `Tabs` con pestañas "Usuarios" / "Perfiles" (`AccessProfilesPanel`) / "Roles" (`RolesPanel`).
-- [ ] `MasterData.tsx`: eliminar las pestañas raíz `perfiles-acceso` y `roles`, y sus imports ahora no usados.
-- [ ] `schedule-panel.tsx`: agregar `enableBulkActions` al `ActivityScheduleMatrix` de la pestaña "Editar".
+- [passed] `Users.tsx`: envolver la tabla de usuarios existente en `Tabs` con pestañas "Usuarios" / "Perfiles" (`AccessProfilesPanel`) / "Roles" (`RolesPanel`).
+- [passed] `MasterData.tsx`: eliminar las pestañas raíz `perfiles-acceso` y `roles`, y sus imports ahora no usados.
+- [passed] `schedule-panel.tsx`: agregar `enableBulkActions` al `ActivityScheduleMatrix` de la pestaña "Editar".
 
 ## Verification checklist
-- [ ] En `/usuarios`, aparecen las 3 pestañas y "Perfiles"/"Roles" funcionan igual que antes (crear/editar/eliminar).
-- [ ] En Tablas maestras ya no aparecen las pestañas "Perfiles" ni "Roles" a nivel raíz.
-- [ ] En Tablas maestras → Empleados → Plan de trabajo → Cronograma → Editar, aparece la barra de acciones masivas (marcar todos los días + aplicar hora a todas las actividades) y funciona igual que en el Plan de trabajo del empleado.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] En `/usuarios`, aparecen las 3 pestañas y "Perfiles"/"Roles" funcionan igual que antes (crear/editar/eliminar).
+- [passed] En Tablas maestras ya no aparecen las pestañas "Perfiles" ni "Roles" a nivel raíz.
+- [manual-required] En Tablas maestras → Empleados → Plan de trabajo → Cronograma → Editar, aparece la barra de acciones masivas (marcar todos los días + aplicar hora a todas las actividades) y funciona igual que en el Plan de trabajo del empleado.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

@@ -37,8 +37,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreateUserDialog } from "@/components/users/create-user-dialog";
 import { EditUserDialog } from "@/components/users/edit-user-dialog";
+import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
+import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ROLE_LABELS, type AccessProfile, type Employee, type ProfileWithAccess } from "@/lib/types";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
@@ -141,120 +144,136 @@ const Users = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Usuarios y accesos</h1>
-          <p className="text-sm text-muted-foreground">
-            Gestiona quién puede ingresar al sistema y con qué rol.
-          </p>
-        </div>
-        <Button onClick={() => setFormOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Nuevo usuario
-        </Button>
+      <div>
+        <h1 className="font-display text-2xl font-semibold text-foreground">Usuarios y accesos</h1>
+        <p className="text-sm text-muted-foreground">
+          Gestiona quién puede ingresar al sistema, sus roles y perfiles de acceso.
+        </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Usuarios del sistema</CardTitle>
-          <CardDescription>{profiles.length} cuentas registradas</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-5 w-5 animate-spin text-primary" />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Correo</TableHead>
-                  <TableHead>Empleado vinculado</TableHead>
-                  <TableHead>Rol</TableHead>
-                  <TableHead>Perfil de acceso</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead className="w-20" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {profiles.map((p) => {
-                  const isSelf = p.id === currentUser?.id;
-                  return (
-                    <TableRow key={p.id}>
-                      <TableCell className="font-medium">{p.full_name}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{emails[p.id] ?? "—"}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {p.employee_id ? employeesMap.get(p.employee_id)?.full_name ?? "—" : "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
-                          <SelectTrigger className="w-52">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                              <SelectItem key={value} value={value}>
-                                {label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          value={p.access_profile_id ?? NO_PROFILE_VALUE}
-                          onValueChange={(v) => handleAccessProfileChange(p.id, v)}
-                        >
-                          <SelectTrigger className="w-52">
-                            <SelectValue placeholder="Todos los módulos de su rol" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value={NO_PROFILE_VALUE}>Todos los módulos de su rol</SelectItem>
-                            {accessProfiles.map((ap) => (
-                              <SelectItem key={ap.id} value={ap.id}>
-                                {ap.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={p.status === "activo"}
-                            disabled={isSelf}
-                            onCheckedChange={(checked) => handleStatusToggle(p, checked)}
-                          />
-                          <Badge variant={p.status === "activo" ? "success" : "secondary"}>
-                            {p.status === "activo" ? "Activo" : "Inactivo"}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditTarget(p)}>
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive"
-                            disabled={isSelf}
-                            onClick={() => setDeleteTarget(p)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </TableCell>
+      <Tabs defaultValue="usuarios">
+        <TabsList>
+          <TabsTrigger value="usuarios">Usuarios</TabsTrigger>
+          <TabsTrigger value="perfiles">Perfiles</TabsTrigger>
+          <TabsTrigger value="roles">Roles</TabsTrigger>
+        </TabsList>
+        <TabsContent value="usuarios" className="space-y-6 pt-4">
+          <div className="flex justify-end">
+            <Button onClick={() => setFormOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Nuevo usuario
+            </Button>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Usuarios del sistema</CardTitle>
+              <CardDescription>{profiles.length} cuentas registradas</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Nombre</TableHead>
+                      <TableHead>Correo</TableHead>
+                      <TableHead>Empleado vinculado</TableHead>
+                      <TableHead>Rol</TableHead>
+                      <TableHead>Perfil de acceso</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead className="w-20" />
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+                  </TableHeader>
+                  <TableBody>
+                    {profiles.map((p) => {
+                      const isSelf = p.id === currentUser?.id;
+                      return (
+                        <TableRow key={p.id}>
+                          <TableCell className="font-medium">{p.full_name}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{emails[p.id] ?? "—"}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {p.employee_id ? employeesMap.get(p.employee_id)?.full_name ?? "—" : "—"}
+                          </TableCell>
+                          <TableCell>
+                            <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
+                              <SelectTrigger className="w-52">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                                  <SelectItem key={value} value={value}>
+                                    {label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <Select
+                              value={p.access_profile_id ?? NO_PROFILE_VALUE}
+                              onValueChange={(v) => handleAccessProfileChange(p.id, v)}
+                            >
+                              <SelectTrigger className="w-52">
+                                <SelectValue placeholder="Todos los módulos de su rol" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value={NO_PROFILE_VALUE}>Todos los módulos de su rol</SelectItem>
+                                {accessProfiles.map((ap) => (
+                                  <SelectItem key={ap.id} value={ap.id}>
+                                    {ap.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Switch
+                                checked={p.status === "activo"}
+                                disabled={isSelf}
+                                onCheckedChange={(checked) => handleStatusToggle(p, checked)}
+                              />
+                              <Badge variant={p.status === "activo" ? "success" : "secondary"}>
+                                {p.status === "activo" ? "Activo" : "Inactivo"}
+                              </Badge>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-1">
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditTarget(p)}>
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-destructive hover:text-destructive"
+                                disabled={isSelf}
+                                onClick={() => setDeleteTarget(p)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        <TabsContent value="perfiles" className="pt-4">
+          <AccessProfilesPanel />
+        </TabsContent>
+        <TabsContent value="roles" className="pt-4">
+          <RolesPanel />
+        </TabsContent>
+      </Tabs>
 
       <CreateUserDialog
         open={formOpen}

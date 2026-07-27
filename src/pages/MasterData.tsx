@@ -11,8 +11,6 @@ import { InterviewQuestionsPanel } from "@/components/master-data/interview-ques
 import { InterviewTypesPanel } from "@/components/master-data/interview-types-panel";
 import { LoyaltyTypesPanel } from "@/components/master-data/loyalty-types-panel";
 import { PermissionTypesPanel } from "@/components/master-data/permission-types-panel";
-import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
-import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
 import { ServiceTypesPanel } from "@/components/master-data/service-types-panel";
 import { AddonOptionsPanel } from "@/components/master-data/addon-options-panel";
@@ -48,8 +46,6 @@ const MasterData = () => {
               <TabsTrigger value="tarifas">Tarifas</TabsTrigger>
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
               <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
-              <TabsTrigger value="perfiles-acceso">Perfiles</TabsTrigger>
-              <TabsTrigger value="roles">Roles</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
 
@@ -310,14 +306,6 @@ const MasterData = () => {
                 description="Tipos de solicitud de personal disponibles al radicar una solicitud (ej. Reemplazo, Vacante nueva, Incremento de dotación)."
                 hasCode={false}
               />
-            </TabsContent>
-
-            <TabsContent value="perfiles-acceso" className="pt-4">
-              <AccessProfilesPanel />
-            </TabsContent>
-
-            <TabsContent value="roles" className="pt-4">
-              <RolesPanel />
             </TabsContent>
 
             <TabsContent value="mi-empresa" className="pt-4">
