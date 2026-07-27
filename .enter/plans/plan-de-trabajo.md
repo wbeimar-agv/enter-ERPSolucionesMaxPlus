@@ -1,52 +1,92 @@
-# Plan de trabajo: impresión calendarizada + menú de acciones (kebab) + reubicar "Solicitudes de personal"
+# Representante legal/NIT en Clientes + cuenta bancaria en Empleados + tabla maestra Entidades bancarias + nuevas variables de plantilla
 
 ## Contexto
-1. **Impresión calendarizada**: hoy `generateWorkPlanPdf` imprime el plan como una tabla plana (filas: actividad/días/horas). Se pide que el PDF luzca como la "Vista semanal" (columnas por día de la semana, actividades ubicadas en su día correspondiente), igual que ya se ve en pantalla con `WeeklyScheduleView`.
-2. **Menú de acciones (kebab)**: en `WorkPlans.tsx` cada fila solo tiene un botón "Editar/Crear plan". Se pide el mismo patrón de menú "..." (⋮) con Editar, Eliminar, Imprimir, Ver, etc. que ya existe en `Clients.tsx`/`Employees.tsx` (`DropdownMenu` + `DropdownMenuItem` con íconos).
-3. **Reubicar "Solicitudes de personal"**: hoy es una pestaña raíz de Tablas maestras (`MasterCatalogPanel` de `personnel_request_types`). Se pide moverla dentro del menú "Empleados" (pestaña `cargos`), junto a Cargos/Áreas/Plan de trabajo/Permisos — mismo patrón ya aplicado para Plan de trabajo y Permisos.
+Se piden 3 campos nuevos y su integración con el sistema de variables `{{...}}` de plantillas de contrato:
+1. **Clientes**: nombre del representante legal + número de identificación del representante legal.
+2. **Empleados**: número de cuenta, tipo de cuenta (Ahorros/Corriente, lista seleccionable) y banco de pago (seleccionable desde una nueva tabla maestra "Entidades bancarias").
+3. Todos estos campos nuevos deben poder insertarse como variables `{{...}}` al redactar una plantilla de contrato, tanto de cliente como de empleado — mismo sistema ya usado (`CLIENT_VARIABLES`/`EMPLOYEE_VARIABLES` en `contract-templates-panel.tsx` + `applyTemplate` en ambos diálogos de contrato).
+
+No existe hoy ninguna tabla de entidades bancarias (se confirmó: `company_bank_accounts` es un concepto distinto — las cuentas de la propia empresa para recibir pagos). Se crea desde cero, siguiendo el patrón ya usado en `MasterCatalogPanel` (catálogo simple nombre + estado), igual que `client_business_types`/`areas`/etc.
 
 ## Diseño
 
-### A. PDF calendarizado (`src/lib/pdf.ts`)
-Nueva función interna `drawWeeklyScheduleGrid(doc, y, colors, lines)` que dibuja 7 columnas (una por día, `DAYS_OF_WEEK`) en orientación horizontal dentro de la página, replicando la agrupación de `WeeklyScheduleView`:
-- Agrupa `lines` por día (una actividad puede aparecer en varias columnas si tiene varios días), ordenadas por hora de inicio, igual lógica que `WeeklyScheduleView`.
-- Por columna: encabezado con el nombre del día, y debajo tarjetas con nombre de actividad + horario (`HH:MM - HH:MM`), usando `autoTable` con una fila de encabezados (los 7 días) y usando celdas que listan las actividades de ese día (texto multilínea vía `\n`), reutilizando el estilo `theme: "grid"` y `colors.brand`/`colors.zebra` ya usados en el resto de `pdf.ts`. Esto evita reimplementar manejo de salto de página a mano (lo delega a `autoTable`, que ya pagina solo).
-- Si un día no tiene actividades, la celda muestra "Sin actividades" (texto gris), igual que en pantalla.
-- `generateWorkPlanPdf` reemplaza su tabla actual (`head: ["Actividad","Días","Hora inicio","Hora fin"]`) por una llamada a `drawWeeklyScheduleGrid`, sin tocar las demás secciones (datos del empleado, recomendaciones, pie de página).
+### A. Base de datos (migración)
+```sql
+-- Entidades bancarias (tabla maestra simple)
+create table public.bank_entities (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  constraint bank_entities_company_id_name_key unique (company_id, name)
+);
+create trigger trg_set_company_id before insert or update on public.bank_entities for each row execute function public.set_company_id();
+alter table public.bank_entities enable row level security;
+-- mismas 4 políticas (select por compañía; insert/update admin+coordinador_rrhh; delete admin) que ya usan
+-- catálogos equivalentes (p. ej. personnel_request_types), y trigger de auditoría igual al resto.
 
-### B. Menú de acciones en `WorkPlans.tsx`
-Se reemplaza el botón único "Editar/Crear plan" por un `DropdownMenu` (mismo patrón exacto de `Clients.tsx`/`Employees.tsx`: `DropdownMenuTrigger` con botón `MoreVertical`, `DropdownMenuContent align="end"`, `DropdownMenuItem` con ícono + texto), con las siguientes acciones:
-- **Ver / Editar plan** (o "Crear plan" si no existe) → abre `WorkPlanEditorDialog` (comportamiento actual).
-- **Imprimir PDF** (solo si existe plan con actividades) → genera el PDF directamente desde la fila, sin abrir el editor. Requiere cargar en `WorkPlans.tsx` las `work_plan_activities` de ese plan bajo demanda al hacer clic (consulta puntual a Supabase), reutilizando `generateWorkPlanPdf` ya existente.
-- **Eliminar plan** (solo si existe plan, solo rol `CAN_DELETE_RECORDS` = admin) → `AlertDialog` de confirmación (mismo patrón ya usado en `WorkPlanEditorDialog`), llama `supabase.from("work_plans").delete()`.
-- Los ítems se habilitan/deshabilitan según exista o no un plan y según permisos (`canManage` para editar, `canDelete` para eliminar), igual criterio que hoy.
+-- Clientes: representante legal
+alter table public.clients
+  add column legal_rep_name text,
+  add column legal_rep_document_id text;
 
-### C. Mover "Solicitudes de personal" dentro de "Empleados"
-En `MasterData.tsx`:
-- Se agrega una 5ª sub-pestaña **"Solicitudes de personal"** dentro de la pestaña principal `cargos` (Empleados), junto a Cargos/Áreas/Plan de trabajo/Permisos, con el mismo `MasterCatalogPanel` de `personnel_request_types` que ya existe (sin cambios de props).
-- Se elimina la pestaña raíz `solicitudes-personal` del nivel superior.
+-- Empleados: datos de pago
+alter table public.employees
+  add column bank_account_number text,
+  add column bank_account_type text check (bank_account_type in ('ahorros','corriente')),
+  add column bank_entity_id uuid references public.bank_entities(id) on delete set null;
+```
+
+### B. Tabla maestra "Entidades bancarias"
+- Se agrega como una nueva pestaña dentro de "Empleados" (donde ya viven Cargos/Áreas/Plan de trabajo/Permisos/Solicitudes de personal), usando `MasterCatalogPanel` (`table="bank_entities"`, `hasCode={false}`), igual patrón que "Solicitudes de personal" — ya trae importación Excel y CRUD sin código adicional.
+- Se agrega `"bank_entities"` al union `CatalogTable` en `master-catalog-panel.tsx`.
+
+### C. `client-form-dialog.tsx`
+- Nuevos campos en el schema (opcionales, igual que el resto de campos de contacto): `legal_rep_name`, `legal_rep_document_id`.
+- Nuevos inputs "Representante legal" y "N.º identificación del representante legal", ubicados junto al bloque de contacto actual.
+- Incluidos en el payload de insert/update.
+
+### D. `employee-form-dialog.tsx`
+- Carga de `bank_entities` activas (mismo patrón `Promise.all` ya usado para EPS/ARL/fondos).
+- Nuevos campos en el schema: `bank_account_number` (texto opcional), `bank_account_type` (enum opcional `ahorros`/`corriente`, `<Select>`), `bank_entity_id` (`<Select>` con opción "Sin definir", mismo patrón `NONE` ya usado en EPS/ARL).
+- Sección nueva "Datos de pago" con los 3 campos, incluidos en el payload de insert/update.
+
+### E. Variables de plantilla
+- **`contract-templates-panel.tsx`**: agregar a `CLIENT_VARIABLES`: `{{cliente_representante_legal}}`, `{{cliente_representante_legal_documento}}`. Agregar a `EMPLOYEE_VARIABLES`: `{{empleado_numero_cuenta}}`, `{{empleado_tipo_cuenta}}`, `{{empleado_banco}}`.
+- **`contract-form-dialog.tsx`** (`applyTemplate`): agregar `"{{cliente_representante_legal}}": client?.legal_rep_name ?? ""` y `"{{cliente_representante_legal_documento}}": client?.legal_rep_document_id ?? ""`.
+- **`employee-contract-form-dialog.tsx`** (`applyTemplate`): agregar `"{{empleado_numero_cuenta}}": employee?.bank_account_number ?? ""`, `"{{empleado_tipo_cuenta}}"` (mapeado a etiqueta "Ahorros"/"Corriente"), y `"{{empleado_banco}}"` (nombre resuelto desde `bank_entity_id` — requiere cargar `bank_entities` en este diálogo igual que ya carga `job_positions`/`wage_rate_parameters`).
 
 ## Archivos a editar
-- `src/lib/pdf.ts`
-- `src/pages/WorkPlans.tsx`
-- `src/pages/MasterData.tsx`
+- Migración nueva (tabla `bank_entities`, columnas en `clients` y `employees`).
+- `src/components/master-data/master-catalog-panel.tsx` (union `CatalogTable`)
+- `src/pages/MasterData.tsx` (pestaña "Entidades bancarias" dentro de "Empleados")
+- `src/components/clients/client-form-dialog.tsx`
+- `src/components/employees/employee-form-dialog.tsx`
+- `src/components/master-data/contract-templates-panel.tsx`
+- `src/components/clients/contract-form-dialog.tsx`
+- `src/components/employees/employee-contract-form-dialog.tsx`
 
 ## Fuera de alcance
-- No se modifica `WeeklyScheduleView` (la vista en pantalla ya cumple lo pedido; solo se replica su lógica de agrupación en el PDF).
-- No se toca `work-plan-editor-dialog.tsx` (su botón "Imprimir / PDF" interno sigue igual, solo cambia el layout que genera `generateWorkPlanPdf` internamente).
-- No se agregan nuevas acciones más allá de Ver/Editar, Imprimir e Eliminar (no se pidió "duplicar" ni otras).
+- No se modifica `company_bank_accounts` (cuentas de la propia empresa, concepto ya existente y distinto).
+- No se agrega el banco/cuenta a `clients` (el pedido es explícitamente para empleados).
+- No se imprime automáticamente esta información en ningún PDF salvo que el usuario inserte la variable manualmente en el texto de la plantilla (igual que el resto de variables ya existentes).
 
 ## Implementation checklist
-- [passed] `pdf.ts`: nueva función `drawWeeklyScheduleGrid` que agrupa actividades por día de la semana y las dibuja en una tabla de 7 columnas vía `autoTable`.
-- [passed] `generateWorkPlanPdf`: reemplazar la tabla plana actual por `drawWeeklyScheduleGrid`, manteniendo el resto de secciones (datos del empleado, recomendaciones, pie de página) sin cambios.
-- [passed] `WorkPlans.tsx`: reemplazar el botón único por `DropdownMenu` con Ver/Editar (o Crear plan), Imprimir PDF (condicional a que exista plan con actividades) y Eliminar (condicional a rol `CAN_DELETE_RECORDS`), con `AlertDialog` de confirmación para eliminar.
-- [passed] `MasterData.tsx`: mover "Solicitudes de personal" como sub-pestaña dentro de "Empleados" (`cargos`), eliminando la pestaña raíz.
+- [ ] Migración: tabla `bank_entities` (con RLS + auditoría), columnas `clients.legal_rep_name`/`legal_rep_document_id`, columnas `employees.bank_account_number`/`bank_account_type`/`bank_entity_id`.
+- [ ] `master-catalog-panel.tsx`: agregar `"bank_entities"` al union `CatalogTable`.
+- [ ] `MasterData.tsx`: nueva pestaña "Entidades bancarias" dentro de "Empleados" usando `MasterCatalogPanel`.
+- [ ] `client-form-dialog.tsx`: campos representante legal + documento, en schema/formulario/payload.
+- [ ] `employee-form-dialog.tsx`: carga de `bank_entities`, campos número de cuenta / tipo de cuenta / banco, en schema/formulario/payload.
+- [ ] `contract-templates-panel.tsx`: nuevas variables en `CLIENT_VARIABLES` y `EMPLOYEE_VARIABLES`.
+- [ ] `contract-form-dialog.tsx`: nuevas variables en `applyTemplate`.
+- [ ] `employee-contract-form-dialog.tsx`: carga de `bank_entities` + nuevas variables en `applyTemplate`.
 
 ## Verification checklist
-- [manual-required] Descargar el PDF de un plan de trabajo con actividades en varios días → el documento muestra columnas por día de la semana con las actividades ubicadas correctamente, igual que la vista semanal en pantalla.
-- [manual-required] Un plan sin actividades en un día muestra "Sin actividades" en esa columna del PDF, sin errores.
-- [manual-required] En `WorkPlans.tsx`, el menú "..." de un empleado sin plan solo ofrece "Crear plan"; uno con plan ofrece Ver/Editar, Imprimir e Eliminar (este último solo visible para admin).
-- [manual-required] "Imprimir PDF" desde el menú genera el mismo documento calendarizado sin necesidad de abrir el editor.
-- [manual-required] "Eliminar" desde el menú borra el plan tras confirmar, y la fila vuelve a mostrar "Sin plan"/"Crear plan".
-- [manual-required] En Tablas maestras, "Solicitudes de personal" ya no aparece como pestaña raíz y sí aparece dentro de "Empleados", funcionando igual que antes (crear/editar/eliminar tipos de solicitud).
-- [manual-required] Build/lint del proyecto sin errores tras los cambios.
+- [ ] Crear/editar un cliente con representante legal y documento → se guardan y se recuperan correctamente al reabrir el formulario.
+- [ ] En Tablas maestras → Empleados → Entidades bancarias, se pueden crear/editar/eliminar bancos (ej. Bancolombia, Davivienda).
+- [ ] Crear/editar un empleado seleccionando tipo de cuenta y banco → se guardan y se recuperan correctamente.
+- [ ] Al redactar una plantilla de contrato de cliente, las nuevas variables de representante legal aparecen en la lista y se insertan en el texto.
+- [ ] Al redactar una plantilla de contrato de empleado, las nuevas variables de cuenta/banco aparecen en la lista y se insertan en el texto.
+- [ ] Al aplicar una plantilla con estas variables desde el diálogo de contrato (cliente y empleado), se reemplazan correctamente con los datos reales del registro.
+- [ ] Build/lint del proyecto sin errores tras los cambios.
