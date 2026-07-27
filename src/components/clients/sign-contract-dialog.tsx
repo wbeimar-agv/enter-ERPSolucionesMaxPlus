@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignaturePad } from "@/components/shared/signature-pad";
+import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
 import { Loader2, PenLine, CheckCircle2, Camera, X } from "lucide-react";
 
 interface SignContractDialogProps {
@@ -66,11 +67,15 @@ export function SignContractDialog({
     }
   };
 
+  const setCounterpartPhoto = (file: File) => {
+    setCounterpartPhotoFile(file);
+    setCounterpartPhotoPreview(URL.createObjectURL(file));
+  };
+
   const handleCounterpartPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setCounterpartPhotoFile(file);
-    setCounterpartPhotoPreview(URL.createObjectURL(file));
+    setCounterpartPhoto(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -181,17 +186,19 @@ export function SignContractDialog({
                   </button>
                 </div>
               ) : (
-                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent">
-                  <Camera className="h-4 w-4" />
-                  Tomar o subir foto
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={handleCounterpartPhotoChange}
-                  />
-                </label>
+                <div className="flex flex-wrap gap-2">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent">
+                    <Camera className="h-4 w-4" />
+                    Subir foto
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleCounterpartPhotoChange}
+                    />
+                  </label>
+                  <CameraCaptureButton onCapture={setCounterpartPhoto} />
+                </div>
               )}
             </div>
           </div>

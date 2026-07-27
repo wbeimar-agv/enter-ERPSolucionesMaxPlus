@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,7 +31,7 @@ import { Loader2, PenLine, CheckCircle2, FileText } from "lucide-react";
 import { DAYS_OF_WEEK, type ContractTemplate, type ContractType, type Employee, type EmployeeContract, type JobPosition, type WageRateParameter } from "@/lib/types";
 
 const schema = z.object({
-  contract_type_id: z.string().optional(),
+  contract_type_id: z.string().min(1, "Selecciona el tipo de contrato"),
   position_title: z.string().optional(),
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
   end_date: z.string().optional(),
@@ -60,8 +61,6 @@ interface EmployeeContractFormDialogProps {
   onSaved: () => void;
 }
 
-const NONE = "none";
-
 export function EmployeeContractFormDialog({
   open,
   onOpenChange,
@@ -70,6 +69,7 @@ export function EmployeeContractFormDialog({
   defaultPositionTitle,
   onSaved,
 }: EmployeeContractFormDialogProps) {
+  const { companyProfile } = useCompanyProfile();
   const [submitting, setSubmitting] = useState(false);
   const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
@@ -188,6 +188,10 @@ export function EmployeeContractFormDialog({
     const replacements: Record<string, string> = {
       "{{empleado_nombre}}": employee?.full_name ?? "",
       "{{empleado_documento}}": employee?.document_id ?? "",
+      "{{empresa_nombre}}": companyProfile?.legal_name ?? "",
+      "{{empresa_nit}}": companyProfile?.nit ?? "",
+      "{{empresa_direccion}}": companyProfile?.address ?? "",
+      "{{empresa_representante_legal}}": companyProfile?.legal_rep_name ?? "",
       "{{cargo}}": values.position_title || "",
       "{{fecha_inicio}}": values.start_date || "",
       "{{salario_mensual}}": values.monthly_rate ? `$ ${Number(values.monthly_rate).toLocaleString("es-CO")} COP` : "",
@@ -264,16 +268,17 @@ export function EmployeeContractFormDialog({
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
-              <Label>Tipo de contrato</Label>
+              <Label>
+                Tipo de contrato <span className="text-destructive">*</span>
+              </Label>
               <Select
-                value={form.watch("contract_type_id") || NONE}
-                onValueChange={(v) => form.setValue("contract_type_id", v === NONE ? "" : v)}
+                value={form.watch("contract_type_id")}
+                onValueChange={(v) => form.setValue("contract_type_id", v, { shouldValidate: true })}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecciona el tipo de contrato" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>Sin definir (mostrar todos los campos)</SelectItem>
                   {contractTypes.map((t) => (
                     <SelectItem key={t.id} value={t.id}>
                       {t.name}
@@ -281,6 +286,9 @@ export function EmployeeContractFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {form.formState.errors.contract_type_id && (
+                <p className="text-xs text-destructive">{form.formState.errors.contract_type_id.message}</p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="contract_number">Número de contrato</Label>

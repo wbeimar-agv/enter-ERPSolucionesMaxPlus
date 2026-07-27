@@ -46,6 +46,7 @@ import {
   type ClientContract,
   type ClientContractService,
   type ClientSite,
+  type CompanyBankAccount,
   type ContractAddonOption,
   type Department,
   type Neighborhood,
@@ -480,12 +481,15 @@ const Clients = () => {
                                     size="icon"
                                     className="h-7 w-7 shrink-0"
                                     onClick={async () => {
-                                      const { data: addonRows } = await supabase
-                                        .from("contract_addons")
-                                        .select("addon_id")
-                                        .eq("contract_id", contract.id);
+                                      const [addonRes, bankRes] = await Promise.all([
+                                        supabase
+                                          .from("contract_addons")
+                                          .select("addon_id")
+                                          .eq("contract_id", contract.id),
+                                        supabase.from("company_bank_accounts").select("*").order("created_at"),
+                                      ]);
                                       const addonsMap = new Map(addonOptions.map((a) => [a.id, a.name]));
-                                      const addonNames = (addonRows ?? [])
+                                      const addonNames = (addonRes.data ?? [])
                                         .map((r) => addonsMap.get(r.addon_id))
                                         .filter((n): n is string => !!n);
                                       const pdfServiceLines = services.map((s) => ({
@@ -496,7 +500,14 @@ const Clients = () => {
                                         shiftEndTime: s.shift_end_time,
                                         daysOfWeek: s.days_of_week,
                                       }));
-                                      generateContractPdf(contract, client, addonNames, companyProfile, pdfServiceLines);
+                                      generateContractPdf(
+                                        contract,
+                                        client,
+                                        addonNames,
+                                        companyProfile,
+                                        pdfServiceLines,
+                                        (bankRes.data ?? []) as CompanyBankAccount[]
+                                      );
                                     }}
                                   >
                                     <Download className="h-3.5 w-3.5" />

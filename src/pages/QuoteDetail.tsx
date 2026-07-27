@@ -24,6 +24,22 @@ import {
 import { QuoteFormDialog } from "@/components/clients/quote-form-dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
 import { generateQuotePdf, buildQuotePdf, buildContractPdf } from "@/lib/pdf";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   ArrowLeft,
   Loader2,
@@ -53,7 +69,9 @@ import {
   QUOTE_STATUS_LABELS,
   type Client,
   type ClientContract,
+  type CompanyBankAccount,
   type ContractAddonOption,
+  type ContractType,
   type Quote,
   type QuoteService,
   type ServiceType,
@@ -80,10 +98,14 @@ const QuoteDetail = () => {
   const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
   const [addonIds, setAddonIds] = useState<string[]>([]);
   const [contract, setContract] = useState<ClientContract | null>(null);
+  const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<CompanyBankAccount[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [generatingContract, setGeneratingContract] = useState(false);
+  const [contractTypeDialogOpen, setContractTypeDialogOpen] = useState(false);
+  const [selectedContractTypeId, setSelectedContractTypeId] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -112,18 +134,20 @@ const QuoteDetail = () => {
     }
     setQuote(quoteData);
 
-    const [clientRes, servicesRes, typesRes, addonOptionsRes, addonLinksRes] = await Promise.all([
+    const [clientRes, servicesRes, typesRes, addonOptionsRes, addonLinksRes, bankRes] = await Promise.all([
       supabase.from("clients").select("*").eq("id", quoteData.client_id).maybeSingle(),
       supabase.from("quote_services").select("*").eq("quote_id", quoteData.id),
       supabase.from("service_types").select("*"),
       supabase.from("contract_addon_options").select("*"),
       supabase.from("quote_addons").select("addon_id").eq("quote_id", quoteData.id),
+      supabase.from("company_bank_accounts").select("*").order("created_at"),
     ]);
     setClient(clientRes.data ?? null);
     setServices(servicesRes.data ?? []);
     setServiceTypes(typesRes.data ?? []);
     setAddonOptions(addonOptionsRes.data ?? []);
     setAddonIds((addonLinksRes.data ?? []).map((r) => r.addon_id));
+    setBankAccounts((bankRes.data ?? []) as CompanyBankAccount[]);
 
     if (quoteData.contract_id) {
       const { data: contractData } = await supabase
@@ -142,6 +166,16 @@ const QuoteDetail = () => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useEffect(() => {
+    supabase
+      .from("contract_types")
+      .select("*")
+      .eq("status", "activo")
+      .eq("applies_to", "cliente")
+      .order("name")
+      .then(({ data }) => setContractTypes(data ?? []));
+  }, []);
 
   const handleCopyLink = () => {
     if (!quote) return;
@@ -176,20 +210,21 @@ const QuoteDetail = () => {
         shiftEndTime: s.shift_end_time,
         daysOfWeek: s.days_of_week,
       }));
-      await generateQuotePdf(quote, client, pdfServiceLines, addonNames, companyProfile);
+      await generateQuotePdf(quote, client, pdfServiceLines, addonNames, companyProfile, bankAccounts);
     } finally {
       setGeneratingPdf(false);
     }
   };
 
-  const handleGenerateContract = async () => {
-    if (!quote || !client) return;
+  const handleGenerateContract = async (contractTypeId: string) => {
+    if (!quote || !client || !contractTypeId) return;
     setGeneratingContract(true);
     try {
       const { data: newContract, error: contractError } = await supabase
         .from("client_contracts")
         .insert({
           client_id: client.id,
+          contract_type_id: contractTypeId,
           start_date: quote.issue_date,
           end_date: quote.valid_until,
           staff_count: quote.staff_count,
@@ -231,6 +266,8 @@ const QuoteDetail = () => {
         .eq("id", quote.id);
 
       toast.success("Contrato generado a partir de la cotización");
+      setContractTypeDialogOpen(false);
+      setSelectedContractTypeId("");
       load();
     } finally {
       setGeneratingContract(false);
@@ -250,8 +287,8 @@ const QuoteDetail = () => {
         daysOfWeek: s.days_of_week,
       }));
       const [quotePdf, contractPdf] = await Promise.all([
-        buildQuotePdf(quote, client, pdfServiceLines, addonNames, companyProfile),
-        buildContractPdf(contract, client, addonNames, companyProfile, pdfServiceLines),
+        buildQuotePdf(quote, client, pdfServiceLines, addonNames, companyProfile, bankAccounts),
+        buildContractPdf(contract, client, addonNames, companyProfile, pdfServiceLines, bankAccounts),
       ]);
       const quoteBase64 = quotePdf.output("datauristring").split(",")[1];
       const contractBase64 = contractPdf.output("datauristring").split(",")[1];
@@ -316,7 +353,14 @@ const QuoteDetail = () => {
             </Button>
           )}
           {canManage && quote.approved_at && !quote.contract_id && (
-            <Button size="sm" onClick={handleGenerateContract} disabled={generatingContract}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelectedContractTypeId("");
+                setContractTypeDialogOpen(true);
+              }}
+              disabled={generatingContract}
+            >
               {generatingContract ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
               Generar contrato
             </Button>
@@ -500,6 +544,52 @@ const QuoteDetail = () => {
         defaultCounterpartName={client.contact_name ?? ""}
         onSigned={load}
       />
+
+      <Dialog open={contractTypeDialogOpen} onOpenChange={setContractTypeDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Generar contrato</DialogTitle>
+            <DialogDescription>
+              Selecciona el tipo de contrato para crearlo a partir de esta cotización.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label>
+              Tipo de contrato <span className="text-destructive">*</span>
+            </Label>
+            <Select value={selectedContractTypeId} onValueChange={setSelectedContractTypeId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecciona el tipo de contrato" />
+              </SelectTrigger>
+              <SelectContent>
+                {contractTypes.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {contractTypes.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                No hay tipos de contrato de cliente activos. Regístralos en Tablas maestras.
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setContractTypeDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={!selectedContractTypeId || generatingContract}
+              onClick={() => handleGenerateContract(selectedContractTypeId)}
+            >
+              {generatingContract && <Loader2 className="h-4 w-4 animate-spin" />}
+              Generar contrato
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>

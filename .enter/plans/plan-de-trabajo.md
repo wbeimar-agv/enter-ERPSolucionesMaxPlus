@@ -68,23 +68,23 @@ En `src/lib/pdf.ts`, tanto en `buildContractPdf` (contrato de cliente) como en `
 - No se crean nuevas tablas maestras: cuentas bancarias y datos de empresa ya existen.
 
 ## Implementation checklist
-- [ ] `quote-form-dialog.tsx`: validación obligatoria de hora inicio/fin y ≥1 día por línea de servicio antes de guardar.
-- [ ] `camera-capture-button.tsx`: componente de captura en vivo con `getUserMedia`, manejo de permisos/errores.
-- [ ] `sign-contract-dialog.tsx`: botón "Usar cámara" junto al selector de archivo para la foto de la contraparte.
-- [ ] `PublicQuoteSign.tsx`: botón "Usar cámara" junto al selector de archivo para la foto del firmante.
-- [ ] `contract-form-dialog.tsx` y `employee-contract-form-dialog.tsx`: `contract_type_id` obligatorio (schema + Select sin "Sin definir").
-- [ ] `QuoteDetail.tsx`: diálogo de selección obligatoria de tipo de contrato antes de generar el contrato desde la cotización.
-- [ ] `pdf.ts`: fila "Vigencia" dividida en "Fecha inicio"/"Fecha fin" en `buildContractPdf` y `generateEmployeeContractPdf`.
-- [ ] `pdf.ts`: `drawPaymentInfoSection` + integración en `buildContractPdf` y `buildQuotePdf`; actualización de todos los call-sites para pasar `company_bank_accounts`.
-- [ ] `pdf.ts`: reetiquetado Contratante/Contratista con datos de cliente y empresa en `buildContractPdf`.
-- [ ] `applyTemplate` (ambos diálogos) + `contract-templates-panel.tsx`: nuevas variables `{{empresa_nombre}}`, `{{empresa_nit}}`, `{{empresa_direccion}}`, `{{empresa_representante_legal}}`.
+- [passed] `quote-form-dialog.tsx`: validación obligatoria de hora inicio/fin y ≥1 día por línea de servicio antes de guardar.
+- [passed] `camera-capture-button.tsx`: componente de captura en vivo con `getUserMedia`, manejo de permisos/errores.
+- [passed] `sign-contract-dialog.tsx`: botón "Usar cámara" junto al selector de archivo para la foto de la contraparte.
+- [passed] `PublicQuoteSign.tsx`: botón "Usar cámara" junto al selector de archivo para la foto del firmante.
+- [passed] `contract-form-dialog.tsx` y `employee-contract-form-dialog.tsx`: `contract_type_id` obligatorio (schema + Select sin "Sin definir").
+- [passed] `QuoteDetail.tsx`: diálogo de selección obligatoria de tipo de contrato antes de generar el contrato desde la cotización.
+- [passed] `pdf.ts`: fila "Vigencia" dividida en "Fecha inicio"/"Fecha fin" en `buildContractPdf` y `generateEmployeeContractPdf`.
+- [passed] `pdf.ts`: `drawPaymentInfoSection` + integración en `buildContractPdf` y `buildQuotePdf`; actualización de todos los call-sites para pasar `company_bank_accounts`.
+- [passed] `pdf.ts`: reetiquetado Contratante/Contratista con datos de cliente y empresa en `buildContractPdf`.
+- [passed] `applyTemplate` (ambos diálogos) + `contract-templates-panel.tsx`: nuevas variables `{{empresa_nombre}}`, `{{empresa_nit}}`, `{{empresa_direccion}}`, `{{empresa_representante_legal}}`.
 
 ## Verification checklist
-- [ ] Crear una cotización con una línea de servicio sin hora/días → se bloquea el guardado con mensaje claro; al completarlos, guarda correctamente.
-- [ ] En "Firmar contrato" (cliente y empleado) y en la firma pública de cotización, el botón "Usar cámara" abre la cámara del dispositivo y permite capturar/guardar una foto.
-- [ ] Intentar guardar un contrato de cliente o empleado sin tipo de contrato → bloqueado; al generar un contrato desde una cotización, se exige elegir el tipo antes de crear el registro.
-- [ ] Descargar el PDF de un contrato con fecha fin larga o indefinido → "Fecha inicio"/"Fecha fin" se muestran completos, sin desbordar el recuadro.
-- [ ] Descargar el PDF de un contrato de cliente y de una cotización → aparece la sección "Datos para el pago" con las cuentas bancarias y datos de la empresa registrados en "Mi empresa".
-- [ ] El PDF del contrato de cliente muestra claramente "Contratante" (cliente) y "Contratista" (empresa).
-- [ ] Aplicar una plantilla de contrato que use `{{empresa_nombre}}` (u otra variable nueva) → se reemplaza con el dato real de "Mi empresa".
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] Crear una cotización con una línea de servicio sin hora/días → se bloquea el guardado con mensaje claro; al completarlos, guarda correctamente.
+- [manual-required] En "Firmar contrato" (cliente y empleado) y en la firma pública de cotización, el botón "Usar cámara" abre la cámara del dispositivo y permite capturar/guardar una foto.
+- [manual-required] Intentar guardar un contrato de cliente o empleado sin tipo de contrato → bloqueado; al generar un contrato desde una cotización, se exige elegir el tipo antes de crear el registro.
+- [manual-required] Descargar el PDF de un contrato con fecha fin larga o indefinido → "Fecha inicio"/"Fecha fin" se muestran completos, sin desbordar el recuadro.
+- [manual-required] Descargar el PDF de un contrato de cliente y de una cotización → aparece la sección "Datos para el pago" con las cuentas bancarias y datos de la empresa registrados en "Mi empresa".
+- [manual-required] El PDF del contrato de cliente muestra claramente "Contratante" (cliente) y "Contratista" (empresa).
+- [manual-required] Aplicar una plantilla de contrato que use `{{empresa_nombre}}` (u otra variable nueva) → se reemplaza con el dato real de "Mi empresa".
+- [manual-required] Build/lint del proyecto sin errores tras los cambios.

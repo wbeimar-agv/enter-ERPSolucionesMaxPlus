@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,7 +43,7 @@ import {
 } from "@/lib/types";
 
 const schema = z.object({
-  contract_type_id: z.string().optional(),
+  contract_type_id: z.string().min(1, "Selecciona el tipo de contrato"),
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
   end_date: z.string().optional(),
   staff_count: z.string().optional(),
@@ -75,6 +76,7 @@ interface ContractFormDialogProps {
 const NONE = "none";
 
 export function ContractFormDialog({ open, onOpenChange, client, contract, onSaved }: ContractFormDialogProps) {
+  const { companyProfile } = useCompanyProfile();
   const [submitting, setSubmitting] = useState(false);
   const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
@@ -300,6 +302,10 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       "{{cliente_nombre}}": client?.name ?? "",
       "{{cliente_nit}}": client?.nit ?? "",
       "{{cliente_direccion}}": client?.address ?? "",
+      "{{empresa_nombre}}": companyProfile?.legal_name ?? "",
+      "{{empresa_nit}}": companyProfile?.nit ?? "",
+      "{{empresa_direccion}}": companyProfile?.address ?? "",
+      "{{empresa_representante_legal}}": companyProfile?.legal_rep_name ?? "",
       "{{fecha_inicio}}": values.start_date || "",
       "{{fecha_fin}}": values.end_date || "",
       "{{servicios}}": servicesLabel,
@@ -421,16 +427,17 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
-              <Label>Tipo de contrato</Label>
+              <Label>
+                Tipo de contrato <span className="text-destructive">*</span>
+              </Label>
               <Select
-                value={form.watch("contract_type_id") || NONE}
-                onValueChange={(v) => form.setValue("contract_type_id", v === NONE ? "" : v)}
+                value={form.watch("contract_type_id")}
+                onValueChange={(v) => form.setValue("contract_type_id", v, { shouldValidate: true })}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecciona el tipo de contrato" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>Sin definir (mostrar todos los campos)</SelectItem>
                   {contractTypes.map((t) => (
                     <SelectItem key={t.id} value={t.id}>
                       {t.name}
@@ -438,6 +445,9 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                   ))}
                 </SelectContent>
               </Select>
+              {form.formState.errors.contract_type_id && (
+                <p className="text-xs text-destructive">{form.formState.errors.contract_type_id.message}</p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="contract_number">Número de contrato</Label>

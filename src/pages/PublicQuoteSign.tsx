@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SignaturePad } from "@/components/shared/signature-pad";
+import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
 import { Loader2, ShieldCheck, Camera, X, CheckCircle2 } from "lucide-react";
 import { DAYS_OF_WEEK } from "@/lib/types";
 
@@ -87,11 +88,15 @@ const PublicQuoteSign = () => {
       });
   }, [token]);
 
+  const setPhoto = (file: File) => {
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+  };
+
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+    setPhoto(file);
   };
 
   const fileToBase64 = (file: File): Promise<string> =>
@@ -324,17 +329,19 @@ const PublicQuoteSign = () => {
                       </button>
                     </div>
                   ) : (
-                    <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent">
-                      <Camera className="h-4 w-4" />
-                      Tomar o subir foto
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        className="hidden"
-                        onChange={handlePhotoChange}
-                      />
-                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-accent">
+                        <Camera className="h-4 w-4" />
+                        Subir foto
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handlePhotoChange}
+                        />
+                      </label>
+                      <CameraCaptureButton onCapture={setPhoto} />
+                    </div>
                   )}
                 </div>
                 <div className="space-y-2">

@@ -254,8 +254,36 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
   }, [serviceLinesStaffTotal]);
 
   const onSubmit = async (values: FormValues) => {
-    setSubmitting(true);
     const validLines = serviceLines.filter((line) => line.service_type_id);
+
+    // Each contracted service line must define its shift window and at least one weekday — these
+    // fields aren't part of the zod schema (they live in the serviceLines state), so validate them
+    // manually with a clear message pointing at the offending line.
+    for (const line of validLines) {
+      const lineIndex = serviceLines.indexOf(line) + 1;
+      const serviceName =
+        serviceTypes.find((s) => s.id === line.service_type_id)?.name ?? `línea ${lineIndex}`;
+      if (!line.shift_start_time) {
+        toast.error("Falta la hora de inicio", {
+          description: `Indica la hora de inicio del servicio "${serviceName}".`,
+        });
+        return;
+      }
+      if (!line.shift_end_time) {
+        toast.error("Falta la hora de fin", {
+          description: `Indica la hora de fin del servicio "${serviceName}".`,
+        });
+        return;
+      }
+      if (line.days_of_week.length === 0) {
+        toast.error("Selecciona al menos un día", {
+          description: `El servicio "${serviceName}" debe tener al menos un día de la semana.`,
+        });
+        return;
+      }
+    }
+
+    setSubmitting(true);
 
     // Detect whether the content the client actually signs has changed. If the quote's public
     // link was already used (link_disabled) and the content changed, reactivate the link and
@@ -456,7 +484,9 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
 
                       <div className="flex flex-wrap items-end gap-3 border-t border-border/60 pt-2">
                         <div className="w-32 space-y-1">
-                          <Label className="text-xs text-muted-foreground">Hora inicio</Label>
+                          <Label className="text-xs text-muted-foreground">
+                            Hora inicio <span className="text-destructive">*</span>
+                          </Label>
                           <Input
                             type="time"
                             className="h-8 text-sm"
@@ -465,7 +495,9 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                           />
                         </div>
                         <div className="w-32 space-y-1">
-                          <Label className="text-xs text-muted-foreground">Hora fin</Label>
+                          <Label className="text-xs text-muted-foreground">
+                            Hora fin <span className="text-destructive">*</span>
+                          </Label>
                           <Input
                             type="time"
                             className="h-8 text-sm"
@@ -474,7 +506,9 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                           />
                         </div>
                         <div className="flex-1 space-y-1">
-                          <Label className="text-xs text-muted-foreground">Días de la semana</Label>
+                          <Label className="text-xs text-muted-foreground">
+                            Días de la semana <span className="text-destructive">*</span>
+                          </Label>
                           <div className="flex flex-wrap gap-2">
                             {DAYS_OF_WEEK.map((day) => (
                               <label key={day.value} className="flex items-center gap-1 text-xs">

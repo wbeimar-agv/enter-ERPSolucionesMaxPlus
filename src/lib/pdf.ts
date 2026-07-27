@@ -18,6 +18,7 @@ import {
   type AuditLog,
   type Client,
   type ClientContract,
+  type CompanyBankAccount,
   type CompanyProfile,
   type Employee,
   type EmployeeContract,
@@ -198,6 +199,40 @@ function addSectionTitle(doc: jsPDF, text: string, y: number, colors: DocColors)
   return y + 5;
 }
 
+/** Prints the "Datos para el pago" section: company legal name/NIT + bank accounts table. */
+function drawPaymentInfoSection(
+  doc: jsPDF,
+  y: number,
+  colors: DocColors,
+  company: CompanyProfile | null | undefined,
+  bankAccounts: CompanyBankAccount[]
+): number {
+  const hasCompanyData = !!(company?.legal_name || company?.nit);
+  const hasAccounts = (bankAccounts ?? []).length > 0;
+  if (!hasCompanyData && !hasAccounts) return y;
+  y = ensureSpace(doc, y, 40);
+  y = addSectionTitle(doc, "Datos para el pago", y, colors);
+  if (hasCompanyData) {
+    const pairs: [string, string][] = [];
+    if (company?.legal_name) pairs.push(["Razón social", company.legal_name]);
+    if (company?.nit) pairs.push(["NIT", company.nit]);
+    y = drawMatrix(doc, y, pairs, colors);
+  }
+  if (hasAccounts) {
+    autoTable(doc, {
+      startY: y,
+      head: [["Banco", "Tipo de cuenta", "Número de cuenta"]],
+      body: bankAccounts.map((a) => [a.bank_name, a.account_type || "—", a.account_number]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  }
+  return y + 8;
+}
+
 /** Draws two signature blocks side by side (left = rep/first signer, right = counterpart/second signer). */
 function drawContractSignatures(
   doc: jsPDF,
@@ -359,14 +394,15 @@ export async function buildContractPdf(
     shiftStartTime?: string | null;
     shiftEndTime?: string | null;
     daysOfWeek?: string[];
-  }[]
+  }[],
+  bankAccounts?: CompanyBankAccount[]
 ): Promise<jsPDF> {
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(doc, "Proforma de Contrato de Servicios", client.name, colors, company, logo);
 
-  y = addSectionTitle(doc, "Datos del cliente", y + 2, colors);
+  y = addSectionTitle(doc, "Contratante", y + 2, colors);
   y = drawMatrix(
     doc,
     y,
@@ -381,13 +417,27 @@ export async function buildContractPdf(
     colors
   );
 
+  y = addSectionTitle(doc, "Contratista", y + 8, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Razón social", company?.legal_name ?? "—"],
+      ["NIT", company?.nit ?? "—"],
+      ["Dirección", company?.address ?? "—"],
+      ["Representante legal", company?.legal_rep_name ?? "—"],
+    ],
+    colors
+  );
+
   y = addSectionTitle(doc, "Condiciones del contrato", y + 8, colors);
   y = drawMatrix(
     doc,
     y,
     [
       ["N.º de contrato", contract.contract_number ?? "—"],
-      ["Vigencia", `${contract.start_date} → ${contract.end_date ?? "indefinido"}`],
+      ["Fecha inicio", contract.start_date],
+      ["Fecha fin", contract.end_date ?? "Indefinido"],
       ["Personal pactado", contract.staff_count != null ? String(contract.staff_count) : "—"],
       [
         "Tarifa mensual",
@@ -449,6 +499,8 @@ export async function buildContractPdf(
     y += lines.length * 4.5 + 10;
   }
 
+  y = drawPaymentInfoSection(doc, y, colors, company, bankAccounts ?? []);
+
   if (contract.company_rep_signature_data || contract.counterpart_signature_data) {
     if (y > 220) {
       doc.addPage();
@@ -485,9 +537,10 @@ export async function generateContractPdf(
     shiftStartTime?: string | null;
     shiftEndTime?: string | null;
     daysOfWeek?: string[];
-  }[]
+  }[],
+  bankAccounts?: CompanyBankAccount[]
 ) {
-  const doc = await buildContractPdf(contract, client, addonNames, company, serviceLines);
+  const doc = await buildContractPdf(contract, client, addonNames, company, serviceLines, bankAccounts);
   saveDoc(doc, `contrato-${client.name.replace(/\s+/g, "_")}.pdf`);
 }
 
@@ -521,12 +574,8 @@ export async function generateEmployeeContractPdf(
     y,
     [
       ["N.º de contrato", contract.contract_number ?? "—"],
-      [
-        "Vigencia",
-        contract.is_indefinite
-          ? `${contract.start_date} → Indefinido`
-          : `${contract.start_date} → ${contract.end_date ?? "indefinido"}`,
-      ],
+      ["Fecha inicio", contract.start_date],
+      ["Fecha fin", contract.is_indefinite ? "Indefinido" : contract.end_date ?? "Indefinido"],
       [
         "Salario mensual",
         contract.monthly_rate != null ? `$ ${contract.monthly_rate.toLocaleString("es-CO")} COP` : "—",
@@ -1552,7 +1601,8 @@ export async function buildQuotePdf(
   client: Client,
   serviceLines: QuoteServiceLine[],
   addonNames: string[],
-  company?: CompanyProfile | null
+  company?: CompanyProfile | null,
+  bankAccounts?: CompanyBankAccount[]
 ): Promise<jsPDF> {
   const colors = resolveColors(company);
   const doc = new jsPDF();
@@ -1652,6 +1702,8 @@ export async function buildQuotePdf(
     y += lines.length * 4.5 + 10;
   }
 
+  y = drawPaymentInfoSection(doc, y, colors, company, bankAccounts ?? []);
+
   if (quote.client_signature_data) {
     y = ensureSpace(doc, y, 55);
     y = addSectionTitle(doc, "Aceptación del cliente", y, colors);
@@ -1695,9 +1747,10 @@ export async function generateQuotePdf(
   client: Client,
   serviceLines: QuoteServiceLine[],
   addonNames: string[],
-  company?: CompanyProfile | null
+  company?: CompanyProfile | null,
+  bankAccounts?: CompanyBankAccount[]
 ) {
-  const doc = await buildQuotePdf(quote, client, serviceLines, addonNames, company);
+  const doc = await buildQuotePdf(quote, client, serviceLines, addonNames, company, bankAccounts);
   saveDoc(doc, `cotizacion-${client.name.replace(/\s+/g, "_")}.pdf`);
 }
 
