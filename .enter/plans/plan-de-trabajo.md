@@ -1,54 +1,92 @@
-# Importar candidato desde entrevista al crear empleado + fecha de contrato desde fecha de ingreso
+# Plan de trabajo → Nómina y Contrato de cliente: selección masiva, cliente asignado, generación de programación y propuesta desde cronograma
 
 ## Contexto
-1. Hoy la única forma de convertir una entrevista en empleado es aprobarla desde `InterviewDetail.tsx` (botón "Aprobar entrevista"), lo que crea el empleado con solo 4 campos (`full_name`, `document_id`, `phone`, `job_position_id`, `base_salary`) sin pasar por el formulario completo. Se pide agregar una segunda vía: desde **Empleados → Nuevo empleado**, poder importar los datos desde una entrevista ya **completada** (`status = 'completada'`) que aún no tenga empleado asociado (`employee_id is null`).
-2. Además, en el contrato de empleado, la **Fecha inicio** debe autocargarse desde la **fecha de ingreso** (`hire_date`) definida en la ficha del empleado, permaneciendo editable para ese contrato específico.
+Se piden 5 mejoras encadenadas:
+1. En el **Plan de trabajo del empleado**, poder marcar todos los días y aplicar una misma hora de inicio/fin a todas las actividades de una sola vez.
+2. El plan de trabajo debe permitir **asignar un cliente**, mostrando de forma **informativa** lo que exige el contrato de ese cliente para el cargo del empleado (días y horas requeridas).
+3. Al guardar el plan con cliente asignado, un botón explícito **"Generar programación en nómina"** crea/actualiza las **asignaciones** (módulo Nómina/Asignaciones) para ese empleado+cliente según las actividades del plan.
+4. Nueva vista **"Por cliente"** en Nómina/Asignaciones: calendario matricial (días de la semana × actividades) de lo generado para un cliente.
+5. En **Tipos de servicio** (tabla maestra), asociar un **cargo**; al agregar ese tipo de servicio en el contrato de cliente, se muestra el cargo asociado y el sistema **propone** días/horas desde el cronograma maestro de ese cargo, editable.
 
-## Diseño
+## Decisiones confirmadas con el usuario
+- La generación de nómina es **manual** (botón), no automática al guardar.
+- La vista "Por cliente" vive dentro de **Assignments.tsx** (módulo Nómina), como tercera pestaña junto a Lista/Calendario.
+- Un tipo de servicio se asocia a **un solo cargo** (relación simple).
 
-### 1. Nuevo diálogo `src/components/employees/import-from-interview-dialog.tsx`
-- Lista las entrevistas con `status = 'completada'` y `employee_id is null` (candidatos completados aún no convertidos en empleados), mostrando nombre, documento, cargo aspirado y fecha.
-- Buscador simple por nombre/documento (mismo patrón que otros listados).
-- Al seleccionar una entrevista, se cierra el diálogo y se invoca un callback `onSelect(interview)` con los datos para precargar el formulario de empleado.
-- Reutiliza el tipo `Interview` y `INTERVIEW_STATUS_LABELS` ya existentes; usa el mismo patrón visual de `AlertDialog`/`Dialog` + `Table` que ya usan `Employees.tsx`/`Interviews.tsx`.
+## Modelo de datos (migración)
+```sql
+-- 1. Plan de trabajo: cliente asignado (informativo + base para generar nómina)
+alter table public.work_plans
+  add column client_id uuid references public.clients(id) on delete set null;
 
-### 2. `employee-form-dialog.tsx`
-- Nueva prop opcional `prefillFromInterview?: Interview | null`.
-- Cuando se abre con `prefillFromInterview` (y no es edición), los `values` del formulario se precargan con: `full_name` (candidate_name), `document_id` (candidate_document), `phone` (candidate_phone), `job_position_id` (job_position_id de la entrevista, si existe), `base_salary` (salary_expectation) — mismo mapeo que ya usa `handleApprove` en `InterviewDetail.tsx`, pero ahora pasando por el formulario completo (con validación, foto, EPS/ARL/fondos, fecha de ingreso, etc. en vez de un insert directo).
-- Al guardar exitosamente un empleado creado desde una entrevista, además de `onCreated`, se actualiza esa entrevista (`employee_id = nuevoEmpleado.id`) para que quede vinculada y no vuelva a aparecer como "pendiente de importar" (evita duplicados). Esto se hace en el componente padre (`Employees.tsx`) vía el callback `onCreated`, no dentro del propio diálogo de empleado (mantiene el diálogo desacoplado de la lógica de entrevistas).
+-- 2. Asignaciones generadas desde un plan de trabajo: trazabilidad + regeneración idempotente
+alter table public.assignments
+  add column source_work_plan_activity_id uuid references public.work_plan_activities(id) on delete set null;
 
-### 3. `Employees.tsx`
-- Nuevo botón "Importar desde entrevista" junto a "Nuevo empleado" (mismo `canManage`), ícono `ClipboardCheck` o `UserCheck`.
-- Estado `importInterviewOpen` para el nuevo diálogo, y `selectedInterview: Interview | null` para pasar al `EmployeeFormDialog` vía `prefillFromInterview`.
-- Al seleccionar una entrevista en el diálogo de importación → se abre `EmployeeFormDialog` (modo creación) con `prefillFromInterview={selectedInterview}`.
-- En el `onCreated` del `EmployeeFormDialog` (que ya existe y hoy abre el prompt de contrato `contractPromptEmployee`), si había una `selectedInterview`, además se hace `supabase.from("interviews").update({ employee_id: nuevoEmpleado.id }).eq("id", selectedInterview.id)` y se limpia el estado.
+-- 3. Tipo de servicio -> cargo asociado (para proponer cronograma en el contrato de cliente)
+alter table public.service_types
+  add column job_position_id uuid references public.job_positions(id) on delete set null;
+```
+- `source_work_plan_activity_id` permite que "Generar programación en nómina" sea repetible: se borran las asignaciones previas generadas por las actividades de ese plan y se insertan las vigentes, sin duplicar ni dejar huérfanas.
+- No se requieren cambios de RLS (las políticas existentes de `assignments`, `work_plans`, `service_types` ya cubren estas columnas nuevas por ser nullable/company-scoped).
 
-### 4. `employee-contract-form-dialog.tsx` — Fecha inicio autocargada desde fecha de ingreso
-- Al crear un contrato nuevo (no en edición), si `employee.hire_date` existe, se usa como valor inicial de `start_date` (en vez de quedar vacío). El campo permanece editable (input de fecha normal, sin `disabled`), confirmado con el usuario.
-- Se implementa igual que el patrón ya usado para `position_title`/autocargue de cargo: en los `values` del `useForm` (`start_date: contract?.start_date ?? employee?.hire_date ?? ""`), sin necesidad de un `useEffect` adicional ya que `values` ya reacciona a cambios del prop `employee`.
+## A. Selección masiva en `ActivityScheduleMatrix`
+- Nueva prop opcional `enableBulkActions?: boolean` en `src/components/schedule/activity-schedule-matrix.tsx`.
+- Cuando es `true`, se muestra una barra superior con:
+  - Checkbox "Marcar todos los días en todas las actividades" (aplica los 7 días a cada fila vía `onChange`).
+  - Dos inputs de hora + botón "Aplicar a todas las actividades" (aplica esa hora de inicio/fin a cada fila).
+- Se activa **solo** en `work-plan-editor-dialog.tsx` (`<ActivityScheduleMatrix enableBulkActions ... />`), sin tocar Cronograma maestro ni Solicitud de personal (fuera de lo pedido).
+
+## B. Cliente asignado + panel informativo en el plan de trabajo
+En `work-plan-editor-dialog.tsx`:
+- Nuevo `<Select>` "Cliente asignado" (opcional), cargando `clients` activos.
+- Al seleccionar cliente: se busca el `service_type_id` del cargo del empleado (`job_positions.service_type_id`, ya existente), luego el contrato vigente de ese cliente (`client_contracts` + `client_contract_services`) que tenga esa `service_type_id`.
+- Panel informativo de solo lectura (no editable, según "de manera informativa"): "Según el contrato con [cliente]: días requeridos [lista], horario [hh:mm–hh:mm]". Si no hay contrato/línea de servicio coincidente: "Sin información de contrato para este cargo con este cliente".
+- Guardar: `client_id` se incluye en el payload de `work_plans`.
+
+## C. Botón "Generar programación en nómina"
+- Visible solo cuando el plan está guardado, tiene `client_id`, y el usuario tiene permiso real de escritura en `assignments` (rol `CAN_MANAGE_ASSIGNMENTS`, no `CAN_MANAGE_WORK_PLANS`, para evitar un botón que falle por RLS a `coordinador_rrhh`).
+- Acción: por cada fila de `work_plan_activities` con días/horas definidas, upsert de una fila en `assignments` (`employee_id`, `client_id`, `service_type` = `employee.specialty` si existe o `'otro'`, `shift_start_time`, `shift_end_time`, `days_of_week`, `status: 'activa'`, `notes: "Generado desde plan de trabajo — {actividad}"`, `source_work_plan_activity_id`).
+- Idempotencia: antes de insertar, se eliminan las asignaciones existentes cuyo `source_work_plan_activity_id` pertenezca a las actividades de este plan, luego se insertan las vigentes.
+
+## D. Vista "Por cliente" en Assignments.tsx
+- Nuevo botón/tab "Por cliente" junto a "Lista"/"Calendario" (mismo grupo de botones ya existente).
+- Selector de cliente; nuevo componente `src/components/assignments/client-schedule-matrix.tsx`: matriz día de la semana × actividad, agregando `assignments` filtradas por `client_id` (mismo patrón de agrupación por `days_of_week` que ya usa `WeeklyScheduleView`, pero mostrando empleado + horario, ya que `assignments` no tiene `activity_id` propio; se usa el `notes` generado en el paso C como etiqueta de actividad cuando esté presente).
+
+## E. Tipos de servicio ↔ Cargo + propuesta en contrato de cliente
+- Nuevo panel dedicado `src/components/master-data/service-types-panel.tsx` (reemplaza el uso de `MasterCatalogPanel` para `service_types` en `MasterData.tsx`, mismo patrón que `SocialSecurityProviderPanel`): campos nombre, estado, y `<Select>` "Cargo asociado" (`job_position_id`), más importación Excel con lookup de cargo por nombre (sigue la convención ya documentada en `CodeGuideline.md`).
+- En `contract-form-dialog.tsx`: al seleccionar `service_type_id` en una línea de servicio, se muestra (informativo) "Cargo asociado: {nombre}". Si la línea es nueva y aún no tiene días/horas definidos, se **propone automáticamente**: unión de `days_of_week` y rango de horas (mínimo `start_time`, máximo `end_time`) de `schedule_entries` del cargo asociado — quedando totalmente editable después, sin sobreescribir si el usuario ya había puesto datos.
 
 ## Archivos a crear
-- `src/components/employees/import-from-interview-dialog.tsx`
+- `src/components/assignments/client-schedule-matrix.tsx`
+- `src/components/master-data/service-types-panel.tsx`
 
 ## Archivos a editar
-- `src/components/employees/employee-form-dialog.tsx` (prop `prefillFromInterview`, precarga de valores)
-- `src/pages/Employees.tsx` (botón, diálogo, vínculo `interview.employee_id` tras crear)
-- `src/components/employees/employee-contract-form-dialog.tsx` (fecha inicio autocargada desde `employee.hire_date`)
+- Migración nueva (3 columnas descritas arriba).
+- `src/components/schedule/activity-schedule-matrix.tsx` (bulk actions)
+- `src/components/employees/work-plan-editor-dialog.tsx` (cliente, panel informativo, botón generar nómina)
+- `src/pages/Assignments.tsx` (tercera vista "Por cliente")
+- `src/components/clients/contract-form-dialog.tsx` (mostrar cargo asociado + propuesta de cronograma)
+- `src/pages/MasterData.tsx` (usar `ServiceTypesPanel` en vez de `MasterCatalogPanel` para `service_types`)
 
 ## Fuera de alcance
-- No se modifica el flujo existente de aprobación directa desde `InterviewDetail.tsx` (sigue funcionando igual, como atajo rápido).
-- No se agrega un botón de importar en `InterviewDetail.tsx`; el nuevo flujo vive únicamente en `Employees.tsx`, según lo solicitado.
+- No se toca Cronograma maestro ni el formulario de Solicitud de personal (bulk actions solo en Plan de trabajo, según lo pedido).
+- No se automatiza la generación de nómina al guardar el plan (queda como acción manual explícita, confirmado con el usuario).
+- No se permiten varios cargos por tipo de servicio (relación simple 1 a 1, confirmado).
 
 ## Implementation checklist
-- [passed] Crear `import-from-interview-dialog.tsx`: lista entrevistas `completada` + `employee_id is null`, buscador, selección con callback.
-- [passed] `employee-form-dialog.tsx`: prop `prefillFromInterview`, precarga de `full_name`, `document_id`, `phone`, `job_position_id`, `base_salary` al crear.
-- [passed] `Employees.tsx`: botón "Importar desde entrevista", estados del diálogo y de la entrevista seleccionada, actualización de `interviews.employee_id` tras crear el empleado.
-- [passed] `employee-contract-form-dialog.tsx`: `start_date` se precarga desde `employee.hire_date` al crear un contrato nuevo, permaneciendo editable.
+- [ ] Migración: `work_plans.client_id`, `assignments.source_work_plan_activity_id`, `service_types.job_position_id`.
+- [ ] `activity-schedule-matrix.tsx`: prop `enableBulkActions` con controles de marcar todos los días y aplicar hora a todas las actividades.
+- [ ] `work-plan-editor-dialog.tsx`: selector de cliente, panel informativo de días/horas del contrato, botón "Generar programación en nómina" con lógica idempotente de regeneración.
+- [ ] `Assignments.tsx` + `client-schedule-matrix.tsx`: tercera vista "Por cliente" con selector de cliente y matriz semanal.
+- [ ] `service-types-panel.tsx`: panel dedicado con cargo asociado + importación Excel; reemplazo en `MasterData.tsx`.
+- [ ] `contract-form-dialog.tsx`: mostrar cargo asociado por línea de servicio y proponer días/horas desde el cronograma del cargo cuando la línea esté vacía.
 
 ## Verification checklist
-- [manual-required] Con una entrevista en estado "Completada" y sin empleado asociado → aparece en la lista de importación.
-- [manual-required] Una entrevista "En progreso" o ya vinculada a un empleado → NO aparece en la lista.
-- [manual-required] Importar una entrevista → el formulario de "Nuevo empleado" abre con nombre, documento, teléfono, cargo y salario estimado precargados; el usuario puede completar el resto (foto, EPS/ARL, fecha de ingreso) antes de guardar.
-- [manual-required] Tras guardar, la entrevista importada queda con `employee_id` asignado y desaparece de la lista de pendientes por importar.
-- [manual-required] Crear un contrato nuevo para un empleado con fecha de ingreso definida → "Fecha inicio" aparece precargada con esa fecha y se puede modificar antes de guardar.
-- [manual-required] Build/lint del proyecto sin errores tras los cambios.
+- [ ] En el plan de trabajo, marcar "todos los días" y aplicar una hora a todas las actividades → todas las filas quedan actualizadas.
+- [ ] Asignar un cliente al plan con un contrato que tenga una línea de servicio para el cargo del empleado → el panel informativo muestra días/horas correctos; sin contrato coincidente, muestra el mensaje de "sin información".
+- [ ] Generar programación en nómina → aparecen asignaciones nuevas en Assignments.tsx para ese empleado/cliente; volver a generar tras editar el plan no duplica, actualiza.
+- [ ] Un rol sin permiso real de escritura en asignaciones no ve el botón de generar nómina.
+- [ ] La vista "Por cliente" en Nómina muestra correctamente la matriz semanal para un cliente con asignaciones generadas.
+- [ ] Asociar un cargo a un tipo de servicio, luego seleccionar ese tipo de servicio en una línea nueva del contrato de cliente → se muestra el cargo y se autocompletan días/horas propuestos, editables.
+- [ ] Build/lint del proyecto sin errores tras los cambios.
