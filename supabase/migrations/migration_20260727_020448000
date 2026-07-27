@@ -1,0 +1,25 @@
+-- 1. Plan de trabajo: cliente asignado.
+alter table public.work_plans
+  add column client_id uuid references public.clients(id) on delete set null;
+
+-- 2. Asignaciones generadas desde un plan de trabajo: trazabilidad + regeneración idempotente.
+alter table public.assignments
+  add column source_work_plan_activity_id uuid references public.work_plan_activities(id) on delete set null;
+
+-- 3. Tipo de servicio -> cargo asociado.
+alter table public.service_types
+  add column job_position_id uuid references public.job_positions(id) on delete set null;
+
+-- 4. RLS: permite a los roles que gestionan asignaciones eliminar las asignaciones generadas
+--    desde un plan de trabajo (source_work_plan_activity_id no nulo), para regeneración idempotente.
+--    Las asignaciones creadas manualmente (source nulo) siguen siendo eliminables solo por admin.
+drop policy if exists "assignments_delete_generated" on public.assignments;
+create policy "assignments_delete_generated" on public.assignments for delete using (
+  source_work_plan_activity_id is not null
+  and company_id = public.get_current_company_id(auth.uid())
+  and (
+    public.has_role(auth.uid(), 'admin')
+    or public.has_role(auth.uid(), 'director_operativo')
+    or public.has_role(auth.uid(), 'supervisor')
+  )
+);

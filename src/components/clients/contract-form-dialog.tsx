@@ -35,6 +35,8 @@ import {
   type ContractAddonOption,
   type ContractTemplate,
   type ContractType,
+  type JobPosition,
+  type ScheduleEntry,
   type ServiceCosting,
   type ServiceType,
 } from "@/lib/types";
@@ -82,6 +84,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const [templates, setTemplates] = useState<ContractTemplate[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [costing, setCosting] = useState<ServiceCosting[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [serviceLines, setServiceLines] = useState<ServiceLine[]>([]);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [currentContract, setCurrentContract] = useState<ClientContract | null | undefined>(contract);
@@ -91,6 +94,8 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     () => new Map(costing.map((c) => [c.service_type_id, c.monthly_rate])),
     [costing]
   );
+
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
 
   useEffect(() => {
     setCurrentContract(contract);
@@ -143,6 +148,12 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       .eq("status", "activo")
       .order("name")
       .then(({ data }) => setServiceTypes(data ?? []));
+    supabase
+      .from("job_positions")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setJobPositions(data ?? []));
     supabase
       .from("service_costing")
       .select("*")
@@ -226,6 +237,36 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
 
   const updateServiceLine = (key: string, patch: Partial<ServiceLine>) => {
     setServiceLines((prev) => prev.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+  };
+
+  // Al seleccionar un tipo de servicio con cargo asociado, propone automáticamente los días y el
+  // rango de horario (unión de días, mínimo inicio / máximo fin) del cronograma maestro del cargo,
+  // pero solo si la línea está vacía: nunca sobreescribe datos que el usuario ya haya capturado.
+  const handleServiceTypeChange = async (key: string, serviceTypeId: string) => {
+    updateServiceLine(key, { service_type_id: serviceTypeId });
+    if (!serviceTypeId) return;
+    const serviceType = serviceTypes.find((s) => s.id === serviceTypeId);
+    const jobPositionId = serviceType?.job_position_id;
+    if (!jobPositionId) return;
+    const line = serviceLines.find((l) => l.key === key);
+    if (!line) return;
+    const hasData =
+      line.days_of_week.length > 0 || line.shift_start_time || line.shift_end_time;
+    if (hasData) return;
+    const { data: entries } = await supabase
+      .from("schedule_entries")
+      .select("*")
+      .eq("job_position_id", jobPositionId);
+    const list = (entries ?? []) as ScheduleEntry[];
+    if (list.length === 0) return;
+    const days = Array.from(new Set(list.flatMap((e) => e.days_of_week ?? [])));
+    const startTimes = list.map((e) => e.start_time).filter((v): v is string => !!v).sort();
+    const endTimes = list.map((e) => e.end_time).filter((v): v is string => !!v).sort();
+    updateServiceLine(key, {
+      days_of_week: days,
+      shift_start_time: startTimes[0] ?? "",
+      shift_end_time: endTimes[endTimes.length - 1] ?? "",
+    });
   };
 
   const toggleServiceLineDay = (key: string, day: string) => {
@@ -452,6 +493,12 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                 {serviceLines.map((line) => {
                   const rate = costingMap.get(line.service_type_id) ?? 0;
                   const count = Number(line.staff_count) || 0;
+                  const serviceType = line.service_type_id
+                    ? serviceTypes.find((s) => s.id === line.service_type_id)
+                    : null;
+                  const associatedPositionName = serviceType?.job_position_id
+                    ? jobPositionsMap.get(serviceType.job_position_id)
+                    : null;
                   return (
                     <div key={line.key} className="space-y-2 rounded-md bg-muted/40 p-2">
                       <div className="flex flex-wrap items-end gap-2">
@@ -459,9 +506,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                           <Label className="text-xs text-muted-foreground">Tipo de servicio</Label>
                           <Select
                             value={line.service_type_id || NONE}
-                            onValueChange={(v) =>
-                              updateServiceLine(line.key, { service_type_id: v === NONE ? "" : v })
-                            }
+                            onValueChange={(v) => handleServiceTypeChange(line.key, v === NONE ? "" : v)}
                           >
                             <SelectTrigger className="h-8 text-sm">
                               <SelectValue placeholder="Selecciona el servicio" />
@@ -475,6 +520,11 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                               ))}
                             </SelectContent>
                           </Select>
+                          {associatedPositionName && (
+                            <p className="text-xs text-muted-foreground">
+                              Cargo asociado: {associatedPositionName}
+                            </p>
+                          )}
                         </div>
                         <div className="w-28 space-y-1">
                           <Label className="text-xs text-muted-foreground">Cantidad</Label>

@@ -7,7 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Save, Trash2, Printer } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Loader2, Save, Trash2, Printer, CalendarClock, Info } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -31,7 +38,11 @@ import { WeeklyScheduleView } from "@/components/schedule/weekly-schedule-view";
 import { generateWorkPlanPdf } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
+  CAN_MANAGE_ASSIGNMENTS,
+  DAYS_OF_WEEK,
   type Activity,
+  type Client,
+  type ClientContractService,
   type Employee,
   type JobPosition,
   type ScheduleEntry,
@@ -46,25 +57,42 @@ interface WorkPlanEditorDialogProps {
   onSaved: () => void;
 }
 
+const NONE = "none";
+const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
+
+interface ContractInfo {
+  days_of_week: string[];
+  shift_start_time: string | null;
+  shift_end_time: string | null;
+}
+
 export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: WorkPlanEditorDialogProps) {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [matrix, setMatrix] = useState<Record<string, ScheduleMatrixValue>>({});
   const [recommendations, setRecommendations] = useState("");
   const [workPlan, setWorkPlan] = useState<WorkPlan | null>(null);
   const [jobPosition, setJobPosition] = useState<JobPosition | null>(null);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [clientId, setClientId] = useState<string>("");
+  const [contractInfo, setContractInfo] = useState<ContractInfo | null>(null);
+  const [contractLoading, setContractLoading] = useState(false);
 
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const canManageAssignments = profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false;
 
   const hasAnyEntry = useMemo(
     () => Object.values(matrix).some((row) => row.days_of_week.length > 0 || row.start_time || row.end_time),
     [matrix]
   );
+
+  const selectedClient = useMemo(() => clients.find((c) => c.id === clientId) ?? null, [clients, clientId]);
 
   useEffect(() => {
     if (!open || !employee) return;
@@ -75,13 +103,10 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
       setMatrix({});
       setActivities([]);
       setJobPosition(null);
+      setClientId("");
+      setContractInfo(null);
 
-      if (!employee.job_position_id) {
-        setLoading(false);
-        return;
-      }
-
-      const [activitiesRes, positionRes] = await Promise.all([
+      const [activitiesRes, positionRes, clientsRes] = await Promise.all([
         supabase
           .from("activities")
           .select("*")
@@ -89,9 +114,11 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
           .eq("status", "activo")
           .order("name"),
         supabase.from("job_positions").select("*").eq("id", employee.job_position_id).maybeSingle(),
+        supabase.from("clients").select("*").eq("status", "activo").order("name"),
       ]);
       setActivities(activitiesRes.data ?? []);
       setJobPosition(positionRes.data ?? null);
+      setClients(clientsRes.data ?? []);
 
       const { data: existingPlan } = await supabase
         .from("work_plans")
@@ -102,6 +129,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
       if (existingPlan) {
         setWorkPlan(existingPlan);
         setRecommendations(existingPlan.recommendations ?? "");
+        setClientId(existingPlan.client_id ?? "");
         const { data: lines } = await supabase
           .from("work_plan_activities")
           .select("*")
@@ -136,6 +164,48 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
     load();
   }, [open, employee]);
 
+  // Carga informativa de lo que exige el contrato del cliente para el cargo del empleado:
+  // se busca el service_type_id del cargo y la línea de servicio coincidente en un contrato vigente.
+  useEffect(() => {
+    const positionServiceTypeId = jobPosition?.service_type_id;
+    if (!clientId || !positionServiceTypeId) {
+      setContractInfo(null);
+      return;
+    }
+    const loadContractInfo = async () => {
+      setContractLoading(true);
+      const { data: contracts } = await supabase
+        .from("client_contracts")
+        .select("id")
+        .eq("client_id", clientId)
+        .eq("status", "vigente");
+      const contractIds = (contracts ?? []).map((c) => (c as { id: string }).id);
+      if (contractIds.length === 0) {
+        setContractInfo(null);
+        setContractLoading(false);
+        return;
+      }
+      const { data: services } = await supabase
+        .from("client_contract_services")
+        .select("*")
+        .in("contract_id", contractIds)
+        .eq("service_type_id", positionServiceTypeId)
+        .limit(1);
+      const line = ((services ?? [])[0] as ClientContractService | undefined) ?? null;
+      if (line) {
+        setContractInfo({
+          days_of_week: line.days_of_week ?? [],
+          shift_start_time: line.shift_start_time,
+          shift_end_time: line.shift_end_time,
+        });
+      } else {
+        setContractInfo(null);
+      }
+      setContractLoading(false);
+    };
+    loadContractInfo();
+  }, [clientId, jobPosition?.service_type_id]);
+
   const updateMatrix = (activityId: string, patch: Partial<ScheduleMatrixValue>) => {
     setMatrix((prev) => ({
       ...prev,
@@ -159,6 +229,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
       employee_id: employee.id,
       job_position_id: employee.job_position_id,
       recommendations: recommendations || null,
+      client_id: clientId || null,
     };
     const { data: savedPlan, error } = workPlan
       ? await supabase.from("work_plans").update(payload).eq("id", workPlan.id).select().single()
@@ -209,6 +280,73 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
     onOpenChange(false);
   };
 
+  // Genera (o regenera) la programación en nómina a partir de las actividades guardadas del plan.
+  // Es idempotente: borra las asignaciones previas generadas por las actividades de este plan y
+  // vuelve a insertar las vigentes, sin duplicar ni dejar huérfanas.
+  const handleGeneratePayroll = async () => {
+    if (!workPlan || !clientId || !employee) return;
+    setGenerating(true);
+    const { data: planActivities, error: loadErr } = await supabase
+      .from("work_plan_activities")
+      .select("*")
+      .eq("work_plan_id", workPlan.id);
+    if (loadErr) {
+      setGenerating(false);
+      toast.error("No se pudieron leer las actividades del plan", { description: loadErr.message });
+      return;
+    }
+    const allRows = (planActivities ?? []) as WorkPlanActivity[];
+    const activeRows = allRows.filter(
+      (r) => (r.days_of_week?.length ?? 0) > 0 || r.start_time || r.end_time
+    );
+
+    // Borra las asignaciones generadas previamente desde cualquier actividad de este plan.
+    if (allRows.length > 0) {
+      await supabase
+        .from("assignments")
+        .delete()
+        .in(
+          "source_work_plan_activity_id",
+          allRows.map((r) => r.id)
+        );
+    }
+
+    if (activeRows.length === 0) {
+      setGenerating(false);
+      toast.success("Programación en nómina actualizada", {
+        description: "No hay actividades con días u horarios definidos para generar.",
+      });
+      return;
+    }
+
+    const startDate = new Date().toISOString().slice(0, 10);
+    const activityNameById = new Map(activities.map((a) => [a.id, a.name]));
+    const inserts = activeRows.map((r) => ({
+      employee_id: employee.id,
+      client_id: clientId,
+      service_type: "otro" as const,
+      shift_start_time: r.start_time || null,
+      shift_end_time: r.end_time || null,
+      days_of_week: r.days_of_week ?? [],
+      start_date: startDate,
+      status: "activa" as const,
+      notes: `Generado desde plan de trabajo — ${activityNameById.get(r.activity_id) ?? "Actividad"}`,
+      source_work_plan_activity_id: r.id,
+      created_by: profile?.id ?? null,
+    }));
+
+    const { error: insErr } = await supabase.from("assignments").insert(inserts);
+    setGenerating(false);
+    if (insErr) {
+      toast.error("No se pudo generar la programación en nómina", { description: insErr.message });
+      return;
+    }
+    toast.success("Programación en nómina generada", {
+      description: `${inserts.length} asignación(es) creadas para ${selectedClient?.name ?? "el cliente"}.`,
+    });
+    onSaved();
+  };
+
   const handlePrint = () => {
     if (!employee) return;
     const lines = activities
@@ -224,6 +362,8 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
       }));
     generateWorkPlanPdf(employee, jobPosition?.name ?? null, recommendations || null, lines, companyProfile);
   };
+
+  const canGenerate = !!workPlan && !!clientId && canManageAssignments;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -246,6 +386,69 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
           </p>
         ) : (
           <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Cliente asignado (opcional)</Label>
+                <Select value={clientId || NONE} onValueChange={(v) => setClientId(v === NONE ? "" : v)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sin cliente asignado" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin cliente asignado</SelectItem>
+                    {clients.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Cargo del empleado</Label>
+                <div className="flex h-9 items-center rounded-md border border-input bg-muted px-3 text-sm text-muted-foreground">
+                  {jobPosition?.name ?? "—"}
+                </div>
+              </div>
+            </div>
+
+            {clientId && (
+              <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <div className="text-muted-foreground">
+                  {contractLoading ? (
+                    <span className="flex items-center gap-1">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Consultando contrato…
+                    </span>
+                  ) : contractInfo ? (
+                    <span>
+                      Según el contrato con <span className="font-medium text-foreground">{selectedClient?.name}</span>:
+                      {" "}días requeridos{" "}
+                      <span className="font-medium text-foreground">
+                        {contractInfo.days_of_week.length
+                          ? contractInfo.days_of_week.map(dayLabel).join(", ")
+                          : "no definidos"}
+                      </span>
+                      , horario{" "}
+                      <span className="font-medium text-foreground">
+                        {contractInfo.shift_start_time || contractInfo.shift_end_time
+                          ? `${contractInfo.shift_start_time?.slice(0, 5) ?? "—"} – ${
+                              contractInfo.shift_end_time?.slice(0, 5) ?? "—"
+                            }`
+                          : "no definido"}
+                      </span>
+                      . Informativo según el contrato vigente; no reemplaza la edición del plan.
+                    </span>
+                  ) : (
+                    <span>
+                      Sin información de contrato para este cargo con{" "}
+                      <span className="font-medium text-foreground">{selectedClient?.name}</span>.
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             <Tabs defaultValue="editar">
               <TabsList>
                 <TabsTrigger value="editar">Editar</TabsTrigger>
@@ -257,6 +460,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
                   value={matrix}
                   onChange={updateMatrix}
                   onClearRow={clearRow}
+                  enableBulkActions
                 />
               </TabsContent>
               <TabsContent value="semana" className="pt-4">
@@ -273,6 +477,22 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
                 onChange={(e) => setRecommendations(e.target.value)}
               />
             </div>
+
+            {canGenerate && (
+              <div className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-sm">
+                  <p className="font-medium text-foreground">Generar programación en nómina</p>
+                  <p className="text-muted-foreground">
+                    Crea o actualiza las asignaciones de este empleado con el cliente según las actividades
+                    guardadas del plan. Se puede repetir sin duplicar.
+                  </p>
+                </div>
+                <Button type="button" variant="outline" onClick={handleGeneratePayroll} disabled={generating}>
+                  {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}
+                  Generar programación
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AssignmentFormDialog } from "@/components/assignments/assignment-form-dialog";
 import { MonthCalendar } from "@/components/assignments/month-calendar";
+import { ClientScheduleMatrix } from "@/components/assignments/client-schedule-matrix";
 import { generateAssignmentsPdf } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
@@ -57,7 +58,7 @@ import {
   type Employee,
   type PayrollEvent,
 } from "@/lib/types";
-import { Loader2, MoreVertical, Plus, Pencil, List, CalendarDays, Download, Trash2 } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Pencil, List, CalendarDays, Download, Trash2, Building2 } from "lucide-react";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
 
@@ -73,9 +74,10 @@ const Assignments = () => {
   const [statusFilter, setStatusFilter] = useState<string>("activa");
   const [formOpen, setFormOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
-  const [view, setView] = useState<"list" | "calendar">("list");
+  const [view, setView] = useState<"list" | "calendar" | "client">("list");
   const [deleteTarget, setDeleteTarget] = useState<Assignment | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [matrixClientId, setMatrixClientId] = useState<string>("");
 
   const canManage = profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
@@ -127,6 +129,11 @@ const Assignments = () => {
     [assignments, statusFilter]
   );
 
+  const clientMatrixAssignments = useMemo(
+    () => assignments.filter((a) => a.client_id === matrixClientId && a.status === "activa"),
+    [assignments, matrixClientId]
+  );
+
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -174,6 +181,20 @@ const Assignments = () => {
               <CalendarDays className="h-4 w-4" />
               Calendario
             </Button>
+            {!isEmployee && (
+              <Button
+                size="sm"
+                variant={view === "client" ? "default" : "ghost"}
+                className={view === "client" ? "bg-module text-module-foreground hover:bg-module/90" : ""}
+                onClick={() => {
+                  setView("client");
+                  if (!matrixClientId && clients.length > 0) setMatrixClientId(clients[0].id);
+                }}
+              >
+                <Building2 className="h-4 w-4" />
+                Por cliente
+              </Button>
+            )}
           </div>
           {canManage && (
             <Button
@@ -198,6 +219,36 @@ const Assignments = () => {
               employees={employees}
               clients={clients}
             />
+          </CardContent>
+        </Card>
+      ) : view === "client" ? (
+        <Card className="border-module-border">
+          <CardContent className="space-y-4 p-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base">Programación por cliente</CardTitle>
+                <CardDescription>Matriz semanal de las asignaciones del cliente seleccionado.</CardDescription>
+              </div>
+              <Select value={matrixClientId} onValueChange={setMatrixClientId}>
+                <SelectTrigger className="w-full sm:w-64">
+                  <SelectValue placeholder="Selecciona un cliente" />
+                </SelectTrigger>
+                <SelectContent>
+                  {clients.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {matrixClientId ? (
+              <ClientScheduleMatrix assignments={clientMatrixAssignments} employees={employees} />
+            ) : (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                Selecciona un cliente para ver su programación semanal.
+              </p>
+            )}
           </CardContent>
         </Card>
       ) : (

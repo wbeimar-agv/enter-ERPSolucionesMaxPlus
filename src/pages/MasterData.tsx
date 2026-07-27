@@ -14,6 +14,7 @@ import { PermissionTypesPanel } from "@/components/master-data/permission-types-
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
+import { ServiceTypesPanel } from "@/components/master-data/service-types-panel";
 import { AddonOptionsPanel } from "@/components/master-data/addon-options-panel";
 import { ActivitiesPanel } from "@/components/master-data/activities-panel";
 import { SchedulePanel } from "@/components/master-data/schedule-panel";
@@ -22,7 +23,6 @@ import {
   CAN_MANAGE_INVENTORY,
   CAN_MANAGE_LOCATIONS,
   CAN_MANAGE_JOB_POSITIONS,
-  CAN_MANAGE_SERVICE_TYPES,
 } from "@/lib/types";
 
 const MasterData = () => {
@@ -202,13 +202,7 @@ const MasterData = () => {
                   />
                 </TabsContent>
                 <TabsContent value="tipos-servicio" className="pt-4">
-                  <MasterCatalogPanel
-                    table="service_types"
-                    title="Tipos de servicio"
-                    description="Tipos de servicio contratables, seleccionables al crear un contrato de cliente."
-                    hasCode={false}
-                    allowedRoles={CAN_MANAGE_SERVICE_TYPES}
-                  />
+                  <ServiceTypesPanel />
                 </TabsContent>
                 <TabsContent value="costeo" className="pt-4">
                   <ServiceCostingPanel />

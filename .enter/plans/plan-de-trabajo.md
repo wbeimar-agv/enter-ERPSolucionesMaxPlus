@@ -75,18 +75,18 @@ En `work-plan-editor-dialog.tsx`:
 - No se permiten varios cargos por tipo de servicio (relación simple 1 a 1, confirmado).
 
 ## Implementation checklist
-- [ ] Migración: `work_plans.client_id`, `assignments.source_work_plan_activity_id`, `service_types.job_position_id`.
-- [ ] `activity-schedule-matrix.tsx`: prop `enableBulkActions` con controles de marcar todos los días y aplicar hora a todas las actividades.
-- [ ] `work-plan-editor-dialog.tsx`: selector de cliente, panel informativo de días/horas del contrato, botón "Generar programación en nómina" con lógica idempotente de regeneración.
-- [ ] `Assignments.tsx` + `client-schedule-matrix.tsx`: tercera vista "Por cliente" con selector de cliente y matriz semanal.
-- [ ] `service-types-panel.tsx`: panel dedicado con cargo asociado + importación Excel; reemplazo en `MasterData.tsx`.
-- [ ] `contract-form-dialog.tsx`: mostrar cargo asociado por línea de servicio y proponer días/horas desde el cronograma del cargo cuando la línea esté vacía.
+- [passed] Migración: `work_plans.client_id`, `assignments.source_work_plan_activity_id`, `service_types.job_position_id`.
+- [passed] `activity-schedule-matrix.tsx`: prop `enableBulkActions` con controles de marcar todos los días y aplicar hora a todas las actividades.
+- [passed] `work-plan-editor-dialog.tsx`: selector de cliente, panel informativo de días/horas del contrato, botón "Generar programación en nómina" con lógica idempotente de regeneración.
+- [passed] `Assignments.tsx` + `client-schedule-matrix.tsx`: tercera vista "Por cliente" con selector de cliente y matriz semanal.
+- [passed] `service-types-panel.tsx`: panel dedicado con cargo asociado + importación Excel; reemplazo en `MasterData.tsx`.
+- [passed] `contract-form-dialog.tsx`: mostrar cargo asociado por línea de servicio y proponer días/horas desde el cronograma del cargo cuando la línea esté vacía.
 
 ## Verification checklist
-- [ ] En el plan de trabajo, marcar "todos los días" y aplicar una hora a todas las actividades → todas las filas quedan actualizadas.
-- [ ] Asignar un cliente al plan con un contrato que tenga una línea de servicio para el cargo del empleado → el panel informativo muestra días/horas correctos; sin contrato coincidente, muestra el mensaje de "sin información".
-- [ ] Generar programación en nómina → aparecen asignaciones nuevas en Assignments.tsx para ese empleado/cliente; volver a generar tras editar el plan no duplica, actualiza.
-- [ ] Un rol sin permiso real de escritura en asignaciones no ve el botón de generar nómina.
-- [ ] La vista "Por cliente" en Nómina muestra correctamente la matriz semanal para un cliente con asignaciones generadas.
-- [ ] Asociar un cargo a un tipo de servicio, luego seleccionar ese tipo de servicio en una línea nueva del contrato de cliente → se muestra el cargo y se autocompletan días/horas propuestos, editables.
-- [ ] Build/lint del proyecto sin errores tras los cambios.
+- [manual-required] En el plan de trabajo, marcar "todos los días" y aplicar una hora a todas las actividades → todas las filas quedan actualizadas.
+- [manual-required] Asignar un cliente al plan con un contrato que tenga una línea de servicio para el cargo del empleado → el panel informativo muestra días/horas correctos; sin contrato coincidente, muestra el mensaje de "sin información".
+- [manual-required] Generar programación en nómina → aparecen asignaciones nuevas en Assignments.tsx para ese empleado/cliente; volver a generar tras editar el plan no duplica, actualiza.
+- [manual-required] Un rol sin permiso real de escritura en asignaciones no ve el botón de generar nómina.
+- [manual-required] La vista "Por cliente" en Nómina muestra correctamente la matriz semanal para un cliente con asignaciones generadas.
+- [manual-required] Asociar un cargo a un tipo de servicio, luego seleccionar ese tipo de servicio en una línea nueva del contrato de cliente → se muestra el cargo y se autocompletan días/horas propuestos, editables.
+- [passed] Build/lint del proyecto sin errores tras los cambios.

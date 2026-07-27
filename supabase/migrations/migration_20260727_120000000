@@ -1,0 +1,32 @@
+-- Nómina y Contrato de cliente: plan de trabajo con cliente asignado, generación de programación
+-- desde el cronograma, vista "Por cliente" en asignaciones, y tipos de servicio asociados a un cargo.
+
+-- 1. Plan de trabajo: cliente asignado (informativo + base para generar la programación en nómina).
+alter table public.work_plans
+  add column client_id uuid references public.clients(id) on delete set null;
+
+-- 2. Asignaciones generadas desde un plan de trabajo: trazabilidad + regeneración idempotente.
+--    Permite que "Generar programación en nómina" borre las asignaciones previas generadas por las
+--    actividades de un plan y vuelva a insertar las vigentes, sin duplicar ni dejar huérfanas.
+alter table public.assignments
+  add column source_work_plan_activity_id uuid references public.work_plan_activities(id) on delete set null;
+
+-- 3. Tipo de servicio -> cargo asociado (para proponer cronograma en el contrato de cliente).
+alter table public.service_types
+  add column job_position_id uuid references public.job_positions(id) on delete set null;
+
+-- 4. RLS: permite a los roles que gestionan asignaciones (admin, director_operativo, supervisor)
+--    eliminar las asignaciones que se generaron desde un plan de trabajo
+--    (source_work_plan_activity_id no nulo), de modo que "Generar programación en nómina" pueda
+--    regenerarlas de forma idempotente (borrar las previas y volver a insertarlas). Las
+--    asignaciones creadas manualmente (source nulo) siguen siendo eliminables únicamente por admin.
+drop policy if exists "assignments_delete_generated" on public.assignments;
+create policy "assignments_delete_generated" on public.assignments for delete using (
+  source_work_plan_activity_id is not null
+  and company_id = public.get_current_company_id(auth.uid())
+  and (
+    public.has_role(auth.uid(), 'admin')
+    or public.has_role(auth.uid(), 'director_operativo')
+    or public.has_role(auth.uid(), 'supervisor')
+  )
+);
