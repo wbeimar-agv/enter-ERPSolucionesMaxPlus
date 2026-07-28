@@ -30,9 +30,11 @@ import {
   type Memo,
   type MemoCommitment,
   type PayrollEvent,
+  type PayrollRunLine,
   type PermissionRequest,
   type PermissionType,
   type Quote,
+  type ShiftType,
   type UniformDelivery,
 } from "@/lib/types";
 
@@ -793,7 +795,7 @@ export async function generatePayrollPdf(
     head: [["Empleado", "Tipo", "Periodo", "Horas", "Estado"]],
     body: events.map((e) => [
       employeesMap.get(e.employee_id)?.full_name ?? "—",
-      PAYROLL_TYPE_LABELS[e.type],
+      e.type ? PAYROLL_TYPE_LABELS[e.type] : "Novedad",
       `${e.start_date}${e.end_date ? ` → ${e.end_date}` : ""}`,
       e.hours != null ? String(e.hours) : "—",
       PAYROLL_STATUS_LABELS[e.status],
@@ -958,7 +960,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
       startY: y,
       head: [["Tipo", "Periodo", "Horas", "Estado"]],
       body: payrollEvents.map((e) => [
-        PAYROLL_TYPE_LABELS[e.type],
+        e.type ? PAYROLL_TYPE_LABELS[e.type] : "Novedad",
         `${e.start_date}${e.end_date ? ` → ${e.end_date}` : ""}`,
         e.hours != null ? String(e.hours) : "—",
         PAYROLL_STATUS_LABELS[e.status],
@@ -1363,7 +1365,7 @@ export async function generateAllPayrollPdf(
       startY: y,
       head: [["Tipo", "Periodo", "Horas", "Estado"]],
       body: list.map((e) => [
-        PAYROLL_TYPE_LABELS[e.type],
+        e.type ? PAYROLL_TYPE_LABELS[e.type] : "Novedad",
         `${e.start_date}${e.end_date ? ` → ${e.end_date}` : ""}`,
         e.hours != null ? String(e.hours) : "—",
         PAYROLL_STATUS_LABELS[e.status],
@@ -2202,5 +2204,309 @@ export async function generateWorkPlanPdf(
 
   addFooter(doc, company);
   saveDoc(doc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+// ============================================================
+// Módulo de Turnos y Liquidación de Nómina
+// ============================================================
+
+const moneyPdf = (n: number) => `$ ${Number(n || 0).toLocaleString("es-CO")}`;
+
+function shiftWorkHours(st: ShiftType | undefined): number {
+  if (!st || !st.counts_as_work || !st.start_time || !st.end_time) return 0;
+  const [sh, sm] = st.start_time.split(":").map(Number);
+  const [eh, em] = st.end_time.split(":").map(Number);
+  let mins = eh * 60 + em - (sh * 60 + sm);
+  if (mins <= 0) mins += 24 * 60;
+  return Math.round((mins / 60) * 100) / 100;
+}
+
+function isoOf(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+const PDF_DAY_CODES = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
+
+interface MonthlyShiftSchedulePdfInput {
+  employees: { id: string; full_name: string; document_id?: string | null }[];
+  entries: Record<string, Record<string, string>>; // empId -> dayIso -> shiftTypeId
+  shiftTypes: ShiftType[];
+  year: number;
+  month: number;
+  company?: CompanyProfile | null;
+  holidayDates: string[];
+}
+
+/** Rejilla mensual calendarizada de turnos (empleado × día). */
+export async function generateMonthlyShiftSchedulePdf(input: MonthlyShiftSchedulePdfInput) {
+  const { employees, entries, shiftTypes, year, month, company, holidayDates } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF({ orientation: "landscape" });
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  let y = addHeader(doc, "Programación de turnos", monthLabel, colors, company, logo);
+
+  const shiftMap = new Map(shiftTypes.map((s) => [s.id, s]));
+  const holidaySet = new Set(holidayDates);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const dayHeader = ["Empleado", ...Array.from({ length: daysInMonth }, (_, i) => String(i + 1)), "Total h"];
+
+  const body: string[][] = [];
+  const fillMatrix: (RGB | null)[][] = [];
+  for (const emp of employees) {
+    const row = entries[emp.id] ?? {};
+    let total = 0;
+    const cells: string[] = [emp.full_name];
+    const fills: (RGB | null)[] = [colors.soft];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dayIso = isoOf(year, month, d);
+      const st = row[dayIso] ? shiftMap.get(row[dayIso]) : undefined;
+      total += shiftWorkHours(st);
+      cells.push(st ? st.name.slice(0, 2).toUpperCase() : "");
+      if (st) fills.push(lighten(hexToRgb(st.color) ?? colors.brand, 0.82));
+      else if (holidaySet.has(dayIso)) fills.push([253, 233, 180]);
+      else if (PDF_DAY_CODES[new Date(dayIso + "T00:00:00").getDay()] === "dom") fills.push([254, 226, 226]);
+      else fills.push(null);
+    }
+    cells.push(String(Math.round(total * 100) / 100));
+    fills.push(null);
+    body.push(cells);
+    fillMatrix.push(fills);
+  }
+
+  y += 4;
+  autoTable(doc, {
+    startY: y,
+    head: [dayHeader],
+    body,
+    theme: "grid",
+    styles: { fontSize: 6, cellPadding: 1, halign: "center", lineColor: [220, 220, 220], lineWidth: 0.1 },
+    headStyles: { fillColor: colors.brand, textColor: [255, 255, 255], fontSize: 6, halign: "center" },
+    columnStyles: { 0: { halign: "left", cellWidth: 60, fontStyle: "bold" } },
+    didParseCell: (data) => {
+      if (data.section === "body") {
+        const fills = fillMatrix[data.row.index];
+        const fill = fills?.[data.column.index];
+        if (fill) {
+          data.cell.styles.fillColor = fill;
+        }
+      }
+    },
+  });
+
+  addFooter(doc, company);
+  saveDoc(doc, `turnos-${year}-${String(month).padStart(2, "0")}.pdf`);
+}
+
+interface PayslipPdfInput {
+  employee: Employee;
+  line: PayrollRunLine;
+  year: number;
+  month: number;
+  company?: CompanyProfile | null;
+}
+
+function drawPayslip(
+  doc: jsPDF,
+  startY: number,
+  colors: DocColors,
+  employee: Employee,
+  line: PayrollRunLine,
+  year: number,
+  month: number
+): number {
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  let y = startY;
+  y = addSectionTitle(doc, `Desprendible de pago — ${monthLabel}`, y, colors);
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Empleado", employee.full_name],
+      ["Documento", employee.document_id],
+      ["Salario base", moneyPdf(line.base_salary)],
+      ["Auxilio de transporte", moneyPdf(line.transport_allowance)],
+    ],
+    colors
+  );
+
+  y += 6;
+  y = addSectionTitle(doc, "Devengados", y, colors);
+  autoTable(doc, {
+    startY: y,
+    head: [["Concepto", "Horas", "Valor"]],
+    body: [
+      ["Ordinarias", String(line.ordinary_hours), moneyPdf(line.ordinary_pay)],
+      ["Extra diurna", String(line.extra_diurna_hours), moneyPdf(line.extra_diurna_pay)],
+      ["Extra nocturna", String(line.extra_nocturna_hours), moneyPdf(line.extra_nocturna_pay)],
+      ["Recargo nocturno", String(line.recargo_nocturno_hours), moneyPdf(line.recargo_nocturno_pay)],
+      ["Dominical/festivo", String(line.dominical_festivo_hours), moneyPdf(line.dominical_festivo_pay)],
+      ["Extra dominical diurna", String(line.extra_dominical_diurna_hours), moneyPdf(line.extra_dominical_diurna_pay)],
+      ["Extra dominical nocturna", String(line.extra_dominical_nocturna_hours), moneyPdf(line.extra_dominical_nocturna_pay)],
+      ["Novedades (bonos)", "", moneyPdf(line.novedades_bonuses)],
+      ["Auxilio de transporte", "", moneyPdf(line.transport_allowance)],
+      ["Total devengado", "", moneyPdf(line.gross_total)],
+    ],
+    theme: "grid",
+    styles: { fontSize: 9, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    headStyles: { fillColor: colors.brand, textColor: [255, 255, 255] },
+    columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
+    didParseCell: (data) => {
+      if (data.section === "body" && data.row.index === 9) {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = colors.soft;
+      }
+    },
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+
+  y = ensureSpace(doc, y, 50);
+  y += 6;
+  y = addSectionTitle(doc, "Deducciones", y, colors);
+  autoTable(doc, {
+    startY: y,
+    head: [["Concepto", "Valor"]],
+    body: [
+      ["Salud (empleado)", moneyPdf(line.health_deduction)],
+      ["Pensión (empleado)", moneyPdf(line.pension_deduction)],
+      ["Novedades (descuentos)", moneyPdf(line.novedades_deductions)],
+      ["Total deducciones", moneyPdf(line.health_deduction + line.pension_deduction + line.novedades_deductions)],
+      ["Neto a pagar", moneyPdf(line.net_total)],
+    ],
+    theme: "grid",
+    styles: { fontSize: 9, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    headStyles: { fillColor: colors.brand, textColor: [255, 255, 255] },
+    columnStyles: { 1: { halign: "right" } },
+    didParseCell: (data) => {
+      if (data.section === "body" && (data.row.index === 3 || data.row.index === 4)) {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = colors.soft;
+      }
+    },
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+
+  y = ensureSpace(doc, y, 40);
+  y += 6;
+  y = addSectionTitle(doc, "Provisión de prestaciones (cargo del empleador)", y, colors);
+  autoTable(doc, {
+    startY: y,
+    head: [["Concepto", "Valor"]],
+    body: [
+      ["Cesantías", moneyPdf(line.cesantias_prov)],
+      ["Intereses sobre cesantías", moneyPdf(line.intereses_cesantias_prov)],
+      ["Prima de servicios", moneyPdf(line.prima_prov)],
+      ["Vacaciones", moneyPdf(line.vacaciones_prov)],
+    ],
+    theme: "grid",
+    styles: { fontSize: 9, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    headStyles: { fillColor: colors.brand, textColor: [255, 255, 255] },
+    columnStyles: { 1: { halign: "right" } },
+  });
+  return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+}
+
+/** Desprendible de pago individual. */
+export async function generatePayslipPdf(input: PayslipPdfInput) {
+  const { employee, line, year, month, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const y = addHeader(doc, "Desprendible de pago", employee.full_name, colors, company, logo);
+  drawPayslip(doc, y + 2, colors, employee, line, year, month);
+  addFooter(doc, company);
+  saveDoc(doc, `desprendible-${employee.full_name.replace(/\s+/g, "_")}-${year}-${month}.pdf`);
+}
+
+interface PayrollRunSummaryPdfInput {
+  lines: PayrollRunLine[];
+  employees: Employee[];
+  year: number;
+  month: number;
+  company?: CompanyProfile | null;
+}
+
+/** Resumen de nómina del mes (todos los empleados + totales). */
+export async function generatePayrollRunSummaryPdf(input: PayrollRunSummaryPdfInput) {
+  const { lines, employees, year, month, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF({ orientation: "landscape" });
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  let y = addHeader(doc, "Resumen de nómina", monthLabel, colors, company, logo);
+
+  const empMap = new Map(employees.map((e) => [e.id, e]));
+  const sum = (sel: (l: PayrollRunLine) => number) => lines.reduce((a, l) => a + sel(l), 0);
+
+  y += 4;
+  autoTable(doc, {
+    startY: y,
+    head: [["Empleado", "Salario base", "Ordinaria", "Extras", "Recargo noct.", "Dominical", "Novedades", "Salud", "Pensión", "Neto"]],
+    body: lines.map((l) => {
+      const emp = empMap.get(l.employee_id);
+      return [
+        emp?.full_name ?? "—",
+        moneyPdf(l.base_salary),
+        moneyPdf(l.ordinary_pay),
+        moneyPdf(l.extra_diurna_pay + l.extra_nocturna_pay + l.extra_dominical_diurna_pay + l.extra_dominical_nocturna_pay),
+        moneyPdf(l.recargo_nocturno_pay),
+        moneyPdf(l.dominical_festivo_pay),
+        moneyPdf(l.novedades_bonuses - l.novedades_deductions),
+        moneyPdf(l.health_deduction),
+        moneyPdf(l.pension_deduction),
+        moneyPdf(l.net_total),
+      ];
+    }),
+    foot: [[
+      "TOTAL",
+      moneyPdf(sum((l) => l.base_salary)),
+      moneyPdf(sum((l) => l.ordinary_pay)),
+      moneyPdf(sum((l) => l.extra_diurna_pay + l.extra_nocturna_pay + l.extra_dominical_diurna_pay + l.extra_dominical_nocturna_pay)),
+      moneyPdf(sum((l) => l.recargo_nocturno_pay)),
+      moneyPdf(sum((l) => l.dominical_festivo_pay)),
+      moneyPdf(sum((l) => l.novedades_bonuses - l.novedades_deductions)),
+      moneyPdf(sum((l) => l.health_deduction)),
+      moneyPdf(sum((l) => l.pension_deduction)),
+      moneyPdf(sum((l) => l.net_total)),
+    ]],
+    theme: "grid",
+    styles: { fontSize: 8, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    headStyles: { fillColor: colors.brand, textColor: [255, 255, 255] },
+    footStyles: { fillColor: colors.soft, textColor: [20, 20, 20], fontStyle: "bold" },
+    columnStyles: {
+      0: { cellWidth: 60 },
+      1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" },
+      5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" }, 8: { halign: "right" }, 9: { halign: "right" },
+    },
+  });
+
+  addFooter(doc, company);
+  saveDoc(doc, `resumen-nomina-${year}-${String(month).padStart(2, "0")}.pdf`);
+}
+
+interface AllPayslipsPdfInput {
+  lines: PayrollRunLine[];
+  employees: Employee[];
+  year: number;
+  month: number;
+  company?: CompanyProfile | null;
+}
+
+/** Desprendibles del mes en lote (un empleado por página). */
+export async function generateAllPayslipsPdf(input: AllPayslipsPdfInput) {
+  const { lines, employees, year, month, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const empMap = new Map(employees.map((e) => [e.id, e]));
+  lines.forEach((line, idx) => {
+    const emp = empMap.get(line.employee_id);
+    if (!emp) return;
+    if (idx > 0) doc.addPage();
+    const y = addHeader(doc, "Desprendible de pago", emp.full_name, colors, company, logo);
+    drawPayslip(doc, y + 2, colors, emp, line, year, month);
+  });
+  addFooter(doc, company);
+  saveDoc(doc, `desprendibles-${year}-${String(month).padStart(2, "0")}.pdf`);
 }
 

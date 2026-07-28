@@ -1,0 +1,491 @@
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { PayrollTraceDialog, type PayrollTraceDay } from "@/components/payroll/payroll-trace-dialog";
+import {
+  CAN_MANAGE_PAYROLL_RUNS,
+  type Employee,
+  type PayrollEvent,
+  type PayrollEventTypeCatalog,
+  type PayrollRun,
+  type PayrollRunLine,
+  type ShiftType,
+} from "@/lib/types";
+import {
+  buildPayrollRunLine,
+  type EnginePayrollEvent,
+  type EnginePeriodSettings,
+  type EngineShiftEntry,
+  type EngineShiftType,
+  type WageParams,
+} from "@/lib/payroll-engine";
+import {
+  generatePayslipPdf,
+  generatePayrollRunSummaryPdf,
+} from "@/lib/pdf";
+import { exportPayrollRunExcel } from "@/lib/excel";
+import { Calculator, Loader2, FileDown, FileText, Eye } from "lucide-react";
+
+const money = (n: number) => `$ ${Number(n || 0).toLocaleString("es-CO")}`;
+const isoOf = (y: number, m: number, d: number) =>
+  `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+const now = new Date();
+const DEFAULT_PERIOD: EnginePeriodSettings = {
+  day_start_time: "06:00",
+  day_end_time: "21:00",
+  night_start_time: "21:00",
+  night_end_time: "06:00",
+};
+
+const PayrollRuns = () => {
+  const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [loading, setLoading] = useState(true);
+  const [liquidating, setLiquidating] = useState(false);
+  const [printingPayslip, setPrintingPayslip] = useState<string | null>(null);
+  const [printingSummary, setPrintingSummary] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const [run, setRun] = useState<PayrollRun | null>(null);
+  const [lines, setLines] = useState<PayrollRunLine[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [trace, setTrace] = useState<{ name: string; detail: PayrollTraceDay[] } | null>(null);
+
+  const canManage = profile ? CAN_MANAGE_PAYROLL_RUNS.includes(profile.role) : false;
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", {
+    month: "long",
+    year: "numeric",
+  });
+
+  const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+
+  const fetchRun = async () => {
+    setLoading(true);
+    const [runRes, empRes] = await Promise.all([
+      supabase.from("payroll_runs").select("*").eq("year", year).eq("month", month).maybeSingle(),
+      supabase.from("employees").select("*").order("full_name"),
+    ]);
+    const currentRun = (runRes.data ?? null) as PayrollRun | null;
+    let linesData: PayrollRunLine[] = [];
+    if (currentRun) {
+      const { data: ld } = await supabase
+        .from("payroll_run_lines")
+        .select("*")
+        .eq("run_id", currentRun.id);
+      linesData = (ld ?? []) as PayrollRunLine[];
+    }
+    setRun(currentRun);
+    setLines(linesData);
+    setEmployees(empRes.data ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchRun();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, month]);
+
+  const handleLiquidate = async () => {
+    setLiquidating(true);
+    try {
+      // 1) Upsert del run (idempotente por empresa/año/mes).
+      let runId: string = run?.id ?? "";
+      if (!runId) {
+        const { data: created, error } = await supabase
+          .from("payroll_runs")
+          .insert({ year, month, status: "liquidada", created_by: profile?.id ?? null })
+          .select("id")
+          .single();
+        if (error || !created) throw new Error(error?.message ?? "No se pudo crear la liquidación");
+        runId = created.id;
+      } else {
+        await supabase
+          .from("payroll_runs")
+          .update({ status: "liquidada", closed_at: new Date().toISOString() })
+          .eq("id", runId);
+      }
+
+      // 2) Carga de datos maestros del mes.
+      const [schedRes, shiftRes, eventRes, eventTypeRes, wageRes, periodRes, specialRes, empRes] =
+        await Promise.all([
+          supabase.from("monthly_shift_schedules").select("id, employee_id").eq("year", year).eq("month", month),
+          supabase.from("shift_types").select("*"),
+          supabase.from("payroll_events").select("*").eq("status", "aprobada"),
+          supabase.from("payroll_event_types").select("*"),
+          supabase.from("wage_rate_parameters").select("*").eq("vigencia_year", year),
+          supabase.from("payroll_period_settings").select("*").eq("vigencia_year", year).maybeSingle(),
+          supabase.from("special_dates").select("date").eq("status", "activo"),
+          supabase.from("employees").select("*").eq("status", "activo"),
+        ]);
+
+      const shiftTypeMap = new Map<string, EngineShiftType>();
+      for (const s of (shiftRes.data ?? []) as ShiftType[]) {
+        shiftTypeMap.set(s.id, {
+          id: s.id,
+          code: s.code,
+          name: s.name,
+          color: s.color,
+          start_time: s.start_time,
+          end_time: s.end_time,
+          counts_as_work: s.counts_as_work,
+        });
+      }
+      const eventTypeMap = new Map<string, PayrollEventTypeCatalog>();
+      for (const t of eventTypeRes.data ?? []) eventTypeMap.set(t.id, t);
+
+      const params: WageParams = {};
+      for (const w of wageRes.data ?? []) params[w.code] = Number(w.value);
+
+      const period: EnginePeriodSettings = periodRes.data
+        ? {
+            day_start_time: periodRes.data.day_start_time.slice(0, 5),
+            day_end_time: periodRes.data.day_end_time.slice(0, 5),
+            night_start_time: periodRes.data.night_start_time.slice(0, 5),
+            night_end_time: periodRes.data.night_end_time.slice(0, 5),
+          }
+        : DEFAULT_PERIOD;
+
+      const specialDates = new Set((specialRes.data ?? []).map((d) => d.date));
+
+      const scheduleByEmp = new Map<string, string>();
+      for (const s of schedRes.data ?? []) scheduleByEmp.set(s.employee_id, s.id);
+
+      // 3) Entradas de turno por empleado.
+      const scheduleIds = Array.from(scheduleByEmp.values());
+      const entriesByEmp: Record<string, EngineShiftEntry[]> = {};
+      if (scheduleIds.length > 0) {
+        const { data: entryRows } = await supabase
+          .from("monthly_shift_entries")
+          .select("schedule_id, day, shift_type_id")
+          .in("schedule_id", scheduleIds);
+        const empBySchedule = new Map<string, string>();
+        for (const [empId, sid] of scheduleByEmp.entries()) empBySchedule.set(sid, empId);
+        for (const e of entryRows ?? []) {
+          const empId = empBySchedule.get(e.schedule_id);
+          if (!empId) continue;
+          if (!entriesByEmp[empId]) entriesByEmp[empId] = [];
+          entriesByEmp[empId].push({
+            date: e.day,
+            shift_type: e.shift_type_id ? (shiftTypeMap.get(e.shift_type_id) ?? null) : null,
+          });
+        }
+      }
+
+      // 4) Novedades aprobadas por empleado (solo las que solapan el mes).
+      const monthStart = isoOf(year, month, 1);
+      const monthEnd = isoOf(year, month, new Date(year, month, 0).getDate());
+      const eventsByEmp = new Map<string, EnginePayrollEvent[]>();
+      for (const ev of (eventRes.data ?? []) as PayrollEvent[]) {
+        const evEnd = ev.end_date ?? ev.start_date;
+        if (ev.start_date > monthEnd || evEnd < monthStart) continue;
+        const et = ev.event_type_id ? eventTypeMap.get(ev.event_type_id) : null;
+        const engineEvent: EnginePayrollEvent = {
+          start_date: ev.start_date,
+          end_date: ev.end_date,
+          hours: ev.hours,
+          amount: ev.amount,
+          event_type: et
+            ? {
+                id: et.id,
+                code: et.code,
+                name: et.name,
+                affects_salary: et.affects_salary,
+                affects_prestacional: et.affects_prestacional,
+                affects_ss: et.affects_ss,
+                is_manual: et.is_manual,
+              }
+            : null,
+        };
+        const list = eventsByEmp.get(ev.employee_id) ?? [];
+        list.push(engineEvent);
+        eventsByEmp.set(ev.employee_id, list);
+      }
+
+      // 5) Cálculo por empleado.
+      const newLines = (empRes.data ?? []).map((emp) => {
+        const result = buildPayrollRunLine({
+          employee_id: emp.id,
+          base_salary: emp.base_salary ?? 0,
+          year,
+          month,
+          shifts: entriesByEmp[emp.id] ?? [],
+          events: eventsByEmp.get(emp.id) ?? [],
+          period,
+          params,
+          specialDates,
+        });
+        return { ...result, run_id: runId, detail: result.detail as unknown as PayrollRunLine["detail"] };
+      });
+
+      // 6) Reemplazo idempotente de líneas.
+      await supabase.from("payroll_run_lines").delete().eq("run_id", runId);
+      if (newLines.length > 0) {
+        const { error: insErr } = await supabase.from("payroll_run_lines").insert(newLines);
+        if (insErr) throw new Error(insErr.message);
+      }
+
+      toast.success(`Liquidación de ${monthLabel} calculada`, {
+        description: `${newLines.length} empleado(s) liquidados.`,
+      });
+      await fetchRun();
+    } catch (err) {
+      toast.error("No se pudo liquidar", { description: (err as Error).message });
+    } finally {
+      setLiquidating(false);
+    }
+  };
+
+  const handlePayslip = async (line: PayrollRunLine) => {
+    const emp = employeesMap.get(line.employee_id);
+    if (!emp) return;
+    setPrintingPayslip(line.employee_id);
+    try {
+      await generatePayslipPdf({
+        employee: emp,
+        line,
+        year,
+        month,
+        company: companyProfile,
+      });
+    } finally {
+      setPrintingPayslip(null);
+    }
+  };
+
+  const handleSummary = async () => {
+    if (lines.length === 0) {
+      toast.error("No hay liquidación para resumir");
+      return;
+    }
+    setPrintingSummary(true);
+    try {
+      generatePayrollRunSummaryPdf({
+        lines,
+        employees: employees,
+        year,
+        month,
+        company: companyProfile,
+      });
+    } finally {
+      setPrintingSummary(false);
+    }
+  };
+
+  const handleExport = async () => {
+    if (lines.length === 0) {
+      toast.error("No hay liquidación para exportar");
+      return;
+    }
+    setExporting(true);
+    try {
+      await exportPayrollRunExcel(lines, employeesMap, year, month, companyProfile);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const detailOf = (line: PayrollRunLine): PayrollTraceDay[] => {
+    if (!line.detail) return [];
+    return (line.detail as unknown as PayrollTraceDay[]) ?? [];
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-foreground">Liquidación de nómina</h1>
+          <p className="text-sm text-muted-foreground">
+            Calcula horas, recargos, novedades, seguridad social y provisión de prestaciones a partir
+            de los turnos del mes.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground">Mes</label>
+            <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
+              <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <SelectItem key={m} value={String(m)}>
+                    {new Date(year, m - 1, 1).toLocaleDateString("es-CO", { month: "long" })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground">Año</label>
+            <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
+              <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 6 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
+                  <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader className="gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base capitalize">{monthLabel}</CardTitle>
+              <CardDescription>
+                {run
+                  ? `Estado: ${run.status === "liquidada" ? "Liquidada" : "Borrador"}`
+                  : "Sin liquidación generada para este mes."}
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {run && (
+                <Badge variant={run.status === "liquidada" ? "success" : "warning"}>
+                  {run.status === "liquidada" ? "Liquidada" : "Borrador"}
+                </Badge>
+              )}
+              {canManage && (
+                <Button onClick={handleLiquidate} disabled={liquidating}>
+                  {liquidating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+                  {run ? "Reliquidar" : "Liquidar"}
+                </Button>
+              )}
+              <Button variant="outline" onClick={handleSummary} disabled={printingSummary || lines.length === 0}>
+                {printingSummary ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                Resumen de nómina
+              </Button>
+              <Button variant="outline" onClick={handleExport} disabled={exporting || lines.length === 0}>
+                {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                Exportar Excel
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : lines.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No hay liquidación para este mes. Pulsa "Liquidar" para generarla.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Empleado</TableHead>
+                    <TableHead className="text-right">Salario base</TableHead>
+                    <TableHead className="text-right">Ordinaria</TableHead>
+                    <TableHead className="text-right">Extras</TableHead>
+                    <TableHead className="text-right">Recargo noct.</TableHead>
+                    <TableHead className="text-right">Dominical</TableHead>
+                    <TableHead className="text-right">Novedades</TableHead>
+                    <TableHead className="text-right">Salud</TableHead>
+                    <TableHead className="text-right">Pensión</TableHead>
+                    <TableHead className="text-right">Neto</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {lines.map((line) => {
+                    const emp = employeesMap.get(line.employee_id);
+                    const nov = line.novedades_bonuses - line.novedades_deductions;
+                    return (
+                      <TableRow key={line.id}>
+                        <TableCell className="font-medium">{emp?.full_name ?? "—"}</TableCell>
+                        <TableCell className="text-right text-sm">{money(line.base_salary)}</TableCell>
+                        <TableCell className="text-right text-sm">
+                          {line.ordinary_hours}h<br />
+                          <span className="text-xs text-muted-foreground">{money(line.ordinary_pay)}</span>
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {money(line.extra_diurna_pay + line.extra_nocturna_pay +
+                            line.extra_dominical_diurna_pay + line.extra_dominical_nocturna_pay)}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">{money(line.recargo_nocturno_pay)}</TableCell>
+                        <TableCell className="text-right text-sm">{money(line.dominical_festivo_pay)}</TableCell>
+                        <TableCell className="text-right text-sm">{money(nov)}</TableCell>
+                        <TableCell className="text-right text-sm text-destructive">-{money(line.health_deduction)}</TableCell>
+                        <TableCell className="text-right text-sm text-destructive">-{money(line.pension_deduction)}</TableCell>
+                        <TableCell className="text-right font-medium">{money(line.net_total)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="Ver detalle"
+                              onClick={() =>
+                                setTrace({ name: emp?.full_name ?? "—", detail: detailOf(line) })
+                              }
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="Desprendible"
+                              disabled={printingPayslip === line.employee_id}
+                              onClick={() => handlePayslip(line)}
+                            >
+                              {printingPayslip === line.employee_id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <FileText className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <PayrollTraceDialog
+        open={!!trace}
+        onOpenChange={(o) => !o && setTrace(null)}
+        employeeName={trace?.name ?? ""}
+        concept="Liquidación del mes"
+        detail={trace?.detail ?? []}
+      />
+    </div>
+  );
+};
+
+export default PayrollRuns;

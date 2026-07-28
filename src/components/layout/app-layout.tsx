@@ -5,6 +5,7 @@ import {
   Briefcase,
   Building2,
   CalendarClock,
+  CalendarRange,
   ClipboardList,
   CalendarCheck,
   BarChart3,
@@ -17,6 +18,7 @@ import {
   ClipboardCheck,
   IdCard,
   Wallet,
+  Calculator,
   ChevronRight,
   FileSpreadsheet,
   HeartHandshake,
@@ -189,6 +191,13 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       {
         type: "link",
+        to: "/nomina/turnos",
+        label: "Turnos",
+        icon: CalendarRange,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
         to: "/programacion",
         label: "Programación",
         icon: CalendarClock,
@@ -200,6 +209,13 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Novedades",
         icon: ClipboardList,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        to: "/nomina/liquidacion",
+        label: "Liquidación",
+        icon: Calculator,
+        roles: ["admin", "coordinador_rrhh"],
       },
     ],
   },

@@ -212,7 +212,7 @@ const Dashboard = () => {
                   key={e.id}
                   className="flex items-center justify-between rounded-lg border border-border px-4 py-2.5 text-sm"
                 >
-                  <span>{PAYROLL_TYPE_LABELS[e.type]} · {e.start_date}</span>
+                  <span>{e.type ? PAYROLL_TYPE_LABELS[e.type] : "Novedad"} · {e.start_date}</span>
                   <Badge
                     variant={
                       e.status === "aprobada" ? "success" : e.status === "rechazada" ? "destructive" : "warning"

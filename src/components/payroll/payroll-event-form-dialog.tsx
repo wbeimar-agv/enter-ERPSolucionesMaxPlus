@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -25,22 +25,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
-import { PAYROLL_TYPE_LABELS, type Employee } from "@/lib/types";
+import { type Employee, type PayrollEventTypeCatalog } from "@/lib/types";
 
 const schema = z.object({
   employee_id: z.string().min(1, "Selecciona un empleado"),
-  type: z.enum([
-    "ausencia_injustificada",
-    "incapacidad",
-    "permiso_remunerado",
-    "permiso_no_remunerado",
-    "vacaciones",
-    "tardanza",
-    "horas_extra",
-  ]),
+  event_type_id: z.string().min(1, "Selecciona un tipo de novedad"),
   start_date: z.string().min(1, "Ingresa la fecha de inicio"),
   end_date: z.string().optional(),
   hours: z.string().optional(),
+  amount: z.string().optional(),
   description: z.string().optional(),
 });
 
@@ -63,23 +56,39 @@ export function PayrollEventFormDialog({
 }: PayrollEventFormDialogProps) {
   const { profile } = useAuth();
   const [submitting, setSubmitting] = useState(false);
+  const [eventTypes, setEventTypes] = useState<PayrollEventTypeCatalog[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    supabase
+      .from("payroll_event_types")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data, error }) => {
+        if (error) toast.error("No se cargaron los tipos de novedad", { description: error.message });
+        setEventTypes(data ?? []);
+      });
+  }, [open]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       employee_id: fixedEmployeeId ?? "",
-      type: "ausencia_injustificada",
+      event_type_id: "",
       start_date: "",
       end_date: "",
       hours: "",
+      amount: "",
       description: "",
     },
     values: {
       employee_id: fixedEmployeeId ?? "",
-      type: "ausencia_injustificada",
+      event_type_id: "",
       start_date: "",
       end_date: "",
       hours: "",
+      amount: "",
       description: "",
     },
   });
@@ -88,10 +97,11 @@ export function PayrollEventFormDialog({
     setSubmitting(true);
     const payload = {
       employee_id: values.employee_id,
-      type: values.type,
+      event_type_id: values.event_type_id,
       start_date: values.start_date,
       end_date: values.end_date || null,
       hours: values.hours ? Number(values.hours) : null,
+      amount: values.amount ? Number(values.amount) : null,
       description: values.description || null,
       status: "pendiente" as const,
       created_by: profile?.id,
@@ -116,7 +126,8 @@ export function PayrollEventFormDialog({
         <DialogHeader>
           <DialogTitle>Registrar novedad de nómina</DialogTitle>
           <DialogDescription>
-            Ausentismos, incapacidades, permisos, vacaciones, tardanzas u horas extra del empleado.
+            Ausentismos, incapacidades, permisos, vacaciones, horas extra, bonificaciones y
+            descuentos del empleado.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -142,18 +153,24 @@ export function PayrollEventFormDialog({
           )}
           <div className="space-y-2">
             <Label>Tipo de novedad</Label>
-            <Select value={form.watch("type")} onValueChange={(v) => form.setValue("type", v as FormValues["type"])}>
+            <Select
+              value={form.watch("event_type_id")}
+              onValueChange={(v) => form.setValue("event_type_id", v)}
+            >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue placeholder="Selecciona un tipo" />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(PAYROLL_TYPE_LABELS).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
+                {eventTypes.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {form.formState.errors.event_type_id && (
+              <p className="text-xs text-destructive">{form.formState.errors.event_type_id.message}</p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -168,9 +185,15 @@ export function PayrollEventFormDialog({
               <Input id="end_date" type="date" {...form.register("end_date")} />
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="hours">Horas (para tardanza / horas extra)</Label>
-            <Input id="hours" type="number" step="0.5" {...form.register("hours")} />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="hours">Horas (tardanza / horas extra)</Label>
+              <Input id="hours" type="number" step="0.5" {...form.register("hours")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="amount">Monto COP (bonos / descuentos / préstamos)</Label>
+              <Input id="amount" type="number" step="1" {...form.register("amount")} />
+            </div>
           </div>
           <div className="space-y-2">
             <Label htmlFor="description">Descripción</Label>

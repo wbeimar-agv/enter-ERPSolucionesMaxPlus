@@ -5831,49 +5831,55 @@ export type Database = {
       }
       payroll_events: {
         Row: {
+          amount: number | null
           company_id: string
           created_at: string
           created_by: string | null
           description: string | null
           employee_id: string
           end_date: string | null
+          event_type_id: string | null
           hours: number | null
           id: string
           reviewed_at: string | null
           reviewed_by: string | null
           start_date: string
           status: Database["public"]["Enums"]["payroll_event_status"]
-          type: Database["public"]["Enums"]["payroll_event_type"]
+          type: Database["public"]["Enums"]["payroll_event_type"] | null
         }
         Insert: {
+          amount?: number | null
           company_id?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
           employee_id: string
           end_date?: string | null
+          event_type_id?: string | null
           hours?: number | null
           id?: string
           reviewed_at?: string | null
           reviewed_by?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["payroll_event_status"]
-          type: Database["public"]["Enums"]["payroll_event_type"]
+          type?: Database["public"]["Enums"]["payroll_event_type"] | null
         }
         Update: {
+          amount?: number | null
           company_id?: string
           created_at?: string
           created_by?: string | null
           description?: string | null
           employee_id?: string
           end_date?: string | null
+          event_type_id?: string | null
           hours?: number | null
           id?: string
           reviewed_at?: string | null
           reviewed_by?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["payroll_event_status"]
-          type?: Database["public"]["Enums"]["payroll_event_type"]
+          type?: Database["public"]["Enums"]["payroll_event_type"] | null
         }
         Relationships: [
           {
@@ -5892,6 +5898,12 @@ export type Database = {
             foreignKeyName: "payroll_events_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_events_event_type_id_fkey"
+            columns: ["event_type_id"]
+            referencedRelation: "payroll_event_types"
             referencedColumns: ["id"]
           },
           {
@@ -6840,6 +6852,7 @@ export type Database = {
           status: Database["public"]["Enums"]["employee_status"]
           unit: Database["public"]["Enums"]["wage_unit"]
           value: number
+          vigencia_year: number
         }
         Insert: {
           code: string
@@ -6851,6 +6864,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
           unit?: Database["public"]["Enums"]["wage_unit"]
           value?: number
+          vigencia_year?: number
         }
         Update: {
           code?: string
@@ -6862,6 +6876,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
           unit?: Database["public"]["Enums"]["wage_unit"]
           value?: number
+          vigencia_year?: number
         }
         Relationships: [
           {
@@ -7034,6 +7049,499 @@ export type Database = {
           },
         ]
       }
+      monthly_shift_entries: {
+        Row: {
+          created_at: string
+          day: string
+          id: string
+          notes: string | null
+          schedule_id: string
+          shift_type_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          day: string
+          id?: string
+          notes?: string | null
+          schedule_id: string
+          shift_type_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          id?: string
+          notes?: string | null
+          schedule_id?: string
+          shift_type_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "monthly_shift_entries_schedule_id_fkey"
+            columns: ["schedule_id"]
+            referencedRelation: "monthly_shift_schedules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "monthly_shift_entries_shift_type_id_fkey"
+            columns: ["shift_type_id"]
+            referencedRelation: "shift_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      monthly_shift_schedules: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          employee_id: string
+          id: string
+          month: number
+          status: string
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id: string
+          id?: string
+          month: number
+          status?: string
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id?: string
+          id?: string
+          month?: number
+          status?: string
+          updated_at?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "monthly_shift_schedules_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "monthly_shift_schedules_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_event_types: {
+        Row: {
+          affects_prestacional: boolean
+          affects_salary: boolean
+          affects_ss: boolean
+          code: string
+          company_id: string
+          created_at: string
+          id: string
+          is_manual: boolean
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          affects_prestacional?: boolean
+          affects_salary?: boolean
+          affects_ss?: boolean
+          code: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          is_manual?: boolean
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          affects_prestacional?: boolean
+          affects_salary?: boolean
+          affects_ss?: boolean
+          code?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          is_manual?: boolean
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_event_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_period_settings: {
+        Row: {
+          company_id: string
+          created_at: string
+          day_end_time: string
+          day_start_time: string
+          id: string
+          night_end_time: string
+          night_start_time: string
+          vigencia_year: number
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          day_end_time?: string
+          day_start_time?: string
+          id?: string
+          night_end_time?: string
+          night_start_time?: string
+          vigencia_year?: number
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          day_end_time?: string
+          day_start_time?: string
+          id?: string
+          night_end_time?: string
+          night_start_time?: string
+          vigencia_year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_period_settings_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_run_lines: {
+        Row: {
+          base_salary: number
+          cesantias_prov: number
+          created_at: string
+          detail: Json
+          dominical_festivo_hours: number
+          dominical_festivo_pay: number
+          employee_id: string
+          extra_diurna_hours: number
+          extra_diurna_pay: number
+          extra_dominical_diurna_hours: number
+          extra_dominical_diurna_pay: number
+          extra_dominical_nocturna_hours: number
+          extra_dominical_nocturna_pay: number
+          extra_nocturna_hours: number
+          extra_nocturna_pay: number
+          gross_total: number
+          health_deduction: number
+          id: string
+          intereses_cesantias_prov: number
+          net_total: number
+          novedades_bonuses: number
+          novedades_deductions: number
+          ordinary_hours: number
+          ordinary_pay: number
+          pension_deduction: number
+          prima_prov: number
+          recargo_nocturno_hours: number
+          recargo_nocturno_pay: number
+          run_id: string
+          transport_allowance: number
+          vacaciones_prov: number
+        }
+        Insert: {
+          base_salary?: number
+          cesantias_prov?: number
+          created_at?: string
+          detail?: Json
+          dominical_festivo_hours?: number
+          dominical_festivo_pay?: number
+          employee_id: string
+          extra_diurna_hours?: number
+          extra_diurna_pay?: number
+          extra_dominical_diurna_hours?: number
+          extra_dominical_diurna_pay?: number
+          extra_dominical_nocturna_hours?: number
+          extra_dominical_nocturna_pay?: number
+          extra_nocturna_hours?: number
+          extra_nocturna_pay?: number
+          gross_total?: number
+          health_deduction?: number
+          id?: string
+          intereses_cesantias_prov?: number
+          net_total?: number
+          novedades_bonuses?: number
+          novedades_deductions?: number
+          ordinary_hours?: number
+          ordinary_pay?: number
+          pension_deduction?: number
+          prima_prov?: number
+          recargo_nocturno_hours?: number
+          recargo_nocturno_pay?: number
+          run_id: string
+          transport_allowance?: number
+          vacaciones_prov?: number
+        }
+        Update: {
+          base_salary?: number
+          cesantias_prov?: number
+          created_at?: string
+          detail?: Json
+          dominical_festivo_hours?: number
+          dominical_festivo_pay?: number
+          employee_id?: string
+          extra_diurna_hours?: number
+          extra_diurna_pay?: number
+          extra_dominical_diurna_hours?: number
+          extra_dominical_diurna_pay?: number
+          extra_dominical_nocturna_hours?: number
+          extra_dominical_nocturna_pay?: number
+          extra_nocturna_hours?: number
+          extra_nocturna_pay?: number
+          gross_total?: number
+          health_deduction?: number
+          id?: string
+          intereses_cesantias_prov?: number
+          net_total?: number
+          novedades_bonuses?: number
+          novedades_deductions?: number
+          ordinary_hours?: number
+          ordinary_pay?: number
+          pension_deduction?: number
+          prima_prov?: number
+          recargo_nocturno_hours?: number
+          recargo_nocturno_pay?: number
+          run_id?: string
+          transport_allowance?: number
+          vacaciones_prov?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_run_lines_run_id_fkey"
+            columns: ["run_id"]
+            referencedRelation: "payroll_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_run_lines_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payroll_runs: {
+        Row: {
+          closed_at: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          month: number
+          status: string
+          year: number
+        }
+        Insert: {
+          closed_at?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          month: number
+          status?: string
+          year: number
+        }
+        Update: {
+          closed_at?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          month?: number
+          status?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payroll_runs_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payroll_runs_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedule_template_entries: {
+        Row: {
+          created_at: string
+          day_of_week: string
+          id: string
+          shift_type_id: string | null
+          template_id: string
+        }
+        Insert: {
+          created_at?: string
+          day_of_week: string
+          id?: string
+          shift_type_id?: string | null
+          template_id: string
+        }
+        Update: {
+          created_at?: string
+          day_of_week?: string
+          id?: string
+          shift_type_id?: string | null
+          template_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedule_template_entries_template_id_fkey"
+            columns: ["template_id"]
+            referencedRelation: "shift_schedule_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_template_entries_shift_type_id_fkey"
+            columns: ["shift_type_id"]
+            referencedRelation: "shift_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedule_templates: {
+        Row: {
+          company_id: string
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedule_templates_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_types: {
+        Row: {
+          color: string
+          company_id: string
+          counts_as_work: boolean
+          code: string
+          created_at: string
+          end_time: string | null
+          id: string
+          name: string
+          start_time: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          color?: string
+          company_id?: string
+          counts_as_work?: boolean
+          code: string
+          created_at?: string
+          end_time?: string | null
+          id?: string
+          name: string
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          color?: string
+          company_id?: string
+          counts_as_work?: boolean
+          code?: string
+          created_at?: string
+          end_time?: string | null
+          id?: string
+          name?: string
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      special_dates: {
+        Row: {
+          company_id: string
+          created_at: string
+          date: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          date: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          date?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "special_dates_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -7102,7 +7610,7 @@ export type Database = {
         | "vacaciones"
         | "tardanza"
         | "horas_extra"
-      wage_unit: "cop" | "percent"
+      wage_unit: "cop" | "percent" | "hora"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -8444,7 +8952,7 @@ export const Constants = {
         "tardanza",
         "horas_extra",
       ],
-      wage_unit: ["cop", "percent"],
+      wage_unit: ["cop", "percent", "hora"],
     },
   },
   realtime: {

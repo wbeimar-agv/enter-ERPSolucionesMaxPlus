@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -22,7 +30,13 @@ import {
 } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { exportToExcel } from "@/lib/excel";
-import { generateAllContractsPdf, generateAllPayrollPdf, generateAllDeliveriesPdf } from "@/lib/pdf";
+import {
+  generateAllContractsPdf,
+  generateAllPayrollPdf,
+  generateAllDeliveriesPdf,
+  generatePayrollRunSummaryPdf,
+  generateAllPayslipsPdf,
+} from "@/lib/pdf";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from "lucide-react";
 import {
@@ -46,6 +60,8 @@ import {
   type JobPosition,
   type LoyaltyType,
   type PayrollEvent,
+  type PayrollEventTypeCatalog,
+  type PayrollRunLine,
   type PensionFund,
   type PermissionRequest,
   type PermissionType,
@@ -60,6 +76,7 @@ const Reports = () => {
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<PayrollEvent[]>([]);
   const [allEvents, setAllEvents] = useState<PayrollEvent[]>([]);
+  const [eventTypes, setEventTypes] = useState<PayrollEventTypeCatalog[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [cities, setCities] = useState<City[]>([]);
@@ -84,6 +101,9 @@ const Reports = () => {
   const [surveyQuestions, setSurveyQuestions] = useState<InterviewQuestion[]>([]);
   const [permissionRequests, setPermissionRequests] = useState<PermissionRequest[]>([]);
   const [permissionTypes, setPermissionTypes] = useState<PermissionType[]>([]);
+  const [nomYear, setNomYear] = useState(new Date().getFullYear());
+  const [nomMonth, setNomMonth] = useState(new Date().getMonth() + 1);
+  const [nomLoading, setNomLoading] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -91,6 +111,7 @@ const Reports = () => {
       const [
         eventsRes,
         allEventsRes,
+        eventTypeRes,
         employeesRes,
         clientsRes,
         citiesRes,
@@ -115,9 +136,10 @@ const Reports = () => {
         permissionRequestsRes,
         permissionTypesRes,
       ] = await Promise.all([
-        supabase.from("payroll_events").select("*").eq("status", "aprobada"),
-        supabase.from("payroll_events").select("*"),
-        supabase.from("employees").select("*"),
+      supabase.from("payroll_events").select("*").eq("status", "aprobada"),
+      supabase.from("payroll_events").select("*"),
+      supabase.from("payroll_event_types").select("*"),
+      supabase.from("employees").select("*"),
         supabase.from("clients").select("*"),
         supabase.from("cities").select("*"),
         supabase.from("assignments").select("client_id").eq("status", "activa"),
@@ -143,6 +165,7 @@ const Reports = () => {
       ]);
       setEvents(eventsRes.data ?? []);
       setAllEvents(allEventsRes.data ?? []);
+      setEventTypes(eventTypeRes.data ?? []);
       setEmployees(employeesRes.data ?? []);
       setClients(clientsRes.data ?? []);
       setCities(citiesRes.data ?? []);
@@ -176,6 +199,11 @@ const Reports = () => {
   }, []);
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const eventTypeMap = useMemo(() => new Map(eventTypes.map((t) => [t.id, t.name])), [eventTypes]);
+  const eventLabel = (e: PayrollEvent) =>
+    (e.event_type_id && eventTypeMap.get(e.event_type_id)) ||
+    (e.type ? PAYROLL_TYPE_LABELS[e.type] : "") ||
+    "Novedad";
   const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const epsMap = useMemo(() => new Map(epsOptions.map((o) => [o.id, o.name])), [epsOptions]);
@@ -318,28 +346,31 @@ const Reports = () => {
   // ============ Excel export handlers ============
 
   const exportPayrollByEmployee = () => {
-    const grouped = new Map<string, { total: number; byType: Record<string, number> }>();
+    const labels = eventTypes.map((t) => t.name);
+    const grouped = new Map<string, Record<string, number>>();
     for (const e of allEvents) {
-      const entry = grouped.get(e.employee_id) ?? { total: 0, byType: {} };
-      entry.total += 1;
-      entry.byType[e.type] = (entry.byType[e.type] ?? 0) + 1;
-      grouped.set(e.employee_id, entry);
+      const label = eventLabel(e);
+      const row = grouped.get(e.employee_id) ?? {};
+      row[label] = (row[label] ?? 0) + 1;
+      grouped.set(e.employee_id, row);
     }
-    const rows = Array.from(grouped.entries()).map(([employeeId, data]) => ({
-      empleado: employeesMap.get(employeeId)?.full_name ?? "—",
-      documento: employeesMap.get(employeeId)?.document_id ?? "—",
-      total_novedades: data.total,
-      ...Object.fromEntries(
-        Object.entries(PAYROLL_TYPE_LABELS).map(([key, label]) => [label, data.byType[key] ?? 0])
-      ),
-    }));
+    const rows = Array.from(grouped.entries()).map(([employeeId, byLabel]) => {
+      const emp = employeesMap.get(employeeId);
+      const row: Record<string, unknown> = {
+        empleado: emp?.full_name ?? "—",
+        documento: emp?.document_id ?? "—",
+        total_novedades: Object.values(byLabel).reduce((a, b) => a + b, 0),
+      };
+      for (const label of labels) row[label] = byLabel[label] ?? 0;
+      return row;
+    });
     exportToExcel(
       "Novedades por empleado",
       [
         { header: "Empleado", key: "empleado", width: 28 },
         { header: "Documento", key: "documento", width: 16 },
         { header: "Total novedades", key: "total_novedades", width: 16 },
-        ...Object.values(PAYROLL_TYPE_LABELS).map((label) => ({ header: label, key: label, width: 20 })),
+        ...labels.map((label) => ({ header: label, key: label, width: 20 })),
       ],
       rows,
       "novedades-por-empleado",
@@ -349,7 +380,7 @@ const Reports = () => {
 
   const exportPayrollByType = () => {
     const rows = allEvents.map((e) => ({
-      tipo: PAYROLL_TYPE_LABELS[e.type],
+      tipo: eventLabel(e),
       empleado: employeesMap.get(e.employee_id)?.full_name ?? "—",
       fecha_inicio: e.start_date,
       fecha_fin: e.end_date ?? "",
@@ -594,6 +625,187 @@ const Reports = () => {
     }
   };
 
+  // ============ Nómina: reportes de turnos y liquidación ============
+
+  const isoOfNom = (y: number, m: number, d: number) =>
+    `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+  const fetchNomLines = async (): Promise<PayrollRunLine[]> => {
+    const { data: run } = await supabase
+      .from("payroll_runs")
+      .select("id")
+      .eq("year", nomYear)
+      .eq("month", nomMonth)
+      .maybeSingle();
+    if (!run) return [];
+    const { data: lines } = await supabase
+      .from("payroll_run_lines")
+      .select("*")
+      .eq("run_id", run.id);
+    return (lines ?? []) as PayrollRunLine[];
+  };
+
+  const exportMonthlyShiftReport = async () => {
+    setNomLoading("shift");
+    try {
+      const days = new Date(nomYear, nomMonth, 0).getDate();
+      const [schedRes, empRes, shiftRes] = await Promise.all([
+        supabase.from("monthly_shift_schedules").select("id, employee_id").eq("year", nomYear).eq("month", nomMonth),
+        supabase.from("employees").select("*").order("full_name"),
+        supabase.from("shift_types").select("*"),
+      ]);
+      const shiftMap = new Map((shiftRes.data ?? []).map((s) => [s.id as string, s as { name: string }]));
+      const empBySchedule = new Map((schedRes.data ?? []).map((s) => [s.id as string, s.employee_id as string]));
+      const schedIds = (schedRes.data ?? []).map((s) => s.id as string);
+      const entryMap: Record<string, Record<string, string>> = {};
+      if (schedIds.length > 0) {
+        const { data: entries } = await supabase
+          .from("monthly_shift_entries")
+          .select("schedule_id, day, shift_type_id")
+          .in("schedule_id", schedIds);
+        for (const e of entries ?? []) {
+          const empId = empBySchedule.get(e.schedule_id);
+          if (!empId || !e.shift_type_id) continue;
+          if (!entryMap[empId]) entryMap[empId] = {};
+          entryMap[empId][e.day] = e.shift_type_id;
+        }
+      }
+      const columns = [
+        { header: "Empleado", key: "empleado", width: 28 },
+        ...Array.from({ length: days }, (_, i) => ({ header: String(i + 1), key: `d${i + 1}`, width: 5 })),
+      ];
+      const rows = (empRes.data ?? []).map((emp) => {
+        const row: Record<string, unknown> = { empleado: emp.full_name };
+        for (let d = 1; d <= days; d++) {
+          const stId = entryMap[emp.id]?.[isoOfNom(nomYear, nomMonth, d)];
+          row[`d${d}`] = stId ? (shiftMap.get(stId)?.name ?? "").slice(0, 3) : "";
+        }
+        return row;
+      });
+      await exportToExcel(
+        "Programación mensual",
+        columns,
+        rows,
+        `programacion-mensual-${nomYear}-${nomMonth}`,
+        companyProfile
+      );
+    } finally {
+      setNomLoading(null);
+    }
+  };
+
+  const exportHoursAndExtra = async () => {
+    setNomLoading("hours");
+    try {
+      const lines = await fetchNomLines();
+      const rows = lines.map((l) => ({
+        empleado: employeesMap.get(l.employee_id)?.full_name ?? "—",
+        horas_ordinarias: l.ordinary_hours,
+        extra_diurna_horas: l.extra_diurna_hours,
+        extra_nocturna_horas: l.extra_nocturna_hours,
+        recargo_nocturno_horas: l.recargo_nocturno_hours,
+        extra_dominical_diurna_horas: l.extra_dominical_diurna_hours,
+        extra_dominical_nocturna_horas: l.extra_dominical_nocturna_hours,
+        ordinaria: l.ordinary_pay,
+        extra_diurna: l.extra_diurna_pay,
+        extra_nocturna: l.extra_nocturna_pay,
+      }));
+      await exportToExcel(
+        "Horas trabajadas y extra",
+        [
+          { header: "Empleado", key: "empleado", width: 28 },
+          { header: "Ordinarias (h)", key: "horas_ordinarias", width: 14 },
+          { header: "Extra diurna (h)", key: "extra_diurna_horas", width: 16 },
+          { header: "Extra nocturna (h)", key: "extra_nocturna_horas", width: 18 },
+          { header: "Recargo nocturno (h)", key: "recargo_nocturno_horas", width: 18 },
+          { header: "Extra dominical diurna (h)", key: "extra_dominical_diurna_horas", width: 22 },
+          { header: "Extra dominical nocturna (h)", key: "extra_dominical_nocturna_horas", width: 24 },
+          { header: "Ordinaria ($)", key: "ordinaria", width: 14 },
+          { header: "Extra diurna ($)", key: "extra_diurna", width: 16 },
+          { header: "Extra nocturna ($)", key: "extra_nocturna", width: 18 },
+        ],
+        rows,
+        `horas-trabajadas-${nomYear}-${nomMonth}`,
+        companyProfile
+      );
+    } finally {
+      setNomLoading(null);
+    }
+  };
+
+  const exportDominicalFestivo = async () => {
+    setNomLoading("dominical");
+    try {
+      const lines = await fetchNomLines();
+      const rows = lines.map((l) => ({
+        empleado: employeesMap.get(l.employee_id)?.full_name ?? "—",
+        dominical_festivo_horas: l.dominical_festivo_hours,
+        dominical_festivo: l.dominical_festivo_pay,
+        extra_dominical_diurna_horas: l.extra_dominical_diurna_hours,
+        extra_dominical_diurna: l.extra_dominical_diurna_pay,
+        extra_dominical_nocturna_horas: l.extra_dominical_nocturna_hours,
+        extra_dominical_nocturna: l.extra_dominical_nocturna_pay,
+      }));
+      await exportToExcel(
+        "Dominicales y festivos",
+        [
+          { header: "Empleado", key: "empleado", width: 28 },
+          { header: "Dominical/festivo (h)", key: "dominical_festivo_horas", width: 20 },
+          { header: "Dominical/festivo ($)", key: "dominical_festivo", width: 20 },
+          { header: "Extra dominical diurna (h)", key: "extra_dominical_diurna_horas", width: 24 },
+          { header: "Extra dominical diurna ($)", key: "extra_dominical_diurna", width: 24 },
+          { header: "Extra dominical nocturna (h)", key: "extra_dominical_nocturna_horas", width: 26 },
+          { header: "Extra dominical nocturna ($)", key: "extra_dominical_nocturna", width: 26 },
+        ],
+        rows,
+        `dominicales-festivos-${nomYear}-${nomMonth}`,
+        companyProfile
+      );
+    } finally {
+      setNomLoading(null);
+    }
+  };
+
+  const handlePrintPayrollSummary = async () => {
+    setNomLoading("summary");
+    try {
+      const lines = await fetchNomLines();
+      if (lines.length === 0) {
+        toast.error("No hay liquidación para ese mes");
+        return;
+      }
+      await generatePayrollRunSummaryPdf({
+        lines,
+        employees,
+        year: nomYear,
+        month: nomMonth,
+        company: companyProfile,
+      });
+    } finally {
+      setNomLoading(null);
+    }
+  };
+
+  const handlePrintAllPayslipsReport = async () => {
+    setNomLoading("payslips");
+    try {
+      const lines = await fetchNomLines();
+      if (lines.length === 0) {
+        toast.error("No hay liquidación para ese mes");
+        return;
+      }
+      await generateAllPayslipsPdf({
+        lines,
+        employees,
+        year: nomYear,
+        month: nomMonth,
+        company: companyProfile,
+      });
+    } finally {
+      setNomLoading(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -650,6 +862,7 @@ const Reports = () => {
             <TabsList className="flex-wrap">
               <TabsTrigger value="personal">Personal</TabsTrigger>
               <TabsTrigger value="negocios">Negocios</TabsTrigger>
+              <TabsTrigger value="nomina">Nómina</TabsTrigger>
             </TabsList>
 
             {/* ============ PERSONAL: Empleados, Novedades, Permisos, Memorandos, Dotación ============ */}
@@ -995,6 +1208,68 @@ const Reports = () => {
                         <FileDown className="h-4 w-4" />
                       )}
                       Todos los contratos
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* ============ NÓMINA: Turnos y liquidación ============ */}
+            <TabsContent value="nomina" className="space-y-6 pt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Reportes de nómina</CardTitle>
+                  <CardDescription>
+                    Turnos y liquidación del mes seleccionado.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs text-muted-foreground">Mes</label>
+                      <Select value={String(nomMonth)} onValueChange={(v) => setNomMonth(Number(v))}>
+                        <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                            <SelectItem key={m} value={String(m)}>
+                              {new Date(nomYear, m - 1, 1).toLocaleDateString("es-CO", { month: "long" })}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-muted-foreground">Año</label>
+                      <Select value={String(nomYear)} onValueChange={(v) => setNomYear(Number(v))}>
+                        <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - 2 + i).map((y) => (
+                            <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <Button variant="outline" className="justify-start" onClick={exportMonthlyShiftReport} disabled={nomLoading === "shift"}>
+                      {nomLoading === "shift" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      Programación mensual por empleado
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportHoursAndExtra} disabled={nomLoading === "hours"}>
+                      {nomLoading === "hours" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      Horas trabajadas y extra
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportDominicalFestivo} disabled={nomLoading === "dominical"}>
+                      {nomLoading === "dominical" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                      Dominicales y festivos
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={handlePrintPayrollSummary} disabled={nomLoading === "summary"}>
+                      {nomLoading === "summary" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                      Resumen de nómina
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={handlePrintAllPayslipsReport} disabled={nomLoading === "payslips"}>
+                      {nomLoading === "payslips" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                      Desprendibles del mes
                     </Button>
                   </div>
                 </CardContent>

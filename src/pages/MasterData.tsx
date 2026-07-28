@@ -4,6 +4,11 @@ import { MasterCatalogPanel } from "@/components/master-data/master-catalog-pane
 import { SocialSecurityProviderPanel } from "@/components/master-data/social-security-provider-panel";
 import { JobPositionsPanel } from "@/components/master-data/job-positions-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
+import { PayrollPeriodSettingsPanel } from "@/components/master-data/payroll-period-settings-panel";
+import { PayrollEventTypesPanel } from "@/components/master-data/payroll-event-types-panel";
+import { ShiftTypesPanel } from "@/components/master-data/shift-types-panel";
+import { ShiftScheduleTemplatesPanel } from "@/components/master-data/shift-schedule-templates-panel";
+import { SpecialDatesPanel } from "@/components/master-data/special-dates-panel";
 import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
 import { ContractTypesPanel } from "@/components/master-data/contract-types-panel";
 import { ContractTemplatesPanel } from "@/components/master-data/contract-templates-panel";
@@ -43,7 +48,7 @@ const MasterData = () => {
               <TabsTrigger value="cargos">Empleados</TabsTrigger>
               <TabsTrigger value="contratos">Contratos</TabsTrigger>
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
-              <TabsTrigger value="tarifas">Tarifas</TabsTrigger>
+              <TabsTrigger value="nomina">Nómina</TabsTrigger>
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
@@ -297,8 +302,35 @@ const MasterData = () => {
               </Tabs>
             </TabsContent>
 
-            <TabsContent value="tarifas" className="pt-4">
-              <WageRatePanel />
+            <TabsContent value="nomina" className="pt-4">
+              <Tabs defaultValue="tarifas">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="tarifas">Tarifas</TabsTrigger>
+                  <TabsTrigger value="jornadas">Jornadas</TabsTrigger>
+                  <TabsTrigger value="tipos-novedad">Tipos de novedad</TabsTrigger>
+                  <TabsTrigger value="tipos-turno">Tipos de turno</TabsTrigger>
+                  <TabsTrigger value="plantillas-turno">Plantillas de turno</TabsTrigger>
+                  <TabsTrigger value="dias-especiales">Días especiales</TabsTrigger>
+                </TabsList>
+                <TabsContent value="tarifas" className="pt-4">
+                  <WageRatePanel />
+                </TabsContent>
+                <TabsContent value="jornadas" className="pt-4">
+                  <PayrollPeriodSettingsPanel />
+                </TabsContent>
+                <TabsContent value="tipos-novedad" className="pt-4">
+                  <PayrollEventTypesPanel />
+                </TabsContent>
+                <TabsContent value="tipos-turno" className="pt-4">
+                  <ShiftTypesPanel />
+                </TabsContent>
+                <TabsContent value="plantillas-turno" className="pt-4">
+                  <ShiftScheduleTemplatesPanel />
+                </TabsContent>
+                <TabsContent value="dias-especiales" className="pt-4">
+                  <SpecialDatesPanel />
+                </TabsContent>
+              </Tabs>
             </TabsContent>
 
             <TabsContent value="entrevistas" className="pt-4">

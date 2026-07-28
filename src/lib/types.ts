@@ -1,4 +1,4 @@
-import { Tables } from "@/integrations/supabase/types";
+import { Database, Tables } from "@/integrations/supabase/types";
 
 export type AppRole = Tables<"profiles">["role"];
 export type Employee = Tables<"employees">;
@@ -9,8 +9,9 @@ export type Assignment = Tables<"assignments">;
 export type EmployeeSpecialty = Tables<"assignments">["service_type"];
 export type AssignmentStatus = Tables<"assignments">["status"];
 export type PayrollEvent = Tables<"payroll_events">;
-export type PayrollEventType = Tables<"payroll_events">["type"];
+export type PayrollEventType = Database["public"]["Enums"]["payroll_event_type"];
 export type PayrollEventStatus = Tables<"payroll_events">["status"];
+export type PayrollEventTypeCatalog = Tables<"payroll_event_types">;
 export type Profile = Tables<"profiles">;
 export type Company = Tables<"companies">;
 
@@ -55,6 +56,16 @@ export type ClientBusinessType = Tables<"client_business_types">;
 export type WageUnit = Tables<"wage_rate_parameters">["unit"];
 export type WageRateParameter = Tables<"wage_rate_parameters">;
 export type EmployeeWageSelection = Tables<"employee_wage_selections">;
+
+export type SpecialDate = Tables<"special_dates">;
+export type PayrollPeriodSettings = Tables<"payroll_period_settings">;
+export type ShiftType = Tables<"shift_types">;
+export type ShiftScheduleTemplate = Tables<"shift_schedule_templates">;
+export type ShiftScheduleTemplateEntry = Tables<"shift_schedule_template_entries">;
+export type MonthlyShiftSchedule = Tables<"monthly_shift_schedules">;
+export type MonthlyShiftEntry = Tables<"monthly_shift_entries">;
+export type PayrollRun = Tables<"payroll_runs">;
+export type PayrollRunLine = Tables<"payroll_run_lines">;
 
 export type CompanyProfile = Tables<"company_profile">;
 export type CompanyBankAccount = Tables<"company_bank_accounts">;
@@ -266,6 +277,12 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   interviews: { module: "Personal", label: "Entrevistas" },
   payroll_events: { module: "Nómina", label: "Novedades" },
   assignments: { module: "Nómina", label: "Programación" },
+  special_dates: { module: "Nómina", label: "Días especiales" },
+  payroll_event_types: { module: "Nómina", label: "Tipos de novedad" },
+  shift_types: { module: "Nómina", label: "Tipos de turno" },
+  monthly_shift_schedules: { module: "Nómina", label: "Turnos mensuales" },
+  shift_schedule_templates: { module: "Nómina", label: "Plantillas de turno" },
+  payroll_runs: { module: "Nómina", label: "Liquidación de nómina" },
   job_positions: { module: "Tablas maestras", label: "Cargos" },
   areas: { module: "Tablas maestras", label: "Áreas" },
   access_profiles: { module: "Tablas maestras", label: "Perfiles de acceso" },
@@ -308,6 +325,7 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
 export const WAGE_UNIT_LABELS: Record<WageUnit, string> = {
   cop: "Pesos (COP)",
   percent: "Porcentaje (%)",
+  hora: "Horas",
 };
 
 export const DAYS_OF_WEEK = [
@@ -333,6 +351,7 @@ export const CAN_MANAGE_CONTRACTS: AppRole[] = ["admin", "director_operativo", "
 export const CAN_MANAGE_LOCATIONS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_INVENTORY: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
 export const CAN_MANAGE_WAGE_RATES: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_MANAGE_PAYROLL_RUNS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
 export const CAN_MANAGE_CONTRACT_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_CONTRACT_TEMPLATES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];

@@ -1,0 +1,88 @@
+-- ============================================================
+-- Módulo de Liquidación de Nómina
+--  - payroll_runs (cabecera por año/mes, borrador/liquidada)
+--  - payroll_run_lines (línea por empleado con desglose y detail jsonb)
+-- ============================================================
+
+create table if not exists public.payroll_runs (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  year int not null,
+  month int not null check (month between 1 and 12),
+  status text not null default 'borrador' check (status in ('borrador','liquidada')),
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  closed_at timestamptz,
+  unique (company_id, year, month)
+);
+create trigger trg_set_company_id before insert or update on public.payroll_runs
+  for each row execute function public.set_company_id();
+alter table public.payroll_runs enable row level security;
+create policy "payroll_runs_select_company" on public.payroll_runs for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "payroll_runs_write_rrhh" on public.payroll_runs for all
+  using (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create table if not exists public.payroll_run_lines (
+  id uuid primary key default gen_random_uuid(),
+  run_id uuid not null references public.payroll_runs(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  base_salary numeric not null default 0,
+  transport_allowance numeric not null default 0,
+  ordinary_hours numeric not null default 0,
+  ordinary_pay numeric not null default 0,
+  extra_diurna_hours numeric not null default 0,
+  extra_diurna_pay numeric not null default 0,
+  extra_nocturna_hours numeric not null default 0,
+  extra_nocturna_pay numeric not null default 0,
+  recargo_nocturno_hours numeric not null default 0,
+  recargo_nocturno_pay numeric not null default 0,
+  dominical_festivo_hours numeric not null default 0,
+  dominical_festivo_pay numeric not null default 0,
+  extra_dominical_diurna_hours numeric not null default 0,
+  extra_dominical_diurna_pay numeric not null default 0,
+  extra_dominical_nocturna_hours numeric not null default 0,
+  extra_dominical_nocturna_pay numeric not null default 0,
+  novedades_bonuses numeric not null default 0,
+  novedades_deductions numeric not null default 0,
+  health_deduction numeric not null default 0,
+  pension_deduction numeric not null default 0,
+  cesantias_prov numeric not null default 0,
+  intereses_cesantias_prov numeric not null default 0,
+  prima_prov numeric not null default 0,
+  vacaciones_prov numeric not null default 0,
+  gross_total numeric not null default 0,
+  net_total numeric not null default 0,
+  detail jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  unique (run_id, employee_id)
+);
+alter table public.payroll_run_lines enable row level security;
+create policy "payroll_run_lines_select" on public.payroll_run_lines for select
+  using (exists (
+    select 1 from public.payroll_runs r
+    where r.id = payroll_run_lines.run_id
+      and r.company_id = public.get_current_company_id(auth.uid())
+  ));
+create policy "payroll_run_lines_write_rrhh" on public.payroll_run_lines for all
+  using (exists (
+    select 1 from public.payroll_runs r
+    where r.id = payroll_run_lines.run_id
+      and r.company_id = public.get_current_company_id(auth.uid())
+  ) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (exists (
+    select 1 from public.payroll_runs r
+    where r.id = payroll_run_lines.run_id
+      and r.company_id = public.get_current_company_id(auth.uid())
+  ) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')));
+
+do $$
+declare t text;
+begin
+  foreach t in array array['payroll_runs','payroll_run_lines'] loop
+    execute format('drop trigger if exists trg_audit_log on public.%I', t);
+    execute format('create trigger trg_audit_log after insert or update or delete on public.%I for each row execute function public.log_audit_event()', t);
+  end loop;
+end $$;

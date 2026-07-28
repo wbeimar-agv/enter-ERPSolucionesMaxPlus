@@ -381,7 +381,7 @@ const EmployeeRecord = () => {
                   <TableBody>
                     {payrollEvents.map((e) => (
                       <TableRow key={e.id}>
-                        <TableCell className="font-medium">{PAYROLL_TYPE_LABELS[e.type]}</TableCell>
+                        <TableCell className="font-medium">{e.type ? PAYROLL_TYPE_LABELS[e.type] : "Novedad"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {e.start_date} {e.end_date ? `→ ${e.end_date}` : ""}
                         </TableCell>

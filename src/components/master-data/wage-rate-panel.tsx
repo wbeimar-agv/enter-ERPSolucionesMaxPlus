@@ -44,10 +44,14 @@ import { CAN_MANAGE_WAGE_RATES, WAGE_UNIT_LABELS, type WageRateParameter, type W
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => CURRENT_YEAR - 2 + i);
+
 export function WageRatePanel() {
   const { profile } = useAuth();
   const [rates, setRates] = useState<WageRateParameter[]>([]);
   const [loading, setLoading] = useState(true);
+  const [vigenciaYear, setVigenciaYear] = useState(CURRENT_YEAR);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<WageRateParameter | null>(null);
@@ -58,6 +62,7 @@ export function WageRatePanel() {
   const [value, setValue] = useState("0");
   const [unit, setUnit] = useState<WageUnit>("cop");
   const [description, setDescription] = useState("");
+  const [vigencia, setVigencia] = useState(String(CURRENT_YEAR));
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,7 +70,11 @@ export function WageRatePanel() {
 
   const fetchRates = async () => {
     setLoading(true);
-    const { data, error } = await supabase.from("wage_rate_parameters").select("*").order("name");
+    const { data, error } = await supabase
+      .from("wage_rate_parameters")
+      .select("*")
+      .eq("vigencia_year", vigenciaYear)
+      .order("name");
     if (error) {
       toast.error("No se pudieron cargar las tarifas", { description: error.message });
     } else {
@@ -76,7 +85,8 @@ export function WageRatePanel() {
 
   useEffect(() => {
     fetchRates();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vigenciaYear]);
 
   const openCreate = () => {
     setEditing(null);
@@ -85,6 +95,7 @@ export function WageRatePanel() {
     setValue("0");
     setUnit("cop");
     setDescription("");
+    setVigencia(String(vigenciaYear));
     setStatus("activo");
     setFormOpen(true);
   };
@@ -96,6 +107,7 @@ export function WageRatePanel() {
     setValue(String(rate.value));
     setUnit(rate.unit);
     setDescription(rate.description ?? "");
+    setVigencia(String(rate.vigencia_year));
     setStatus(rate.status);
     setFormOpen(true);
   };
@@ -109,6 +121,7 @@ export function WageRatePanel() {
       value: Number(value) || 0,
       unit,
       description: description || null,
+      vigencia_year: Number(vigencia),
       status,
     };
     const { error } = editing
@@ -121,7 +134,8 @@ export function WageRatePanel() {
     }
     toast.success(editing ? "Tarifa actualizada" : "Tarifa creada");
     setFormOpen(false);
-    fetchRates();
+    if (Number(vigencia) === vigenciaYear) fetchRates();
+    else setVigenciaYear(Number(vigencia));
   };
 
   const handleDelete = async () => {
@@ -149,13 +163,19 @@ export function WageRatePanel() {
         continue;
       }
       const rawUnit = (row.unidad || row.unit || "cop").toLowerCase();
-      const unit: WageUnit = rawUnit === "percent" || rawUnit === "porcentaje" ? "percent" : "cop";
+      const unit: WageUnit =
+        rawUnit === "percent" || rawUnit === "porcentaje"
+          ? "percent"
+          : rawUnit === "hora" || rawUnit === "horas"
+            ? "hora"
+            : "cop";
       const { error } = await supabase.from("wage_rate_parameters").insert({
         code: rowCode,
         name: rowName,
         value: Number(row.valor || row.value) || 0,
         unit,
         description: row.descripcion || null,
+        vigencia_year: Number(row.vigencia || row.año || row.ano || vigenciaYear),
         status: "activo",
       });
       if (error) {
@@ -172,11 +192,28 @@ export function WageRatePanel() {
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <p className="text-sm text-muted-foreground">
-          Parámetros salariales de referencia (Colombia). Ajusta los valores anualmente según el
-          decreto de salario mínimo y transporte vigente.
+          Parámetros salariales de referencia (Colombia) por vigencia (año). Ajusta los valores
+          anualmente según el decreto de salario mínimo y transporte vigente.
         </p>
         {canManage && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label htmlFor="wage-year-filter" className="text-xs text-muted-foreground">
+                Vigencia
+              </Label>
+              <Select value={String(vigenciaYear)} onValueChange={(v) => setVigenciaYear(Number(v))}>
+                <SelectTrigger id="wage-year-filter" className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {YEAR_OPTIONS.map((y) => (
+                    <SelectItem key={y} value={String(y)}>
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />
               Importar Excel
@@ -194,7 +231,9 @@ export function WageRatePanel() {
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         </div>
       ) : rates.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">No hay tarifas registradas.</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          No hay tarifas registradas para la vigencia {vigenciaYear}.
+        </p>
       ) : (
         <Table>
           <TableHeader>
@@ -216,7 +255,9 @@ export function WageRatePanel() {
                 <TableCell className="font-medium">
                   {rate.unit === "cop"
                     ? `$ ${rate.value.toLocaleString("es-CO")}`
-                    : `${rate.value}%`}
+                    : rate.unit === "hora"
+                      ? `${rate.value} h`
+                      : `${rate.value}%`}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{WAGE_UNIT_LABELS[rate.unit]}</TableCell>
                 <TableCell>
@@ -252,12 +293,12 @@ export function WageRatePanel() {
           <DialogHeader>
             <DialogTitle>{editing ? "Editar tarifa" : "Nueva tarifa"}</DialogTitle>
             <DialogDescription>
-              Define un concepto salarial (valor en pesos o porcentaje de recargo).
+              Define un concepto salarial (valor en pesos, porcentaje u horas) por vigencia.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="wage-code">Código (identificador único)</Label>
+              <Label htmlFor="wage-code">Código (identificador único por vigencia)</Label>
               <Input
                 id="wage-code"
                 required
@@ -292,8 +333,31 @@ export function WageRatePanel() {
                   <SelectContent>
                     <SelectItem value="cop">Pesos (COP)</SelectItem>
                     <SelectItem value="percent">Porcentaje (%)</SelectItem>
+                    <SelectItem value="hora">Horas</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="wage-vigencia">Vigencia (año)</Label>
+                <Input
+                  id="wage-vigencia"
+                  type="number"
+                  required
+                  value={vigencia}
+                  onChange={(e) => setVigencia(e.target.value)}
+                />
+              </div>
+              <div className="flex items-end gap-2 pb-1">
+                <input
+                  id="wage-status"
+                  type="checkbox"
+                  checked={status === "activo"}
+                  onChange={(e) => setStatus(e.target.checked ? "activo" : "inactivo")}
+                  className="h-4 w-4 accent-primary"
+                />
+                <Label htmlFor="wage-status">Activo</Label>
               </div>
             </div>
             <div className="space-y-2">
@@ -303,16 +367,6 @@ export function WageRatePanel() {
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <Label htmlFor="wage-status">Activo</Label>
-              <input
-                id="wage-status"
-                type="checkbox"
-                checked={status === "activo"}
-                onChange={(e) => setStatus(e.target.checked ? "activo" : "inactivo")}
-                className="h-4 w-4 accent-primary"
               />
             </div>
             <DialogFooter>
@@ -333,7 +387,7 @@ export function WageRatePanel() {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar tarifa?</AlertDialogTitle>
             <AlertDialogDescription>
-              Se eliminará "{deleteTarget?.name}". Los empleados que la tengan seleccionada dejarán de sumarla.
+              Se eliminará "{deleteTarget?.name}" de la vigencia {deleteTarget?.vigencia_year}.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -347,10 +401,10 @@ export function WageRatePanel() {
         open={importOpen}
         onOpenChange={setImportOpen}
         title="Importar tarifas"
-        description="Sube un archivo Excel (.xlsx) con las columnas: codigo, nombre, valor, unidad (cop/percent), descripcion."
-        templateHeaders={["codigo", "nombre", "valor", "unidad", "descripcion"]}
+        description="Sube un archivo Excel (.xlsx) con las columnas: codigo, nombre, valor, unidad (cop/percent/hora), vigencia, descripcion."
+        templateHeaders={["codigo", "nombre", "valor", "unidad", "vigencia", "descripcion"]}
         templateFileName="plantilla-tarifas"
-        templateExampleRow={["auxilio_transporte", "Auxilio de Transporte", "200000", "cop", "Valor legal vigente"]}
+        templateExampleRow={["hora_extra_diurna", "Recargo hora extra diurna", "25", "percent", String(vigenciaYear), "Recargo legal"]}
         onImport={handleImportRows}
         onImported={fetchRates}
       />

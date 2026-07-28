@@ -1,0 +1,488 @@
+/**
+ * Motor de cálculo de liquidación de nómina (Colombia).
+ *
+ * Módulo puro, sin llamadas a base de datos. Recibe los turnos del mes del
+ * empleado, los festivos, las novedades aprobadas, los parámetros de vigencia
+ * (jornada diurna/nocturna y porcentajes) y el salario base/auxilio; devuelve
+ * la línea de `payroll_run_lines` + el detalle día a día trazable.
+ *
+ * Simplificaciones documentadas (no ocultas):
+ *  - El umbral de horas ordinarias/día que dispara hora extra es un parámetro
+ *    editable por vigencia (`jornada_maxima_diaria`), aplicado por día
+ *    calendario (no por promedio semanal móvil). Cubre correctamente los
+ *    patrones 8h/12h/24h típicos de vigilancia/aseo/mantenimiento.
+ *  - El recargo nocturno sobre horas ordinarias se aplica en días no festivos;
+ *    en días festivos las horas ordinarias (diurnas y nocturnas) se liquidan
+ *    como dominical/festivo al recargo del 75% (el dominical toma precedencia).
+ *  - Incapacidades se pagan al `incapacidad_pct_empleador` (editable) sin
+ *    modelar el escalonado EPS día 1-2/3-90.
+ *  - Auxilio de transporte: se paga cuando el salario base es <= 2 SMMLV
+ *    (parámetro `salario_minimo`). Si ese parámetro no existe, no se paga.
+ */
+
+import { isColombianHoliday } from "@/lib/colombian-holidays";
+
+export interface EngineShiftType {
+  id: string;
+  code: string;
+  name: string;
+  color: string;
+  start_time: string | null; // "HH:MM"
+  end_time: string | null;
+  counts_as_work: boolean;
+}
+
+export interface EngineShiftEntry {
+  date: string; // YYYY-MM-DD
+  shift_type: EngineShiftType | null;
+}
+
+export interface EnginePeriodSettings {
+  day_start_time: string; // "HH:MM"
+  day_end_time: string;
+  night_start_time: string;
+  night_end_time: string;
+}
+
+export interface EngineEventType {
+  id: string;
+  code: string;
+  name: string;
+  affects_salary: boolean;
+  affects_prestacional: boolean;
+  affects_ss: boolean;
+  is_manual: boolean;
+}
+
+export interface EnginePayrollEvent {
+  start_date: string; // YYYY-MM-DD
+  end_date: string | null;
+  hours: number | null;
+  amount: number | null;
+  event_type: EngineEventType | null;
+}
+
+/** Mapa de parámetros de vigencia: code -> value numérico. */
+export type WageParams = Record<string, number>;
+
+export interface DayDetail {
+  date: string;
+  shift: string;
+  day_hours: number; // horas diurnas
+  night_hours: number; // horas nocturnas
+  recargo_pct: number; // recargo efectivo del día (%)
+  value: number; // valor total del día
+  note: string;
+}
+
+export interface PayrollRunLineResult {
+  employee_id: string;
+  base_salary: number;
+  transport_allowance: number;
+  ordinary_hours: number;
+  ordinary_pay: number;
+  extra_diurna_hours: number;
+  extra_diurna_pay: number;
+  extra_nocturna_hours: number;
+  extra_nocturna_pay: number;
+  recargo_nocturno_hours: number;
+  recargo_nocturno_pay: number;
+  dominical_festivo_hours: number;
+  dominical_festivo_pay: number;
+  extra_dominical_diurna_hours: number;
+  extra_dominical_diurna_pay: number;
+  extra_dominical_nocturna_hours: number;
+  extra_dominical_nocturna_pay: number;
+  novedades_bonuses: number;
+  novedades_deductions: number;
+  health_deduction: number;
+  pension_deduction: number;
+  cesantias_prov: number;
+  intereses_cesantias_prov: number;
+  prima_prov: number;
+  vacaciones_prov: number;
+  gross_total: number;
+  net_total: number;
+  detail: DayDetail[];
+}
+
+const MINUTES_PER_DAY = 24 * 60;
+const MONTHLY_HOURS = 240;
+const DAYS_PER_MONTH = 30;
+
+function timeToMinutes(t: string): number {
+  const [h, m] = t.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function param(params: WageParams, code: string, fallback = 0): number {
+  const v = params[code];
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
+function isSunday(dateIso: string): boolean {
+  const d = new Date(dateIso + "T00:00:00");
+  return d.getDay() === 0;
+}
+
+/** True si la fecha es festivo oficial colombiano o día especial de la empresa. */
+export function isHolidayDate(dateIso: string, specialDates: Set<string>): boolean {
+  return isColombianHoliday(dateIso) || specialDates.has(dateIso);
+}
+
+/**
+ * Separa las horas diurnas/nocturnas de un turno (incluye turnos que cruzan
+ * medianoche y turnos de 24h). Devuelve horas totales trabajadas.
+ */
+export function computeDaySplit(
+  shift: EngineShiftType | null,
+  period: EnginePeriodSettings
+): { day_hours: number; night_hours: number; total_hours: number } {
+  if (!shift || !shift.counts_as_work || !shift.start_time || !shift.end_time) {
+    return { day_hours: 0, night_hours: 0, total_hours: 0 };
+  }
+  const start = timeToMinutes(shift.start_time);
+  let end = timeToMinutes(shift.end_time);
+  if (end <= start) end += MINUTES_PER_DAY; // cruza medianoche
+  if (end - start >= MINUTES_PER_DAY) end = start + MINUTES_PER_DAY; // 24h
+
+  const dayStart = timeToMinutes(period.day_start_time);
+  const dayEnd = timeToMinutes(period.day_end_time);
+
+  let dayMin = 0;
+  let nightMin = 0;
+  for (let m = start; m < end; m++) {
+    const clock = m % MINUTES_PER_DAY;
+    if (clock >= dayStart && clock < dayEnd) dayMin++;
+    else nightMin++;
+  }
+  return {
+    day_hours: round2(dayMin / 60),
+    night_hours: round2(nightMin / 60),
+    total_hours: round2((dayMin + nightMin) / 60),
+  };
+}
+
+interface DayClassification {
+  ordinary_day: number;
+  recargo_nocturno: number;
+  extra_diurna: number;
+  extra_nocturna: number;
+  dominical_festivo: number;
+  extra_dominical_diurna: number;
+  extra_dominical_nocturna: number;
+}
+
+/**
+ * Clasifica las horas del día en categorías de liquidación aplicando el
+ * umbral de jornada y los recargos vigentes (dominical/festivo, nocturno, extra).
+ */
+export function classifyDay(
+  dayHours: number,
+  nightHours: number,
+  isHoliday: boolean,
+  thresholdHours: number
+): DayClassification {
+  const c: DayClassification = {
+    ordinary_day: 0,
+    recargo_nocturno: 0,
+    extra_diurna: 0,
+    extra_nocturna: 0,
+    dominical_festivo: 0,
+    extra_dominical_diurna: 0,
+    extra_dominical_nocturna: 0,
+  };
+
+  const total = dayHours + nightHours;
+  const ordinary = Math.min(total, thresholdHours);
+
+  // Reparte las horas ordinarias entre diurnas y nocturnas (primero diurnas).
+  const ordinaryDay = Math.min(dayHours, ordinary);
+  const ordinaryNight = Math.max(0, ordinary - ordinaryDay);
+  const remainingDay = Math.max(0, dayHours - ordinaryDay);
+  const remainingNight = Math.max(0, nightHours - ordinaryNight);
+
+  if (isHoliday) {
+    c.dominical_festivo = ordinaryDay + ordinaryNight;
+    c.extra_dominical_diurna = remainingDay;
+    c.extra_dominical_nocturna = remainingNight;
+  } else {
+    c.ordinary_day = ordinaryDay;
+    c.recargo_nocturno = ordinaryNight;
+    c.extra_diurna = remainingDay;
+    c.extra_nocturna = remainingNight;
+  }
+  return c;
+}
+
+/** Eventos de monto único (no por día): bonos, comisiones, descuentos, etc. */
+const AMOUNT_EVENT_CODES = new Set([
+  "bonificacion",
+  "comision",
+  "embargo",
+  "prestamo",
+  "descuento",
+  "ajuste_nomina",
+]);
+
+/** Eventos de rango que reemplazan el turno en los días que cubren. */
+const RANGE_EVENT_CODES = new Set([
+  "incapacidad",
+  "vacaciones",
+  "permiso_remunerado",
+  "permiso_no_remunerado",
+  "ausencia_injustificada",
+  "suspension",
+]);
+
+interface DayEventResult {
+  value: number; // valor del día por la novedad
+  note: string;
+  isBonus: boolean;
+  isDeduction: boolean;
+}
+
+/**
+ * Aplica una novedad aprobada a un día cubierto por ella (reemplaza el turno).
+ * Devuelve el valor del día y la nota de trazabilidad.
+ */
+export function applyPayrollEvent(
+  eventType: EngineEventType,
+  hours: number | null,
+  dailySalary: number,
+  hourly: number,
+  params: WageParams
+): DayEventResult {
+  const code = eventType.code;
+  const note = eventType.name;
+
+  if (code === "incapacidad") {
+    const pct = param(params, "incapacidad_pct_empleador", 66.67);
+    return { value: round2(dailySalary * (pct / 100)), note: `${note} ${pct}%`, isBonus: true, isDeduction: false };
+  }
+  if (code === "vacaciones" || code === "permiso_remunerado") {
+    return { value: round2(dailySalary), note, isBonus: true, isDeduction: false };
+  }
+  if (code === "tardanza") {
+    const h = hours ?? 0;
+    return { value: round2(h * hourly), note: `${note} (${h}h)`, isBonus: false, isDeduction: true };
+  }
+  // ausencia, permiso_no_remunerado, suspension: día no remunerado, sin valor.
+  return { value: 0, note, isBonus: false, isDeduction: false };
+}
+
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function eachDayOfMonth(year: number, month: number): string[] {
+  const days = new Date(year, month, 0).getDate();
+  const out: string[] = [];
+  for (let d = 1; d <= days; d++) {
+    out.push(`${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+  }
+  return out;
+}
+
+function isCoveredByEvent(dateIso: string, event: EnginePayrollEvent): boolean {
+  const end = event.end_date ?? event.start_date;
+  return dateIso >= event.start_date && dateIso <= end;
+}
+
+/**
+ * Construye la línea de liquidación de un empleado para un mes, agregando
+ * horas, recargos, novedades, seguridad social y provisión de prestaciones.
+ */
+export function buildPayrollRunLine(input: {
+  employee_id: string;
+  base_salary: number;
+  year: number;
+  month: number; // 1-12
+  shifts: EngineShiftEntry[];
+  events: EnginePayrollEvent[];
+  period: EnginePeriodSettings;
+  params: WageParams;
+  specialDates: Set<string>;
+}): PayrollRunLineResult {
+  const { employee_id, base_salary, year, month, shifts, events, period, params, specialDates } = input;
+
+  const hourly = base_salary / MONTHLY_HOURS;
+  const dailySalary = base_salary / DAYS_PER_MONTH;
+  const threshold = param(params, "jornada_maxima_diaria", 8);
+
+  const shiftByDate = new Map<string, EngineShiftType | null>();
+  for (const s of shifts) shiftByDate.set(s.date, s.shift_type);
+
+  // Auxilio de transporte: se paga si el salario base <= 2 SMMLV.
+  const smmlv = params["salario_minimo"];
+  const auxilio = param(params, "auxilio_transporte", 0);
+  const transport_allowance =
+    typeof smmlv === "number" && smmlv > 0 && base_salary <= 2 * smmlv ? auxilio : 0;
+
+  const line: PayrollRunLineResult = {
+    employee_id,
+    base_salary,
+    transport_allowance,
+    ordinary_hours: 0,
+    ordinary_pay: 0,
+    extra_diurna_hours: 0,
+    extra_diurna_pay: 0,
+    extra_nocturna_hours: 0,
+    extra_nocturna_pay: 0,
+    recargo_nocturno_hours: 0,
+    recargo_nocturno_pay: 0,
+    dominical_festivo_hours: 0,
+    dominical_festivo_pay: 0,
+    extra_dominical_diurna_hours: 0,
+    extra_dominical_diurna_pay: 0,
+    extra_dominical_nocturna_hours: 0,
+    extra_dominical_nocturna_pay: 0,
+    novedades_bonuses: 0,
+    novedades_deductions: 0,
+    health_deduction: 0,
+    pension_deduction: 0,
+    cesantias_prov: 0,
+    intereses_cesantias_prov: 0,
+    prima_prov: 0,
+    vacaciones_prov: 0,
+    gross_total: 0,
+    net_total: 0,
+    detail: [],
+  };
+
+  const rangeEvents = events.filter((e) => e.event_type && RANGE_EVENT_CODES.has(e.event_type.code));
+
+  for (const dateIso of eachDayOfMonth(year, month)) {
+    const holiday = isHolidayDate(dateIso, specialDates);
+    const coveringEvent = rangeEvents.find((e) => isCoveredByEvent(dateIso, e));
+
+    if (coveringEvent?.event_type) {
+      const result = applyPayrollEvent(
+        coveringEvent.event_type,
+        coveringEvent.hours,
+        dailySalary,
+        hourly,
+        params
+      );
+      if (result.isBonus) line.novedades_bonuses += result.value;
+      if (result.isDeduction) line.novedades_deductions += result.value;
+      line.detail.push({
+        date: dateIso,
+        shift: coveringEvent.event_type.name,
+        day_hours: 0,
+        night_hours: 0,
+        recargo_pct: coveringEvent.event_type.code === "incapacidad"
+          ? param(params, "incapacidad_pct_empleador", 66.67)
+          : 0,
+        value: result.value,
+        note: result.note,
+      });
+      continue;
+    }
+
+    const shift = shiftByDate.get(dateIso) ?? null;
+    const split = computeDaySplit(shift, period);
+    const cls = classifyDay(split.day_hours, split.night_hours, holiday, threshold);
+
+    const dayValue =
+      cls.ordinary_day * hourly +
+      cls.recargo_nocturno * hourly * (1 + param(params, "recargo_nocturno", 35) / 100) +
+      cls.extra_diurna * hourly * (1 + param(params, "hora_extra_diurna", 25) / 100) +
+      cls.extra_nocturna * hourly * (1 + param(params, "hora_extra_nocturna", 75) / 100) +
+      cls.dominical_festivo * hourly * (1 + param(params, "dominical_festivo", 75) / 100) +
+      cls.extra_dominical_diurna * hourly * (1 + param(params, "extra_dominical_diurna", 100) / 100) +
+      cls.extra_dominical_nocturna * hourly * (1 + param(params, "extra_dominical_nocturna", 150) / 100);
+
+    line.ordinary_hours += cls.ordinary_day;
+    line.ordinary_pay += cls.ordinary_day * hourly;
+    line.recargo_nocturno_hours += cls.recargo_nocturno;
+    line.recargo_nocturno_pay += cls.recargo_nocturno * hourly * (1 + param(params, "recargo_nocturno", 35) / 100);
+    line.extra_diurna_hours += cls.extra_diurna;
+    line.extra_diurna_pay += cls.extra_diurna * hourly * (1 + param(params, "hora_extra_diurna", 25) / 100);
+    line.extra_nocturna_hours += cls.extra_nocturna;
+    line.extra_nocturna_pay += cls.extra_nocturna * hourly * (1 + param(params, "hora_extra_nocturna", 75) / 100);
+    line.dominical_festivo_hours += cls.dominical_festivo;
+    line.dominical_festivo_pay += cls.dominical_festivo * hourly * (1 + param(params, "dominical_festivo", 75) / 100);
+    line.extra_dominical_diurna_hours += cls.extra_dominical_diurna;
+    line.extra_dominical_diurna_pay += cls.extra_dominical_diurna * hourly * (1 + param(params, "extra_dominical_diurna", 100) / 100);
+    line.extra_dominical_nocturna_hours += cls.extra_dominical_nocturna;
+    line.extra_dominical_nocturna_pay += cls.extra_dominical_nocturna * hourly * (1 + param(params, "extra_dominical_nocturna", 150) / 100);
+
+    const baseDay = split.total_hours * hourly;
+    const recargoPct = baseDay > 0 ? round2((dayValue / baseDay - 1) * 100) : 0;
+    const note = holiday
+      ? "Festivo"
+      : shift && !shift.counts_as_work
+        ? shift.name
+        : isSunday(dateIso)
+          ? "Domingo"
+          : "";
+
+    line.detail.push({
+      date: dateIso,
+      shift: shift?.name ?? "—",
+      day_hours: split.day_hours,
+      night_hours: split.night_hours,
+      recargo_pct: recargoPct,
+      value: round2(dayValue),
+      note,
+    });
+  }
+
+  // Eventos de monto único (bonificaciones, descuentos, préstamos, etc.).
+  for (const ev of events) {
+    if (!ev.event_type || !AMOUNT_EVENT_CODES.has(ev.event_type.code)) continue;
+    const amount = ev.amount ?? 0;
+    if (ev.event_type.affects_salary) line.novedades_bonuses += amount;
+    else line.novedades_deductions += amount;
+  }
+
+  // Redondeo de horas/pagos.
+  line.ordinary_pay = round2(line.ordinary_pay);
+  line.recargo_nocturno_pay = round2(line.recargo_nocturno_pay);
+  line.extra_diurna_pay = round2(line.extra_diurna_pay);
+  line.extra_nocturna_pay = round2(line.extra_nocturna_pay);
+  line.dominical_festivo_pay = round2(line.dominical_festivo_pay);
+  line.extra_dominical_diurna_pay = round2(line.extra_dominical_diurna_pay);
+  line.extra_dominical_nocturna_pay = round2(line.extra_dominical_nocturna_pay);
+  line.novedades_bonuses = round2(line.novedades_bonuses);
+  line.novedades_deductions = round2(line.novedades_deductions);
+
+  // Base salarial = todo lo devengado salarial (sin auxilio de transporte).
+  const salariedGross =
+    line.ordinary_pay +
+    line.recargo_nocturno_pay +
+    line.extra_diurna_pay +
+    line.extra_nocturna_pay +
+    line.dominical_festivo_pay +
+    line.extra_dominical_diurna_pay +
+    line.extra_dominical_nocturna_pay +
+    line.novedades_bonuses;
+
+  line.gross_total = round2(salariedGross + line.transport_allowance);
+
+  // Seguridad social a cargo del empleado.
+  line.health_deduction = round2(salariedGross * (param(params, "salud_empleado", 4) / 100));
+  line.pension_deduction = round2(salariedGross * (param(params, "pension_empleado", 4) / 100));
+
+  // Provisión de prestaciones (cargo del empleador, no afecta neto).
+  line.cesantias_prov = round2(salariedGross * (param(params, "cesantias", 8.33) / 100));
+  line.intereses_cesantias_prov = round2(salariedGross * (param(params, "intereses_cesantias", 1) / 100));
+  line.prima_prov = round2(salariedGross * (param(params, "prima", 8.33) / 100));
+  line.vacaciones_prov = round2(salariedGross * (param(params, "vacaciones_prov", 4.17) / 100));
+
+  line.net_total = round2(
+    line.gross_total - line.health_deduction - line.pension_deduction - line.novedades_deductions
+  );
+
+  // Redondea horas a 2 decimales.
+  line.ordinary_hours = round2(line.ordinary_hours);
+  line.recargo_nocturno_hours = round2(line.recargo_nocturno_hours);
+  line.extra_diurna_hours = round2(line.extra_diurna_hours);
+  line.extra_nocturna_hours = round2(line.extra_nocturna_hours);
+  line.dominical_festivo_hours = round2(line.dominical_festivo_hours);
+  line.extra_dominical_diurna_hours = round2(line.extra_dominical_diurna_hours);
+  line.extra_dominical_nocturna_hours = round2(line.extra_dominical_nocturna_hours);
+
+  return line;
+}

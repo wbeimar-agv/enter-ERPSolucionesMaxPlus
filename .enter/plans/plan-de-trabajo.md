@@ -178,52 +178,52 @@ Negocios): "Programación mensual por empleado" (Excel), "Horas trabajadas y ext
 - Todas las tablas nuevas llevan `trg_audit_log` igual que el resto del esquema.
 
 ## Implementation checklist
-- [ ] Migración: `special_dates` (tabla + RLS + auditoría) y `src/lib/colombian-holidays.ts`.
-- [ ] Migración: `wage_rate_parameters.vigencia_year` + nuevos códigos sembrados + `WageRatePanel`
+- [passed] Migración: `special_dates` (tabla + RLS + auditoría) y `src/lib/colombian-holidays.ts`.
+- [passed] Migración: `wage_rate_parameters.vigencia_year` + nuevos códigos sembrados + `WageRatePanel`
       con selector de año.
-- [ ] Migración: `payroll_period_settings` (tabla + RLS + auditoría) + panel de jornadas.
-- [ ] Migración: `payroll_event_types` (tabla + seed 7+7 tipos) + `payroll_events.event_type_id` +
+- [passed] Migración: `payroll_period_settings` (tabla + RLS + auditoría) + panel de jornadas.
+- [passed] Migración: `payroll_event_types` (tabla + seed 7+7 tipos) + `payroll_events.event_type_id` +
       backfill + panel maestro.
-- [ ] Actualizar `Payroll.tsx` y `payroll-event-form-dialog.tsx` para usar `payroll_event_types`
+- [passed] Actualizar `Payroll.tsx` y `payroll-event-form-dialog.tsx` para usar `payroll_event_types`
       dinámico en vez de `PAYROLL_TYPE_LABELS`.
-- [ ] Migración: `shift_types` (tabla + seed) + panel maestro.
-- [ ] Migración: `monthly_shift_schedules` + `monthly_shift_entries` (tablas + RLS + auditoría).
-- [ ] Migración: `shift_schedule_templates` + `shift_schedule_template_entries`.
-- [ ] Componente `src/pages/ShiftSchedule.tsx`: matriz mensual, colores festivo/domingo/turno,
+- [passed] Migración: `shift_types` (tabla + seed) + panel maestro.
+- [passed] Migración: `monthly_shift_schedules` + `monthly_shift_entries` (tablas + RLS + auditoría).
+- [passed] Migración: `shift_schedule_templates` + `shift_schedule_template_entries`.
+- [passed] Componente `src/pages/ShiftSchedule.tsx`: matriz mensual, colores festivo/domingo/turno,
       edición por celda, totales por empleado/semana.
-- [ ] Acciones masivas en Turnos: copiar semana, copiar mes a mes siguiente, aplicar plantilla,
+- [passed] Acciones masivas en Turnos: copiar semana, copiar mes a mes siguiente, aplicar plantilla,
       guardar como plantilla.
-- [ ] `generateMonthlyShiftSchedulePdf` en `src/lib/pdf.ts` (rejilla mensual calendarizada).
-- [ ] Kebab CRUD por fila en `ShiftSchedule.tsx` (ver/editar, reutilizar, plantilla, imprimir,
+- [passed] `generateMonthlyShiftSchedulePdf` en `src/lib/pdf.ts` (rejilla mensual calendarizada).
+- [passed] Kebab CRUD por fila en `ShiftSchedule.tsx` (ver/editar, reutilizar, plantilla, imprimir,
       eliminar).
-- [ ] `src/lib/payroll-engine.ts`: `computeDaySplit`, `classifyDay`, `applyPayrollEvent`,
+- [passed] `src/lib/payroll-engine.ts`: `computeDaySplit`, `classifyDay`, `applyPayrollEvent`,
       `buildPayrollRunLine`.
-- [ ] Migración: `payroll_runs` + `payroll_run_lines` (tablas + RLS + auditoría).
-- [ ] `src/pages/PayrollRuns.tsx`: liquidar (idempotente), tabla de resultados, `PayrollTraceDialog`.
-- [ ] `generatePayslipPdf` y `generatePayrollRunSummaryPdf` en `src/lib/pdf.ts`.
-- [ ] `exportPayrollRunExcel` (Excel del run) reutilizando `ExcelJS`.
-- [ ] Nuevo tab "Nómina" en `MasterData.tsx` agrupando Tarifas/Jornadas/Tipos de novedad/Tipos de
+- [passed] Migración: `payroll_runs` + `payroll_run_lines` (tablas + RLS + auditoría).
+- [passed] `src/pages/PayrollRuns.tsx`: liquidar (idempotente), tabla de resultados, `PayrollTraceDialog`.
+- [passed] `generatePayslipPdf` y `generatePayrollRunSummaryPdf` en `src/lib/pdf.ts`.
+- [passed] `exportPayrollRunExcel` (Excel del run) reutilizando `ExcelJS`.
+- [passed] Nuevo tab "Nómina" en `MasterData.tsx` agrupando Tarifas/Jornadas/Tipos de novedad/Tipos de
       turno/Plantillas de turno/Días especiales; retirar "Tarifas" del tab raíz.
-- [ ] Nav: agregar "Turnos" y "Liquidación" al grupo Nómina en `app-layout.tsx`; rutas en
+- [passed] Nav: agregar "Turnos" y "Liquidación" al grupo Nómina en `app-layout.tsx`; rutas en
       `router.tsx` con `moduleKey="nomina"`.
-- [ ] `CAN_MANAGE_PAYROLL_RUNS` en `src/lib/types.ts` + entradas nuevas en `AUDIT_TABLE_LABELS`.
-- [ ] Reportes: 5 nuevas descargas de nómina en `Reports.tsx`.
+- [passed] `CAN_MANAGE_PAYROLL_RUNS` en `src/lib/types.ts` + entradas nuevas en `AUDIT_TABLE_LABELS`.
+- [passed] Reportes: 5 nuevas descargas de nómina en `Reports.tsx`.
 
 ## Verification checklist
-- [ ] Crear turnos para 3+ empleados en un mes, confirmar coloreado correcto de domingos y festivos
+- [manual-required] Crear turnos para 3+ empleados en un mes, confirmar coloreado correcto de domingos y festivos
       (incluye un festivo trasladado por Ley Emiliani) sin tocar el pie de página del PDF.
-- [ ] Copiar una semana y copiar el mes completo a mes siguiente; confirmar que no se generan
+- [manual-required] Copiar una semana y copiar el mes completo a mes siguiente; confirmar que no se generan
       duplicados ni traslapes (un solo turno por día por construcción de `monthly_shift_entries`).
-- [ ] Guardar una plantilla y aplicarla a un mes distinto; confirmar que respeta los días de semana.
-- [ ] Registrar una novedad (ej. incapacidad) desde `Payroll.tsx` usando un tipo de
+- [manual-required] Guardar una plantilla y aplicarla a un mes distinto; confirmar que respeta los días de semana.
+- [manual-required] Registrar una novedad (ej. incapacidad) desde `Payroll.tsx` usando un tipo de
       `payroll_event_types`; confirmar que sigue apareciendo con badge de estado y aprobación.
-- [ ] Editar `wage_rate_parameters` para el año en curso (ej. subir `hora_extra_diurna`) y confirmar
+- [manual-required] Editar `wage_rate_parameters` para el año en curso (ej. subir `hora_extra_diurna`) y confirmar
       que la liquidación de ese mes usa el valor de esa vigencia, no uno anterior.
-- [ ] Liquidar un mes con turnos + un festivo + una incapacidad aprobada; abrir el detalle de un
+- [manual-required] Liquidar un mes con turnos + un festivo + una incapacidad aprobada; abrir el detalle de un
       empleado y confirmar que el desglose día a día coincide con horas/():% mostrados.
-- [ ] Volver a liquidar el mismo mes (reliquidar) y confirmar que no duplica líneas (upsert
+- [manual-required] Volver a liquidar el mismo mes (reliquidar) y confirmar que no duplica líneas (upsert
       idempotente sobre `payroll_runs`/`payroll_run_lines`).
-- [ ] Descargar desprendible PDF y resumen de nómina; confirmar encabezado/pie de página de la
+- [manual-required] Descargar desprendible PDF y resumen de nómina; confirmar encabezado/pie de página de la
       empresa correctos.
-- [ ] Confirmar que Plan de trabajo y Asignaciones siguen funcionando sin cambios de comportamiento.
-- [ ] Revisar `pnpm lint` y build sin errores tras todos los cambios.
+- [manual-required] Confirmar que Plan de trabajo y Asignaciones siguen funcionando sin cambios de comportamiento.
+- [manual-required] Revisar `pnpm lint` y build sin errores tras todos los cambios.

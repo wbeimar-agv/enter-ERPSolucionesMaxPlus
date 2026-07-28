@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import type { CompanyProfile } from "@/lib/types";
+import type { CompanyProfile, Employee, PayrollRunLine } from "@/lib/types";
 
 export interface ExcelColumn {
   header: string;
@@ -167,4 +167,72 @@ export async function exportToExcel(
   link.download = fileName.endsWith(".xlsx") ? fileName : `${fileName}.xlsx`;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/** Exporta el detalle de una liquidación de nómina a Excel. */
+export async function exportPayrollRunExcel(
+  lines: PayrollRunLine[],
+  employees: Map<string, Employee>,
+  year: number,
+  month: number,
+  company?: CompanyProfile | null
+) {
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long" });
+  const rows = lines.map((l) => {
+    const emp = employees.get(l.employee_id);
+    return {
+      empleado: emp?.full_name ?? "—",
+      documento: emp?.document_id ?? "—",
+      salario_base: l.base_salary,
+      auxilio_transporte: l.transport_allowance,
+      horas_ordinarias: l.ordinary_hours,
+      ordinaria: l.ordinary_pay,
+      extra_diurna: l.extra_diurna_pay,
+      extra_nocturna: l.extra_nocturna_pay,
+      recargo_nocturno: l.recargo_nocturno_pay,
+      dominical_festivo: l.dominical_festivo_pay,
+      extra_dominical_diurna: l.extra_dominical_diurna_pay,
+      extra_dominical_nocturna: l.extra_dominical_nocturna_pay,
+      novedades_bonificaciones: l.novedades_bonuses,
+      novedades_descuentos: l.novedades_deductions,
+      salud: l.health_deduction,
+      pension: l.pension_deduction,
+      provision_cesantias: l.cesantias_prov,
+      provision_intereses: l.intereses_cesantias_prov,
+      provision_prima: l.prima_prov,
+      provision_vacaciones: l.vacaciones_prov,
+      total_devengado: l.gross_total,
+      neto_pagar: l.net_total,
+    };
+  });
+  await exportToExcel(
+    `Liquidación ${monthLabel} ${year}`,
+    [
+      { header: "Empleado", key: "empleado", width: 28 },
+      { header: "Documento", key: "documento", width: 16 },
+      { header: "Salario base", key: "salario_base", width: 16 },
+      { header: "Aux. transporte", key: "auxilio_transporte", width: 16 },
+      { header: "Horas ordinarias", key: "horas_ordinarias", width: 14 },
+      { header: "Ordinaria", key: "ordinaria", width: 14 },
+      { header: "Extra diurna", key: "extra_diurna", width: 14 },
+      { header: "Extra nocturna", key: "extra_nocturna", width: 14 },
+      { header: "Recargo nocturno", key: "recargo_nocturno", width: 14 },
+      { header: "Dominical/festivo", key: "dominical_festivo", width: 16 },
+      { header: "Extra dominical diurna", key: "extra_dominical_diurna", width: 18 },
+      { header: "Extra dominical nocturna", key: "extra_dominical_nocturna", width: 20 },
+      { header: "Novedades bonificaciones", key: "novedades_bonificaciones", width: 20 },
+      { header: "Novedades descuentos", key: "novedades_descuentos", width: 18 },
+      { header: "Salud", key: "salud", width: 14 },
+      { header: "Pensión", key: "pension", width: 14 },
+      { header: "Prov. cesantías", key: "provision_cesantias", width: 16 },
+      { header: "Prov. intereses", key: "provision_intereses", width: 16 },
+      { header: "Prov. prima", key: "provision_prima", width: 14 },
+      { header: "Prov. vacaciones", key: "provision_vacaciones", width: 16 },
+      { header: "Total devengado", key: "total_devengado", width: 16 },
+      { header: "Neto a pagar", key: "neto_pagar", width: 16 },
+    ],
+    rows,
+    `liquidacion-${year}-${String(month).padStart(2, "0")}`,
+    company
+  );
 }

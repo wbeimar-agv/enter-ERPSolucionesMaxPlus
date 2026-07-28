@@ -47,6 +47,7 @@ import {
   type Employee,
   type PayrollEvent,
   type PayrollEventStatus,
+  type PayrollEventTypeCatalog,
 } from "@/lib/types";
 import { Loader2, Plus, Check, X, Download, FileDown, Trash2 } from "lucide-react";
 
@@ -61,6 +62,7 @@ const Payroll = () => {
   const { companyProfile } = useCompanyProfile();
   const [events, setEvents] = useState<PayrollEvent[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [eventTypes, setEventTypes] = useState<PayrollEventTypeCatalog[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("pendiente");
   const [formOpen, setFormOpen] = useState(false);
@@ -72,12 +74,20 @@ const Payroll = () => {
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const eventTypeMap = useMemo(
+    () => new Map(eventTypes.map((t) => [t.id, t.name])),
+    [eventTypes]
+  );
+  const resolveEventLabel = (e: PayrollEvent) =>
+    (e.event_type_id && eventTypeMap.get(e.event_type_id)) ||
+    (e.type ? PAYROLL_TYPE_LABELS[e.type] : "Novedad");
 
   const fetchData = async () => {
     setLoading(true);
-    const [eventsRes, employeesRes] = await Promise.all([
+    const [eventsRes, employeesRes, eventTypesRes] = await Promise.all([
       supabase.from("payroll_events").select("*").order("created_at", { ascending: false }),
       supabase.from("employees").select("*").order("full_name"),
+      supabase.from("payroll_event_types").select("*").order("name"),
     ]);
     if (eventsRes.error) {
       toast.error("No se pudieron cargar las novedades", { description: eventsRes.error.message });
@@ -85,6 +95,7 @@ const Payroll = () => {
       setEvents(eventsRes.data ?? []);
     }
     setEmployees(employeesRes.data ?? []);
+    setEventTypes(eventTypesRes.data ?? []);
     setLoading(false);
   };
 
@@ -128,7 +139,7 @@ const Payroll = () => {
     const header = ["Empleado", "Tipo", "Fecha inicio", "Fecha fin", "Horas", "Estado", "Descripción"];
     const rows = filtered.map((e) => [
       employeesMap.get(e.employee_id)?.full_name ?? "",
-      PAYROLL_TYPE_LABELS[e.type],
+      resolveEventLabel(e),
       e.start_date,
       e.end_date ?? "",
       e.hours != null ? String(e.hours) : "",
@@ -233,7 +244,7 @@ const Payroll = () => {
                         {employeesMap.get(e.employee_id)?.full_name ?? "—"}
                       </TableCell>
                     )}
-                    <TableCell>{PAYROLL_TYPE_LABELS[e.type]}</TableCell>
+                    <TableCell>{resolveEventLabel(e)}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {e.start_date} {e.end_date ? `→ ${e.end_date}` : ""}
                     </TableCell>

@@ -15,6 +15,8 @@ import LoyaltyPlanDetail from "./pages/LoyaltyPlanDetail";
 import PublicSurveyAnswer from "./pages/PublicSurveyAnswer";
 import Assignments from "./pages/Assignments";
 import Payroll from "./pages/Payroll";
+import ShiftSchedule from "./pages/ShiftSchedule";
+import PayrollRuns from "./pages/PayrollRuns";
 import UniformDeliveries from "./pages/UniformDeliveries";
 import Memos from "./pages/Memos";
 import PermissionRequests from "./pages/PermissionRequests";
@@ -178,6 +180,27 @@ export const routers = [
             moduleKey="nomina"
           >
             <Assignments />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "nomina/turnos",
+        name: "shift-schedule",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="nomina"
+          >
+            <ShiftSchedule />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "nomina/liquidacion",
+        name: "payroll-runs",
+        element: (
+          <RoleGuard allow={["admin", "coordinador_rrhh"]} moduleKey="nomina">
+            <PayrollRuns />
           </RoleGuard>
         ),
       },

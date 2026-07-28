@@ -1,0 +1,4 @@
+-- Extiende la unidad de tarifas para permitir "hora" (umbral de jornada diaria).
+-- Se aplica en su propia migración porque el nuevo valor enum no es utilizable
+-- dentro de la misma transacción que lo crea.
+alter type public.wage_unit add value if not exists 'hora';
