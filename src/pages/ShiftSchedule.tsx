@@ -68,6 +68,7 @@ import {
 } from "@/lib/types";
 import { getColombianHolidaySet } from "@/lib/colombian-holidays";
 import { generateMonthlyShiftSchedulePdf } from "@/lib/pdf";
+import { computeDaySplit, computeHourlyRate } from "@/lib/payroll-engine";
 import {
   ChevronLeft,
   ChevronRight,
@@ -113,6 +114,13 @@ const ShiftSchedule = () => {
   const [shiftTypes, setShiftTypes] = useState<ShiftType[]>([]);
   const [templates, setTemplates] = useState<ShiftScheduleTemplate[]>([]);
   const [clientEmployeeIds, setClientEmployeeIds] = useState<Set<string> | null>(null);
+  const [wageParams, setWageParams] = useState<Record<string, number>>({});
+  const [periodSettings, setPeriodSettings] = useState({
+    day_start_time: "06:00",
+    day_end_time: "21:00",
+    night_start_time: "21:00",
+    night_end_time: "06:00",
+  });
 
   // empId -> scheduleId ; empId -> dayIso -> shiftTypeId
   const [scheduleByEmp, setScheduleByEmp] = useState<Record<string, string>>({});
@@ -144,7 +152,7 @@ const ShiftSchedule = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [empRes, posRes, areaRes, shiftRes, tplRes, schedRes] = await Promise.all([
+    const [empRes, posRes, areaRes, shiftRes, tplRes, schedRes, wageRes, periodRes] = await Promise.all([
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("areas").select("*").order("name"),
@@ -155,12 +163,25 @@ const ShiftSchedule = () => {
         .select("id, employee_id, status")
         .eq("year", year)
         .eq("month", month),
+      supabase.from("wage_rate_parameters").select("code, value").eq("vigencia_year", year),
+      supabase.from("payroll_period_settings").select("*").eq("vigencia_year", year).maybeSingle(),
     ]);
     setEmployees(empRes.data ?? []);
     setJobPositions(posRes.data ?? []);
     setAreas(areaRes.data ?? []);
     setShiftTypes(shiftRes.data ?? []);
     setTemplates(tplRes.data ?? []);
+    const params: Record<string, number> = {};
+    for (const w of wageRes.data ?? []) params[w.code] = Number(w.value);
+    setWageParams(params);
+    if (periodRes.data) {
+      setPeriodSettings({
+        day_start_time: periodRes.data.day_start_time.slice(0, 5),
+        day_end_time: periodRes.data.day_end_time.slice(0, 5),
+        night_start_time: periodRes.data.night_start_time.slice(0, 5),
+        night_end_time: periodRes.data.night_end_time.slice(0, 5),
+      });
+    }
 
     const schedMap: Record<string, string> = {};
     for (const s of schedRes.data ?? []) schedMap[s.employee_id] = s.id;
@@ -236,6 +257,45 @@ const ShiftSchedule = () => {
   }, []);
 
   const shiftById = useMemo(() => new Map(shiftTypes.map((s) => [s.id, s])), [shiftTypes]);
+
+  /**
+   * Calcula el valor de la hora y del turno para un empleado en un día dado,
+   * con base en su salario mensual, la jornada diurna/nocturna vigente y los
+   * recargos de nómina (nocturno o dominical/festivo). Es una vista previa
+   * informativa; la liquidación real aplica además los topes de horas extra.
+   */
+  const computeShiftValueInfo = (emp: Employee, dayIso: string, shift: ShiftType | undefined) => {
+    if (!shift || !shift.counts_as_work || !shift.start_time || !shift.end_time) return null;
+    const hourly = computeHourlyRate(emp.base_salary ?? 0);
+    if (hourly <= 0) return null;
+    const split = computeDaySplit(
+      {
+        id: shift.id,
+        code: shift.code,
+        name: shift.name,
+        color: shift.color,
+        start_time: shift.start_time,
+        end_time: shift.end_time,
+        counts_as_work: shift.counts_as_work,
+      },
+      periodSettings
+    );
+    const isSunday = new Date(dayIso + "T00:00:00").getDay() === 0;
+    const isHoliday = holidays.has(dayIso);
+    const nocturnoPct = wageParams["recargo_nocturno"] ?? 35;
+    const dominicalPct = wageParams["dominical_festivo"] ?? 75;
+    const dayRate = isHoliday || isSunday ? hourly * (1 + dominicalPct / 100) : hourly;
+    const nightRate = isHoliday || isSunday ? hourly * (1 + dominicalPct / 100) : hourly * (1 + nocturnoPct / 100);
+    const totalValue = split.day_hours * dayRate + split.night_hours * nightRate;
+    const recargoLabel = isHoliday ? "festivo" : isSunday ? "dominical" : split.night_hours > 0 ? "nocturno" : "ordinario";
+    return {
+      hourly,
+      effectiveRate: split.total_hours > 0 ? totalValue / split.total_hours : hourly,
+      totalValue,
+      totalHours: split.total_hours,
+      recargoLabel,
+    };
+  };
 
   const filteredEmployees = useMemo(() => {
     return employees.filter((e) => {
@@ -720,6 +780,12 @@ const ShiftSchedule = () => {
                           const stId = row[dayIso];
                           const st = stId ? shiftById.get(stId) : undefined;
                           const key = `${emp.id}|${dayIso}`;
+                          const valueInfo = st ? computeShiftValueInfo(emp, dayIso, st) : null;
+                          const tooltip = st
+                            ? valueInfo
+                              ? `${st.name} · Valor del turno: $ ${Math.round(valueInfo.totalValue).toLocaleString("es-CO")} (${valueInfo.totalHours}h, hora ${valueInfo.recargoLabel} $ ${Math.round(valueInfo.effectiveRate).toLocaleString("es-CO")})`
+                              : st.name
+                            : "";
                           return (
                             <TableCell key={d} className="p-0 text-center">
                               <Popover
@@ -730,7 +796,7 @@ const ShiftSchedule = () => {
                                   <button
                                     className="flex h-9 w-10 items-center justify-center border border-border/40 text-[10px] font-medium transition-colors hover:bg-primary/10"
                                     style={cellStyle(dayIso, st)}
-                                    title={st?.name ?? ""}
+                                    title={tooltip}
                                   >
                                     {saving === key ? (
                                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -741,10 +807,17 @@ const ShiftSchedule = () => {
                                     )}
                                   </button>
                                 </PopoverTrigger>
-                                <PopoverContent className="w-48 p-2">
+                                <PopoverContent className="w-56 p-2">
                                   <p className="mb-1 text-xs font-medium text-muted-foreground">
                                     {emp.full_name} — {dayIso}
                                   </p>
+                                  {valueInfo && (
+                                    <p className="mb-2 rounded-md bg-primary/10 px-2 py-1 text-[11px] text-primary">
+                                      Valor del turno: $ {Math.round(valueInfo.totalValue).toLocaleString("es-CO")}
+                                      {" "}({valueInfo.totalHours}h · hora {valueInfo.recargoLabel} $
+                                      {" "}{Math.round(valueInfo.effectiveRate).toLocaleString("es-CO")})
+                                    </p>
+                                  )}
                                   <div className="grid grid-cols-1 gap-1">
                                     {shiftTypes.map((s) => (
                                       <button

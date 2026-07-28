@@ -42,10 +42,12 @@ import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_PAYROLL_RUNS,
   type Employee,
+  type JobPosition,
   type PayrollEvent,
   type PayrollEventTypeCatalog,
   type PayrollRun,
   type PayrollRunLine,
+  type ServiceCosting,
   type ShiftType,
 } from "@/lib/types";
 import {
@@ -159,7 +161,7 @@ const PayrollRuns = () => {
       }
 
       // 2) Carga de datos maestros del mes.
-      const [schedRes, shiftRes, eventRes, eventTypeRes, wageRes, periodRes, specialRes, empRes] =
+      const [schedRes, shiftRes, eventRes, eventTypeRes, wageRes, periodRes, specialRes, empRes, positionsRes, costingRes] =
         await Promise.all([
           supabase.from("monthly_shift_schedules").select("id, employee_id").eq("year", year).eq("month", month),
           supabase.from("shift_types").select("*"),
@@ -169,7 +171,23 @@ const PayrollRuns = () => {
           supabase.from("payroll_period_settings").select("*").eq("vigencia_year", year).maybeSingle(),
           supabase.from("special_dates").select("date").eq("status", "activo"),
           supabase.from("employees").select("*").eq("status", "activo"),
+          supabase.from("job_positions").select("*"),
+          supabase.from("service_costing").select("*").eq("status", "activo"),
         ]);
+
+      // El salario para liquidar se toma del costeo del cargo del empleado
+      // (Tablas maestras › Nómina › Costeo › Salario del empleado). Si el
+      // cargo no tiene costeo asociado, se usa el salario cargado en el
+      // empleado (base_salary) como respaldo.
+      const positionById = new Map<string, JobPosition>();
+      for (const p of (positionsRes.data ?? []) as JobPosition[]) positionById.set(p.id, p);
+      const costingByServiceType = new Map<string, ServiceCosting>();
+      for (const c of (costingRes.data ?? []) as ServiceCosting[]) costingByServiceType.set(c.service_type_id, c);
+      const resolveSalary = (emp: Employee): number => {
+        const position = emp.job_position_id ? positionById.get(emp.job_position_id) : null;
+        const costing = position?.service_type_id ? costingByServiceType.get(position.service_type_id) : null;
+        return costing?.employee_salary ?? emp.base_salary ?? 0;
+      };
 
       const shiftTypeMap = new Map<string, EngineShiftType>();
       for (const s of (shiftRes.data ?? []) as ShiftType[]) {
@@ -258,7 +276,7 @@ const PayrollRuns = () => {
       const newLines = (empRes.data ?? []).map((emp) => {
         const result = buildPayrollRunLine({
           employee_id: emp.id,
-          base_salary: emp.base_salary ?? 0,
+          base_salary: resolveSalary(emp),
           year,
           month,
           shifts: entriesByEmp[emp.id] ?? [],

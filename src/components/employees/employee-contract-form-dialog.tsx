@@ -347,7 +347,7 @@ export function EmployeeContractFormDialog({
               <>
                 <div className="space-y-2">
                   <Label htmlFor="monthly_rate">Salario mensual (COP)</Label>
-                  <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
+                  <Input id="monthly_rate" type="number" min="0.01" step="any" {...form.register("monthly_rate")} />
                   {!!Number(form.watch("monthly_rate")) && (
                     <p className="text-xs font-medium uppercase text-muted-foreground">
                       {amountToWordsCOP(Number(form.watch("monthly_rate")))}

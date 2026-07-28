@@ -107,8 +107,13 @@ export interface PayrollRunLineResult {
 }
 
 const MINUTES_PER_DAY = 24 * 60;
-const MONTHLY_HOURS = 240;
+export const MONTHLY_HOURS = 240;
 const DAYS_PER_MONTH = 30;
+
+/** Valor de la hora ordinaria a partir del salario mensual (base_salary / 240). */
+export function computeHourlyRate(baseSalary: number): number {
+  return baseSalary > 0 ? Math.round((baseSalary / MONTHLY_HOURS) * 100) / 100 : 0;
+}
 
 function timeToMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
