@@ -121,6 +121,7 @@ const ShiftSchedule = () => {
   const [areaId, setAreaId] = useState<string>("");
   const [positionId, setPositionId] = useState<string>("");
   const [clientId, setClientId] = useState<string>("");
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [employeeId, setEmployeeId] = useState<string>("");
   const [search, setSearch] = useState("");
 
@@ -205,6 +206,13 @@ const ShiftSchedule = () => {
         setClientEmployeeIds(new Set((data ?? []).map((a) => a.employee_id)));
       });
   }, [clientId]);
+
+  // Lista de clientes activos para el filtro y para mostrar el nombre en el PDF.
+  useEffect(() => {
+    supabase.from("clients").select("id, name").eq("status", "activo").order("name").then(({ data }) => {
+      setClients(data ?? []);
+    });
+  }, []);
 
   const shiftById = useMemo(() => new Map(shiftTypes.map((s) => [s.id, s])), [shiftTypes]);
 
@@ -509,6 +517,7 @@ const ShiftSchedule = () => {
         month,
         company: companyProfile,
         holidayDates: Array.from(holidays),
+        clientName: clientId ? clients.find((c) => c.id === clientId)?.name ?? null : null,
       });
     } finally {
       setPrinting(false);
@@ -596,7 +605,7 @@ const ShiftSchedule = () => {
                 <SelectTrigger className="h-9"><SelectValue placeholder="Cliente" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Todos los clientes</SelectItem>
-                  <ClientOptions />
+                  {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Select value={employeeId || NONE} onValueChange={(v) => setEmployeeId(v === NONE ? "" : v)}>
@@ -859,20 +868,6 @@ const ShiftSchedule = () => {
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-};
-
-const ClientOptions = () => {
-  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
-    supabase.from("clients").select("id, name").eq("status", "activo").order("name").then(({ data }) => {
-      setClients(data ?? []);
-    });
-  }, []);
-  return (
-    <>
-      {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-    </>
   );
 };
 

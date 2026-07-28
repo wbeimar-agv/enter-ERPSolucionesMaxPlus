@@ -2235,16 +2235,18 @@ interface MonthlyShiftSchedulePdfInput {
   month: number;
   company?: CompanyProfile | null;
   holidayDates: string[];
+  clientName?: string | null;
 }
 
 /** Rejilla mensual calendarizada de turnos (empleado × día). */
 export async function generateMonthlyShiftSchedulePdf(input: MonthlyShiftSchedulePdfInput) {
-  const { employees, entries, shiftTypes, year, month, company, holidayDates } = input;
+  const { employees, entries, shiftTypes, year, month, company, holidayDates, clientName } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF({ orientation: "landscape" });
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
-  let y = addHeader(doc, "Programación de turnos", monthLabel, colors, company, logo);
+  const subtitle = clientName ? `${monthLabel} · Cliente: ${clientName}` : monthLabel;
+  let y = addHeader(doc, "Programación de turnos", subtitle, colors, company, logo);
 
   const shiftMap = new Map(shiftTypes.map((s) => [s.id, s]));
   const holidaySet = new Set(holidayDates);
@@ -2293,6 +2295,36 @@ export async function generateMonthlyShiftSchedulePdf(input: MonthlyShiftSchedul
       }
     },
   });
+
+  let finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+
+  // Convenciones: qué significa cada abreviatura de turno usada en la tabla.
+  finalY = ensureSpace(doc, finalY, 24);
+  finalY += 6;
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(...colors.brand);
+  doc.text("Convenciones:", 14, finalY);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(60, 60, 60);
+  let legendX = 14;
+  let legendY = finalY + 5;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  for (const st of shiftTypes) {
+    const label = `${st.name.slice(0, 2).toUpperCase()} = ${st.name}`;
+    const swatchColor = hexToRgb(st.color) ?? colors.brand;
+    const textWidth = doc.getTextWidth(label);
+    const entryWidth = textWidth + 12;
+    if (legendX + entryWidth > pageWidth - 14) {
+      legendX = 14;
+      legendY += 5;
+    }
+    doc.setFillColor(...swatchColor);
+    doc.rect(legendX, legendY - 3, 3, 3, "F");
+    doc.text(label, legendX + 5, legendY);
+    legendX += entryWidth;
+  }
+  doc.setTextColor(20, 20, 20);
 
   addFooter(doc, company);
   saveDoc(doc, `turnos-${year}-${String(month).padStart(2, "0")}.pdf`);
