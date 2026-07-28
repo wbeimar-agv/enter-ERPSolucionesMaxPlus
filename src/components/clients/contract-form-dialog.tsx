@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
+import { amountToWordsCOP } from "@/lib/number-to-words";
 import { Loader2, Plus, PenLine, CheckCircle2, X, FileText } from "lucide-react";
 import {
   DAYS_OF_WEEK,
@@ -302,8 +303,11 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       "{{cliente_nombre}}": client?.name ?? "",
       "{{cliente_nit}}": client?.nit ?? "",
       "{{cliente_direccion}}": client?.address ?? "",
+      "{{cliente_telefono}}": client?.contact_phone || client?.contact_mobile || "",
+      "{{cliente_correo}}": client?.contact_email ?? "",
       "{{cliente_representante_legal}}": client?.legal_rep_name ?? "",
       "{{cliente_representante_legal_documento}}": client?.legal_rep_document_id ?? "",
+      "{{cliente_representante_legal_telefono}}": client?.legal_rep_phone ?? "",
       "{{empresa_nombre}}": companyProfile?.legal_name ?? "",
       "{{empresa_nit}}": companyProfile?.nit ?? "",
       "{{empresa_direccion}}": companyProfile?.address ?? "",
@@ -312,6 +316,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       "{{fecha_fin}}": values.end_date || "",
       "{{servicios}}": servicesLabel,
       "{{tarifa_mensual}}": values.monthly_rate ? `$ ${Number(values.monthly_rate).toLocaleString("es-CO")} COP` : "",
+      "{{tarifa_mensual_letras}}": values.monthly_rate ? amountToWordsCOP(Number(values.monthly_rate)) : "",
       "{{condiciones_facturacion}}": values.billing_terms || "",
     };
     let text = template.content;
@@ -622,9 +627,16 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               </div>
             )}
             {scope.requires_monthly_rate && (
-              <div className="flex items-center justify-between rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
-                <span>Tarifa mensual total (COP)</span>
-                <span>$ {serviceLinesTotal.toLocaleString("es-CO")}</span>
+              <div className="space-y-1 rounded-md bg-primary/10 px-3 py-2 text-primary">
+                <div className="flex items-center justify-between text-sm font-medium">
+                  <span>Tarifa mensual total (COP)</span>
+                  <span>$ {serviceLinesTotal.toLocaleString("es-CO")}</span>
+                </div>
+                {serviceLinesTotal > 0 && (
+                  <p className="text-xs font-medium uppercase text-primary/80">
+                    {amountToWordsCOP(serviceLinesTotal)}
+                  </p>
+                )}
               </div>
             )}
             {scope.requires_staff_count && (

@@ -42,6 +42,7 @@ const schema = z.object({
   contact_email: z.string().email("Correo inválido").optional().or(z.literal("")),
   legal_rep_name: z.string().optional(),
   legal_rep_document_id: z.string().optional(),
+  legal_rep_phone: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
 });
 
@@ -105,6 +106,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       contact_email: client?.contact_email ?? "",
       legal_rep_name: client?.legal_rep_name ?? "",
       legal_rep_document_id: client?.legal_rep_document_id ?? "",
+      legal_rep_phone: client?.legal_rep_phone ?? "",
       status: client?.status ?? "activo",
     },
   });
@@ -176,6 +178,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       contact_email: values.contact_email || null,
       legal_rep_name: values.legal_rep_name || null,
       legal_rep_document_id: values.legal_rep_document_id || null,
+      legal_rep_phone: values.legal_rep_phone || null,
       status: values.status,
       photo_url: photoUrl,
     };
@@ -327,7 +330,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
               </Select>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="address">Dirección</Label>
+              <Label htmlFor="address">Dirección de la sede principal</Label>
               <Input id="address" {...form.register("address")} />
             </div>
 
@@ -366,6 +369,10 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
             <div className="space-y-2">
               <Label htmlFor="legal_rep_document_id">N.º identificación del representante legal</Label>
               <Input id="legal_rep_document_id" {...form.register("legal_rep_document_id")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="legal_rep_phone">Teléfono del representante legal</Label>
+              <Input id="legal_rep_phone" {...form.register("legal_rep_phone")} />
             </div>
           </div>
           <DialogFooter>

@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
+import { amountToWordsCOP } from "@/lib/number-to-words";
 import { Loader2, PenLine, CheckCircle2, FileText } from "lucide-react";
 import { DAYS_OF_WEEK, type BankEntity, type ContractTemplate, type ContractType, type Employee, type EmployeeContract, type JobPosition, type WageRateParameter } from "@/lib/types";
 
@@ -210,6 +211,7 @@ export function EmployeeContractFormDialog({
       "{{cargo}}": values.position_title || "",
       "{{fecha_inicio}}": values.start_date || "",
       "{{salario_mensual}}": values.monthly_rate ? `$ ${Number(values.monthly_rate).toLocaleString("es-CO")} COP` : "",
+      "{{salario_mensual_letras}}": values.monthly_rate ? amountToWordsCOP(Number(values.monthly_rate)) : "",
       "{{horario}}":
         values.shift_start_time && values.shift_end_time
           ? `${values.shift_start_time} - ${values.shift_end_time}`
@@ -346,6 +348,11 @@ export function EmployeeContractFormDialog({
                 <div className="space-y-2">
                   <Label htmlFor="monthly_rate">Salario mensual (COP)</Label>
                   <Input id="monthly_rate" type="number" step="1000" {...form.register("monthly_rate")} />
+                  {!!Number(form.watch("monthly_rate")) && (
+                    <p className="text-xs font-medium uppercase text-muted-foreground">
+                      {amountToWordsCOP(Number(form.watch("monthly_rate")))}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="minimum_wage_value">Salario mínimo legal vigente (COP)</Label>

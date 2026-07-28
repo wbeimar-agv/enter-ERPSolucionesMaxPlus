@@ -53,8 +53,11 @@ const CLIENT_VARIABLES = [
   "{{cliente_nombre}}",
   "{{cliente_nit}}",
   "{{cliente_direccion}}",
+  "{{cliente_telefono}}",
+  "{{cliente_correo}}",
   "{{cliente_representante_legal}}",
   "{{cliente_representante_legal_documento}}",
+  "{{cliente_representante_legal_telefono}}",
   "{{empresa_nombre}}",
   "{{empresa_nit}}",
   "{{empresa_direccion}}",
@@ -63,6 +66,7 @@ const CLIENT_VARIABLES = [
   "{{fecha_fin}}",
   "{{servicios}}",
   "{{tarifa_mensual}}",
+  "{{tarifa_mensual_letras}}",
   "{{condiciones_facturacion}}",
 ];
 
@@ -76,6 +80,7 @@ const EMPLOYEE_VARIABLES = [
   "{{cargo}}",
   "{{fecha_inicio}}",
   "{{salario_mensual}}",
+  "{{salario_mensual_letras}}",
   "{{horario}}",
   "{{periodo_prueba}}",
   "{{empleado_numero_cuenta}}",

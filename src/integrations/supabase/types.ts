@@ -4206,6 +4206,7 @@ export type Database = {
           id: string
           legal_rep_document_id: string | null
           legal_rep_name: string | null
+          legal_rep_phone: string | null
           location_url: string | null
           name: string
           neighborhood_id: string | null
@@ -4229,6 +4230,7 @@ export type Database = {
           id?: string
           legal_rep_document_id?: string | null
           legal_rep_name?: string | null
+          legal_rep_phone?: string | null
           location_url?: string | null
           name: string
           neighborhood_id?: string | null
@@ -4252,6 +4254,7 @@ export type Database = {
           id?: string
           legal_rep_document_id?: string | null
           legal_rep_name?: string | null
+          legal_rep_phone?: string | null
           location_url?: string | null
           name?: string
           neighborhood_id?: string | null
