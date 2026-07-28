@@ -116,8 +116,19 @@ const PayrollRuns = () => {
   const handleLiquidate = async () => {
     setLiquidating(true);
     try {
-      // 1) Upsert del run (idempotente por empresa/año/mes).
+      // 1) Upsert del run (idempotente por empresa/año/mes). Si ya existe una
+      // fila en la base (p. ej. por un intento anterior que falló después de
+      // crear el run), la reutiliza en vez de intentar crear otra.
       let runId: string = run?.id ?? "";
+      if (!runId) {
+        const { data: existingRun } = await supabase
+          .from("payroll_runs")
+          .select("id")
+          .eq("year", year)
+          .eq("month", month)
+          .maybeSingle();
+        runId = existingRun?.id ?? "";
+      }
       if (!runId) {
         const { data: created, error } = await supabase
           .from("payroll_runs")
@@ -258,6 +269,7 @@ const PayrollRuns = () => {
       await fetchRun();
     } catch (err) {
       toast.error("No se pudo liquidar", { description: (err as Error).message });
+      await fetchRun();
     } finally {
       setLiquidating(false);
     }

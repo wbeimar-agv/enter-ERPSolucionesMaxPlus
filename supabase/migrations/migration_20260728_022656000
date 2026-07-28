@@ -1,0 +1,5 @@
+-- Corrige bug: payroll_run_lines no tiene columna company_id (es tabla hija
+-- de payroll_runs), por lo que el trigger genérico de auditoría falla al
+-- referenciar company_id. Se retira, igual que se hizo antes con
+-- monthly_shift_entries y shift_schedule_template_entries.
+drop trigger if exists trg_audit_log on public.payroll_run_lines;
