@@ -177,7 +177,7 @@ export const routers = [
         element: (
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
-            moduleKey="nomina"
+            moduleKey="personal"
           >
             <Assignments />
           </RoleGuard>

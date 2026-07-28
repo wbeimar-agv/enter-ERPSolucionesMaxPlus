@@ -154,6 +154,13 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        to: "/programacion",
+        label: "Programación",
+        icon: CalendarClock,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
         to: "/empleados/solicitudes-personal",
         label: "Solicitud de personal",
         icon: UserPlus,
@@ -194,13 +201,6 @@ const NAV_ENTRIES: NavEntry[] = [
         to: "/nomina/turnos",
         label: "Turnos",
         icon: CalendarRange,
-        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
-      },
-      {
-        type: "link",
-        to: "/programacion",
-        label: "Programación",
-        icon: CalendarClock,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
       },
       {
