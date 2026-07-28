@@ -27,8 +27,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { PayrollTraceDialog, type PayrollTraceDay } from "@/components/payroll/payroll-trace-dialog";
 import {
+  CAN_DELETE_RECORDS,
   CAN_MANAGE_PAYROLL_RUNS,
   type Employee,
   type PayrollEvent,
@@ -50,7 +61,7 @@ import {
   generatePayrollRunSummaryPdf,
 } from "@/lib/pdf";
 import { exportPayrollRunExcel } from "@/lib/excel";
-import { Calculator, Loader2, FileDown, FileText, Eye } from "lucide-react";
+import { Calculator, Loader2, FileDown, FileText, Eye, Trash2 } from "lucide-react";
 
 const money = (n: number) => `$ ${Number(n || 0).toLocaleString("es-CO")}`;
 const isoOf = (y: number, m: number, d: number) =>
@@ -70,6 +81,8 @@ const PayrollRuns = () => {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [loading, setLoading] = useState(true);
   const [liquidating, setLiquidating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [printingPayslip, setPrintingPayslip] = useState<string | null>(null);
   const [printingSummary, setPrintingSummary] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -80,6 +93,7 @@ const PayrollRuns = () => {
   const [trace, setTrace] = useState<{ name: string; detail: PayrollTraceDay[] } | null>(null);
 
   const canManage = profile ? CAN_MANAGE_PAYROLL_RUNS.includes(profile.role) : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", {
     month: "long",
     year: "numeric",
@@ -275,6 +289,22 @@ const PayrollRuns = () => {
     }
   };
 
+  const handleDeleteRun = async () => {
+    if (!run) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from("payroll_runs").delete().eq("id", run.id);
+      if (error) throw new Error(error.message);
+      toast.success(`Liquidación de ${monthLabel} eliminada`);
+      setDeleteConfirmOpen(false);
+      await fetchRun();
+    } catch (err) {
+      toast.error("No se pudo eliminar la liquidación", { description: (err as Error).message });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handlePayslip = async (line: PayrollRunLine) => {
     const emp = employeesMap.get(line.employee_id);
     if (!emp) return;
@@ -398,6 +428,17 @@ const PayrollRuns = () => {
                 {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
                 Exportar Excel
               </Button>
+              {canDelete && run && (
+                <Button
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                  disabled={deleting}
+                >
+                  {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                  Eliminar liquidación
+                </Button>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -496,6 +537,22 @@ const PayrollRuns = () => {
         concept="Liquidación del mes"
         detail={trace?.detail ?? []}
       />
+
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar la liquidación de {monthLabel}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminarán la liquidación y todas sus líneas por empleado. Los turnos programados y
+              las novedades del mes no se ven afectados; puedes volver a liquidar cuando quieras.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteRun}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
