@@ -63,6 +63,7 @@ import {
   type Area,
   type Employee,
   type JobPosition,
+  type ServiceCosting,
   type ShiftScheduleTemplate,
   type ShiftType,
 } from "@/lib/types";
@@ -110,6 +111,7 @@ const ShiftSchedule = () => {
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [serviceCosting, setServiceCosting] = useState<ServiceCosting[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [shiftTypes, setShiftTypes] = useState<ShiftType[]>([]);
   const [templates, setTemplates] = useState<ShiftScheduleTemplate[]>([]);
@@ -152,7 +154,7 @@ const ShiftSchedule = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [empRes, posRes, areaRes, shiftRes, tplRes, schedRes, wageRes, periodRes] = await Promise.all([
+    const [empRes, posRes, areaRes, shiftRes, tplRes, schedRes, wageRes, periodRes, costingRes] = await Promise.all([
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("areas").select("*").order("name"),
@@ -165,9 +167,11 @@ const ShiftSchedule = () => {
         .eq("month", month),
       supabase.from("wage_rate_parameters").select("code, value").eq("vigencia_year", year),
       supabase.from("payroll_period_settings").select("*").eq("vigencia_year", year).maybeSingle(),
+      supabase.from("service_costing").select("*").eq("status", "activo"),
     ]);
     setEmployees(empRes.data ?? []);
     setJobPositions(posRes.data ?? []);
+    setServiceCosting(costingRes.data ?? []);
     setAreas(areaRes.data ?? []);
     setShiftTypes(shiftRes.data ?? []);
     setTemplates(tplRes.data ?? []);
@@ -258,6 +262,22 @@ const ShiftSchedule = () => {
 
   const shiftById = useMemo(() => new Map(shiftTypes.map((s) => [s.id, s])), [shiftTypes]);
 
+  // Salario para el cálculo del turno: se toma del costeo del cargo del
+  // empleado (Tablas maestras › Nómina › Costeo › Salario del empleado), con
+  // el salario cargado en el empleado (base_salary) como respaldo si su
+  // cargo no tiene costeo asociado. Igual criterio que usa la liquidación.
+  const salaryByEmployeeId = useMemo(() => {
+    const positionById = new Map(jobPositions.map((p) => [p.id, p]));
+    const costingByServiceType = new Map(serviceCosting.map((c) => [c.service_type_id, c]));
+    const map = new Map<string, number>();
+    for (const emp of employees) {
+      const position = emp.job_position_id ? positionById.get(emp.job_position_id) : undefined;
+      const costing = position?.service_type_id ? costingByServiceType.get(position.service_type_id) : undefined;
+      map.set(emp.id, costing?.employee_salary ?? emp.base_salary ?? 0);
+    }
+    return map;
+  }, [employees, jobPositions, serviceCosting]);
+
   /**
    * Calcula el valor de la hora y del turno para un empleado en un día dado,
    * con base en su salario mensual, la jornada diurna/nocturna vigente y los
@@ -268,7 +288,7 @@ const ShiftSchedule = () => {
    */
   const computeShiftValueInfo = (emp: Employee, dayIso: string, shift: ShiftType | undefined) => {
     if (!shift || !shift.counts_as_work || !shift.start_time || !shift.end_time) return null;
-    const baseSalary = emp.base_salary ?? 0;
+    const baseSalary = salaryByEmployeeId.get(emp.id) ?? emp.base_salary ?? 0;
     const hourly = computeHourlyRate(baseSalary);
     if (hourly <= 0) return null;
     const split = computeDaySplit(
