@@ -346,8 +346,8 @@ export function ServiceCostingPanel() {
               <Input
                 id="employee-salary"
                 type="number"
-                min="0"
-                step="1000"
+                min="0.01"
+                step="any"
                 required
                 value={employeeSalary}
                 onChange={(e) => setEmployeeSalary(e.target.value)}
