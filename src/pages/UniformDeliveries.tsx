@@ -103,12 +103,19 @@ const UniformDeliveries = () => {
     );
 
     const rows = [];
+    let skippedByHireDate = 0;
     for (const emp of activeEmployees) {
       for (const period of UNIFORM_PERIODS) {
         const periodLabel = `${period.label} ${currentYear}`;
         const key = `${emp.id}__${periodLabel}`;
         if (existingKeys.has(key)) continue;
         const scheduledDate = new Date(currentYear, period.startMonth, 5).toISOString().slice(0, 10);
+        // No se programa dotación para periodos anteriores a la fecha de ingreso del
+        // empleado: solo se generan las entregas futuras a partir de su ingreso.
+        if (emp.hire_date && scheduledDate < emp.hire_date) {
+          skippedByHireDate++;
+          continue;
+        }
         rows.push({
           employee_id: emp.id,
           period_label: periodLabel,
@@ -121,7 +128,11 @@ const UniformDeliveries = () => {
     }
 
     if (rows.length === 0) {
-      toast.info("La programación del año ya está generada para todos los empleados activos");
+      toast.info(
+        skippedByHireDate > 0
+          ? "No hay nuevas entregas por programar: los periodos restantes son anteriores a la fecha de ingreso de cada empleado"
+          : "La programación del año ya está generada para todos los empleados activos"
+      );
       setGenerating(false);
       return;
     }
@@ -132,7 +143,12 @@ const UniformDeliveries = () => {
       toast.error("No se pudo generar la programación", { description: error.message });
       return;
     }
-    toast.success(`Se programaron ${rows.length} entregas de dotación para ${currentYear}`);
+    toast.success(`Se programaron ${rows.length} entregas de dotación para ${currentYear}`, {
+      description:
+        skippedByHireDate > 0
+          ? `Se omitieron ${skippedByHireDate} periodo(s) anteriores a la fecha de ingreso de algunos empleados.`
+          : undefined,
+    });
     fetchData();
   };
 
@@ -275,7 +291,7 @@ const UniformDeliveries = () => {
           <p className="text-sm text-muted-foreground">
             {isEmployee
               ? "Consulta y firma el recibido de tu dotación entregada cuatrimestralmente."
-              : "Programación cuatrimestral (3 veces al año) de entrega de uniformes y elementos de protección."}
+              : "Programación cuatrimestral (3 veces al año) de entrega de uniformes y elementos de protección, a partir de la fecha de ingreso de cada empleado."}
           </p>
         </div>
         {canManage && (
