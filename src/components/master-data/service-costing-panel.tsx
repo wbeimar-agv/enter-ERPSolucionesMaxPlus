@@ -63,6 +63,7 @@ export function ServiceCostingPanel() {
 
   const [serviceTypeId, setServiceTypeId] = useState("");
   const [monthlyRate, setMonthlyRate] = useState("0");
+  const [employeeSalary, setEmployeeSalary] = useState("0");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [selectedPositionIds, setSelectedPositionIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -98,6 +99,7 @@ export function ServiceCostingPanel() {
     setEditing(null);
     setServiceTypeId("");
     setMonthlyRate("0");
+    setEmployeeSalary("0");
     setStatus("activo");
     setSelectedPositionIds([]);
     setFormOpen(true);
@@ -107,6 +109,7 @@ export function ServiceCostingPanel() {
     setEditing(row);
     setServiceTypeId(row.service_type_id);
     setMonthlyRate(String(row.monthly_rate));
+    setEmployeeSalary(String(row.employee_salary ?? 0));
     setStatus(row.status);
     setSelectedPositionIds(positionsByServiceType(row.service_type_id).map((p) => p.id));
     setFormOpen(true);
@@ -126,6 +129,7 @@ export function ServiceCostingPanel() {
     const payload = {
       service_type_id: serviceTypeId,
       monthly_rate: Number(monthlyRate) || 0,
+      employee_salary: Number(employeeSalary) || 0,
       status,
     };
     const { error } = editing
@@ -195,6 +199,7 @@ export function ServiceCostingPanel() {
       const { error } = await supabase.from("service_costing").insert({
         service_type_id: serviceType.id,
         monthly_rate: Number(row.tarifa_mensual) || 0,
+        employee_salary: Number(row.salario_empleado) || 0,
         status: "activo",
       });
       if (error) {
@@ -214,8 +219,10 @@ export function ServiceCostingPanel() {
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <p className="text-sm text-muted-foreground">
-          Define la tarifa mensual por persona de cada tipo de servicio y los cargos que pertenecen a
-          él. Al elegir uno de esos cargos en un empleado, su salario se autocompleta con esta tarifa.
+          Define la tarifa mensual por persona (lo que se cobra al cliente) y el salario del empleado
+          (lo que se le paga) de cada tipo de servicio, junto con los cargos que pertenecen a él. Al
+          elegir uno de esos cargos en un empleado, su salario estimado se autocompleta con el salario
+          del empleado definido aquí.
         </p>
         {canManage && (
           <div className="flex gap-2">
@@ -244,6 +251,7 @@ export function ServiceCostingPanel() {
               <TableHead>Tipo de servicio</TableHead>
               <TableHead>Cargos asociados</TableHead>
               <TableHead>Tarifa mensual por persona</TableHead>
+              <TableHead>Salario del empleado</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -260,6 +268,7 @@ export function ServiceCostingPanel() {
                     {linkedPositions.length > 0 ? linkedPositions.map((p) => p.name).join(", ") : "—"}
                   </TableCell>
                   <TableCell>$ {row.monthly_rate.toLocaleString("es-CO")}</TableCell>
+                  <TableCell>$ {(row.employee_salary ?? 0).toLocaleString("es-CO")}</TableCell>
                   <TableCell>
                     <Badge variant={row.status === "activo" ? "success" : "secondary"}>
                       {row.status === "activo" ? "Activo" : "Inactivo"}
@@ -328,6 +337,25 @@ export function ServiceCostingPanel() {
                 value={monthlyRate}
                 onChange={(e) => setMonthlyRate(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                Valor que se cobra al cliente por cada persona de este servicio (se usa en cotizaciones y contratos).
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="employee-salary">Salario del empleado (COP)</Label>
+              <Input
+                id="employee-salary"
+                type="number"
+                min="0"
+                step="1000"
+                required
+                value={employeeSalary}
+                onChange={(e) => setEmployeeSalary(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Salario que se paga al empleado en este cargo. Se usa para la liquidación de nómina y se
+                autocompleta en "Salario estimado" al crear/editar el empleado.
+              </p>
             </div>
             <div className="space-y-2 rounded-lg border border-border p-3">
               <Label>Cargos asociados a este tipo de servicio</Label>
@@ -404,10 +432,10 @@ export function ServiceCostingPanel() {
         open={importOpen}
         onOpenChange={setImportOpen}
         title="Importar costeos"
-        description="Sube un archivo Excel (.xlsx) con las columnas: tipo_servicio, tarifa_mensual. El tipo de servicio debe coincidir exactamente con uno activo existente. La vinculación de cargos no se importa; asígnela luego editando cada costeo."
-        templateHeaders={["tipo_servicio", "tarifa_mensual"]}
+        description="Sube un archivo Excel (.xlsx) con las columnas: tipo_servicio, tarifa_mensual, salario_empleado. El tipo de servicio debe coincidir exactamente con uno activo existente. La vinculación de cargos no se importa; asígnela luego editando cada costeo."
+        templateHeaders={["tipo_servicio", "tarifa_mensual", "salario_empleado"]}
         templateFileName="plantilla-costeos"
-        templateExampleRow={["Aseo y cafetería", "1800000"]}
+        templateExampleRow={["Aseo y cafetería", "1800000", "1300000"]}
         onImport={handleImportRows}
         onImported={fetchData}
       />

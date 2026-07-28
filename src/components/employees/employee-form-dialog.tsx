@@ -155,7 +155,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     const position = jobPositionOptions.find((p) => p.id === selectedJobPositionId);
     if (!position?.service_type_id) return null;
     const costing = serviceCosting.find((c) => c.service_type_id === position.service_type_id);
-    return costing ? costing.monthly_rate : null;
+    return costing?.employee_salary ?? null;
   })();
   const selectedArea = (() => {
     const position = jobPositionOptions.find((p) => p.id === selectedJobPositionId);
@@ -335,7 +335,8 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               />
               {costingRate != null && (
                 <p className="text-xs text-muted-foreground">
-                  Definido automáticamente según el costeo del cargo seleccionado.
+                  Definido automáticamente según el salario del empleado configurado en el costeo del
+                  cargo seleccionado.
                 </p>
               )}
             </div>

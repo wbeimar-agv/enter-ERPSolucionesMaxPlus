@@ -1,0 +1,1 @@
+update public.service_costing set employee_salary = monthly_rate where employee_salary is null;

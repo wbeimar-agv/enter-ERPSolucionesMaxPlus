@@ -6982,6 +6982,7 @@ export type Database = {
         Row: {
           company_id: string
           created_at: string
+          employee_salary: number | null
           id: string
           monthly_rate: number
           service_type_id: string
@@ -6990,6 +6991,7 @@ export type Database = {
         Insert: {
           company_id?: string
           created_at?: string
+          employee_salary?: number | null
           id?: string
           monthly_rate?: number
           service_type_id: string
@@ -6998,6 +7000,7 @@ export type Database = {
         Update: {
           company_id?: string
           created_at?: string
+          employee_salary?: number | null
           id?: string
           monthly_rate?: number
           service_type_id?: string
@@ -7634,39 +7637,6 @@ export type Database = {
   realtime: {
     Tables: {
       messages: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_24: {
         Row: {
           event: string | null
           extension: string
