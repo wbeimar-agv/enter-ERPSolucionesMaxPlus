@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { copyToClipboard } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -187,11 +188,12 @@ const LoyaltyPlanDetail = () => {
     }
   };
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     if (!plan) return;
     const url = `${window.location.origin}/encuesta/${plan.survey_token}`;
-    navigator.clipboard.writeText(url);
-    toast.success("Enlace de la encuesta copiado");
+    const ok = await copyToClipboard(url);
+    if (ok) toast.success("Enlace de la encuesta copiado");
+    else toast.error("No se pudo copiar el enlace", { description: url });
   };
 
   const handleDelete = async () => {

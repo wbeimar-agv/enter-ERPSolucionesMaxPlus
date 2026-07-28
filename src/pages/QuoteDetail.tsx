@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { copyToClipboard } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -177,11 +178,12 @@ const QuoteDetail = () => {
       .then(({ data }) => setContractTypes(data ?? []));
   }, []);
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     if (!quote) return;
     const url = `${window.location.origin}/cotizacion/${quote.public_token}`;
-    navigator.clipboard.writeText(url);
-    toast.success("Enlace copiado", { description: url });
+    const ok = await copyToClipboard(url);
+    if (ok) toast.success("Enlace copiado", { description: url });
+    else toast.error("No se pudo copiar el enlace", { description: url });
   };
 
   const handleDelete = async () => {
