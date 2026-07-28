@@ -122,6 +122,7 @@ const ShiftSchedule = () => {
   const [positionId, setPositionId] = useState<string>("");
   const [clientId, setClientId] = useState<string>("");
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+  const [employeeClientNames, setEmployeeClientNames] = useState<Record<string, string>>({});
   const [employeeId, setEmployeeId] = useState<string>("");
   const [search, setSearch] = useState("");
 
@@ -212,6 +213,26 @@ const ShiftSchedule = () => {
     supabase.from("clients").select("id, name").eq("status", "activo").order("name").then(({ data }) => {
       setClients(data ?? []);
     });
+  }, []);
+
+  // Cliente(s) donde está asignado cada empleado (para mostrarlo en la matriz y el PDF).
+  useEffect(() => {
+    supabase
+      .from("assignments")
+      .select("employee_id, client_id, clients(name)")
+      .eq("status", "activa")
+      .then(({ data }) => {
+        const map: Record<string, Set<string>> = {};
+        for (const a of data ?? []) {
+          const clientName = (a as unknown as { clients: { name: string } | null }).clients?.name;
+          if (!clientName) continue;
+          if (!map[a.employee_id]) map[a.employee_id] = new Set();
+          map[a.employee_id].add(clientName);
+        }
+        const flat: Record<string, string> = {};
+        for (const [empId, names] of Object.entries(map)) flat[empId] = Array.from(names).join(", ");
+        setEmployeeClientNames(flat);
+      });
   }, []);
 
   const shiftById = useMemo(() => new Map(shiftTypes.map((s) => [s.id, s])), [shiftTypes]);
@@ -518,6 +539,7 @@ const ShiftSchedule = () => {
         company: companyProfile,
         holidayDates: Array.from(holidays),
         clientName: clientId ? clients.find((c) => c.id === clientId)?.name ?? null : null,
+        employeeClientNames,
       });
     } finally {
       setPrinting(false);
@@ -662,6 +684,7 @@ const ShiftSchedule = () => {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="sticky left-0 z-10 min-w-[180px] bg-card">Empleado</TableHead>
+                    <TableHead className="min-w-[140px]">Cliente</TableHead>
                     {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
                       const dayIso = isoDay(year, month, d);
                       const isSun = new Date(dayIso + "T00:00:00").getDay() === 0;
@@ -688,6 +711,9 @@ const ShiftSchedule = () => {
                       <TableRow key={emp.id}>
                         <TableCell className="sticky left-0 z-10 bg-card font-medium">
                           {emp.full_name}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {employeeClientNames[emp.id] ?? "—"}
                         </TableCell>
                         {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
                           const dayIso = isoDay(year, month, d);
@@ -796,6 +822,7 @@ const ShiftSchedule = () => {
                     <TableCell className="sticky left-0 z-10 bg-muted/40 text-xs">
                       Total horas/día
                     </TableCell>
+                    <TableCell />
                     {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
                       const dayIso = isoDay(year, month, d);
                       return (

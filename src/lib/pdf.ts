@@ -2236,11 +2236,12 @@ interface MonthlyShiftSchedulePdfInput {
   company?: CompanyProfile | null;
   holidayDates: string[];
   clientName?: string | null;
+  employeeClientNames?: Record<string, string>;
 }
 
 /** Rejilla mensual calendarizada de turnos (empleado × día). */
 export async function generateMonthlyShiftSchedulePdf(input: MonthlyShiftSchedulePdfInput) {
-  const { employees, entries, shiftTypes, year, month, company, holidayDates, clientName } = input;
+  const { employees, entries, shiftTypes, year, month, company, holidayDates, clientName, employeeClientNames } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF({ orientation: "landscape" });
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -2251,15 +2252,15 @@ export async function generateMonthlyShiftSchedulePdf(input: MonthlyShiftSchedul
   const shiftMap = new Map(shiftTypes.map((s) => [s.id, s]));
   const holidaySet = new Set(holidayDates);
   const daysInMonth = new Date(year, month, 0).getDate();
-  const dayHeader = ["Empleado", ...Array.from({ length: daysInMonth }, (_, i) => String(i + 1)), "Total h"];
+  const dayHeader = ["Empleado", "Cliente", ...Array.from({ length: daysInMonth }, (_, i) => String(i + 1)), "Total h"];
 
   const body: string[][] = [];
   const fillMatrix: (RGB | null)[][] = [];
   for (const emp of employees) {
     const row = entries[emp.id] ?? {};
     let total = 0;
-    const cells: string[] = [emp.full_name];
-    const fills: (RGB | null)[] = [colors.soft];
+    const cells: string[] = [emp.full_name, employeeClientNames?.[emp.id] ?? "—"];
+    const fills: (RGB | null)[] = [colors.soft, colors.soft];
     for (let d = 1; d <= daysInMonth; d++) {
       const dayIso = isoOf(year, month, d);
       const st = row[dayIso] ? shiftMap.get(row[dayIso]) : undefined;
@@ -2284,7 +2285,10 @@ export async function generateMonthlyShiftSchedulePdf(input: MonthlyShiftSchedul
     theme: "grid",
     styles: { fontSize: 6, cellPadding: 1, halign: "center", lineColor: [220, 220, 220], lineWidth: 0.1 },
     headStyles: { fillColor: colors.brand, textColor: [255, 255, 255], fontSize: 6, halign: "center" },
-    columnStyles: { 0: { halign: "left", cellWidth: 60, fontStyle: "bold" } },
+    columnStyles: {
+      0: { halign: "left", cellWidth: 42, fontStyle: "bold" },
+      1: { halign: "left", cellWidth: 32 },
+    },
     didParseCell: (data) => {
       if (data.section === "body") {
         const fills = fillMatrix[data.row.index];
