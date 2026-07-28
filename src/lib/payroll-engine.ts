@@ -235,6 +235,9 @@ const RANGE_EVENT_CODES = new Set([
   "suspension",
 ]);
 
+/** Eventos basados en horas (no reemplazan el día, se suman/restan sobre lo trabajado). */
+const HOUR_EVENT_CODES = new Set(["horas_extra", "tardanza"]);
+
 interface DayEventResult {
   value: number; // valor del día por la novedad
   note: string;
@@ -266,6 +269,16 @@ export function applyPayrollEvent(
   if (code === "tardanza") {
     const h = hours ?? 0;
     return { value: round2(h * hourly), note: `${note} (${h}h)`, isBonus: false, isDeduction: true };
+  }
+  if (code === "horas_extra") {
+    const h = hours ?? 0;
+    const pct = param(params, "hora_extra_diurna", 25);
+    return {
+      value: round2(h * hourly * (1 + pct / 100)),
+      note: `${note} (${h}h, recargo ${pct}%)`,
+      isBonus: true,
+      isDeduction: false,
+    };
   }
   // ausencia, permiso_no_remunerado, suspension: día no remunerado, sin valor.
   return { value: 0, note, isBonus: false, isDeduction: false };
@@ -435,6 +448,29 @@ export function buildPayrollRunLine(input: {
     const amount = ev.amount ?? 0;
     if (ev.event_type.affects_salary) line.novedades_bonuses += amount;
     else line.novedades_deductions += amount;
+  }
+
+  // Eventos manuales basados en horas (horas extra manuales, tardanza): se
+  // suman/restan sobre lo ya calculado por turno, sin reemplazar el día.
+  for (const ev of events) {
+    if (!ev.event_type || !HOUR_EVENT_CODES.has(ev.event_type.code)) continue;
+    const result = applyPayrollEvent(ev.event_type, ev.hours, dailySalary, hourly, params);
+    if (ev.event_type.code === "horas_extra") {
+      line.extra_diurna_hours += ev.hours ?? 0;
+      line.extra_diurna_pay += result.value;
+      line.novedades_bonuses += result.value;
+    } else {
+      line.novedades_deductions += result.value;
+    }
+    line.detail.push({
+      date: ev.start_date,
+      shift: ev.event_type.name,
+      day_hours: ev.event_type.code === "horas_extra" ? ev.hours ?? 0 : 0,
+      night_hours: 0,
+      recargo_pct: 0,
+      value: result.value,
+      note: result.note,
+    });
   }
 
   // Redondeo de horas/pagos.

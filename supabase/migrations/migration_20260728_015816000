@@ -1,0 +1,65 @@
+create table if not exists public.monthly_shift_schedules (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  year int not null,
+  month int not null check (month between 1 and 12),
+  status text not null default 'borrador' check (status in ('borrador','aprobado')),
+  created_by uuid references public.profiles(id) on delete set null,
+  approved_by uuid references public.profiles(id) on delete set null,
+  approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (company_id, employee_id, year, month)
+);
+create trigger trg_set_company_id before insert or update on public.monthly_shift_schedules
+  for each row execute function public.set_company_id();
+alter table public.monthly_shift_schedules enable row level security;
+create policy "monthly_shift_schedules_select_company" on public.monthly_shift_schedules for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "monthly_shift_schedules_write_manage" on public.monthly_shift_schedules for all
+  using (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo')
+         or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')))
+  with check (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo')
+         or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')));
+
+create table if not exists public.monthly_shift_entries (
+  id uuid primary key default gen_random_uuid(),
+  schedule_id uuid not null references public.monthly_shift_schedules(id) on delete cascade,
+  day date not null,
+  shift_type_id uuid references public.shift_types(id) on delete set null,
+  notes text,
+  created_at timestamptz not null default now(),
+  unique (schedule_id, day)
+);
+alter table public.monthly_shift_entries enable row level security;
+create policy "monthly_shift_entries_select" on public.monthly_shift_entries for select
+  using (exists (
+    select 1 from public.monthly_shift_schedules s
+    where s.id = monthly_shift_entries.schedule_id
+      and s.company_id = public.get_current_company_id(auth.uid())
+  ));
+create policy "monthly_shift_entries_write_manage" on public.monthly_shift_entries for all
+  using (exists (
+    select 1 from public.monthly_shift_schedules s
+    where s.id = monthly_shift_entries.schedule_id
+      and s.company_id = public.get_current_company_id(auth.uid())
+  ) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo')
+         or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')))
+  with check (exists (
+    select 1 from public.monthly_shift_schedules s
+    where s.id = monthly_shift_entries.schedule_id
+      and s.company_id = public.get_current_company_id(auth.uid())
+  ) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo')
+         or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor')));
+
+do $$
+declare t text;
+begin
+  foreach t in array array['monthly_shift_schedules','monthly_shift_entries'] loop
+    execute format('drop trigger if exists trg_audit_log on public.%I', t);
+    execute format('create trigger trg_audit_log after insert or update or delete on public.%I for each row execute function public.log_audit_event()', t);
+  end loop;
+end $$;

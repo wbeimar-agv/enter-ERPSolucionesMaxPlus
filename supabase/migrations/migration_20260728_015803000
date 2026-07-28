@@ -1,0 +1,246 @@
+-- ============================================================
+-- Módulo de Nómina: tablas maestras + vigencia de tarifas
+-- ============================================================
+
+-- 1) Vigencia (año) en parámetros de tarifas -----------------
+alter table public.wage_rate_parameters
+  add column if not exists vigencia_year int not null default extract(year from now())::int;
+
+alter table public.wage_rate_parameters
+  drop constraint if exists wage_rate_parameters_company_id_code_key;
+
+alter table public.wage_rate_parameters
+  add constraint wage_rate_parameters_company_code_year_key unique (company_id, code, vigencia_year);
+
+-- Siembra códigos de nómina por vigencia (año en curso) para cada empresa.
+insert into public.wage_rate_parameters (company_id, code, name, value, unit, description, status, vigencia_year)
+select c.id, v.code, v.name, v.value::numeric, v.unit::public.wage_unit, v.description, 'activo', extract(year from now())::int
+from public.companies c
+cross join (values
+  ('jornada_maxima_diaria', 'Jornada máxima diaria (horas antes de extra)', 8, 'hora', 'Umbral de horas ordinarias por día calendario. Al superarlo, las horas adicionales se liquidan como extra.'),
+  ('salud_empleado', 'Salud (empleado) %', 4, 'percent', 'Porcentaje de aporte a salud a cargo del empleado.'),
+  ('pension_empleado', 'Pensión (empleado) %', 4, 'percent', 'Porcentaje de aporte a pensión a cargo del empleado.'),
+  ('cesantias', 'Cesantías (provisión) %', 8.33, 'percent', 'Provisión de cesantías sobre el salario.'),
+  ('intereses_cesantias', 'Intereses sobre cesantías %', 1, 'percent', 'Provisión anual de intereses sobre cesantías (12%).'),
+  ('prima', 'Prima de servicios %', 8.33, 'percent', 'Provisión de prima de servicios.'),
+  ('vacaciones_prov', 'Vacaciones (provisión) %', 4.17, 'percent', 'Provisión de vacaciones.'),
+  ('incapacidad_pct_empleador', 'Incapacidad % pagado por empleador', 66.67, 'percent', 'Porcentaje de incapacidad asumido por la empresa (editable por vigencia).'),
+  ('hora_extra_diurna', 'Recargo hora extra diurna %', 25, 'percent', 'Recargo sobre la hora ordinaria por hora extra diurna.'),
+  ('hora_extra_nocturna', 'Recargo hora extra nocturna %', 75, 'percent', 'Recargo sobre la hora ordinaria por hora extra nocturna.'),
+  ('recargo_nocturno', 'Recargo nocturno (hora ordinaria) %', 35, 'percent', 'Recargo por trabajo nocturno ordinario (9 p. m. a 6 a. m.).'),
+  ('dominical_festivo', 'Recargo dominical/festivo %', 75, 'percent', 'Recargo por trabajo ordinario en día dominical o festivo.'),
+  ('extra_dominical_diurna', 'Recargo extra dominical/festivo diurna %', 100, 'percent', 'Recargo por hora extra diurna en día dominical o festivo.'),
+  ('extra_dominical_nocturna', 'Recargo extra dominical/festivo nocturna %', 150, 'percent', 'Recargo por hora extra nocturna en día dominical o festivo.'),
+  ('salario_minimo', 'Salario mínimo legal mensual (COP)', 1300000, 'cop', 'Salario mínimo legal mensual vigente (SMMLV). Base para tope de auxilio de transporte.'),
+  ('auxilio_transporte', 'Auxilio de transporte (COP)', 162000, 'cop', 'Auxilio de transporte mensual (no salarial). Se paga a quienes devengan hasta 2 SMMLV.')
+) as v(code, name, value, unit, description)
+where not exists (
+  select 1 from public.wage_rate_parameters w
+  where w.company_id = c.id and w.code = v.code and w.vigencia_year = extract(year from now())::int
+);
+
+-- 2) special_dates (festivos / fechas propias de la empresa) --
+create table if not exists public.special_dates (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  date date not null,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, date)
+);
+create trigger trg_set_company_id before insert or update on public.special_dates
+  for each row execute function public.set_company_id();
+alter table public.special_dates enable row level security;
+create policy "special_dates_select_company" on public.special_dates for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "special_dates_write_rrhh" on public.special_dates for all
+  using (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- 3) payroll_period_settings (jornada diurna/nocturna por vigencia) --
+create table if not exists public.payroll_period_settings (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  vigencia_year int not null default extract(year from now())::int,
+  day_start_time time not null default '06:00',
+  day_end_time time not null default '21:00',
+  night_start_time time not null default '21:00',
+  night_end_time time not null default '06:00',
+  created_at timestamptz not null default now(),
+  unique (company_id, vigencia_year)
+);
+create trigger trg_set_company_id before insert or update on public.payroll_period_settings
+  for each row execute function public.set_company_id();
+alter table public.payroll_period_settings enable row level security;
+create policy "payroll_period_settings_select_company" on public.payroll_period_settings for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "payroll_period_settings_write_rrhh" on public.payroll_period_settings for all
+  using (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- 4) payroll_event_types (novedades parametrizables) ---------
+create table if not exists public.payroll_event_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  affects_salary boolean not null default false,
+  affects_prestacional boolean not null default false,
+  affects_ss boolean not null default false,
+  is_manual boolean not null default true,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, code)
+);
+create trigger trg_set_company_id before insert or update on public.payroll_event_types
+  for each row execute function public.set_company_id();
+alter table public.payroll_event_types enable row level security;
+create policy "payroll_event_types_select_company" on public.payroll_event_types for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "payroll_event_types_write_rrhh" on public.payroll_event_types for all
+  using (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+-- Siembra los 14 tipos (7 originales + 7 nuevos) por empresa.
+insert into public.payroll_event_types (company_id, code, name, affects_salary, affects_prestacional, affects_ss, is_manual, status)
+select c.id, v.code, v.name, v.affects_salary, v.affects_prestacional, v.affects_ss, v.is_manual, 'activo'
+from public.companies c
+cross join (values
+  ('ausencia_injustificada', 'Ausencia injustificada', false, false, false, true),
+  ('incapacidad', 'Incapacidad (EPS/ARL)', true, true, true, true),
+  ('permiso_remunerado', 'Permiso remunerado', true, true, true, true),
+  ('permiso_no_remunerado', 'Permiso no remunerado', false, false, false, true),
+  ('vacaciones', 'Vacaciones', true, true, true, true),
+  ('tardanza', 'Tardanza', false, false, false, true),
+  ('horas_extra', 'Horas extra', true, true, true, true),
+  ('suspension', 'Suspensión', false, false, false, true),
+  ('bonificacion', 'Bonificación', true, true, true, true),
+  ('comision', 'Comisión', true, true, true, true),
+  ('embargo', 'Embargo', false, false, false, true),
+  ('prestamo', 'Préstamo', false, false, false, true),
+  ('descuento', 'Descuento', false, false, false, true),
+  ('ajuste_nomina', 'Ajuste de nómina', true, true, true, true)
+) as v(code, name, affects_salary, affects_prestacional, affects_ss, is_manual)
+where not exists (
+  select 1 from public.payroll_event_types t
+  where t.company_id = c.id and t.code = v.code
+);
+
+-- 5) payroll_events.event_type_id + backfill desde el enum -----
+alter table public.payroll_events
+  add column if not exists event_type_id uuid references public.payroll_event_types(id) on delete set null;
+
+alter table public.payroll_events alter column type drop not null;
+
+update public.payroll_events pe
+set event_type_id = pt.id
+from public.payroll_event_types pt
+where pt.company_id = pe.company_id
+  and pt.code = pe.type::text
+  and pe.event_type_id is null;
+
+-- 6) shift_types ---------------------------------------------
+create table if not exists public.shift_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  color text not null default '#6b7280',
+  start_time time,
+  end_time time,
+  counts_as_work boolean not null default true,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, code)
+);
+create trigger trg_set_company_id before insert or update on public.shift_types
+  for each row execute function public.set_company_id();
+alter table public.shift_types enable row level security;
+create policy "shift_types_select_company" on public.shift_types for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "shift_types_write_rrhh" on public.shift_types for all
+  using (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+insert into public.shift_types (company_id, code, name, color, start_time, end_time, counts_as_work, status)
+select c.id, v.code, v.name, v.color, v.start_time::time, v.end_time::time, v.counts_as_work, 'activo'
+from public.companies c
+cross join (values
+  ('manana', 'Mañana', '#3b82f6', '06:00', '14:00', true),
+  ('tarde', 'Tarde', '#f59e0b', '14:00', '22:00', true),
+  ('noche', 'Noche', '#6366f1', '22:00', '06:00', true),
+  ('turno_12h', 'Turno 12h', '#8b5cf6', '06:00', '18:00', true),
+  ('turno_24h', 'Turno 24h', '#0ea5e9', '06:00', '06:00', true),
+  ('descanso', 'Descanso', '#9ca3af', null::text, null::text, false),
+  ('vacaciones', 'Vacaciones', '#22c55e', null::text, null::text, false),
+  ('incapacidad', 'Incapacidad', '#eab308', null::text, null::text, false),
+  ('ausencia', 'Ausencia', '#ef4444', null::text, null::text, false)
+) as v(code, name, color, start_time, end_time, counts_as_work)
+where not exists (
+  select 1 from public.shift_types s where s.company_id = c.id and s.code = v.code
+);
+
+-- 7) shift_schedule_templates + entries ----------------------
+create table if not exists public.shift_schedule_templates (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  description text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+create trigger trg_set_company_id before insert or update on public.shift_schedule_templates
+  for each row execute function public.set_company_id();
+alter table public.shift_schedule_templates enable row level security;
+create policy "shift_schedule_templates_select_company" on public.shift_schedule_templates for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "shift_schedule_templates_write_rrhh" on public.shift_schedule_templates for all
+  using (company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create table if not exists public.shift_schedule_template_entries (
+  id uuid primary key default gen_random_uuid(),
+  template_id uuid not null references public.shift_schedule_templates(id) on delete cascade,
+  day_of_week text not null,
+  shift_type_id uuid references public.shift_types(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (template_id, day_of_week)
+);
+alter table public.shift_schedule_template_entries enable row level security;
+create policy "shift_schedule_template_entries_select" on public.shift_schedule_template_entries for select
+  using (exists (
+    select 1 from public.shift_schedule_templates t
+    where t.id = shift_schedule_template_entries.template_id
+      and t.company_id = public.get_current_company_id(auth.uid())
+  ));
+create policy "shift_schedule_template_entries_write_rrhh" on public.shift_schedule_template_entries for all
+  using (exists (
+    select 1 from public.shift_schedule_templates t
+    where t.id = shift_schedule_template_entries.template_id
+      and t.company_id = public.get_current_company_id(auth.uid())
+  ) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')))
+  with check (exists (
+    select 1 from public.shift_schedule_templates t
+    where t.id = shift_schedule_template_entries.template_id
+      and t.company_id = public.get_current_company_id(auth.uid())
+  ) and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh')));
+
+-- 8) Auditoría sobre las nuevas tablas maestras ---------------
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'special_dates','payroll_period_settings','payroll_event_types','shift_types',
+    'shift_schedule_templates','shift_schedule_template_entries'
+  ] loop
+    execute format('drop trigger if exists trg_audit_log on public.%I', t);
+    execute format('create trigger trg_audit_log after insert or update or delete on public.%I for each row execute function public.log_audit_event()', t);
+  end loop;
+end $$;

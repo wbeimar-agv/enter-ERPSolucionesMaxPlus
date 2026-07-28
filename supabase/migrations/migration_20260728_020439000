@@ -1,0 +1,6 @@
+-- Corrige bug: las tablas hijas sin company_id no pueden usar el trigger
+-- genérico de auditoría (log_audit_event() requiere new/old.company_id).
+-- Siguiendo el patrón existente (ej. work_plan_activities no se audita
+-- directamente, solo su tabla padre), se retira el trigger de las hijas.
+drop trigger if exists trg_audit_log on public.monthly_shift_entries;
+drop trigger if exists trg_audit_log on public.shift_schedule_template_entries;

@@ -1,0 +1,1 @@
+alter type public.wage_unit add value if not exists 'hora';
