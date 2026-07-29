@@ -92,6 +92,7 @@ const PayrollRuns = () => {
   const [run, setRun] = useState<PayrollRun | null>(null);
   const [lines, setLines] = useState<PayrollRunLine[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [wageParams, setWageParams] = useState<WageParams>({});
   const [trace, setTrace] = useState<{ name: string; detail: PayrollTraceDay[] } | null>(null);
 
   const canManage = profile ? CAN_MANAGE_PAYROLL_RUNS.includes(profile.role) : false;
@@ -105,9 +106,10 @@ const PayrollRuns = () => {
 
   const fetchRun = async () => {
     setLoading(true);
-    const [runRes, empRes] = await Promise.all([
+    const [runRes, empRes, wageRes] = await Promise.all([
       supabase.from("payroll_runs").select("*").eq("year", year).eq("month", month).maybeSingle(),
       supabase.from("employees").select("*").order("full_name"),
+      supabase.from("wage_rate_parameters").select("code, value").eq("vigencia_year", year),
     ]);
     const currentRun = (runRes.data ?? null) as PayrollRun | null;
     let linesData: PayrollRunLine[] = [];
@@ -118,6 +120,9 @@ const PayrollRuns = () => {
         .eq("run_id", currentRun.id);
       linesData = (ld ?? []) as PayrollRunLine[];
     }
+    const params: WageParams = {};
+    for (const w of wageRes.data ?? []) params[w.code] = Number(w.value);
+    setWageParams(params);
     setRun(currentRun);
     setLines(linesData);
     setEmployees(empRes.data ?? []);
@@ -337,6 +342,7 @@ const PayrollRuns = () => {
         year,
         month,
         company: companyProfile,
+        wageParams,
       });
     } finally {
       setPrintingPayslip(null);

@@ -794,12 +794,19 @@ const Reports = () => {
         toast.error("No hay liquidación para ese mes");
         return;
       }
+      const { data: wageRows } = await supabase
+        .from("wage_rate_parameters")
+        .select("code, value")
+        .eq("vigencia_year", nomYear);
+      const wageParams: Record<string, number> = {};
+      for (const w of wageRows ?? []) wageParams[w.code] = Number(w.value);
       await generateAllPayslipsPdf({
         lines,
         employees,
         year: nomYear,
         month: nomMonth,
         company: companyProfile,
+        wageParams,
       });
     } finally {
       setNomLoading(null);

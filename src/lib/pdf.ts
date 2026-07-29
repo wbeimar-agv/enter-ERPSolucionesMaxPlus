@@ -2340,6 +2340,33 @@ interface PayslipPdfInput {
   year: number;
   month: number;
   company?: CompanyProfile | null;
+  /** Parámetros de Tarifas (código -> valor) para mostrar el % de cada concepto. */
+  wageParams?: Record<string, number>;
+}
+
+/** Códigos de Tarifas asociados a cada concepto del desprendible. */
+const PAYSLIP_CONCEPT_WAGE_CODE: Record<string, string> = {
+  extra_diurna: "hora_extra_diurna",
+  extra_nocturna: "hora_extra_nocturna",
+  recargo_nocturno: "recargo_nocturno",
+  dominical_festivo: "dominical_festivo",
+  extra_dominical_diurna: "extra_dominical_diurna",
+  extra_dominical_nocturna: "extra_dominical_nocturna",
+  salud: "salud_empleado",
+  pension: "pension_empleado",
+  cesantias: "cesantias",
+  intereses_cesantias: "intereses_cesantias",
+  prima: "prima",
+  vacaciones: "vacaciones_prov",
+};
+
+/** Nombre del concepto con su % de Tarifas al lado, ej. "Recargo nocturno (35%)". */
+function conceptWithPct(label: string, key: string, wageParams?: Record<string, number>): string {
+  const code = PAYSLIP_CONCEPT_WAGE_CODE[key];
+  const pct = code ? wageParams?.[code] : undefined;
+  if (pct == null || !Number.isFinite(pct)) return label;
+  const formatted = Number.isInteger(pct) ? pct : Math.round(pct * 100) / 100;
+  return `${label} (${formatted}%)`;
 }
 
 function drawPayslip(
@@ -2349,7 +2376,8 @@ function drawPayslip(
   employee: Employee,
   line: PayrollRunLine,
   year: number,
-  month: number
+  month: number,
+  wageParams?: Record<string, number>
 ): number {
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
   let y = startY;
@@ -2373,12 +2401,12 @@ function drawPayslip(
     head: [["Concepto", "Horas", "Valor"]],
     body: [
       ["Ordinarias", String(line.ordinary_hours), moneyPdf(line.ordinary_pay)],
-      ["Extra diurna", String(line.extra_diurna_hours), moneyPdf(line.extra_diurna_pay)],
-      ["Extra nocturna", String(line.extra_nocturna_hours), moneyPdf(line.extra_nocturna_pay)],
-      ["Recargo nocturno", String(line.recargo_nocturno_hours), moneyPdf(line.recargo_nocturno_pay)],
-      ["Dominical/festivo", String(line.dominical_festivo_hours), moneyPdf(line.dominical_festivo_pay)],
-      ["Extra dominical diurna", String(line.extra_dominical_diurna_hours), moneyPdf(line.extra_dominical_diurna_pay)],
-      ["Extra dominical nocturna", String(line.extra_dominical_nocturna_hours), moneyPdf(line.extra_dominical_nocturna_pay)],
+      [conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), moneyPdf(line.extra_diurna_pay)],
+      [conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), moneyPdf(line.extra_nocturna_pay)],
+      [conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), moneyPdf(line.recargo_nocturno_pay)],
+      [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), moneyPdf(line.dominical_festivo_pay)],
+      [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), moneyPdf(line.extra_dominical_diurna_pay)],
+      [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), moneyPdf(line.extra_dominical_nocturna_pay)],
       ["Novedades (bonos)", "", moneyPdf(line.novedades_bonuses)],
       ["Auxilio de transporte", "", moneyPdf(line.transport_allowance)],
       ["Total devengado", "", moneyPdf(line.gross_total)],
@@ -2403,8 +2431,8 @@ function drawPayslip(
     startY: y,
     head: [["Concepto", "Valor"]],
     body: [
-      ["Salud (empleado)", moneyPdf(line.health_deduction)],
-      ["Pensión (empleado)", moneyPdf(line.pension_deduction)],
+      [conceptWithPct("Salud (empleado)", "salud", wageParams), moneyPdf(line.health_deduction)],
+      [conceptWithPct("Pensión (empleado)", "pension", wageParams), moneyPdf(line.pension_deduction)],
       ["Novedades (descuentos)", moneyPdf(line.novedades_deductions)],
       ["Total deducciones", moneyPdf(line.health_deduction + line.pension_deduction + line.novedades_deductions)],
       ["Neto a pagar", moneyPdf(line.net_total)],
@@ -2429,10 +2457,10 @@ function drawPayslip(
     startY: y,
     head: [["Concepto", "Valor"]],
     body: [
-      ["Cesantías", moneyPdf(line.cesantias_prov)],
-      ["Intereses sobre cesantías", moneyPdf(line.intereses_cesantias_prov)],
-      ["Prima de servicios", moneyPdf(line.prima_prov)],
-      ["Vacaciones", moneyPdf(line.vacaciones_prov)],
+      [conceptWithPct("Cesantías", "cesantias", wageParams), moneyPdf(line.cesantias_prov)],
+      [conceptWithPct("Intereses sobre cesantías", "intereses_cesantias", wageParams), moneyPdf(line.intereses_cesantias_prov)],
+      [conceptWithPct("Prima de servicios", "prima", wageParams), moneyPdf(line.prima_prov)],
+      [conceptWithPct("Vacaciones", "vacaciones", wageParams), moneyPdf(line.vacaciones_prov)],
     ],
     theme: "grid",
     styles: { fontSize: 9, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
@@ -2444,12 +2472,12 @@ function drawPayslip(
 
 /** Desprendible de pago individual. */
 export async function generatePayslipPdf(input: PayslipPdfInput) {
-  const { employee, line, year, month, company } = input;
+  const { employee, line, year, month, company, wageParams } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const y = addHeader(doc, "Desprendible de pago", employee.full_name, colors, company, logo);
-  drawPayslip(doc, y + 2, colors, employee, line, year, month);
+  drawPayslip(doc, y + 2, colors, employee, line, year, month, wageParams);
   addFooter(doc, company);
   saveDoc(doc, `desprendible-${employee.full_name.replace(/\s+/g, "_")}-${year}-${month}.pdf`);
 }
@@ -2526,11 +2554,12 @@ interface AllPayslipsPdfInput {
   year: number;
   month: number;
   company?: CompanyProfile | null;
+  wageParams?: Record<string, number>;
 }
 
 /** Desprendibles del mes en lote (un empleado por página). */
 export async function generateAllPayslipsPdf(input: AllPayslipsPdfInput) {
-  const { lines, employees, year, month, company } = input;
+  const { lines, employees, year, month, company, wageParams } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -2540,7 +2569,7 @@ export async function generateAllPayslipsPdf(input: AllPayslipsPdfInput) {
     if (!emp) return;
     if (idx > 0) doc.addPage();
     const y = addHeader(doc, "Desprendible de pago", emp.full_name, colors, company, logo);
-    drawPayslip(doc, y + 2, colors, emp, line, year, month);
+    drawPayslip(doc, y + 2, colors, emp, line, year, month, wageParams);
   });
   addFooter(doc, company);
   saveDoc(doc, `desprendibles-${year}-${String(month).padStart(2, "0")}.pdf`);
