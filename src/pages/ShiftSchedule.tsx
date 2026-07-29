@@ -69,7 +69,7 @@ import {
 } from "@/lib/types";
 import { getColombianHolidaySet } from "@/lib/colombian-holidays";
 import { generateMonthlyShiftSchedulePdf } from "@/lib/pdf";
-import { computeDaySplit, computeHourlyRate } from "@/lib/payroll-engine";
+import { classifyDay, computeDaySplit, computeHourlyRate } from "@/lib/payroll-engine";
 import {
   ChevronLeft,
   ChevronRight,
@@ -279,12 +279,12 @@ const ShiftSchedule = () => {
   }, [employees, jobPositions, serviceCosting]);
 
   /**
-   * Calcula el valor de la hora y del turno para un empleado en un día dado,
-   * con base en su salario mensual, la jornada diurna/nocturna vigente y los
-   * recargos de nómina (nocturno o dominical/festivo). Es una vista previa
-   * informativa; la liquidación real aplica además los topes de horas extra.
-   * Devuelve también las variables usadas en el cálculo, para mostrarlas
-   * tal cual las aplicará la liquidación.
+   * Calcula el valor del turno para un empleado en un día dado, replicando
+   * exactamente la fórmula del motor de liquidación (`classifyDay`): separa
+   * las horas en ordinaria, recargo nocturno, extra diurna/nocturna y
+   * dominical/festivo (con su extra diurna/nocturna), cada una multiplicada
+   * por el valor de la hora parametrizado en Tarifas y su recargo vigente.
+   * Devuelve el desglose completo para mostrarlo como fórmula en la celda.
    */
   const computeShiftValueInfo = (emp: Employee, dayIso: string, shift: ShiftType | undefined) => {
     if (!shift || !shift.counts_as_work || !shift.start_time || !shift.end_time) return null;
@@ -305,29 +305,31 @@ const ShiftSchedule = () => {
     );
     const isSunday = new Date(dayIso + "T00:00:00").getDay() === 0;
     const isHoliday = holidays.has(dayIso);
-    const nocturnoPct = wageParams["recargo_nocturno"] ?? 35;
-    const dominicalPct = wageParams["dominical_festivo"] ?? 75;
-    const dayPct = isHoliday || isSunday ? dominicalPct : 0;
-    const nightPct = isHoliday || isSunday ? dominicalPct : nocturnoPct;
-    const dayRate = hourly * (1 + dayPct / 100);
-    const nightRate = hourly * (1 + nightPct / 100);
-    const dayValue = split.day_hours * dayRate;
-    const nightValue = split.night_hours * nightRate;
-    const totalValue = dayValue + nightValue;
-    const recargoLabel = isHoliday ? "festivo" : isSunday ? "dominical" : split.night_hours > 0 ? "nocturno" : "ordinario";
+    const threshold = wageParams["jornada_maxima_diaria"] ?? 8;
+    const cls = classifyDay(split.day_hours, split.night_hours, isHoliday || isSunday, threshold);
+
+    const pct = (code: string, fallback: number) => wageParams[code] ?? fallback;
+    const concepts = [
+      { label: "Ordinaria", hours: cls.ordinary_day, pct: 0 },
+      { label: "Recargo nocturno", hours: cls.recargo_nocturno, pct: pct("recargo_nocturno", 35) },
+      { label: "Extra diurna", hours: cls.extra_diurna, pct: pct("hora_extra_diurna", 25) },
+      { label: "Extra nocturna", hours: cls.extra_nocturna, pct: pct("hora_extra_nocturna", 75) },
+      { label: "Dominical/festivo", hours: cls.dominical_festivo, pct: pct("dominical_festivo", 75) },
+      { label: "Extra dominical diurna", hours: cls.extra_dominical_diurna, pct: pct("extra_dominical_diurna", 100) },
+      { label: "Extra dominical nocturna", hours: cls.extra_dominical_nocturna, pct: pct("extra_dominical_nocturna", 150) },
+    ]
+      .filter((c) => c.hours > 0)
+      .map((c) => ({ ...c, rate: hourly * (1 + c.pct / 100), value: c.hours * hourly * (1 + c.pct / 100) }));
+
+    const totalValue = concepts.reduce((sum, c) => sum + c.value, 0);
+    const totalHours = split.total_hours;
+
     return {
       baseSalary,
       hourly,
-      effectiveRate: split.total_hours > 0 ? totalValue / split.total_hours : hourly,
+      concepts,
       totalValue,
-      totalHours: split.total_hours,
-      dayHours: split.day_hours,
-      nightHours: split.night_hours,
-      dayPct,
-      nightPct,
-      dayValue,
-      nightValue,
-      recargoLabel,
+      totalHours,
       isHoliday,
       isSunday,
     };
@@ -817,16 +819,17 @@ const ShiftSchedule = () => {
                           const st = stId ? shiftById.get(stId) : undefined;
                           const key = `${emp.id}|${dayIso}`;
                           const valueInfo = st ? computeShiftValueInfo(emp, dayIso, st) : null;
+                          const money = (n: number) => `$ ${Math.round(n).toLocaleString("es-CO")}`;
                           const tooltip = st
                             ? valueInfo
-                              ? `${st.name} · Salario base: $ ${Math.round(valueInfo.baseSalary).toLocaleString("es-CO")} · Valor hora: $ ${Math.round(valueInfo.hourly).toLocaleString("es-CO")}` +
-                                (valueInfo.dayHours > 0
-                                  ? ` · Diurnas: ${valueInfo.dayHours}h x $ ${Math.round(valueInfo.hourly).toLocaleString("es-CO")}${valueInfo.dayPct > 0 ? ` +${valueInfo.dayPct}%` : ""} = $ ${Math.round(valueInfo.dayValue).toLocaleString("es-CO")}`
-                                  : "") +
-                                (valueInfo.nightHours > 0
-                                  ? ` · Nocturnas: ${valueInfo.nightHours}h x $ ${Math.round(valueInfo.hourly).toLocaleString("es-CO")} +${valueInfo.nightPct}% = $ ${Math.round(valueInfo.nightValue).toLocaleString("es-CO")}`
-                                  : "") +
-                                ` · Total turno (${valueInfo.totalHours}h): $ ${Math.round(valueInfo.totalValue).toLocaleString("es-CO")}`
+                              ? [
+                                  `${st.name} · Valor hora (tarifas): ${money(valueInfo.hourly)}`,
+                                  ...valueInfo.concepts.map(
+                                    (c) =>
+                                      `${c.label}: ${c.hours}h x ${money(valueInfo.hourly)}${c.pct > 0 ? ` +${c.pct}%` : ""} = ${money(c.value)}`
+                                  ),
+                                  `Total turno (${valueInfo.totalHours}h): ${money(valueInfo.totalValue)}`,
+                                ].join(" · ")
                               : st.name
                             : "";
                           return (
@@ -850,47 +853,32 @@ const ShiftSchedule = () => {
                                     )}
                                   </button>
                                 </PopoverTrigger>
-                                <PopoverContent className="w-72 p-2">
+                                <PopoverContent className="w-80 p-2">
                                   <p className="mb-1 text-xs font-medium text-muted-foreground">
                                     {emp.full_name} — {dayIso}
                                   </p>
                                   {valueInfo && (
                                     <div className="mb-2 space-y-1 rounded-md bg-primary/10 px-2 py-1.5 text-[11px] text-primary">
                                       <div className="flex justify-between">
-                                        <span>Salario base</span>
-                                        <span className="font-medium">
-                                          $ {Math.round(valueInfo.baseSalary).toLocaleString("es-CO")}
-                                        </span>
+                                        <span>Valor hora (Tarifas)</span>
+                                        <span className="font-medium">{money(valueInfo.hourly)}</span>
                                       </div>
-                                      <div className="flex justify-between">
-                                        <span>Valor hora</span>
-                                        <span className="font-medium">
-                                          $ {Math.round(valueInfo.hourly).toLocaleString("es-CO")}
-                                        </span>
-                                      </div>
-                                      {valueInfo.dayHours > 0 && (
-                                        <div className="flex justify-between">
-                                          <span>
-                                            Diurnas {valueInfo.dayHours}h{valueInfo.dayPct > 0 ? ` (+${valueInfo.dayPct}%)` : ""}
-                                          </span>
-                                          <span className="font-medium">
-                                            $ {Math.round(valueInfo.dayValue).toLocaleString("es-CO")}
-                                          </span>
-                                        </div>
-                                      )}
-                                      {valueInfo.nightHours > 0 && (
-                                        <div className="flex justify-between">
-                                          <span>
-                                            Nocturnas {valueInfo.nightHours}h (+{valueInfo.nightPct}%)
-                                          </span>
-                                          <span className="font-medium">
-                                            $ {Math.round(valueInfo.nightValue).toLocaleString("es-CO")}
-                                          </span>
-                                        </div>
+                                      {valueInfo.concepts.length === 0 ? (
+                                        <p className="text-[10px] text-primary/80">Sin horas trabajadas.</p>
+                                      ) : (
+                                        valueInfo.concepts.map((c) => (
+                                          <div key={c.label} className="flex justify-between gap-2">
+                                            <span className="flex-1">
+                                              {c.label}: {c.hours}h × {money(valueInfo.hourly)}
+                                              {c.pct > 0 ? ` × (1+${c.pct}%)` : ""}
+                                            </span>
+                                            <span className="whitespace-nowrap font-medium">{money(c.value)}</span>
+                                          </div>
+                                        ))
                                       )}
                                       <div className="flex justify-between border-t border-primary/20 pt-1 font-semibold">
                                         <span>Total turno ({valueInfo.totalHours}h)</span>
-                                        <span>$ {Math.round(valueInfo.totalValue).toLocaleString("es-CO")}</span>
+                                        <span>{money(valueInfo.totalValue)}</span>
                                       </div>
                                       {(valueInfo.isHoliday || valueInfo.isSunday) && (
                                         <p className="text-[10px] text-primary/80">
@@ -916,6 +904,7 @@ const ShiftSchedule = () => {
                                         onClick={() => pickShift(emp.id, dayIso, null)}
                                       >
                                         <Trash2 className="h-3 w-3" />
+
                                         Quitar turno
                                       </button>
                                     )}
