@@ -289,7 +289,7 @@ const ShiftSchedule = () => {
   const computeShiftValueInfo = (emp: Employee, dayIso: string, shift: ShiftType | undefined) => {
     if (!shift || !shift.counts_as_work || !shift.start_time || !shift.end_time) return null;
     const baseSalary = salaryByEmployeeId.get(emp.id) ?? emp.base_salary ?? 0;
-    const hourly = computeHourlyRate(baseSalary);
+    const hourly = computeHourlyRate(baseSalary, wageParams["jornada_maxima_mensual"]);
     if (hourly <= 0) return null;
     const split = computeDaySplit(
       {

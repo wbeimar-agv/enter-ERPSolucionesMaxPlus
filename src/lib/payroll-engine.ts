@@ -110,9 +110,14 @@ const MINUTES_PER_DAY = 24 * 60;
 export const MONTHLY_HOURS = 240;
 const DAYS_PER_MONTH = 30;
 
-/** Valor de la hora ordinaria a partir del salario mensual (base_salary / 240). */
-export function computeHourlyRate(baseSalary: number): number {
-  return baseSalary > 0 ? Math.round((baseSalary / MONTHLY_HOURS) * 100) / 100 : 0;
+/**
+ * Valor de la hora ordinaria a partir del salario mensual, dividido entre
+ * las horas mensuales de jornada legal (parámetro `jornada_maxima_mensual`
+ * en Tarifas, editable por vigencia; 240h si no está configurado).
+ */
+export function computeHourlyRate(baseSalary: number, monthlyHours: number = MONTHLY_HOURS): number {
+  const divisor = monthlyHours > 0 ? monthlyHours : MONTHLY_HOURS;
+  return baseSalary > 0 ? Math.round((baseSalary / divisor) * 100) / 100 : 0;
 }
 
 function timeToMinutes(t: string): number {
@@ -324,7 +329,7 @@ export function buildPayrollRunLine(input: {
 }): PayrollRunLineResult {
   const { employee_id, base_salary, year, month, shifts, events, period, params, specialDates } = input;
 
-  const hourly = base_salary / MONTHLY_HOURS;
+  const hourly = base_salary / param(params, "jornada_maxima_mensual", MONTHLY_HOURS);
   const dailySalary = base_salary / DAYS_PER_MONTH;
   const threshold = param(params, "jornada_maxima_diaria", 8);
 

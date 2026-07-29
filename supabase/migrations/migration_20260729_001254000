@@ -1,0 +1,13 @@
+-- Nuevo parámetro editable: horas mensuales para calcular el valor de la
+-- hora (salario ÷ jornada_maxima_mensual). Reemplaza el divisor fijo de 240
+-- horas por uno editable en Tarifas, según la reducción legal de jornada en
+-- Colombia (Ley 2101 de 2021): 210 horas mensuales a partir de julio 2025.
+insert into public.wage_rate_parameters (company_id, code, name, value, unit, description, status, vigencia_year)
+select c.id, 'jornada_maxima_mensual', 'Jornada máxima mensual (horas para el valor hora)', 210, 'hora',
+  'Horas mensuales utilizadas para calcular el valor de la hora (salario ÷ este valor). Ajustar según la reglamentación legal vigente.',
+  'activo', extract(year from now())::int
+from public.companies c
+where not exists (
+  select 1 from public.wage_rate_parameters w
+  where w.company_id = c.id and w.code = 'jornada_maxima_mensual' and w.vigencia_year = extract(year from now())::int
+);
