@@ -7192,6 +7192,9 @@ export type Database = {
       }
       shift_types: {
         Row: {
+          applies_night_surcharge: boolean
+          applies_overtime_surcharge: boolean
+          applies_sunday_holiday_surcharge: boolean
           code: string
           color: string
           company_id: string
@@ -7204,6 +7207,9 @@ export type Database = {
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          applies_night_surcharge?: boolean
+          applies_overtime_surcharge?: boolean
+          applies_sunday_holiday_surcharge?: boolean
           code: string
           color?: string
           company_id?: string
@@ -7216,6 +7222,9 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          applies_night_surcharge?: boolean
+          applies_overtime_surcharge?: boolean
+          applies_sunday_holiday_surcharge?: boolean
           code?: string
           color?: string
           company_id?: string

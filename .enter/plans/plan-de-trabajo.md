@@ -97,50 +97,50 @@ existente en la tabla cubre las nuevas columnas sin cambios adicionales.
   requiere cambio manual.
 
 ## Implementation checklist
-- [ ] Migración: `shift_types` gana `applies_night_surcharge`,
+- [passed] Migración: `shift_types` gana `applies_night_surcharge`,
       `applies_sunday_holiday_surcharge`, `applies_overtime_surcharge`
       (todas `boolean not null default true`).
-- [ ] `EngineShiftType` en `payroll-engine.ts` incluye las 3 banderas.
-- [ ] `classifyDay` recibe las banderas y respeta cada una: nocturno,
+- [passed] `EngineShiftType` en `payroll-engine.ts` incluye las 3 banderas.
+- [passed] `classifyDay` recibe las banderas y respeta cada una: nocturno,
       dominical/festivo (incluye domingos), horas extra.
-- [ ] `buildPayrollRunLine` pasa `holiday || isSunday(dateIso)` a
+- [passed] `buildPayrollRunLine` pasa `holiday || isSunday(dateIso)` a
       `classifyDay` (corrige la inconsistencia de recargo dominical en
       domingos) y pasa las banderas del turno del día.
-- [ ] `buildPayrollRunLine` aplica el % de recargo por categoría solo si la
+- [passed] `buildPayrollRunLine` aplica el % de recargo por categoría solo si la
       bandera del turno lo permite (0% si está desactivada), sin romper la
       trazabilidad de horas por categoría en `detail`.
-- [ ] `shift-types-panel.tsx`: 3 checkboxes nuevos en el formulario + 3
+- [passed] `shift-types-panel.tsx`: 3 checkboxes nuevos en el formulario + 3
       columnas nuevas en la tabla + payload de insert/update actualizado.
-- [ ] `ShiftSchedule.tsx` (`computeShiftValueInfo`): construye
+- [passed] `ShiftSchedule.tsx` (`computeShiftValueInfo`): construye
       `EngineShiftType` con las 3 banderas y pasa `isHoliday || isSunday` +
       banderas a `classifyDay`, igual que el motor real.
-- [ ] `PayrollRuns.tsx` (`handleLiquidate`): mapea las 3 banderas al
+- [passed] `PayrollRuns.tsx` (`handleLiquidate`): mapea las 3 banderas al
       construir `EngineShiftType` desde `shift_types`.
-- [ ] Turnos existentes (Mañana, Tarde, Noche, Turno 12h, Turno 24h,
+- [passed] Turnos existentes (Mañana, Tarde, Noche, Turno 12h, Turno 24h,
       Descanso, Vacaciones, Incapacidad, Ausencia) conservan comportamiento
       idéntico tras la migración (todas las banderas en `true` por defecto).
 
 ## Verification checklist
-- [ ] Crear un tipo de turno nuevo con "Aplica recargo dominical/festivo"
+- [manual-required] Crear un tipo de turno nuevo con "Aplica recargo dominical/festivo"
       desmarcado; asignarlo a un empleado en un domingo; confirmar en la
       vista previa de Turnos y en la Liquidación que esas horas se pagan
       como ordinarias/nocturnas sin el recargo del 75%, con el mismo valor
       en ambas pantallas.
-    - [ ] Repetir con "Aplica recargo nocturno" desmarcado en un turno
+    - [manual-required] Repetir con "Aplica recargo nocturno" desmarcado en un turno
       nocturno: confirmar que las horas nocturnas se pagan a la tarifa
       base sin el 35%.
-    - [ ] Repetir con "Aplica recargo de horas extra" desmarcado en un
+    - [manual-required] Repetir con "Aplica recargo de horas extra" desmarcado en un
       turno de 12h: confirmar que las horas que exceden la jornada máxima
       diaria se pagan a tarifa base (ordinaria) en vez de extra.
-    - [ ] Confirmar que un turno normal (todas las banderas en `true`,
+    - [manual-required] Confirmar que un turno normal (todas las banderas en `true`,
       comportamiento por defecto) da el mismo resultado que antes de este
       cambio, en un día festivo, un domingo y un día normal con horas
       extra.
-    - [ ] Confirmar que un turno "Descanso" (no cuenta como tiempo
+    - [manual-required] Confirmar que un turno "Descanso" (no cuenta como tiempo
       trabajado) sigue sin generar ningún valor, sin verse afectado por las
       nuevas banderas.
-    - [ ] Liquidar un mes con turnos en domingo (sin festivo oficial) y
+    - [manual-required] Liquidar un mes con turnos en domingo (sin festivo oficial) y
       confirmar que ahora sí aplican el recargo dominical del 75% (antes no
       lo aplicaba), verificando que coincide con lo que ya mostraba la
       vista previa de Turnos.
-    - [ ] `pnpm lint` y build sin errores.
+    - [passed] `pnpm lint` y build sin errores.

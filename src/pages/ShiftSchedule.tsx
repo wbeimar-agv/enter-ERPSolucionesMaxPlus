@@ -300,26 +300,55 @@ const ShiftSchedule = () => {
         start_time: shift.start_time,
         end_time: shift.end_time,
         counts_as_work: shift.counts_as_work,
+        applies_night_surcharge: shift.applies_night_surcharge,
+        applies_sunday_holiday_surcharge: shift.applies_sunday_holiday_surcharge,
+        applies_overtime_surcharge: shift.applies_overtime_surcharge,
       },
       periodSettings
     );
     const isSunday = new Date(dayIso + "T00:00:00").getDay() === 0;
     const isHoliday = holidays.has(dayIso);
     const threshold = wageParams["jornada_maxima_diaria"] ?? 8;
-    const cls = classifyDay(split.day_hours, split.night_hours, isHoliday || isSunday, threshold);
-
     const pct = (code: string, fallback: number) => wageParams[code] ?? fallback;
+    const rates = {
+      recargo_nocturno: pct("recargo_nocturno", 35),
+      extra_diurna: pct("hora_extra_diurna", 25),
+      extra_nocturna: pct("hora_extra_nocturna", 75),
+      dominical_festivo: pct("dominical_festivo", 75),
+      extra_dominical_diurna: pct("extra_dominical_diurna", 100),
+      extra_dominical_nocturna: pct("extra_dominical_nocturna", 150),
+    };
+    const surcharges = {
+      night: shift.applies_night_surcharge,
+      sundayHoliday: shift.applies_sunday_holiday_surcharge,
+      overtime: shift.applies_overtime_surcharge,
+    };
+    const cls = classifyDay(
+      split.day_hours,
+      split.night_hours,
+      isHoliday || isSunday,
+      threshold,
+      surcharges,
+      rates
+    );
+
     const concepts = [
-      { label: "Ordinaria", hours: cls.ordinary_day, pct: 0 },
-      { label: "Recargo nocturno", hours: cls.recargo_nocturno, pct: pct("recargo_nocturno", 35) },
-      { label: "Extra diurna", hours: cls.extra_diurna, pct: pct("hora_extra_diurna", 25) },
-      { label: "Extra nocturna", hours: cls.extra_nocturna, pct: pct("hora_extra_nocturna", 75) },
-      { label: "Dominical/festivo", hours: cls.dominical_festivo, pct: pct("dominical_festivo", 75) },
-      { label: "Extra dominical diurna", hours: cls.extra_dominical_diurna, pct: pct("extra_dominical_diurna", 100) },
-      { label: "Extra dominical nocturna", hours: cls.extra_dominical_nocturna, pct: pct("extra_dominical_nocturna", 150) },
+      { label: "Ordinaria", cat: cls.ordinary_day },
+      { label: "Recargo nocturno", cat: cls.recargo_nocturno },
+      { label: "Extra diurna", cat: cls.extra_diurna },
+      { label: "Extra nocturna", cat: cls.extra_nocturna },
+      { label: "Dominical/festivo", cat: cls.dominical_festivo },
+      { label: "Extra dominical diurna", cat: cls.extra_dominical_diurna },
+      { label: "Extra dominical nocturna", cat: cls.extra_dominical_nocturna },
     ]
-      .filter((c) => c.hours > 0)
-      .map((c) => ({ ...c, rate: hourly * (1 + c.pct / 100), value: c.hours * hourly * (1 + c.pct / 100) }));
+      .filter((c) => c.cat.hours > 0)
+      .map((c) => ({
+        label: c.label,
+        hours: c.cat.hours,
+        pct: c.cat.pct,
+        rate: hourly * (1 + c.cat.pct / 100),
+        value: c.cat.hours * hourly * (1 + c.cat.pct / 100),
+      }));
 
     const totalValue = concepts.reduce((sum, c) => sum + c.value, 0);
     const totalHours = split.total_hours;
@@ -332,6 +361,7 @@ const ShiftSchedule = () => {
       totalHours,
       isHoliday,
       isSunday,
+      appliesSundayHoliday: shift.applies_sunday_holiday_surcharge,
     };
   };
 
@@ -880,7 +910,7 @@ const ShiftSchedule = () => {
                                         <span>Total turno ({valueInfo.totalHours}h)</span>
                                         <span>{money(valueInfo.totalValue)}</span>
                                       </div>
-                                      {(valueInfo.isHoliday || valueInfo.isSunday) && (
+                                      {(valueInfo.isHoliday || valueInfo.isSunday) && valueInfo.appliesSundayHoliday && (
                                         <p className="text-[10px] text-primary/80">
                                           Recargo {valueInfo.isHoliday ? "festivo" : "dominical"} aplicado.
                                         </p>

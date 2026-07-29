@@ -30,6 +30,12 @@ export interface EngineShiftType {
   start_time: string | null; // "HH:MM"
   end_time: string | null;
   counts_as_work: boolean;
+  /** Aplica recargo nocturno sobre horas ordinarias nocturnas. */
+  applies_night_surcharge: boolean;
+  /** Aplica recargo dominical/festivo cuando el día cae en domingo o festivo. */
+  applies_sunday_holiday_surcharge: boolean;
+  /** Aplica recargo de horas extra al superar la jornada máxima diaria. */
+  applies_overtime_surcharge: boolean;
 }
 
 export interface EngineShiftEntry {
@@ -173,8 +179,31 @@ export function computeDaySplit(
   };
 }
 
-interface DayClassification {
-  ordinary_day: number;
+/** Horas y % de recargo efectivo ya resuelto para una categoría del día. */
+export interface CategoryAmount {
+  hours: number;
+  pct: number; // % de recargo aplicado (0 si la bandera del turno lo desactiva)
+}
+
+export interface DayClassification {
+  ordinary_day: CategoryAmount;
+  recargo_nocturno: CategoryAmount;
+  extra_diurna: CategoryAmount;
+  extra_nocturna: CategoryAmount;
+  dominical_festivo: CategoryAmount;
+  extra_dominical_diurna: CategoryAmount;
+  extra_dominical_nocturna: CategoryAmount;
+}
+
+/** Banderas de recargo del turno del día. */
+export interface DaySurcharges {
+  night: boolean;
+  sundayHoliday: boolean;
+  overtime: boolean;
+}
+
+/** Porcentajes de recargo vigentes por categoría (ya leídos de los parámetros). */
+export interface DayRates {
   recargo_nocturno: number;
   extra_diurna: number;
   extra_nocturna: number;
@@ -183,44 +212,72 @@ interface DayClassification {
   extra_dominical_nocturna: number;
 }
 
+function emptyClassification(): DayClassification {
+  return {
+    ordinary_day: { hours: 0, pct: 0 },
+    recargo_nocturno: { hours: 0, pct: 0 },
+    extra_diurna: { hours: 0, pct: 0 },
+    extra_nocturna: { hours: 0, pct: 0 },
+    dominical_festivo: { hours: 0, pct: 0 },
+    extra_dominical_diurna: { hours: 0, pct: 0 },
+    extra_dominical_nocturna: { hours: 0, pct: 0 },
+  };
+}
+
 /**
  * Clasifica las horas del día en categorías de liquidación aplicando el
- * umbral de jornada y los recargos vigentes (dominical/festivo, nocturno, extra).
+ * umbral de jornada y los recargos vigentes (dominical/festivo, nocturno, extra),
+ * respetando las banderas de recargo del turno.
+ *
+ * - `surcharges.sundayHoliday === false` → se ignora `isHoliday` (el día se
+ *   trata como no festivo): las horas van a ordinaria/recargo nocturno/extra
+ *   en vez de a las columnas dominicales.
+ * - `surcharges.night === false` → las horas nocturnas ordinarias se reportan
+ *   en `recargo_nocturno` (trazabilidad) pero con `pct = 0`.
+ * - `surcharges.overtime === false` → las horas que exceden el umbral se
+ *   reclasifican como ordinarias/recargo-nocturno (no como extra), conservando
+ *   el recargo nocturno/dominical si aplican.
+ *
+ * `isHoliday` ya debe incluir los domingos (`holiday || isSunday(dateIso)`).
  */
 export function classifyDay(
   dayHours: number,
   nightHours: number,
   isHoliday: boolean,
-  thresholdHours: number
+  thresholdHours: number,
+  surcharges: DaySurcharges,
+  rates: DayRates
 ): DayClassification {
-  const c: DayClassification = {
-    ordinary_day: 0,
-    recargo_nocturno: 0,
-    extra_diurna: 0,
-    extra_nocturna: 0,
-    dominical_festivo: 0,
-    extra_dominical_diurna: 0,
-    extra_dominical_nocturna: 0,
-  };
+  const c = emptyClassification();
 
+  const effectiveHoliday = isHoliday && surcharges.sundayHoliday;
   const total = dayHours + nightHours;
-  const ordinary = Math.min(total, thresholdHours);
 
-  // Reparte las horas ordinarias entre diurnas y nocturnas (primero diurnas).
+  // Reparto entre ordinarias y extra según el umbral (salvo que el turno no
+  // aplique recargo de extra: entonces todo se trata como ordinario).
+  const ordinary = surcharges.overtime ? Math.min(total, thresholdHours) : total;
   const ordinaryDay = Math.min(dayHours, ordinary);
   const ordinaryNight = Math.max(0, ordinary - ordinaryDay);
   const remainingDay = Math.max(0, dayHours - ordinaryDay);
   const remainingNight = Math.max(0, nightHours - ordinaryNight);
 
-  if (isHoliday) {
-    c.dominical_festivo = ordinaryDay + ordinaryNight;
-    c.extra_dominical_diurna = remainingDay;
-    c.extra_dominical_nocturna = remainingNight;
+  // % efectivo por categoría según las banderas del turno.
+  const nightPct = surcharges.night ? rates.recargo_nocturno : 0;
+  const extraDiurnaPct = surcharges.overtime ? rates.extra_diurna : 0;
+  const extraNocturnaPct = surcharges.overtime ? rates.extra_nocturna : 0;
+  const dominicalPct = effectiveHoliday ? rates.dominical_festivo : 0;
+  const extraDominicalDiurnaPct = effectiveHoliday && surcharges.overtime ? rates.extra_dominical_diurna : 0;
+  const extraDominicalNocturnaPct = effectiveHoliday && surcharges.overtime ? rates.extra_dominical_nocturna : 0;
+
+  if (effectiveHoliday) {
+    c.dominical_festivo = { hours: ordinaryDay + ordinaryNight, pct: dominicalPct };
+    c.extra_dominical_diurna = { hours: remainingDay, pct: extraDominicalDiurnaPct };
+    c.extra_dominical_nocturna = { hours: remainingNight, pct: extraDominicalNocturnaPct };
   } else {
-    c.ordinary_day = ordinaryDay;
-    c.recargo_nocturno = ordinaryNight;
-    c.extra_diurna = remainingDay;
-    c.extra_nocturna = remainingNight;
+    c.ordinary_day = { hours: ordinaryDay, pct: 0 };
+    c.recargo_nocturno = { hours: ordinaryNight, pct: nightPct };
+    c.extra_diurna = { hours: remainingDay, pct: extraDiurnaPct };
+    c.extra_nocturna = { hours: remainingNight, pct: extraNocturnaPct };
   }
   return c;
 }
@@ -375,6 +432,16 @@ export function buildPayrollRunLine(input: {
 
   const rangeEvents = events.filter((e) => e.event_type && RANGE_EVENT_CODES.has(e.event_type.code));
 
+  // Porcentajes de recargo vigentes por categoría (constantes del mes).
+  const rates: DayRates = {
+    recargo_nocturno: param(params, "recargo_nocturno", 35),
+    extra_diurna: param(params, "hora_extra_diurna", 25),
+    extra_nocturna: param(params, "hora_extra_nocturna", 75),
+    dominical_festivo: param(params, "dominical_festivo", 75),
+    extra_dominical_diurna: param(params, "extra_dominical_diurna", 100),
+    extra_dominical_nocturna: param(params, "extra_dominical_nocturna", 150),
+  };
+
   for (const dateIso of eachDayOfMonth(year, month)) {
     const holiday = isHolidayDate(dateIso, specialDates);
     const coveringEvent = rangeEvents.find((e) => isCoveredByEvent(dateIso, e));
@@ -405,31 +472,47 @@ export function buildPayrollRunLine(input: {
 
     const shift = shiftByDate.get(dateIso) ?? null;
     const split = computeDaySplit(shift, period);
-    const cls = classifyDay(split.day_hours, split.night_hours, holiday, threshold);
+    // El recargo dominical/festivo aplica en domingos además de festivos
+    // (alineado con la vista previa de Turnos).
+    const isHolidayOrSunday = holiday || isSunday(dateIso);
+    const surcharges: DaySurcharges = {
+      night: shift?.applies_night_surcharge ?? true,
+      sundayHoliday: shift?.applies_sunday_holiday_surcharge ?? true,
+      overtime: shift?.applies_overtime_surcharge ?? true,
+    };
+    const cls = classifyDay(
+      split.day_hours,
+      split.night_hours,
+      isHolidayOrSunday,
+      threshold,
+      surcharges,
+      rates
+    );
 
+    const pay = (cat: CategoryAmount) => cat.hours * hourly * (1 + cat.pct / 100);
     const dayValue =
-      cls.ordinary_day * hourly +
-      cls.recargo_nocturno * hourly * (1 + param(params, "recargo_nocturno", 35) / 100) +
-      cls.extra_diurna * hourly * (1 + param(params, "hora_extra_diurna", 25) / 100) +
-      cls.extra_nocturna * hourly * (1 + param(params, "hora_extra_nocturna", 75) / 100) +
-      cls.dominical_festivo * hourly * (1 + param(params, "dominical_festivo", 75) / 100) +
-      cls.extra_dominical_diurna * hourly * (1 + param(params, "extra_dominical_diurna", 100) / 100) +
-      cls.extra_dominical_nocturna * hourly * (1 + param(params, "extra_dominical_nocturna", 150) / 100);
+      pay(cls.ordinary_day) +
+      pay(cls.recargo_nocturno) +
+      pay(cls.extra_diurna) +
+      pay(cls.extra_nocturna) +
+      pay(cls.dominical_festivo) +
+      pay(cls.extra_dominical_diurna) +
+      pay(cls.extra_dominical_nocturna);
 
-    line.ordinary_hours += cls.ordinary_day;
-    line.ordinary_pay += cls.ordinary_day * hourly;
-    line.recargo_nocturno_hours += cls.recargo_nocturno;
-    line.recargo_nocturno_pay += cls.recargo_nocturno * hourly * (1 + param(params, "recargo_nocturno", 35) / 100);
-    line.extra_diurna_hours += cls.extra_diurna;
-    line.extra_diurna_pay += cls.extra_diurna * hourly * (1 + param(params, "hora_extra_diurna", 25) / 100);
-    line.extra_nocturna_hours += cls.extra_nocturna;
-    line.extra_nocturna_pay += cls.extra_nocturna * hourly * (1 + param(params, "hora_extra_nocturna", 75) / 100);
-    line.dominical_festivo_hours += cls.dominical_festivo;
-    line.dominical_festivo_pay += cls.dominical_festivo * hourly * (1 + param(params, "dominical_festivo", 75) / 100);
-    line.extra_dominical_diurna_hours += cls.extra_dominical_diurna;
-    line.extra_dominical_diurna_pay += cls.extra_dominical_diurna * hourly * (1 + param(params, "extra_dominical_diurna", 100) / 100);
-    line.extra_dominical_nocturna_hours += cls.extra_dominical_nocturna;
-    line.extra_dominical_nocturna_pay += cls.extra_dominical_nocturna * hourly * (1 + param(params, "extra_dominical_nocturna", 150) / 100);
+    line.ordinary_hours += cls.ordinary_day.hours;
+    line.ordinary_pay += pay(cls.ordinary_day);
+    line.recargo_nocturno_hours += cls.recargo_nocturno.hours;
+    line.recargo_nocturno_pay += pay(cls.recargo_nocturno);
+    line.extra_diurna_hours += cls.extra_diurna.hours;
+    line.extra_diurna_pay += pay(cls.extra_diurna);
+    line.extra_nocturna_hours += cls.extra_nocturna.hours;
+    line.extra_nocturna_pay += pay(cls.extra_nocturna);
+    line.dominical_festivo_hours += cls.dominical_festivo.hours;
+    line.dominical_festivo_pay += pay(cls.dominical_festivo);
+    line.extra_dominical_diurna_hours += cls.extra_dominical_diurna.hours;
+    line.extra_dominical_diurna_pay += pay(cls.extra_dominical_diurna);
+    line.extra_dominical_nocturna_hours += cls.extra_dominical_nocturna.hours;
+    line.extra_dominical_nocturna_pay += pay(cls.extra_dominical_nocturna);
 
     const baseDay = split.total_hours * hourly;
     const recargoPct = baseDay > 0 ? round2((dayValue / baseDay - 1) * 100) : 0;

@@ -1,0 +1,18 @@
+-- ============================================================
+-- Recargos configurables por tipo de turno
+-- Se agregan 3 banderas booleanas (todas `true` por defecto) que
+-- permiten activar/desactivar por tipo de turno los recargos de
+-- nocturno, dominical/festivo y horas extra en el motor de
+-- liquidación. El `default true` preserva el comportamiento actual
+-- de todos los turnos existentes (no requiere backfill). RLS ya
+-- existente en `shift_types` cubre las nuevas columnas sin cambios.
+-- ============================================================
+
+alter table public.shift_types
+  add column if not exists applies_night_surcharge boolean not null default true;
+
+alter table public.shift_types
+  add column if not exists applies_sunday_holiday_surcharge boolean not null default true;
+
+alter table public.shift_types
+  add column if not exists applies_overtime_surcharge boolean not null default true;

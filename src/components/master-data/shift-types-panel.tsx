@@ -50,6 +50,9 @@ export function ShiftTypesPanel() {
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [countsAsWork, setCountsAsWork] = useState(true);
+  const [appliesNight, setAppliesNight] = useState(true);
+  const [appliesSundayHoliday, setAppliesSundayHoliday] = useState(true);
+  const [appliesOvertime, setAppliesOvertime] = useState(true);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -79,6 +82,9 @@ export function ShiftTypesPanel() {
     setStartTime("");
     setEndTime("");
     setCountsAsWork(true);
+    setAppliesNight(true);
+    setAppliesSundayHoliday(true);
+    setAppliesOvertime(true);
     setStatus("activo");
     setFormOpen(true);
   };
@@ -91,6 +97,9 @@ export function ShiftTypesPanel() {
     setStartTime(row.start_time?.slice(0, 5) ?? "");
     setEndTime(row.end_time?.slice(0, 5) ?? "");
     setCountsAsWork(row.counts_as_work);
+    setAppliesNight(row.applies_night_surcharge);
+    setAppliesSundayHoliday(row.applies_sunday_holiday_surcharge);
+    setAppliesOvertime(row.applies_overtime_surcharge);
     setStatus(row.status);
     setFormOpen(true);
   };
@@ -105,6 +114,9 @@ export function ShiftTypesPanel() {
       start_time: startTime || null,
       end_time: endTime || null,
       counts_as_work: countsAsWork,
+      applies_night_surcharge: appliesNight,
+      applies_sunday_holiday_surcharge: appliesSundayHoliday,
+      applies_overtime_surcharge: appliesOvertime,
       status,
     };
     const { error } = editing
@@ -136,8 +148,9 @@ export function ShiftTypesPanel() {
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <p className="text-sm text-muted-foreground">
-          Tipos de turno disponibles para la matriz mensual. Define color, horario y si cuenta como
-          tiempo trabajado para la liquidación.
+          Tipos de turno disponibles para la matriz mensual. Define color, horario, si cuenta como
+          tiempo trabajado y qué recargos aplica (nocturno, dominical/festivo y horas extra).
+          Desactiva un recargo para casos como un turno que se paga en domingo sin el recargo dominical.
         </p>
         {canManage && (
           <Button size="sm" onClick={openCreate}>
@@ -161,6 +174,9 @@ export function ShiftTypesPanel() {
               <TableHead>Código</TableHead>
               <TableHead>Horario</TableHead>
               <TableHead className="text-center">Cuenta</TableHead>
+              <TableHead className="text-center" title="Aplica recargo nocturno">Noct.</TableHead>
+              <TableHead className="text-center" title="Aplica recargo dominical/festivo">Dom.</TableHead>
+              <TableHead className="text-center" title="Aplica recargo de horas extra">Extra</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -182,6 +198,15 @@ export function ShiftTypesPanel() {
                 </TableCell>
                 <TableCell className="text-center">
                   <Checkbox checked={row.counts_as_work} disabled />
+                </TableCell>
+                <TableCell className="text-center">
+                  <Checkbox checked={row.applies_night_surcharge} disabled />
+                </TableCell>
+                <TableCell className="text-center">
+                  <Checkbox checked={row.applies_sunday_holiday_surcharge} disabled />
+                </TableCell>
+                <TableCell className="text-center">
+                  <Checkbox checked={row.applies_overtime_surcharge} disabled />
                 </TableCell>
                 <TableCell>
                   <Badge variant={row.status === "activo" ? "success" : "secondary"}>
@@ -219,7 +244,7 @@ export function ShiftTypesPanel() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{editing ? "Editar tipo de turno" : "Nuevo tipo de turno"}</DialogTitle>
-            <DialogDescription>Color, horario y si cuenta como trabajo.</DialogDescription>
+            <DialogDescription>Color, horario, si cuenta como trabajo y recargos que aplica.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-[1fr_auto] gap-4">
@@ -266,6 +291,37 @@ export function ShiftTypesPanel() {
                 onCheckedChange={(v) => setCountsAsWork(v === true)}
               />
               <Label htmlFor="st-counts">Cuenta como tiempo trabajado</Label>
+            </div>
+            <div className="space-y-2 rounded-md border border-border p-3">
+              <p className="text-sm font-medium">Recargos aplicables</p>
+              <p className="text-xs text-muted-foreground">
+                Desmarca un recargo para excluirlo de la liquidación de este turno (ej. un turno que
+                se paga en domingo sin el recargo dominical).
+              </p>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="st-night"
+                  checked={appliesNight}
+                  onCheckedChange={(v) => setAppliesNight(v === true)}
+                />
+                <Label htmlFor="st-night">Aplica recargo nocturno</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="st-sunday"
+                  checked={appliesSundayHoliday}
+                  onCheckedChange={(v) => setAppliesSundayHoliday(v === true)}
+                />
+                <Label htmlFor="st-sunday">Aplica recargo dominical/festivo</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="st-overtime"
+                  checked={appliesOvertime}
+                  onCheckedChange={(v) => setAppliesOvertime(v === true)}
+                />
+                <Label htmlFor="st-overtime">Aplica recargo de horas extra</Label>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
