@@ -1,146 +1,187 @@
-# Recargos configurables por tipo de turno + corrección de recargo dominical
+# Módulo "Marcaciones" (control de asistencia con QR) dentro de Empleados
 
 ## Contexto
 
-Hoy `shift_types` solo tiene una bandera `counts_as_work` (cuenta o no como
-tiempo trabajado). El motor de liquidación (`classifyDay` en
-`payroll-engine.ts`) aplica los recargos (nocturno, extra, dominical/festivo)
-de forma **global e incondicional** a cualquier turno que cuente como
-trabajo, sin poder desactivarlos por tipo de turno. El usuario necesita casos
-como "un turno que se paga en domingo pero sin el recargo dominical" — hoy
-imposible de modelar.
+Se pide un submódulo de marcación de tarjeta digital: el empleado escanea un
+QR fijo pegado en la sede del cliente para marcar ingreso/salida, el sistema
+calcula horas trabajadas por día y las compara contra lo programado en
+**Nómina → Turnos** (`monthly_shift_schedules`/`monthly_shift_entries`), y
+genera alertas descargables cuando alguien no marcó ingreso según su turno.
 
-Además se detectó y se corrige una inconsistencia real: la vista previa en
-**Nómina → Turnos** ya aplica el recargo dominical/festivo en domingos
-comunes, pero la **liquidación real** (`buildPayrollRunLine`) solo lo aplica
-en festivos oficiales/días especiales, nunca en domingos. Se alinean ambas
-para que domingos SIEMPRE reciban recargo dominical (salvo que el turno lo
-desactive con la nueva bandera).
+Decisiones confirmadas con el usuario:
+1. El QR es **fijo por sede/cliente** (se imprime y pega en la entrada). El
+   empleado ya tiene sesión iniciada en su celular; el QR solo identifica
+   **dónde** está marcando. Cédula, nombre, cargo y cliente se resuelven
+   automáticamente cruzando el empleado autenticado con la base de datos, no
+   se codifican en el QR.
+2. Para aceptar una marcación, debe existir una **asignación activa**
+   (`assignments`) del empleado con el cliente del punto de marcación; si no,
+   se rechaza. Esto se aplica en la política RLS de inserción (no es una
+   decisión de privilegio hecha en el cliente).
+3. La alerta de "no marcó ingreso" usa un **umbral en minutos configurable**
+   en Tarifas (nuevo parámetro `tolerancia_marcacion_minutos`, default 15).
 
-## Diseño
+**Simplificación explícita**: no existe infraestructura de notificaciones
+push/cron en este proyecto. Las "alertas" son un panel en vivo dentro del
+módulo + reportes descargables (Excel/PDF) bajo demanda, tal como pidió el
+usuario ("la notificación puede ser un archivo de excel y un pdf que se
+pueda descargar"), no un envío automático.
 
-Se agregan 3 banderas booleanas a `shift_types`, todas `true` por defecto
-(preservando el comportamiento actual para turnos existentes):
-- `applies_night_surcharge`: si el turno aplica recargo nocturno/extra
-  nocturna en horas nocturnas trabajadas.
-- `applies_sunday_holiday_surcharge`: si el turno aplica recargo
-  dominical/festivo cuando el día cae en domingo o festivo. Si es `false`,
-  esas horas se liquidan como si fueran un día normal (ordinaria/nocturna
-  según corresponda, con o sin recargo nocturno según la bandera anterior).
-- `applies_overtime_surcharge`: si el turno aplica el recargo de horas
-  extra (diurna/nocturna, incluida la extra dominical/festiva) cuando se
-  superan las horas de la jornada máxima diaria. Si es `false`, las horas
-  que excedan el umbral se pagan a la tarifa base (sin el recargo de
-  extra), pero conservando el recargo nocturno/dominical si aplica.
+## Modelo de datos (nuevas migraciones)
 
-## Cambios en el motor (`src/lib/payroll-engine.ts`)
+**1. `wage_rate_parameters`**: agregar valor de enum `minuto` a `wage_unit`
+(migración separada, igual patrón que se usó para `hora`). Sembrar
+`tolerancia_marcacion_minutos` (15, unidad `minuto`) por empresa/vigencia,
+igual patrón `insert ... cross join companies where not exists`.
 
-- `EngineShiftType`: se agregan los 3 campos booleanos.
-- `classifyDay` gana un 4º parámetro `surcharges: { night: boolean; sundayHoliday: boolean; overtime: boolean }`:
-  - Si `!sundayHoliday`, se ignora el flag `isHoliday` recibido (se trata el
-    día como no festivo) → las horas van a `ordinary_day`/`recargo_nocturno`/
-    `extra_diurna`/`extra_nocturna` en vez de a las columnas dominicales.
-  - Si `!night`, las horas nocturnas ordinarias no reciben recargo (se
-    calculan aparte con recargo 0%, se sigue reportando `recargo_nocturno`
-    como horas pero su % de recargo aplicado es 0 en el cálculo de pago,
-    ver siguiente punto).
-  - Si `!overtime`, las horas que excedan el umbral se reclasifican como
-    ordinarias/recargo-nocturno (no como extra), preservando solo el
-    recargo nocturno/dominical si aplican.
-- Como el recargo real ya no depende solo de la categoría sino también de
-  las banderas del turno, `buildPayrollRunLine` deja de usar los porcentajes
-  fijos por categoría (`recargo_nocturno`, `hora_extra_diurna`, etc.)
-  incondicionalmente: aplica el % correspondiente solo si la bandera del
-  turno lo permite; si no, aplica 0% para ese componente mientras conserva
-  las horas en la categoría para trazabilidad, o se reclasifica (para
-  overtime) según arriba. Esto se centraliza con un pequeño refactor de
-  `classifyDay` para que reciba las banderas y devuelva, junto a las horas,
-  los recargos aplicables ya resueltos por categoría (evita duplicar la
-  lógica condicional en cada punto de multiplicación).
-- **Corrección del recargo dominical**: `buildPayrollRunLine` pasa a
-  `classifyDay` `holiday || isSunday(dateIso)` en vez de solo `holiday`,
-  igual que ya hace `ShiftSchedule.tsx`. Esto es lo que estaba desalineado.
+**2. `attendance_checkpoints`** (puntos de marcación, uno por sede/cliente):
+`id, company_id, client_id (fk clients), site_id (fk client_sites, nullable),
+name, qr_token uuid unique default gen_random_uuid(), status, created_at`.
+RLS: select por compañía (todos los roles autenticados, porque el empleado
+necesita resolver el token al escanear); insert/update/delete restringido a
+`CAN_MANAGE_ATTENDANCE_CHECKPOINTS` (nuevo, `["admin","coordinador_rrhh"]`).
+`trg_set_company_id` + `trg_audit_log` (tiene `company_id`, no repite el bug
+de tablas hijas ya corregido antes).
 
-## Migración de base de datos
+**3. `attendance_records`** (eventos de marcación, log crudo):
+`id, company_id, employee_id (fk employees), checkpoint_id (fk
+attendance_checkpoints), client_id (fk clients, snapshot al momento de
+marcar), type text check in ('ingreso','salida'), marked_at timestamptz not
+null default now() (servidor, no editable por el cliente), marked_date date
+not null (fecha local calculada por el cliente al momento de marcar, mismo
+patrón que `scheduled_date` en otros módulos), created_by, created_at`.
+RLS:
+- select: compañía + (`is_staff` o `employee_id = get_current_employee_id`).
+- insert: compañía + (`employee_id = get_current_employee_id(auth.uid())`
+  AND `exists(select 1 from assignments a where a.employee_id =
+  attendance_records.employee_id and a.client_id = attendance_records.client_id
+  and a.status='activa')`) **OR** `is_staff(auth.uid())` (para que un
+  supervisor pueda marcar/corregir en nombre de un empleado). Esta condición
+  de asignación activa es la regla de negocio pedida por el usuario,
+  aplicada en RLS, no en el cliente.
+- update/delete: solo `CAN_DELETE_RECORDS` (admin), para correcciones.
+`trg_set_company_id` + `trg_audit_log`.
 
-`alter table public.shift_types add column applies_night_surcharge boolean not null default true`,
-igual para `applies_sunday_holiday_surcharge` y `applies_overtime_surcharge`
-(todas `default true`, sin necesidad de backfill porque el default ya
-preserva el comportamiento actual de todos los turnos existentes). RLS ya
-existente en la tabla cubre las nuevas columnas sin cambios adicionales.
+## Dependencia nueva
 
-## UI: `src/components/master-data/shift-types-panel.tsx`
+`jsqr` (decodificador QR puro, sin UI) — se agrega con `add_dependency`. La
+librería `qrcode` (generación) ya está instalada y ya se usa en
+`company-profile-panel.tsx`.
 
-- 3 nuevos checkboxes en el formulario (crear/editar), agrupados bajo un
-  encabezado "Recargos aplicables" junto al ya existente "Cuenta como
-  tiempo trabajado":
-  - "Aplica recargo nocturno"
-  - "Aplica recargo dominical/festivo"
-  - "Aplica recargo de horas extra"
-- 3 columnas nuevas en la tabla de listado (con `<Checkbox disabled>`, mismo
-  patrón que la columna "Cuenta" ya existente).
-- Texto de ayuda actualizado explicando el caso de uso (ej. "desactiva el
-  recargo dominical para turnos que se pagan en domingo sin ese recargo").
+## Componentes nuevos
 
-## Propagación a los consumidores existentes
+- **`src/components/shared/qr-scan-button.tsx`**: replica el patrón de
+  `camera-capture-button.tsx` (getUserMedia, manejo de permisos/errores) pero
+  en vez de capturar una foto, muestrea frames del video cada ~300ms con
+  `jsQR` hasta decodificar un valor, y lo devuelve por `onScan(value)`.
+- **`src/components/attendance/attendance-checkpoint-form-dialog.tsx`**: CRUD
+  de puntos de marcación (cliente, sede opcional, nombre), mismo patrón que
+  `shift-types-panel.tsx`. Incluye botón "Descargar QR" que genera un PDF con
+  el QR (vía `QRCode.toDataURL`, igual que `company-profile-panel.tsx`) +
+  nombre del punto/cliente/dirección, listo para imprimir y pegar en el sitio.
 
-- `src/pages/ShiftSchedule.tsx` (`computeShiftValueInfo`): al construir el
-  `EngineShiftType` desde el `ShiftType` de Supabase, se agregan los 3
-  campos nuevos; se pasa el objeto de banderas a `classifyDay` igual que el
-  motor real, para que la vista previa siga siendo un espejo exacto de la
-  liquidación.
-- `src/pages/PayrollRuns.tsx` (`handleLiquidate`): al mapear `shiftRes.data`
-  a `EngineShiftType`, se agregan los 3 campos nuevos desde la fila de
-  `shift_types`.
-- `src/lib/types.ts`: `ShiftType` es un alias de `Tables<"shift_types">`, se
-  actualiza automáticamente al regenerarse los tipos tras la migración; no
-  requiere cambio manual.
+## Página nueva: `src/pages/Attendance.tsx` ("Marcaciones")
+
+Pestañas según rol:
+- **"Escanear"** (todos los roles): botón grande que abre `QrScanButton`;
+  al decodificar, resuelve el `checkpoint` por `qr_token`, valida sesión
+  (`profile.employee_id`), inserta el evento `ingreso` o `salida` (se decide
+  automáticamente: si el último evento del día es `ingreso` sin `salida`
+  posterior, el próximo escaneo en ese punto registra `salida`; si no, registra
+  `ingreso`). Muestra confirmación con nombre del punto, cliente y hora.
+  Si el insert falla por RLS (sin asignación activa), muestra el mensaje de
+  error claro devuelto por Enter Cloud.
+- **"Mis marcaciones"** (todos los roles): tabla simple de sus propios
+  eventos del mes (fecha, tipo, hora, punto/cliente).
+- **"Reporte"** (staff: admin, director_operativo, coordinador_rrhh,
+  supervisor): matriz mensual tipo `ShiftSchedule.tsx` (filtros por área,
+  cargo, cliente, empleado; columnas = días del mes). Por cada empleado, 3
+  filas: **Marcado** (horas trabajadas, emparejando cronológicamente cada
+  `ingreso` con el siguiente `salida`, asignando la sesión al día del
+  `ingreso` — soporta turnos que cruzan medianoche), **Programado** (horas
+  del turno de `monthly_shift_entries`/`shift_types` de ese día, mismo cálculo
+  simple de duración ya usado en `ShiftSchedule.tsx`/`pdf.ts`), y
+  **Diferencia** (marcado − programado). Columna "Total mes" al final de
+  cada fila. Exportación a Excel y PDF con 3 alcances: por empleado, por
+  cliente, todos los empleados.
+- **"Alertas"** (mismo staff): para el día seleccionado (default: hoy), lista
+  empleados con turno programado (`counts_as_work` + `start_time`) cuya hora
+  de inicio + `tolerancia_marcacion_minutos` ya pasó y que no tienen evento
+  `ingreso` ese día. Columnas: empleado, documento, cargo, cliente/sede
+  esperado, hora de ingreso programada, minutos de retraso. Exportable a
+  Excel y PDF.
+- **"Puntos de marcación"** (solo `CAN_MANAGE_ATTENDANCE_CHECKPOINTS`): CRUD
+  de `attendance_checkpoints` + descarga de QR por punto.
+
+## PDF/Excel (`src/lib/pdf.ts`, `src/lib/excel.ts`)
+
+- `generateAttendanceReportPdf` (rejilla mensual landscape, mismo estilo que
+  `generateMonthlyShiftSchedulePdf`: filas Marcado/Programado/Diferencia por
+  empleado, con leyenda).
+- `generateAttendanceAlertsPdf` (tabla simple de alertas).
+- `generateCheckpointQrPdf` (QR + datos del punto para imprimir).
+- Exportaciones Excel de reporte y alertas construidas inline con
+  `exportToExcel` (mismo patrón ya usado en `Reports.tsx`), sin necesidad de
+  nuevas funciones en `excel.ts` salvo que se quiera encapsular.
+
+## Navegación y rutas
+
+`app-layout.tsx`: nuevo ítem "Marcaciones" (ícono `ScanLine` o `Fingerprint`)
+dentro del grupo **Personal**, ubicado después de "Programación". Ruta
+`/marcaciones`, `moduleKey="personal"`, `allow` con los 5 roles (todos pueden
+escanear; el componente adapta las pestañas visibles según rol).
+
+## Roles nuevos en `src/lib/types.ts`
+
+`CAN_MANAGE_ATTENDANCE_CHECKPOINTS: AppRole[] = ["admin", "coordinador_rrhh"]`
+`CAN_VIEW_ATTENDANCE_REPORT: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor"]`
+Tipos: `AttendanceCheckpoint`, `AttendanceRecord`, `AttendanceRecordType`.
+`AUDIT_TABLE_LABELS` gana `attendance_checkpoints` y `attendance_records`
+(módulo "Personal").
 
 ## Implementation checklist
-- [passed] Migración: `shift_types` gana `applies_night_surcharge`,
-      `applies_sunday_holiday_surcharge`, `applies_overtime_surcharge`
-      (todas `boolean not null default true`).
-- [passed] `EngineShiftType` en `payroll-engine.ts` incluye las 3 banderas.
-- [passed] `classifyDay` recibe las banderas y respeta cada una: nocturno,
-      dominical/festivo (incluye domingos), horas extra.
-- [passed] `buildPayrollRunLine` pasa `holiday || isSunday(dateIso)` a
-      `classifyDay` (corrige la inconsistencia de recargo dominical en
-      domingos) y pasa las banderas del turno del día.
-- [passed] `buildPayrollRunLine` aplica el % de recargo por categoría solo si la
-      bandera del turno lo permite (0% si está desactivada), sin romper la
-      trazabilidad de horas por categoría en `detail`.
-- [passed] `shift-types-panel.tsx`: 3 checkboxes nuevos en el formulario + 3
-      columnas nuevas en la tabla + payload de insert/update actualizado.
-- [passed] `ShiftSchedule.tsx` (`computeShiftValueInfo`): construye
-      `EngineShiftType` con las 3 banderas y pasa `isHoliday || isSunday` +
-      banderas a `classifyDay`, igual que el motor real.
-- [passed] `PayrollRuns.tsx` (`handleLiquidate`): mapea las 3 banderas al
-      construir `EngineShiftType` desde `shift_types`.
-- [passed] Turnos existentes (Mañana, Tarde, Noche, Turno 12h, Turno 24h,
-      Descanso, Vacaciones, Incapacidad, Ausencia) conservan comportamiento
-      idéntico tras la migración (todas las banderas en `true` por defecto).
+- [ ] Migración: `wage_unit` agrega valor `minuto` (transacción separada).
+- [ ] Migración: seed `tolerancia_marcacion_minutos` (15, `minuto`) por
+      empresa/vigencia en `wage_rate_parameters`.
+- [ ] Migración: `attendance_checkpoints` (tabla + RLS + auditoría).
+- [ ] Migración: `attendance_records` (tabla + RLS con validación de
+      asignación activa en el insert + auditoría).
+- [ ] Dependencia `jsqr` agregada.
+- [ ] `src/components/shared/qr-scan-button.tsx`: escaneo continuo vía
+      getUserMedia + jsQR, manejo de permisos/errores igual que
+      `camera-capture-button.tsx`.
+- [ ] `attendance-checkpoint-form-dialog.tsx` + descarga de QR imprimible.
+- [ ] `src/pages/Attendance.tsx`: pestaña "Escanear" con lógica
+      ingreso/salida automática y manejo de error de RLS.
+- [ ] Pestaña "Mis marcaciones" (todos los roles).
+- [ ] Pestaña "Reporte": matriz Marcado/Programado/Diferencia con
+      emparejamiento cronológico ingreso→salida (soporta turnos nocturnos
+      que cruzan medianoche).
+- [ ] Pestaña "Alertas": empleados sin ingreso tras el umbral de tolerancia.
+- [ ] Pestaña "Puntos de marcación" (CRUD + QR) restringida por rol.
+- [ ] `generateAttendanceReportPdf`, `generateAttendanceAlertsPdf`,
+      `generateCheckpointQrPdf` en `pdf.ts`.
+- [ ] Exportación Excel de reporte y alertas (por empleado, por cliente,
+      todos) usando `exportToExcel`.
+- [ ] Nav: "Marcaciones" en grupo Personal + ruta `/marcaciones`.
+- [ ] `CAN_MANAGE_ATTENDANCE_CHECKPOINTS`, `CAN_VIEW_ATTENDANCE_REPORT`,
+      tipos y `AUDIT_TABLE_LABELS` en `src/lib/types.ts`.
 
 ## Verification checklist
-- [manual-required] Crear un tipo de turno nuevo con "Aplica recargo dominical/festivo"
-      desmarcado; asignarlo a un empleado en un domingo; confirmar en la
-      vista previa de Turnos y en la Liquidación que esas horas se pagan
-      como ordinarias/nocturnas sin el recargo del 75%, con el mismo valor
-      en ambas pantallas.
-    - [manual-required] Repetir con "Aplica recargo nocturno" desmarcado en un turno
-      nocturno: confirmar que las horas nocturnas se pagan a la tarifa
-      base sin el 35%.
-    - [manual-required] Repetir con "Aplica recargo de horas extra" desmarcado en un
-      turno de 12h: confirmar que las horas que exceden la jornada máxima
-      diaria se pagan a tarifa base (ordinaria) en vez de extra.
-    - [manual-required] Confirmar que un turno normal (todas las banderas en `true`,
-      comportamiento por defecto) da el mismo resultado que antes de este
-      cambio, en un día festivo, un domingo y un día normal con horas
-      extra.
-    - [manual-required] Confirmar que un turno "Descanso" (no cuenta como tiempo
-      trabajado) sigue sin generar ningún valor, sin verse afectado por las
-      nuevas banderas.
-    - [manual-required] Liquidar un mes con turnos en domingo (sin festivo oficial) y
-      confirmar que ahora sí aplican el recargo dominical del 75% (antes no
-      lo aplicaba), verificando que coincide con lo que ya mostraba la
-      vista previa de Turnos.
-    - [passed] `pnpm lint` y build sin errores.
+- [ ] Crear un punto de marcación para un cliente y descargar su QR en PDF.
+- [ ] Con un empleado que SÍ tiene asignación activa con ese cliente: escanear
+      el QR marca "ingreso"; escanear de nuevo el mismo día marca "salida".
+- [ ] Con un empleado SIN asignación activa con ese cliente: el escaneo se
+      rechaza con mensaje claro (verifica la política RLS, no solo el
+      cliente).
+- [ ] Turno nocturno que cruza medianoche: la sesión ingreso(día D, 22:00) →
+      salida(día D+1, 06:00) se contabiliza como 8h en el día D, no se pierde
+      ni se duplica.
+- [ ] Reporte del mes muestra correctamente Marcado/Programado/Diferencia
+      por empleado y el total mensual, filtrable por cliente y por empleado.
+- [ ] Exportar el reporte a Excel y PDF en los 3 alcances (empleado, cliente,
+      todos).
+- [ ] Alertas del día muestra solo empleados con turno vencido + tolerancia
+      sin marcar ingreso, y desaparecen de la lista al marcar.
+- [ ] Exportar alertas a Excel y PDF.
+- [ ] `pnpm lint` y build sin errores.
