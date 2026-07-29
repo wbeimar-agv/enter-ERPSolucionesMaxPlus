@@ -1,0 +1,272 @@
+-- ============================================================
+-- Módulo Bitácora (Negocios): novedades por cliente con evidencia,
+-- resolución por cargo responsable, validación de supervisor y
+-- reporte periódico por correo.
+--   1. logbook_types        (tabla maestra -> Tablas maestras > Clientes)
+--   2. logbook_entries      (el pendiente reportado)
+--   3. logbook_entry_materials (recursos de inventario usados al resolver)
+-- + helper get_current_job_position_id (evita recursion/RLS de employees)
+-- + trigger trg_deduct_inventory_stock (descuenta stock_quantity)
+-- + guard de validación (sólo staff valida) + auditoría + bucket storage
+-- ============================================================
+
+-- Helper: job_position_id del empleado asociado al usuario (security definer
+-- para no chocar con el RLS de employees, que es sólo-lectura para staff).
+create or replace function public.get_current_job_position_id(_user_id uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select e.job_position_id
+  from public.profiles p
+  join public.employees e on e.id = p.employee_id
+  where p.id = _user_id
+$$;
+
+-- ============================================================
+-- 1) logbook_types (tabla maestra)
+-- ============================================================
+create table if not exists public.logbook_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  responsible_job_position_id uuid not null references public.job_positions(id) on delete restrict,
+  requires_supervisor_validation boolean not null default false,
+  supervisor_job_position_id uuid references public.job_positions(id) on delete set null,
+  report_frequency_days integer not null default 7 check (report_frequency_days >= 1),
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  constraint logbook_types_company_id_name_key unique (company_id, name)
+);
+
+create trigger trg_set_company_id before insert or update on public.logbook_types
+  for each row execute function public.set_company_id();
+
+alter table public.logbook_types enable row level security;
+
+create policy "logbook_types_select_company" on public.logbook_types for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+create policy "logbook_types_insert" on public.logbook_types for insert with check (
+  (company_id = public.get_current_company_id(auth.uid()))
+  and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "logbook_types_update" on public.logbook_types for update using (
+  (company_id = public.get_current_company_id(auth.uid()))
+  and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+) with check (
+  (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+);
+create policy "logbook_types_delete_admin" on public.logbook_types for delete using (
+  (company_id = public.get_current_company_id(auth.uid())) and public.has_role(auth.uid(),'admin')
+);
+
+-- ============================================================
+-- 2) logbook_entries (el pendiente reportado)
+-- ============================================================
+create table if not exists public.logbook_entries (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  logbook_type_id uuid not null references public.logbook_types(id) on delete restrict,
+  title text not null,
+  description text,
+  evidence_before_url text,
+  evidence_before_type text check (evidence_before_type in ('foto','video')),
+  status text not null default 'pendiente' check (status in ('pendiente','resuelta','validada','rechazada')),
+  reported_by uuid references public.profiles(id) on delete set null,
+  reported_at timestamptz not null default now(),
+  resolution_description text,
+  evidence_after_url text,
+  evidence_after_type text check (evidence_after_type in ('foto','video')),
+  resolved_by uuid references public.employees(id) on delete set null,
+  resolved_at timestamptz,
+  supervisor_comments text,
+  validated_by uuid references public.profiles(id) on delete set null,
+  validated_at timestamptz,
+  last_report_sent_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.logbook_entries
+  for each row execute function public.set_company_id();
+
+alter table public.logbook_entries enable row level security;
+
+-- Select: personal staff + el empleado cuyo cargo es el responsable o el
+-- supervisor definido en el tipo de bitácora.
+create policy "logbook_entries_select_company" on public.logbook_entries for select
+  using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (
+      public.is_staff(auth.uid())
+      or exists (
+        select 1 from public.logbook_types lt
+        where lt.id = logbook_entries.logbook_type_id
+          and lt.responsible_job_position_id = public.get_current_job_position_id(auth.uid())
+      )
+      or exists (
+        select 1 from public.logbook_types lt
+        where lt.id = logbook_entries.logbook_type_id
+          and lt.supervisor_job_position_id = public.get_current_job_position_id(auth.uid())
+      )
+    )
+  );
+
+-- Insert: quien reporta la novedad (CAN_MANAGE_CLIENTS).
+create policy "logbook_entries_insert" on public.logbook_entries for insert with check (
+  (company_id = public.get_current_company_id(auth.uid()))
+  and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+);
+
+-- Update: staff o el empleado con el cargo responsable del tipo (para resolver).
+create policy "logbook_entries_update" on public.logbook_entries for update using (
+  (company_id = public.get_current_company_id(auth.uid()))
+  and (
+    public.is_staff(auth.uid())
+    or exists (
+      select 1 from public.logbook_types lt
+      where lt.id = logbook_entries.logbook_type_id
+        and lt.responsible_job_position_id = public.get_current_job_position_id(auth.uid())
+    )
+  )
+) with check (
+  (company_id = public.get_current_company_id(auth.uid()))
+  and (
+    public.is_staff(auth.uid())
+    or exists (
+      select 1 from public.logbook_types lt
+      where lt.id = logbook_entries.logbook_type_id
+        and lt.responsible_job_position_id = public.get_current_job_position_id(auth.uid())
+    )
+  )
+);
+
+create policy "logbook_entries_delete_admin" on public.logbook_entries for delete using (
+  (company_id = public.get_current_company_id(auth.uid())) and public.has_role(auth.uid(),'admin')
+);
+
+-- Guard: la validación (visto bueno / ajuste) sólo la hace personal staff.
+create or replace function public.guard_logbook_validation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_staff boolean;
+begin
+  if TG_OP = 'UPDATE' then
+    select public.is_staff(auth.uid()) into v_is_staff;
+    if not coalesce(v_is_staff, false) then
+      if new.status in ('validada','rechazada')
+         or new.supervisor_comments is distinct from old.supervisor_comments
+         or new.validated_by is distinct from old.validated_by
+         or new.validated_at is distinct from old.validated_at then
+        raise exception 'Solo el supervisor autorizado puede validar la bitácora.';
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_logbook_guard on public.logbook_entries;
+create trigger trg_logbook_guard before update on public.logbook_entries
+  for each row execute function public.guard_logbook_validation();
+
+-- ============================================================
+-- 3) logbook_entry_materials (recursos de inventario usados al resolver)
+-- ============================================================
+create table if not exists public.logbook_entry_materials (
+  id uuid primary key default gen_random_uuid(),
+  logbook_entry_id uuid not null references public.logbook_entries(id) on delete cascade,
+  inventory_item_id uuid not null references public.inventory_items(id) on delete restrict,
+  quantity_used numeric not null check (quantity_used > 0),
+  created_at timestamptz not null default now()
+);
+
+alter table public.logbook_entry_materials enable row level security;
+
+create policy "logbook_entry_materials_select" on public.logbook_entry_materials for select using (
+  exists (
+    select 1 from public.logbook_entries le
+    where le.id = logbook_entry_materials.logbook_entry_id
+      and le.company_id = public.get_current_company_id(auth.uid())
+  )
+);
+create policy "logbook_entry_materials_insert" on public.logbook_entry_materials for insert with check (
+  exists (
+    select 1 from public.logbook_entries le
+    join public.logbook_types lt on lt.id = le.logbook_type_id
+    where le.id = logbook_entry_materials.logbook_entry_id
+      and le.company_id = public.get_current_company_id(auth.uid())
+      and (
+        public.is_staff(auth.uid())
+        or lt.responsible_job_position_id = public.get_current_job_position_id(auth.uid())
+      )
+  )
+);
+create policy "logbook_entry_materials_update" on public.logbook_entry_materials for update using (
+  exists (
+    select 1 from public.logbook_entries le
+    where le.id = logbook_entry_materials.logbook_entry_id
+      and le.company_id = public.get_current_company_id(auth.uid())
+  )
+) with check (
+  exists (
+    select 1 from public.logbook_entries le
+    where le.id = logbook_entry_materials.logbook_entry_id
+      and le.company_id = public.get_current_company_id(auth.uid())
+  )
+);
+create policy "logbook_entry_materials_delete_admin" on public.logbook_entry_materials for delete using (
+  exists (
+    select 1 from public.logbook_entries le
+    where le.id = logbook_entry_materials.logbook_entry_id
+      and le.company_id = public.get_current_company_id(auth.uid())
+  ) and public.has_role(auth.uid(),'admin')
+);
+
+-- Trigger: descuenta del stock de inventario la cantidad usada al insertar.
+create or replace function public.deduct_inventory_stock()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.inventory_items
+    set stock_quantity = stock_quantity - new.quantity_used
+    where id = new.inventory_item_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_deduct_inventory_stock on public.logbook_entry_materials;
+create trigger trg_deduct_inventory_stock after insert on public.logbook_entry_materials
+  for each row execute function public.deduct_inventory_stock();
+
+-- ============================================================
+-- 4) Auditoría sobre las tablas de bitácora
+-- ============================================================
+do $$
+declare t text;
+begin
+  foreach t in array array['logbook_types','logbook_entries','logbook_entry_materials'] loop
+    execute format('drop trigger if exists trg_audit_log on public.%I', t);
+    execute format('create trigger trg_audit_log after insert or update or delete on public.%I for each row execute function public.log_audit_event()', t);
+  end loop;
+end $$;
+
+-- ============================================================
+-- 5) Bucket público para evidencias (foto/video) de bitácora
+-- ============================================================
+insert into storage.buckets (id, name, public)
+values ('logbook-evidence', 'logbook-evidence', true)
+on conflict (id) do nothing;
+
+create policy "logbook_evidence_read" on storage.objects for select using (bucket_id = 'logbook-evidence');
+create policy "logbook_evidence_insert" on storage.objects for insert with check (bucket_id = 'logbook-evidence');
+create policy "logbook_evidence_update" on storage.objects for update using (bucket_id = 'logbook-evidence' and auth.uid() is not null);

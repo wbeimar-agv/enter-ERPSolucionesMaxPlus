@@ -27,6 +27,7 @@ import {
   FileSignature,
   UserPlus,
   ScanLine,
+  NotebookPen,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -115,6 +116,13 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Contratos",
         icon: FileSignature,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
+      {
+        type: "link",
+        to: "/bitacora",
+        label: "Bitácora",
+        icon: NotebookPen,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
       },
     ],
   },

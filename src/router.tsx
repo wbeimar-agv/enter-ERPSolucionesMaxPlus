@@ -7,6 +7,7 @@ import EmployeeRecord from "./pages/EmployeeRecord";
 import Clients from "./pages/Clients";
 import ClientRecord from "./pages/ClientRecord";
 import ClientContracts from "./pages/ClientContracts";
+import Logbook from "./pages/Logbook";
 import Quotes from "./pages/Quotes";
 import QuoteDetail from "./pages/QuoteDetail";
 import PublicQuoteSign from "./pages/PublicQuoteSign";
@@ -133,6 +134,18 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
             <ClientContracts />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "bitacora",
+        name: "logbook",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="negocios"
+          >
+            <Logbook />
           </RoleGuard>
         ),
       },

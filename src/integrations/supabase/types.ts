@@ -5621,6 +5621,207 @@ export type Database = {
           },
         ]
       }
+      logbook_entries: {
+        Row: {
+          client_id: string
+          company_id: string
+          created_at: string
+          description: string | null
+          evidence_after_type: string | null
+          evidence_after_url: string | null
+          evidence_before_type: string | null
+          evidence_before_url: string | null
+          id: string
+          last_report_sent_at: string | null
+          logbook_type_id: string
+          reported_at: string
+          reported_by: string | null
+          resolution_description: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          supervisor_comments: string | null
+          title: string
+          validated_at: string | null
+          validated_by: string | null
+        }
+        Insert: {
+          client_id: string
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          evidence_after_type?: string | null
+          evidence_after_url?: string | null
+          evidence_before_type?: string | null
+          evidence_before_url?: string | null
+          id?: string
+          last_report_sent_at?: string | null
+          logbook_type_id: string
+          reported_at?: string
+          reported_by?: string | null
+          resolution_description?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          supervisor_comments?: string | null
+          title: string
+          validated_at?: string | null
+          validated_by?: string | null
+        }
+        Update: {
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          evidence_after_type?: string | null
+          evidence_after_url?: string | null
+          evidence_before_type?: string | null
+          evidence_before_url?: string | null
+          id?: string
+          last_report_sent_at?: string | null
+          logbook_type_id?: string
+          reported_at?: string
+          reported_by?: string | null
+          resolution_description?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          supervisor_comments?: string | null
+          title?: string
+          validated_at?: string | null
+          validated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logbook_entries_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entries_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entries_logbook_type_id_fkey"
+            columns: ["logbook_type_id"]
+            referencedRelation: "logbook_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entries_reported_by_fkey"
+            columns: ["reported_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entries_resolved_by_fkey"
+            columns: ["resolved_by"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entries_validated_by_fkey"
+            columns: ["validated_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      logbook_entry_materials: {
+        Row: {
+          created_at: string
+          id: string
+          inventory_item_id: string
+          logbook_entry_id: string
+          quantity_used: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          inventory_item_id: string
+          logbook_entry_id: string
+          quantity_used: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          inventory_item_id?: string
+          logbook_entry_id?: string
+          quantity_used?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logbook_entry_materials_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            referencedRelation: "inventory_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entry_materials_logbook_entry_id_fkey"
+            columns: ["logbook_entry_id"]
+            referencedRelation: "logbook_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      logbook_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          report_frequency_days: number
+          requires_supervisor_validation: boolean
+          responsible_job_position_id: string
+          status: Database["public"]["Enums"]["employee_status"]
+          supervisor_job_position_id: string | null
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          report_frequency_days?: number
+          requires_supervisor_validation?: boolean
+          responsible_job_position_id: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          supervisor_job_position_id?: string | null
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          report_frequency_days?: number
+          requires_supervisor_validation?: boolean
+          responsible_job_position_id?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          supervisor_job_position_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logbook_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_types_responsible_job_position_id_fkey"
+            columns: ["responsible_job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_types_supervisor_job_position_id_fkey"
+            columns: ["supervisor_job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       loyalty_types: {
         Row: {
           company_id: string
@@ -7613,6 +7814,10 @@ export type Database = {
         Args: { _user_id: string }
         Returns: string
       }
+      get_current_job_position_id: {
+        Args: { _user_id: string }
+        Returns: string
+      }
       get_current_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
@@ -7904,6 +8109,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_07_31: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_08_01: {
         Row: {
           event: string | null
           extension: string

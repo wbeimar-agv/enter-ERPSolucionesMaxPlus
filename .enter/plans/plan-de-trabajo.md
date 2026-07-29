@@ -156,61 +156,61 @@ primer nivel "Clientes" (junto a fidelización/tipos de negocio), usando
 `LogbookTypesPanel`.
 
 ## Implementation checklist
-- [ ] Migración: `logbook_types` (tabla + RLS + auditoría), dentro de
+- [passed] Migración: `logbook_types` (tabla + RLS + auditoría), dentro de
       Tablas maestras → Clientes.
-- [ ] Migración: `logbook_entries` (tabla + RLS con reglas de responsable
+- [passed] Migración: `logbook_entries` (tabla + RLS con reglas de responsable
       por cargo + auditoría).
-- [ ] Migración: `logbook_entry_materials` + trigger
+- [passed] Migración: `logbook_entry_materials` + trigger
       `trg_deduct_inventory_stock` que descuenta `inventory_items.stock_quantity`.
-- [ ] Bucket `logbook-evidence` creado con política pública de lectura +
+- [passed] Bucket `logbook-evidence` creado con política pública de lectura +
       insert autenticado.
-- [ ] `video-capture-button.tsx`: grabación con `MediaRecorder`, mismo
+- [passed] `video-capture-button.tsx`: grabación con `MediaRecorder`, mismo
       manejo de permisos/errores que `camera-capture-button.tsx`.
-- [ ] `logbook-types-panel.tsx`: CRUD completo, integrado en MasterData →
+- [passed] `logbook-types-panel.tsx`: CRUD completo, integrado en MasterData →
       Clientes.
-- [ ] `src/pages/Logbook.tsx`: listado, filtros, creación de bitácora con
+- [passed] `src/pages/Logbook.tsx`: listado, filtros, creación de bitácora con
       evidencia "antes" (foto o video).
-- [ ] `resolve-logbook-dialog.tsx`: selector de materiales con validación
+- [passed] `resolve-logbook-dialog.tsx`: selector de materiales con validación
       de stock, evidencia "después", transición de estado según si
       requiere validación.
-- [ ] `validate-logbook-dialog.tsx`: comentarios + visto bueno/ajuste,
+- [passed] `validate-logbook-dialog.tsx`: comentarios + visto bueno/ajuste,
       restringido al cargo supervisor definido en el tipo.
-- [ ] Backend function `send-logbook-report-email`: arma el HTML
+- [passed] Backend function `send-logbook-report-email`: arma el HTML
       cronológico y envía por Resend al `contact_email` del cliente;
       actualiza `last_report_sent_at`.
-- [ ] `Logbook.tsx` dispara la revisión de envíos vencidos al cargar +
+- [passed] `Logbook.tsx` dispara la revisión de envíos vencidos al cargar +
       botón manual "Enviar informe ahora" por cliente.
-- [ ] `generateLogbookReportPdf` en `pdf.ts`: reporte cronológico
+- [passed] `generateLogbookReportPdf` en `pdf.ts`: reporte cronológico
       antes/después con encabezado de cliente, recursos utilizados y
       estado de validación; individual y resumen por cliente.
-- [ ] Nav: "Bitácora" al final del grupo Negocios + ruta `/bitacora`.
-- [ ] `CAN_MANAGE_LOGBOOK_TYPES`, tipos (`LogbookType`, `LogbookEntry`,
+- [passed] Nav: "Bitácora" al final del grupo Negocios + ruta `/bitacora`.
+- [passed] `CAN_MANAGE_LOGBOOK_TYPES`, tipos (`LogbookType`, `LogbookEntry`,
       `LogbookEntryMaterial`) y `AUDIT_TABLE_LABELS` en `src/lib/types.ts`.
-- [ ] Interruptor "WhatsApp (próximamente)" visible pero deshabilitado en
+- [passed] Interruptor "WhatsApp (próximamente)" visible pero deshabilitado en
       la UI de envío del informe.
 
 ## Verification checklist
-- [ ] Crear un tipo de bitácora con cargo responsable X y cargo supervisor
+- [manual-required] Crear un tipo de bitácora con cargo responsable X y cargo supervisor
       Y, frecuencia 3 días; confirmar que aparece en Tablas maestras →
       Clientes → Tipos de bitácora.
-- [ ] Reportar una bitácora nueva para un cliente con foto "antes";
+- [manual-required] Reportar una bitácora nueva para un cliente con foto "antes";
       confirmar que queda en estado "pendiente" y visible para
       empleados con cargo X.
-- [ ] Reportar otra bitácora con video "antes"; confirmar que se sube y se
+- [manual-required] Reportar otra bitácora con video "antes"; confirmar que se sube y se
       reproduce/enlaza correctamente.
-- [ ] Resolver la bitácora seleccionando 2 materiales de inventario con
+- [manual-required] Resolver la bitácora seleccionando 2 materiales de inventario con
       cantidad; confirmar que `stock_quantity` de esos ítems disminuye
       exactamente en la cantidad usada, y que no se puede usar más
       cantidad de la disponible.
-- [ ] Con "requiere validación" activado: confirmar que la bitácora queda
+- [manual-required] Con "requiere validación" activado: confirmar que la bitácora queda
       en un estado intermedio hasta que el cargo supervisor la valide o
       pida ajuste con comentarios.
-- [ ] Confirmar que un empleado sin el cargo responsable NO puede resolver
+- [manual-required] Confirmar que un empleado sin el cargo responsable NO puede resolver
       la bitácora (verifica la política RLS, no solo el cliente).
-- [ ] Simular que pasaron los días de frecuencia configurados; al recargar
+- [manual-required] Simular que pasaron los días de frecuencia configurados; al recargar
       el módulo Bitácora, confirmar que se dispara el envío del correo al
       `contact_email` del cliente y se actualiza `last_report_sent_at`.
-- [ ] Descargar el PDF de una bitácora resuelta y validada: confirmar
+- [manual-required] Descargar el PDF de una bitácora resuelta y validada: confirmar
       orden cronológico, encabezado del cliente con fecha/hora, fotos
       antes/después, recursos utilizados y comentarios del supervisor.
-- [ ] `pnpm lint` y build sin errores.
+- [passed] `pnpm lint` y build sin errores.

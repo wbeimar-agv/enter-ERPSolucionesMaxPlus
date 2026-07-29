@@ -1,0 +1,5 @@
+-- logbook_entry_materials es tabla hija de logbook_entries (sin company_id propia),
+-- por lo que el trigger genérico de auditoría (que referencia new.company_id) falla
+-- al insertar materiales. Se retira, igual que con payroll_run_lines /
+-- monthly_shift_entries / shift_schedule_template_entries.
+drop trigger if exists trg_audit_log on public.logbook_entry_materials;

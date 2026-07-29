@@ -90,6 +90,12 @@ export type ClientLoyaltyEvent = Tables<"client_loyalty_events">;
 export type LoyaltyEventType = ClientLoyaltyEvent["event_type"];
 export type ClientSurveyResponse = Tables<"client_survey_responses">;
 
+export type LogbookType = Tables<"logbook_types">;
+export type LogbookEntry = Tables<"logbook_entries">;
+export type LogbookEntryMaterial = Tables<"logbook_entry_materials">;
+export type LogbookEntryStatus = "pendiente" | "resuelta" | "validada" | "rechazada";
+export type LogbookEvidenceType = "foto" | "video";
+
 export type JobPosition = Tables<"job_positions">;
 export type Area = Tables<"areas">;
 
@@ -247,6 +253,13 @@ export const QUOTE_STATUS_LABELS: Record<string, string> = {
   convertida: "Convertida en contrato",
 };
 
+export const LOGBOOK_STATUS_LABELS: Record<LogbookEntryStatus, string> = {
+  pendiente: "Pendiente",
+  resuelta: "Resuelta",
+  validada: "Validada",
+  rechazada: "Rechazada",
+};
+
 export const PERMISSION_REQUEST_STATUS_LABELS: Record<PermissionRequestStatus, string> = {
   pendiente: "Pendiente",
   aprobado: "Aprobado",
@@ -271,6 +284,9 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   quotes: { module: "Negocios", label: "Cotizaciones" },
   client_contracts: { module: "Negocios", label: "Contratos de clientes" },
   client_loyalty_plans: { module: "Negocios", label: "Fidelización" },
+  logbook_entries: { module: "Negocios", label: "Bitácora de clientes" },
+  logbook_types: { module: "Tablas maestras", label: "Tipos de bitácora" },
+  logbook_entry_materials: { module: "Negocios", label: "Materiales usados en bitácora" },
   employees: { module: "Personal", label: "Empleados" },
   attendance_checkpoints: { module: "Personal", label: "Puntos de marcación" },
   attendance_records: { module: "Personal", label: "Marcaciones" },
@@ -365,6 +381,7 @@ export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_r
 export const CAN_MANAGE_INTERVIEWS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_INTERVIEW_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_LOYALTY_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_LOGBOOK_TYPES: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_LOYALTY: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_ACCESS_PROFILES: AppRole[] = ["admin"];
 export const CAN_MANAGE_JOB_POSITIONS: AppRole[] = ["admin", "coordinador_rrhh"];

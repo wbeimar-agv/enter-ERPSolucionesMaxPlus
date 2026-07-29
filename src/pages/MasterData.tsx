@@ -15,6 +15,7 @@ import { ContractTemplatesPanel } from "@/components/master-data/contract-templa
 import { InterviewQuestionsPanel } from "@/components/master-data/interview-questions-panel";
 import { InterviewTypesPanel } from "@/components/master-data/interview-types-panel";
 import { LoyaltyTypesPanel } from "@/components/master-data/loyalty-types-panel";
+import { LogbookTypesPanel } from "@/components/master-data/logbook-types-panel";
 import { PermissionTypesPanel } from "@/components/master-data/permission-types-panel";
 import { ServiceCostingPanel } from "@/components/master-data/service-costing-panel";
 import { ServiceTypesPanel } from "@/components/master-data/service-types-panel";
@@ -144,6 +145,7 @@ const MasterData = () => {
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="categoria-empresa">Categoría de empresa</TabsTrigger>
                   <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
+                  <TabsTrigger value="tipos-bitacora">Tipos de bitácora</TabsTrigger>
                 </TabsList>
                 <TabsContent value="categoria-empresa" className="pt-4">
                   <MasterCatalogPanel
@@ -156,6 +158,9 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="fidelizacion" className="pt-4">
                   <LoyaltyTypesPanel />
+                </TabsContent>
+                <TabsContent value="tipos-bitacora" className="pt-4">
+                  <LogbookTypesPanel />
                 </TabsContent>
               </Tabs>
             </TabsContent>

@@ -28,6 +28,7 @@ import {
   type InterviewQuestion,
   type InterviewQuestionOption,
   type EducationLevel,
+  type LogbookEntry,
   type Memo,
   type MemoCommitment,
   type PayrollEvent,
@@ -2853,6 +2854,230 @@ export async function generateCheckpointQrPdf(input: CheckpointQrPdfInput) {
 
   addFooter(doc, company);
   saveDoc(doc, `qr-punto-${name.replace(/\s+/g, "-").toLowerCase()}.pdf`);
+}
+
+// ============================================================
+// Bitácora de clientes — reporte cronológico "antes y después"
+// ============================================================
+
+export interface LogbookPdfMaterial {
+  name: string;
+  quantity: number;
+}
+
+export interface LogbookPdfEntry {
+  entry: LogbookEntry;
+  typeName: string;
+  clientName: string;
+  materials: LogbookPdfMaterial[];
+}
+
+const LOGBOOK_PDF_STATUS_LABEL: Record<string, string> = {
+  pendiente: "Pendiente",
+  resuelta: "Resuelta",
+  validada: "Validada",
+  rechazada: "Rechazada",
+};
+
+function fmtDateTime(value: string | null): string {
+  return value ? new Date(value).toLocaleString("es-CO") : "—";
+}
+
+function drawLogbookEvidence(
+  doc: jsPDF,
+  y: number,
+  label: string,
+  url: string | null,
+  type: string | null,
+  colors: DocColors
+): number {
+  if (!url) return y;
+  y = ensureSpace(doc, y, 24);
+  doc.setFontSize(9);
+  doc.setTextColor(...colors.brand);
+  doc.text(label, 14, y);
+  doc.setTextColor(20, 20, 20);
+  y += 5;
+  doc.setFontSize(8);
+  doc.setTextColor(80, 80, 80);
+  const prefix = type === "video" ? "Ver video: " : "Evidencia disponible en: ";
+  const lines = doc.splitTextToSize(prefix + url, 180);
+  for (const line of lines) {
+    y = ensureSpace(doc, y, 6);
+    doc.textWithLink(line, 14, y, { url });
+    y += 5;
+  }
+  doc.setTextColor(20, 20, 20);
+  return y + 4;
+}
+
+async function drawLogbookEntryBlock(
+  doc: jsPDF,
+  y: number,
+  item: LogbookPdfEntry,
+  index: number,
+  colors: DocColors
+): Promise<number> {
+  const { entry } = item;
+  y = ensureSpace(doc, y, 70);
+  y = addSectionTitle(doc, `#${index} · ${entry.title}`, y, colors);
+
+  const pairs: [string, string][] = [
+    ["Cliente", item.clientName],
+    ["Tipo", item.typeName],
+    ["Estado", LOGBOOK_PDF_STATUS_LABEL[entry.status] ?? entry.status],
+    ["Reportada", fmtDateTime(entry.reported_at)],
+    ["Resuelta", fmtDateTime(entry.resolved_at)],
+    ["Validada", fmtDateTime(entry.validated_at)],
+  ];
+  y = drawMatrix(doc, y, pairs, colors);
+  y += 6;
+
+  if (entry.description) {
+    y = ensureSpace(doc, y, 20);
+    y = addSectionTitle(doc, "Novedad reportada", y, colors);
+    y = drawWrappedText(doc, y, entry.description, colors);
+    y += 4;
+  }
+
+  // Evidencia "antes"
+  if (entry.evidence_before_url) {
+    const beforeData =
+      entry.evidence_before_type === "foto"
+        ? await loadImageAsDataUrl(entry.evidence_before_url)
+        : null;
+    if (beforeData) {
+      y = ensureSpace(doc, y, 64);
+      doc.setFontSize(9);
+      doc.setTextColor(...colors.brand);
+      doc.text("Evidencia (antes)", 14, y);
+      doc.setTextColor(20, 20, 20);
+      try {
+        doc.addImage(beforeData, imageFormatFromDataUrl(beforeData), 14, y + 3, 90, 56);
+        doc.setDrawColor(200, 200, 200);
+        doc.rect(14, y + 3, 90, 56);
+      } catch {
+        doc.setFontSize(8);
+        doc.text("No se pudo cargar la imagen.", 14, y + 20);
+      }
+      y += 64;
+    } else {
+      y = drawLogbookEvidence(doc, y, "Evidencia (antes)", entry.evidence_before_url, entry.evidence_before_type, colors);
+    }
+  }
+
+  // Solución
+  if (entry.resolution_description) {
+    y = ensureSpace(doc, y, 20);
+    y = addSectionTitle(doc, "Solución aplicada", y, colors);
+    y = drawWrappedText(doc, y, entry.resolution_description, colors);
+    y += 4;
+  }
+
+  // Evidencia "después"
+  if (entry.evidence_after_url) {
+    const afterData =
+      entry.evidence_after_type === "foto"
+        ? await loadImageAsDataUrl(entry.evidence_after_url)
+        : null;
+    if (afterData) {
+      y = ensureSpace(doc, y, 64);
+      doc.setFontSize(9);
+      doc.setTextColor(...colors.brand);
+      doc.text("Evidencia (después)", 14, y);
+      doc.setTextColor(20, 20, 20);
+      try {
+        doc.addImage(afterData, imageFormatFromDataUrl(afterData), 14, y + 3, 90, 56);
+        doc.setDrawColor(200, 200, 200);
+        doc.rect(14, y + 3, 90, 56);
+      } catch {
+        doc.setFontSize(8);
+        doc.text("No se pudo cargar la imagen.", 14, y + 20);
+      }
+      y += 64;
+    } else {
+      y = drawLogbookEvidence(doc, y, "Evidencia (después)", entry.evidence_after_url, entry.evidence_after_type, colors);
+    }
+  }
+
+  // Materiales usados
+  if (item.materials.length > 0) {
+    y = ensureSpace(doc, y, 30);
+    autoTable(doc, {
+      startY: y,
+      head: [["Material / recurso", "Cantidad usada"]],
+      body: item.materials.map((m) => [m.name, String(m.quantity)]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255, fontSize: 9 },
+      styles: { fontSize: 9, lineColor: [225, 225, 225], lineWidth: 0.2 },
+      alternateRowStyles: { fillColor: colors.zebra },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+  }
+
+  // Validación del supervisor
+  if (entry.supervisor_comments || entry.status === "validada") {
+    y = ensureSpace(doc, y, 20);
+    y = addSectionTitle(doc, "Validación del supervisor", y, colors);
+    const validationText = entry.supervisor_comments
+      ? `${entry.supervisor_comments}${entry.validated_at ? ` (validada el ${fmtDateTime(entry.validated_at)})` : ""}`
+      : `Validada el ${fmtDateTime(entry.validated_at)}`;
+    y = drawWrappedText(doc, y, validationText, colors);
+    y += 4;
+  }
+
+  return y + 8;
+}
+
+export async function generateLogbookReportPdf(
+  item: LogbookPdfEntry,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Bitácora de Novedades", item.clientName, colors, company, logo);
+  y = drawMatrix(
+    doc,
+    y + 2,
+    [
+      ["Cliente", item.clientName],
+      ["Tipo", item.typeName],
+      ["Estado", LOGBOOK_PDF_STATUS_LABEL[item.entry.status] ?? item.entry.status],
+      ["Generado", new Date().toLocaleString("es-CO")],
+    ],
+    colors
+  );
+  y += 8;
+  await drawLogbookEntryBlock(doc, y, item, 1, colors);
+  addFooter(doc, company);
+  const safeClient = item.clientName.replace(/\s+/g, "_");
+  saveDoc(doc, `bitacora-${safeClient}-${item.entry.id.slice(0, 8)}.pdf`);
+}
+
+export async function generateLogbookReportSummaryPdf(
+  items: LogbookPdfEntry[],
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(
+    doc,
+    "Bitácora de Novedades — Resumen",
+    `Generado el ${new Date().toLocaleString("es-CO")}`,
+    colors,
+    company,
+    logo
+  );
+  const sorted = [...items].sort(
+    (a, b) => new Date(a.entry.reported_at).getTime() - new Date(b.entry.reported_at).getTime()
+  );
+  for (let i = 0; i < sorted.length; i++) {
+    y = await drawLogbookEntryBlock(doc, y, sorted[i], i + 1, colors);
+  }
+  addFooter(doc, company);
+  saveDoc(doc, `bitacora-resumen-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
 
