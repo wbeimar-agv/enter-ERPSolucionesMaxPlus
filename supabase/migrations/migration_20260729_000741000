@@ -1,0 +1,8 @@
+-- Elimina el parámetro huérfano "hora_ordinaria" (Valor hora ordinaria diurna):
+-- no lo usa ningún cálculo del motor de nómina actual (turnos ni liquidación),
+-- que solo lee los códigos: jornada_maxima_diaria, hora_extra_diurna,
+-- hora_extra_nocturna, recargo_nocturno, dominical_festivo,
+-- extra_dominical_diurna, extra_dominical_nocturna, salario_minimo,
+-- auxilio_transporte. Su presencia generaba confusión al sugerir un "valor
+-- hora" que nunca se aplicaba.
+delete from public.wage_rate_parameters where code = 'hora_ordinaria';
