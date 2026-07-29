@@ -43,6 +43,8 @@ const schema = z.object({
   legal_rep_name: z.string().optional(),
   legal_rep_document_id: z.string().optional(),
   legal_rep_phone: z.string().optional(),
+  legal_rep_department_id: z.string().optional(),
+  legal_rep_city_id: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
 });
 
@@ -65,6 +67,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
   const [cities, setCities] = useState<City[]>([]);
   const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
   const [businessTypes, setBusinessTypes] = useState<ClientBusinessType[]>([]);
+  const [legalRepCities, setLegalRepCities] = useState<City[]>([]);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoRemoved, setPhotoRemoved] = useState(false);
@@ -107,12 +110,15 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       legal_rep_name: client?.legal_rep_name ?? "",
       legal_rep_document_id: client?.legal_rep_document_id ?? "",
       legal_rep_phone: client?.legal_rep_phone ?? "",
+      legal_rep_department_id: client?.legal_rep_department_id ?? "",
+      legal_rep_city_id: client?.legal_rep_city_id ?? "",
       status: client?.status ?? "activo",
     },
   });
 
   const departmentId = form.watch("department_id");
   const cityId = form.watch("city_id");
+  const legalRepDepartmentId = form.watch("legal_rep_department_id");
 
   useEffect(() => {
     if (!departmentId) {
@@ -141,6 +147,20 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       .order("name")
       .then(({ data }) => setNeighborhoods(data ?? []));
   }, [cityId]);
+
+  useEffect(() => {
+    if (!legalRepDepartmentId) {
+      setLegalRepCities([]);
+      return;
+    }
+    supabase
+      .from("cities")
+      .select("*")
+      .eq("department_id", legalRepDepartmentId)
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setLegalRepCities(data ?? []));
+  }, [legalRepDepartmentId]);
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
@@ -179,6 +199,8 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
       legal_rep_name: values.legal_rep_name || null,
       legal_rep_document_id: values.legal_rep_document_id || null,
       legal_rep_phone: values.legal_rep_phone || null,
+      legal_rep_department_id: values.legal_rep_department_id || null,
+      legal_rep_city_id: values.legal_rep_city_id || null,
       status: values.status,
       photo_url: photoUrl,
     };
@@ -373,6 +395,47 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
             <div className="space-y-2">
               <Label htmlFor="legal_rep_phone">Teléfono del representante legal</Label>
               <Input id="legal_rep_phone" {...form.register("legal_rep_phone")} />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label>Domicilio del representante legal</Label>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Select
+                  value={form.watch("legal_rep_department_id") || NONE}
+                  onValueChange={(v) => {
+                    form.setValue("legal_rep_department_id", v === NONE ? "" : v);
+                    form.setValue("legal_rep_city_id", "");
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Departamento" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {departments.map((d) => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={form.watch("legal_rep_city_id") || NONE}
+                  onValueChange={(v) => form.setValue("legal_rep_city_id", v === NONE ? "" : v)}
+                  disabled={!legalRepDepartmentId}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Ciudad" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {legalRepCities.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
           <DialogFooter>

@@ -1,0 +1,5 @@
+-- Domicilio del representante legal del cliente (departamento y ciudad),
+-- independiente de la dirección de la sede principal del cliente.
+alter table public.clients
+  add column if not exists legal_rep_department_id uuid references public.departments(id) on delete set null,
+  add column if not exists legal_rep_city_id uuid references public.cities(id) on delete set null;

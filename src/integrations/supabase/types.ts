@@ -4204,6 +4204,8 @@ export type Database = {
           created_at: string
           department_id: string | null
           id: string
+          legal_rep_city_id: string | null
+          legal_rep_department_id: string | null
           legal_rep_document_id: string | null
           legal_rep_name: string | null
           legal_rep_phone: string | null
@@ -4228,6 +4230,8 @@ export type Database = {
           created_at?: string
           department_id?: string | null
           id?: string
+          legal_rep_city_id?: string | null
+          legal_rep_department_id?: string | null
           legal_rep_document_id?: string | null
           legal_rep_name?: string | null
           legal_rep_phone?: string | null
@@ -4252,6 +4256,8 @@ export type Database = {
           created_at?: string
           department_id?: string | null
           id?: string
+          legal_rep_city_id?: string | null
+          legal_rep_department_id?: string | null
           legal_rep_document_id?: string | null
           legal_rep_name?: string | null
           legal_rep_phone?: string | null
@@ -4285,6 +4291,18 @@ export type Database = {
           {
             foreignKeyName: "clients_department_id_fkey"
             columns: ["department_id"]
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clients_legal_rep_city_id_fkey"
+            columns: ["legal_rep_city_id"]
+            referencedRelation: "cities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clients_legal_rep_department_id_fkey"
+            columns: ["legal_rep_department_id"]
             referencedRelation: "departments"
             referencedColumns: ["id"]
           },
@@ -7878,39 +7896,6 @@ export type Database = {
   realtime: {
     Tables: {
       messages: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_25: {
         Row: {
           event: string | null
           extension: string
