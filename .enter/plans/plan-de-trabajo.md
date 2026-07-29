@@ -1,229 +1,146 @@
-# Módulo de Turnos y Liquidación de Nómina (Colombia)
+# Recargos configurables por tipo de turno + corrección de recargo dominical
 
 ## Contexto
 
-Hoy el sistema tiene programación semanal recurrente (`assignments`, para facturar al cliente) y
-"Plan de trabajo" (`work_plans`/`work_plan_activities`, actividades por cargo en matriz día-de-semana,
-con acciones masivas ya construidas: marcar todos los días / aplicar hora a todas). Ninguno de los dos
-modela un mes calendario día-a-día con turnos (Mañana/Tarde/Noche/12h/24h/Descanso/Vacaciones/etc.), y
-no existe ningún motor de cálculo de nómina: `wage_rate_parameters` solo almacena porcentajes/valores
-de referencia, `payroll_events` es un enum fijo sin banderas legales, y no hay festivos colombianos,
-liquidación, ni desprendible.
+Hoy `shift_types` solo tiene una bandera `counts_as_work` (cuenta o no como
+tiempo trabajado). El motor de liquidación (`classifyDay` en
+`payroll-engine.ts`) aplica los recargos (nocturno, extra, dominical/festivo)
+de forma **global e incondicional** a cualquier turno que cuente como
+trabajo, sin poder desactivarlos por tipo de turno. El usuario necesita casos
+como "un turno que se paga en domingo pero sin el recargo dominical" — hoy
+imposible de modelar.
 
-Decisión confirmada con el usuario:
-1. Se crea un módulo **nuevo "Turnos"** (matriz mensual empleado × día) que es la **fuente de horas**
-   para la nómina. Plan de trabajo y Asignaciones NO se tocan funcionalmente: siguen sirviendo para
-   instrucciones operativas por cargo y programación/facturación por cliente, respectivamente.
-2. Las novedades de nómina (`payroll_events.type`, hoy enum fijo) se migran a una **tabla maestra
-   editable `payroll_event_types`** con banderas legales (afecta salario / prestacional / seguridad
-   social, automática/manual), sin perder los 7 tipos ni los registros existentes.
-3. La liquidación calcula horas (ordinarias/extra/recargos/dominical/festivo) **y** seguridad social
-   del empleado (salud+pensión) **y** provisión de prestaciones (cesantías, intereses, prima,
-   vacaciones), con todos los porcentajes/umbrales como parámetros editables por vigencia (año) —
-   nunca "quemados" en código.
+Además se detectó y se corrige una inconsistencia real: la vista previa en
+**Nómina → Turnos** ya aplica el recargo dominical/festivo en domingos
+comunes, pero la **liquidación real** (`buildPayrollRunLine`) solo lo aplica
+en festivos oficiales/días especiales, nunca en domingos. Se alinean ambas
+para que domingos SIEMPRE reciban recargo dominical (salvo que el turno lo
+desactive con la nueva bandera).
 
-**Simplificación explícita (documentada, no oculta):** el umbral de horas ordinarias/día que dispara
-"hora extra" es un parámetro editable por vigencia (no fijo en 8h), aplicado por día calendario (no
-por promedio semanal móvil), lo cual cubre correctamente los patrones de turno 8h/12h/24h típicos de
-vigilancia/aseo/mantenimiento. Incapacidades se tratan con las banderas de `payroll_event_types`
-(afecta o no salario) sin modelar el escalonado EPS día 1-2/3-90; queda como parámetro editable
-(`incapacidad_pct_empleador`) para que el usuario ajuste el % pagado por la empresa.
+## Diseño
 
-## Modelo de datos (nuevas migraciones)
+Se agregan 3 banderas booleanas a `shift_types`, todas `true` por defecto
+(preservando el comportamiento actual para turnos existentes):
+- `applies_night_surcharge`: si el turno aplica recargo nocturno/extra
+  nocturna en horas nocturnas trabajadas.
+- `applies_sunday_holiday_surcharge`: si el turno aplica recargo
+  dominical/festivo cuando el día cae en domingo o festivo. Si es `false`,
+  esas horas se liquidan como si fueran un día normal (ordinaria/nocturna
+  según corresponda, con o sin recargo nocturno según la bandera anterior).
+- `applies_overtime_surcharge`: si el turno aplica el recargo de horas
+  extra (diurna/nocturna, incluida la extra dominical/festiva) cuando se
+  superan las horas de la jornada máxima diaria. Si es `false`, las horas
+  que excedan el umbral se pagan a la tarifa base (sin el recargo de
+  extra), pero conservando el recargo nocturno/dominical si aplica.
 
-Todas las tablas nuevas siguen el patrón existente: `company_id` con default
-`get_current_company_id(auth.uid())`, RLS por compañía, `trg_set_company_id`, `trg_audit_log`, y se
-agregan a `AUDIT_TABLE_LABELS`.
+## Cambios en el motor (`src/lib/payroll-engine.ts`)
 
-**1. Festivos / fechas especiales colombianas**
-- Nuevo util puro `src/lib/colombian-holidays.ts`: `getColombianHolidays(year: number)` calcula los
-  18 festivos oficiales (fijos + trasladados a lunes por Ley Emiliani), sin tabla en BD — un año
-  bisiesto lo resuelve `Date` nativo de JS, no requiere lógica especial.
-- Tabla maestra `special_dates` (company_id, date, name, status) para fechas propias de la empresa
-  (no oficiales) editable vía panel similar a `MasterCatalogPanel` pero con campo fecha
-  (`special-dates-panel.tsx` nuevo, reutilizando `ImportExcelDialog`).
+- `EngineShiftType`: se agregan los 3 campos booleanos.
+- `classifyDay` gana un 4º parámetro `surcharges: { night: boolean; sundayHoliday: boolean; overtime: boolean }`:
+  - Si `!sundayHoliday`, se ignora el flag `isHoliday` recibido (se trata el
+    día como no festivo) → las horas van a `ordinary_day`/`recargo_nocturno`/
+    `extra_diurna`/`extra_nocturna` en vez de a las columnas dominicales.
+  - Si `!night`, las horas nocturnas ordinarias no reciben recargo (se
+    calculan aparte con recargo 0%, se sigue reportando `recargo_nocturno`
+    como horas pero su % de recargo aplicado es 0 en el cálculo de pago,
+    ver siguiente punto).
+  - Si `!overtime`, las horas que excedan el umbral se reclasifican como
+    ordinarias/recargo-nocturno (no como extra), preservando solo el
+    recargo nocturno/dominical si aplican.
+- Como el recargo real ya no depende solo de la categoría sino también de
+  las banderas del turno, `buildPayrollRunLine` deja de usar los porcentajes
+  fijos por categoría (`recargo_nocturno`, `hora_extra_diurna`, etc.)
+  incondicionalmente: aplica el % correspondiente solo si la bandera del
+  turno lo permite; si no, aplica 0% para ese componente mientras conserva
+  las horas en la categoría para trazabilidad, o se reclasifica (para
+  overtime) según arriba. Esto se centraliza con un pequeño refactor de
+  `classifyDay` para que reciba las banderas y devuelva, junto a las horas,
+  los recargos aplicables ya resueltos por categoría (evita duplicar la
+  lógica condicional en cada punto de multiplicación).
+- **Corrección del recargo dominical**: `buildPayrollRunLine` pasa a
+  `classifyDay` `holiday || isSunday(dateIso)` en vez de solo `holiday`,
+  igual que ya hace `ShiftSchedule.tsx`. Esto es lo que estaba desalineado.
 
-**2. Parámetros por vigencia**
-- `alter table wage_rate_parameters add column vigencia_year int not null default extract(year from now())`,
-  cambiar unique constraint a `(company_id, code, vigencia_year)`. `WageRatePanel` gana selector de
-  año (vigencia) y filtra/crea por año; se preservan filas existentes con el año actual.
-- Nuevos códigos sembrados (unit `percent`/`cop`/`hora`): `jornada_maxima_diaria` (horas antes de
-  extra), `salud_empleado` (4%), `pension_empleado` (4%), `cesantias` (8.33%), `intereses_cesantias`
-  (1%), `prima` (8.33%), `vacaciones_prov` (4.17%), `incapacidad_pct_empleador` (66.67%).
-- Nueva tabla `payroll_period_settings` (company_id, vigencia_year, day_start_time, day_end_time,
-  night_start_time, night_end_time, unique(company_id, vigencia_year)) — jornada diurna/nocturna
-  editable por vigencia, a nivel de empresa. Panel nuevo `payroll-period-settings-panel.tsx`.
+## Migración de base de datos
 
-**3. Tipos de novedad parametrizables**
-- Tabla `payroll_event_types` (id, company_id, code, name, affects_salary bool, affects_prestacional
-  bool, affects_ss bool, is_manual bool default true, status). Seed: migrar los 7 valores del enum
-  actual (`ausencia_injustificada`, `incapacidad`, `permiso_remunerado`, `permiso_no_remunerado`,
-  `vacaciones`, `tardanza`, `horas_extra`) + agregar `suspension`, `bonificacion`, `comision`,
-  `embargo`, `prestamo`, `descuento`, `ajuste_nomina`.
-- `payroll_events`: agregar `event_type_id uuid references payroll_event_types(id)`, backfill desde
-  el enum textual existente por `code`, luego quitar el uso del enum en frontend (columna enum se dejar
-  nullable/deprecated en BD para no romper histórico; frontend solo usa `event_type_id`).
-- `Payroll.tsx` y `payroll-event-form-dialog.tsx`: cambian de `PAYROLL_TYPE_LABELS` estático a cargar
-  `payroll_event_types` desde BD (mismo patrón que `WageRatePanel`).
-- Nuevo panel maestro `payroll-event-types-panel.tsx` (tabla con checkboxes de banderas).
+`alter table public.shift_types add column applies_night_surcharge boolean not null default true`,
+igual para `applies_sunday_holiday_surcharge` y `applies_overtime_surcharge`
+(todas `default true`, sin necesidad de backfill porque el default ya
+preserva el comportamiento actual de todos los turnos existentes). RLS ya
+existente en la tabla cubre las nuevas columnas sin cambios adicionales.
 
-**4. Turnos (matriz mensual)**
-- Tabla `shift_types` (id, company_id, code, name, color, start_time, end_time, counts_as_work bool,
-  status). Seed: Mañana, Tarde, Noche, Turno 12h, Turno 24h, Descanso, Vacaciones, Incapacidad,
-  Ausencia. Panel maestro `shift-types-panel.tsx`.
-- Tabla `monthly_shift_schedules` (id, company_id, employee_id, year int, month int, status
-  `borrador`/`aprobado`, created_by, approved_by, approved_at, unique(company_id, employee_id, year,
-  month)).
-- Tabla `monthly_shift_entries` (id, schedule_id, day date, shift_type_id, notes,
-  unique(schedule_id, day)) — una fila por día, evita traslapes por construcción (un solo turno/día).
-- Tabla `shift_schedule_templates` (id, company_id, name, description) +
-  `shift_schedule_template_entries` (template_id, day_of_week text, shift_type_id) — patrón semanal
-  reutilizable, "estampable" sobre cualquier mes.
+## UI: `src/components/master-data/shift-types-panel.tsx`
 
-**5. Liquidación**
-- Tabla `payroll_runs` (id, company_id, year, month, status `borrador`/`liquidada`, created_by,
-  created_at, closed_at, unique(company_id, year, month)).
-- Tabla `payroll_run_lines` (id, run_id, employee_id, base_salary, transport_allowance,
-  ordinary_hours, ordinary_pay, extra_diurna_hours/pay, extra_nocturna_hours/pay,
-  recargo_nocturno_hours/pay, dominical_festivo_hours/pay, extra_dominical_diurna_hours/pay,
-  extra_dominical_nocturna_hours/pay, novedades_bonuses, novedades_deductions, health_deduction,
-  pension_deduction, cesantias_prov, intereses_cesantias_prov, prima_prov, vacaciones_prov,
-  gross_total, net_total, detail jsonb, created_at). `detail` guarda el arreglo día a día
-  (fecha, turno, horas diurnas/nocturnas, % recargo, valor) para la trazabilidad al clic.
+- 3 nuevos checkboxes en el formulario (crear/editar), agrupados bajo un
+  encabezado "Recargos aplicables" junto al ya existente "Cuenta como
+  tiempo trabajado":
+  - "Aplica recargo nocturno"
+  - "Aplica recargo dominical/festivo"
+  - "Aplica recargo de horas extra"
+- 3 columnas nuevas en la tabla de listado (con `<Checkbox disabled>`, mismo
+  patrón que la columna "Cuenta" ya existente).
+- Texto de ayuda actualizado explicando el caso de uso (ej. "desactiva el
+  recargo dominical para turnos que se pagan en domingo sin ese recargo").
 
-## Motor de cálculo (nuevo `src/lib/payroll-engine.ts`)
+## Propagación a los consumidores existentes
 
-Módulo TS puro (sin llamadas a BD) que recibe: turnos del mes del empleado, festivos, eventos
-aprobados del mes, parámetros de vigencia (jornada, %s), salario base/auxilio del empleado; y
-devuelve las líneas de `payroll_run_lines` + el `detail` día a día.
-- `computeDaySplit(shift, periodSettings)`: separa horas diurnas/nocturnas de un turno (incluye
-  turnos que cruzan medianoche).
-- `classifyDay(date, hours, isHoliday, isSunday, thresholdHours)`: clasifica en ordinaria diurna,
-  recargo nocturno, extra diurna, extra nocturna, dominical/festivo (diurna/nocturna), extra
-  dominical/festiva (diurna/nocturna), aplicando los `wage_rate_parameters` vigentes del año.
-- `applyPayrollEvent(day, event, eventType)`: si el día está cubierto por un evento aprobado, aplica
-  sus banderas en vez del turno (incluye `incapacidad_pct_empleador` para incapacidad).
-- `buildPayrollRunLine(...)`: agrega salud/pensión (4%+4% configurable) y provisión de prestaciones,
-  arma `gross_total`/`net_total` y el `detail` trazable.
-- Se invoca desde la página de Liquidación (orquestación de carga de datos + `supabase_insert`/
-  `supabase_migration` vía llamadas normales de cliente, no backend function, igual que el resto del
-  proyecto).
-
-## Páginas y componentes nuevos
-
-- **`src/pages/ShiftSchedule.tsx`** (ruta `/nomina/turnos`, dentro del grupo Nómina): matriz
-  empleados × días del mes seleccionado. Filtros: sede/cliente (a través de `assignments.client_id`
-  o `area_id`), cargo, empleado, buscador. Encabezado con mes/año y navegación. Colores por celda:
-  domingo (rojo suave), festivo (naranja), turno nocturno (azul), descanso (gris), vacaciones
-  (verde), incapacidad (amarillo) — usando `getColombianHolidays` + `shift_types.color`.
-  - Click en celda: popover para elegir `shift_type` (reutiliza patrón de `MonthCalendar`/Popover).
-  - Barra de acciones masivas (extiende el patrón de `BulkActionsBar` de
-    `activity-schedule-matrix.tsx`): copiar semana, copiar mes completo a mes siguiente, aplicar
-    plantilla guardada, marcar celdas seleccionadas.
-  - Totales de horas por empleado (fila) y por semana (columna agrupada).
-  - Botón "Imprimir programación calendarizada" → nueva función `generateMonthlyShiftSchedulePdf` en
-    `src/lib/pdf.ts` (rejilla mensual tipo calendario, reutilizando `resolveColors`/`addHeader`/
-    `addFooter`/`ensureSpace`), sin afectar `drawWeeklyScheduleGrid` existente (usado por Plan de
-    trabajo).
-  - Kebab por fila (`DropdownMenu`, mismo patrón que `WorkPlans.tsx`/`Assignments.tsx`): Ver/Editar
-    mes, Reutilizar en mes siguiente, Guardar como plantilla, Imprimir, Eliminar programación del mes.
-- **`src/pages/PayrollRuns.tsx`** (ruta `/nomina/liquidacion`): selector año/mes, botón "Liquidar"
-  (ejecuta el motor y hace upsert de `payroll_runs`/`payroll_run_lines`, idempotente igual que
-  "Generar programación en nómina" de `work-plan-editor-dialog.tsx`), tabla de resultados por
-  empleado con columnas por concepto, badge de estado borrador/liquidada.
-  - Click en un valor de la fila abre `PayrollTraceDialog` (nuevo) mostrando el `detail` jsonb en una
-    tabla (Fecha, Turno, Horas diurnas, Horas nocturnas, Recargo %, Valor).
-  - Botón "Desprendible" por empleado → nueva `generatePayslipPdf`.
-  - Botón "Resumen de nómina" (mes completo) → nueva `generatePayrollRunSummaryPdf`.
-  - Exportar Excel del run → nueva `exportPayrollRunExcel` en `src/lib/excel.ts` (o `excel-import.ts`
-    si allí viven utilidades de exportación; se usa el patrón existente de `ExcelJS`).
-
-## Tablas maestras (dentro de `MasterData.tsx`)
-
-Se agrega un nuevo tab de primer nivel **"Nómina"** (antes de "Mi empresa"), con sub-tabs:
-- Tarifas (panel `WageRatePanel` existente, ampliado con selector de vigencia/año).
-- Jornadas (nuevo `payroll-period-settings-panel.tsx`).
-- Tipos de novedad (nuevo `payroll-event-types-panel.tsx`).
-- Tipos de turno (nuevo `shift-types-panel.tsx`).
-- Plantillas de turno (nuevo `shift-schedule-templates-panel.tsx`).
-- Días especiales (nuevo `special-dates-panel.tsx`).
-
-`Tarifas` se retira del tab raíz actual y pasa a vivir dentro de "Nómina" (mejora de organización
-pedida implícitamente al agrupar todo lo de nómina).
-
-## Navegación y rutas
-
-En `src/components/layout/app-layout.tsx`, grupo "Nómina" pasa a:
-`Turnos` (`/nomina/turnos`, ícono `CalendarRange`) → `Programación` (`/programacion`, existente) →
-`Novedades` (`/novedades`, existente) → `Liquidación` (`/nomina/liquidacion`, ícono `Calculator`).
-En `src/router.tsx` se agregan las dos rutas nuevas con `moduleKey="nomina"` y roles
-`CAN_MANAGE_ASSIGNMENTS`-equivalentes para Turnos y un nuevo `CAN_MANAGE_PAYROLL_RUNS = ["admin",
-"coordinador_rrhh"]` para Liquidación.
-
-## Reportes (`src/pages/Reports.tsx`)
-
-Nuevas descargas dentro de la sección Nómina (nueva subsección en la página, junto a Personal/
-Negocios): "Programación mensual por empleado" (Excel), "Horas trabajadas y extra" (Excel),
-"Dominicales y festivos" (Excel), "Resumen de nómina" (PDF, `generatePayrollRunSummaryPdf`),
-"Desprendibles del mes" (PDF batch, nueva `generateAllPayslipsPdf`). Reutiliza el patrón de botones y
-`downloadExcelTemplate`/`ExcelJS` ya usado por los demás reportes de esa página.
-
-## Roles y auditoría
-
-- Nuevo `CAN_MANAGE_PAYROLL_RUNS: AppRole[] = ["admin", "coordinador_rrhh"]` en `src/lib/types.ts`.
-- Turnos usa `CAN_MANAGE_ASSIGNMENTS` (admin, director_operativo, supervisor) para edición, todos los
-  roles de nómina para lectura (mismo patrón de `Assignments.tsx`).
-- `AUDIT_TABLE_LABELS` gana entradas para `special_dates`, `payroll_event_types`, `shift_types`,
-  `monthly_shift_schedules`, `shift_schedule_templates`, `payroll_runs` (módulo "Nómina").
-- Todas las tablas nuevas llevan `trg_audit_log` igual que el resto del esquema.
+- `src/pages/ShiftSchedule.tsx` (`computeShiftValueInfo`): al construir el
+  `EngineShiftType` desde el `ShiftType` de Supabase, se agregan los 3
+  campos nuevos; se pasa el objeto de banderas a `classifyDay` igual que el
+  motor real, para que la vista previa siga siendo un espejo exacto de la
+  liquidación.
+- `src/pages/PayrollRuns.tsx` (`handleLiquidate`): al mapear `shiftRes.data`
+  a `EngineShiftType`, se agregan los 3 campos nuevos desde la fila de
+  `shift_types`.
+- `src/lib/types.ts`: `ShiftType` es un alias de `Tables<"shift_types">`, se
+  actualiza automáticamente al regenerarse los tipos tras la migración; no
+  requiere cambio manual.
 
 ## Implementation checklist
-- [passed] Migración: `special_dates` (tabla + RLS + auditoría) y `src/lib/colombian-holidays.ts`.
-- [passed] Migración: `wage_rate_parameters.vigencia_year` + nuevos códigos sembrados + `WageRatePanel`
-      con selector de año.
-- [passed] Migración: `payroll_period_settings` (tabla + RLS + auditoría) + panel de jornadas.
-- [passed] Migración: `payroll_event_types` (tabla + seed 7+7 tipos) + `payroll_events.event_type_id` +
-      backfill + panel maestro.
-- [passed] Actualizar `Payroll.tsx` y `payroll-event-form-dialog.tsx` para usar `payroll_event_types`
-      dinámico en vez de `PAYROLL_TYPE_LABELS`.
-- [passed] Migración: `shift_types` (tabla + seed) + panel maestro.
-- [passed] Migración: `monthly_shift_schedules` + `monthly_shift_entries` (tablas + RLS + auditoría).
-- [passed] Migración: `shift_schedule_templates` + `shift_schedule_template_entries`.
-- [passed] Componente `src/pages/ShiftSchedule.tsx`: matriz mensual, colores festivo/domingo/turno,
-      edición por celda, totales por empleado/semana.
-- [passed] Acciones masivas en Turnos: copiar semana, copiar mes a mes siguiente, aplicar plantilla,
-      guardar como plantilla.
-- [passed] `generateMonthlyShiftSchedulePdf` en `src/lib/pdf.ts` (rejilla mensual calendarizada).
-- [passed] Kebab CRUD por fila en `ShiftSchedule.tsx` (ver/editar, reutilizar, plantilla, imprimir,
-      eliminar).
-- [passed] `src/lib/payroll-engine.ts`: `computeDaySplit`, `classifyDay`, `applyPayrollEvent`,
-      `buildPayrollRunLine`.
-- [passed] Migración: `payroll_runs` + `payroll_run_lines` (tablas + RLS + auditoría).
-- [passed] `src/pages/PayrollRuns.tsx`: liquidar (idempotente), tabla de resultados, `PayrollTraceDialog`.
-- [passed] `generatePayslipPdf` y `generatePayrollRunSummaryPdf` en `src/lib/pdf.ts`.
-- [passed] `exportPayrollRunExcel` (Excel del run) reutilizando `ExcelJS`.
-- [passed] Nuevo tab "Nómina" en `MasterData.tsx` agrupando Tarifas/Jornadas/Tipos de novedad/Tipos de
-      turno/Plantillas de turno/Días especiales; retirar "Tarifas" del tab raíz.
-- [passed] Nav: agregar "Turnos" y "Liquidación" al grupo Nómina en `app-layout.tsx`; rutas en
-      `router.tsx` con `moduleKey="nomina"`.
-- [passed] `CAN_MANAGE_PAYROLL_RUNS` en `src/lib/types.ts` + entradas nuevas en `AUDIT_TABLE_LABELS`.
-- [passed] Reportes: 5 nuevas descargas de nómina en `Reports.tsx`.
+- [ ] Migración: `shift_types` gana `applies_night_surcharge`,
+      `applies_sunday_holiday_surcharge`, `applies_overtime_surcharge`
+      (todas `boolean not null default true`).
+- [ ] `EngineShiftType` en `payroll-engine.ts` incluye las 3 banderas.
+- [ ] `classifyDay` recibe las banderas y respeta cada una: nocturno,
+      dominical/festivo (incluye domingos), horas extra.
+- [ ] `buildPayrollRunLine` pasa `holiday || isSunday(dateIso)` a
+      `classifyDay` (corrige la inconsistencia de recargo dominical en
+      domingos) y pasa las banderas del turno del día.
+- [ ] `buildPayrollRunLine` aplica el % de recargo por categoría solo si la
+      bandera del turno lo permite (0% si está desactivada), sin romper la
+      trazabilidad de horas por categoría en `detail`.
+- [ ] `shift-types-panel.tsx`: 3 checkboxes nuevos en el formulario + 3
+      columnas nuevas en la tabla + payload de insert/update actualizado.
+- [ ] `ShiftSchedule.tsx` (`computeShiftValueInfo`): construye
+      `EngineShiftType` con las 3 banderas y pasa `isHoliday || isSunday` +
+      banderas a `classifyDay`, igual que el motor real.
+- [ ] `PayrollRuns.tsx` (`handleLiquidate`): mapea las 3 banderas al
+      construir `EngineShiftType` desde `shift_types`.
+- [ ] Turnos existentes (Mañana, Tarde, Noche, Turno 12h, Turno 24h,
+      Descanso, Vacaciones, Incapacidad, Ausencia) conservan comportamiento
+      idéntico tras la migración (todas las banderas en `true` por defecto).
 
 ## Verification checklist
-- [manual-required] Crear turnos para 3+ empleados en un mes, confirmar coloreado correcto de domingos y festivos
-      (incluye un festivo trasladado por Ley Emiliani) sin tocar el pie de página del PDF.
-- [manual-required] Copiar una semana y copiar el mes completo a mes siguiente; confirmar que no se generan
-      duplicados ni traslapes (un solo turno por día por construcción de `monthly_shift_entries`).
-- [manual-required] Guardar una plantilla y aplicarla a un mes distinto; confirmar que respeta los días de semana.
-- [manual-required] Registrar una novedad (ej. incapacidad) desde `Payroll.tsx` usando un tipo de
-      `payroll_event_types`; confirmar que sigue apareciendo con badge de estado y aprobación.
-- [manual-required] Editar `wage_rate_parameters` para el año en curso (ej. subir `hora_extra_diurna`) y confirmar
-      que la liquidación de ese mes usa el valor de esa vigencia, no uno anterior.
-- [manual-required] Liquidar un mes con turnos + un festivo + una incapacidad aprobada; abrir el detalle de un
-      empleado y confirmar que el desglose día a día coincide con horas/():% mostrados.
-- [manual-required] Volver a liquidar el mismo mes (reliquidar) y confirmar que no duplica líneas (upsert
-      idempotente sobre `payroll_runs`/`payroll_run_lines`).
-- [manual-required] Descargar desprendible PDF y resumen de nómina; confirmar encabezado/pie de página de la
-      empresa correctos.
-- [manual-required] Confirmar que Plan de trabajo y Asignaciones siguen funcionando sin cambios de comportamiento.
-- [manual-required] Revisar `pnpm lint` y build sin errores tras todos los cambios.
+- [ ] Crear un tipo de turno nuevo con "Aplica recargo dominical/festivo"
+      desmarcado; asignarlo a un empleado en un domingo; confirmar en la
+      vista previa de Turnos y en la Liquidación que esas horas se pagan
+      como ordinarias/nocturnas sin el recargo del 75%, con el mismo valor
+      en ambas pantallas.
+    - [ ] Repetir con "Aplica recargo nocturno" desmarcado en un turno
+      nocturno: confirmar que las horas nocturnas se pagan a la tarifa
+      base sin el 35%.
+    - [ ] Repetir con "Aplica recargo de horas extra" desmarcado en un
+      turno de 12h: confirmar que las horas que exceden la jornada máxima
+      diaria se pagan a tarifa base (ordinaria) en vez de extra.
+    - [ ] Confirmar que un turno normal (todas las banderas en `true`,
+      comportamiento por defecto) da el mismo resultado que antes de este
+      cambio, en un día festivo, un domingo y un día normal con horas
+      extra.
+    - [ ] Confirmar que un turno "Descanso" (no cuenta como tiempo
+      trabajado) sigue sin generar ningún valor, sin verse afectado por las
+      nuevas banderas.
+    - [ ] Liquidar un mes con turnos en domingo (sin festivo oficial) y
+      confirmar que ahora sí aplican el recargo dominical del 75% (antes no
+      lo aplicaba), verificando que coincide con lo que ya mostraba la
+      vista previa de Turnos.
+    - [ ] `pnpm lint` y build sin errores.
