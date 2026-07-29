@@ -91,6 +91,8 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const [serviceLines, setServiceLines] = useState<ServiceLine[]>([]);
   const [signDialogOpen, setSignDialogOpen] = useState(false);
   const [currentContract, setCurrentContract] = useState<ClientContract | null | undefined>(contract);
+  const [legalRepDepartmentName, setLegalRepDepartmentName] = useState("");
+  const [legalRepCityName, setLegalRepCityName] = useState("");
   const isEdit = !!contract;
 
   const costingMap = useMemo(
@@ -103,6 +105,27 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   useEffect(() => {
     setCurrentContract(contract);
   }, [contract]);
+
+  useEffect(() => {
+    setLegalRepDepartmentName("");
+    setLegalRepCityName("");
+    if (client?.legal_rep_department_id) {
+      supabase
+        .from("departments")
+        .select("name")
+        .eq("id", client.legal_rep_department_id)
+        .maybeSingle()
+        .then(({ data }) => setLegalRepDepartmentName(data?.name ?? ""));
+    }
+    if (client?.legal_rep_city_id) {
+      supabase
+        .from("cities")
+        .select("name")
+        .eq("id", client.legal_rep_city_id)
+        .maybeSingle()
+        .then(({ data }) => setLegalRepCityName(data?.name ?? ""));
+    }
+  }, [client?.legal_rep_department_id, client?.legal_rep_city_id]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -308,6 +331,8 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       "{{cliente_representante_legal}}": client?.legal_rep_name ?? "",
       "{{cliente_representante_legal_documento}}": client?.legal_rep_document_id ?? "",
       "{{cliente_representante_legal_telefono}}": client?.legal_rep_phone ?? "",
+      "{{cliente_representante_legal_departamento}}": legalRepDepartmentName,
+      "{{cliente_representante_legal_ciudad}}": legalRepCityName,
       "{{empresa_nombre}}": companyProfile?.legal_name ?? "",
       "{{empresa_nit}}": companyProfile?.nit ?? "",
       "{{empresa_direccion}}": companyProfile?.address ?? "",

@@ -58,6 +58,8 @@ const CLIENT_VARIABLES = [
   "{{cliente_representante_legal}}",
   "{{cliente_representante_legal_documento}}",
   "{{cliente_representante_legal_telefono}}",
+  "{{cliente_representante_legal_departamento}}",
+  "{{cliente_representante_legal_ciudad}}",
   "{{empresa_nombre}}",
   "{{empresa_nit}}",
   "{{empresa_direccion}}",
