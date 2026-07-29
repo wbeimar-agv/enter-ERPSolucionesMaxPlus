@@ -1,0 +1,5 @@
+-- Extiende la unidad de tarifas para permitir "minuto" (umbral de tolerancia
+-- de marcación de asistencia). Se aplica en su propia migración porque el
+-- nuevo valor enum no es utilizable dentro de la misma transacción que lo crea
+-- (mismo patrón que se usó para "hora").
+alter type public.wage_unit add value if not exists 'minuto';

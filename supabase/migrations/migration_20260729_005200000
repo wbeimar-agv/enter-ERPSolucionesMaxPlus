@@ -1,0 +1,39 @@
+-- ============================================================
+-- Módulo Marcaciones (Personal): puntos de marcación por sede/cliente.
+--  - attendance_checkpoints: un punto físico (sede/cliente) con un QR fijo
+--    (qr_token) que se imprime y pega en la entrada. El empleado escanea para
+--    identificar DÓNDE marca; cédula/nombre/cargo/cliente se resuelven
+--    automáticamente desde su sesión y sus asignaciones.
+-- El QR es fijo por sede (no codifica datos del empleado).
+-- ============================================================
+
+create table if not exists public.attendance_checkpoints (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  site_id uuid references public.client_sites(id) on delete set null,
+  name text not null,
+  qr_token uuid not null unique default gen_random_uuid(),
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+
+create trigger trg_set_company_id before insert or update on public.attendance_checkpoints
+  for each row execute function public.set_company_id();
+
+alter table public.attendance_checkpoints enable row level security;
+
+-- Todos los roles autenticados de la compañía pueden consultar los puntos
+-- (el empleado necesita resolver el qr_token al escanear).
+create policy "attendance_checkpoints_select_company" on public.attendance_checkpoints for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy "attendance_checkpoints_write_rrhh" on public.attendance_checkpoints for all
+  using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  )
+  with check (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'));
+
+create trigger trg_audit_log after insert or update or delete on public.attendance_checkpoints
+  for each row execute function public.log_audit_event();

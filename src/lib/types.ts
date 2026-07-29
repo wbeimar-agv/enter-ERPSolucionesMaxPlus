@@ -64,6 +64,9 @@ export type ShiftScheduleTemplate = Tables<"shift_schedule_templates">;
 export type ShiftScheduleTemplateEntry = Tables<"shift_schedule_template_entries">;
 export type MonthlyShiftSchedule = Tables<"monthly_shift_schedules">;
 export type MonthlyShiftEntry = Tables<"monthly_shift_entries">;
+export type AttendanceCheckpoint = Tables<"attendance_checkpoints">;
+export type AttendanceRecord = Tables<"attendance_records">;
+export type AttendanceRecordType = "ingreso" | "salida";
 export type PayrollRun = Tables<"payroll_runs">;
 export type PayrollRunLine = Tables<"payroll_run_lines">;
 
@@ -269,6 +272,8 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   client_contracts: { module: "Negocios", label: "Contratos de clientes" },
   client_loyalty_plans: { module: "Negocios", label: "Fidelización" },
   employees: { module: "Personal", label: "Empleados" },
+  attendance_checkpoints: { module: "Personal", label: "Puntos de marcación" },
+  attendance_records: { module: "Personal", label: "Marcaciones" },
   employee_contracts: { module: "Personal", label: "Contratos de empleados" },
   memos: { module: "Personal", label: "Memorandos" },
   memo_commitments: { module: "Personal", label: "Actas de compromiso" },
@@ -326,6 +331,7 @@ export const WAGE_UNIT_LABELS: Record<WageUnit, string> = {
   cop: "Pesos (COP)",
   percent: "Porcentaje (%)",
   hora: "Horas",
+  minuto: "Minutos",
 };
 
 export const DAYS_OF_WEEK = [
@@ -368,6 +374,13 @@ export const CAN_MANAGE_QUOTES: AppRole[] = ["admin", "director_operativo", "coo
 export const CAN_MANAGE_PERMISSION_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_ACTIVITIES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_WORK_PLANS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
+export const CAN_MANAGE_ATTENDANCE_CHECKPOINTS: AppRole[] = ["admin", "coordinador_rrhh"];
+export const CAN_VIEW_ATTENDANCE_REPORT: AppRole[] = [
+  "admin",
+  "director_operativo",
+  "coordinador_rrhh",
+  "supervisor",
+];
 export const CAN_CREATE_PERSONNEL_REQUESTS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_VALIDATE_PERSONNEL_REQUESTS_RRHH: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_APPROVE_PERSONNEL_REQUESTS: AppRole[] = ["admin"];

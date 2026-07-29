@@ -1,0 +1,13 @@
+-- Nuevo parámetro editable: minutos de tolerancia para la marcación de
+-- asistencia (módulo Marcaciones). Una vez vencida la hora de inicio del turno
+-- + este umbral, el empleado que aún no haya marcado ingreso se reporta como
+-- alerta de ausencia. Default 15 minutos, unidad "minuto".
+insert into public.wage_rate_parameters (company_id, code, name, value, unit, description, status, vigencia_year)
+select c.id, 'tolerancia_marcacion_minutos', 'Tolerancia de marcación (minutos)', 15, 'minuto',
+  'Minutos de tolerancia a partir de la hora de inicio del turno antes de generar una alerta de ausencia en el módulo Marcaciones.',
+  'activo', extract(year from now())::int
+from public.companies c
+where not exists (
+  select 1 from public.wage_rate_parameters w
+  where w.company_id = c.id and w.code = 'tolerancia_marcacion_minutos' and w.vigencia_year = extract(year from now())::int
+);

@@ -26,6 +26,7 @@ import {
   History,
   FileSignature,
   UserPlus,
+  ScanLine,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -157,6 +158,13 @@ const NAV_ENTRIES: NavEntry[] = [
         to: "/programacion",
         label: "Programación",
         icon: CalendarClock,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        to: "/marcaciones",
+        label: "Marcaciones",
+        icon: ScanLine,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
       },
       {

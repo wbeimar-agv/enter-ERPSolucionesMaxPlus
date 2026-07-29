@@ -168,7 +168,9 @@ export function WageRatePanel() {
           ? "percent"
           : rawUnit === "hora" || rawUnit === "horas"
             ? "hora"
-            : "cop";
+            : rawUnit === "minuto" || rawUnit === "minutos"
+              ? "minuto"
+              : "cop";
       const { error } = await supabase.from("wage_rate_parameters").insert({
         code: rowCode,
         name: rowName,
@@ -257,7 +259,9 @@ export function WageRatePanel() {
                     ? `$ ${rate.value.toLocaleString("es-CO")}`
                     : rate.unit === "hora"
                       ? `${rate.value} h`
-                      : `${rate.value}%`}
+                      : rate.unit === "minuto"
+                        ? `${rate.value} min`
+                        : `${rate.value}%`}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{WAGE_UNIT_LABELS[rate.unit]}</TableCell>
                 <TableCell>
@@ -334,6 +338,7 @@ export function WageRatePanel() {
                     <SelectItem value="cop">Pesos (COP)</SelectItem>
                     <SelectItem value="percent">Porcentaje (%)</SelectItem>
                     <SelectItem value="hora">Horas</SelectItem>
+                    <SelectItem value="minuto">Minutos</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

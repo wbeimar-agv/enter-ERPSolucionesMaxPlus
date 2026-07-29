@@ -140,48 +140,48 @@ Tipos: `AttendanceCheckpoint`, `AttendanceRecord`, `AttendanceRecordType`.
 (módulo "Personal").
 
 ## Implementation checklist
-- [ ] Migración: `wage_unit` agrega valor `minuto` (transacción separada).
-- [ ] Migración: seed `tolerancia_marcacion_minutos` (15, `minuto`) por
+- [passed] Migración: `wage_unit` agrega valor `minuto` (transacción separada).
+- [passed] Migración: seed `tolerancia_marcacion_minutos` (15, `minuto`) por
       empresa/vigencia en `wage_rate_parameters`.
-- [ ] Migración: `attendance_checkpoints` (tabla + RLS + auditoría).
-- [ ] Migración: `attendance_records` (tabla + RLS con validación de
+- [passed] Migración: `attendance_checkpoints` (tabla + RLS + auditoría).
+- [passed] Migración: `attendance_records` (tabla + RLS con validación de
       asignación activa en el insert + auditoría).
-- [ ] Dependencia `jsqr` agregada.
-- [ ] `src/components/shared/qr-scan-button.tsx`: escaneo continuo vía
+- [passed] Dependencia `jsqr` agregada.
+- [passed] `src/components/shared/qr-scan-button.tsx`: escaneo continuo vía
       getUserMedia + jsQR, manejo de permisos/errores igual que
       `camera-capture-button.tsx`.
-- [ ] `attendance-checkpoint-form-dialog.tsx` + descarga de QR imprimible.
-- [ ] `src/pages/Attendance.tsx`: pestaña "Escanear" con lógica
+- [passed] `attendance-checkpoint-form-dialog.tsx` + descarga de QR imprimible.
+- [passed] `src/pages/Attendance.tsx`: pestaña "Escanear" con lógica
       ingreso/salida automática y manejo de error de RLS.
-- [ ] Pestaña "Mis marcaciones" (todos los roles).
-- [ ] Pestaña "Reporte": matriz Marcado/Programado/Diferencia con
+- [passed] Pestaña "Mis marcaciones" (todos los roles).
+- [passed] Pestaña "Reporte": matriz Marcado/Programado/Diferencia con
       emparejamiento cronológico ingreso→salida (soporta turnos nocturnos
       que cruzan medianoche).
-- [ ] Pestaña "Alertas": empleados sin ingreso tras el umbral de tolerancia.
-- [ ] Pestaña "Puntos de marcación" (CRUD + QR) restringida por rol.
-- [ ] `generateAttendanceReportPdf`, `generateAttendanceAlertsPdf`,
+- [passed] Pestaña "Alertas": empleados sin ingreso tras el umbral de tolerancia.
+- [passed] Pestaña "Puntos de marcación" (CRUD + QR) restringida por rol.
+- [passed] `generateAttendanceReportPdf`, `generateAttendanceAlertsPdf`,
       `generateCheckpointQrPdf` en `pdf.ts`.
-- [ ] Exportación Excel de reporte y alertas (por empleado, por cliente,
+- [passed] Exportación Excel de reporte y alertas (por empleado, por cliente,
       todos) usando `exportToExcel`.
-- [ ] Nav: "Marcaciones" en grupo Personal + ruta `/marcaciones`.
-- [ ] `CAN_MANAGE_ATTENDANCE_CHECKPOINTS`, `CAN_VIEW_ATTENDANCE_REPORT`,
+- [passed] Nav: "Marcaciones" en grupo Personal + ruta `/marcaciones`.
+- [passed] `CAN_MANAGE_ATTENDANCE_CHECKPOINTS`, `CAN_VIEW_ATTENDANCE_REPORT`,
       tipos y `AUDIT_TABLE_LABELS` en `src/lib/types.ts`.
 
 ## Verification checklist
-- [ ] Crear un punto de marcación para un cliente y descargar su QR en PDF.
-- [ ] Con un empleado que SÍ tiene asignación activa con ese cliente: escanear
+- [manual-required] Crear un punto de marcación para un cliente y descargar su QR en PDF.
+- [manual-required] Con un empleado que SÍ tiene asignación activa con ese cliente: escanear
       el QR marca "ingreso"; escanear de nuevo el mismo día marca "salida".
-- [ ] Con un empleado SIN asignación activa con ese cliente: el escaneo se
+- [manual-required] Con un empleado SIN asignación activa con ese cliente: el escaneo se
       rechaza con mensaje claro (verifica la política RLS, no solo el
       cliente).
-- [ ] Turno nocturno que cruza medianoche: la sesión ingreso(día D, 22:00) →
+- [manual-required] Turno nocturno que cruza medianoche: la sesión ingreso(día D, 22:00) →
       salida(día D+1, 06:00) se contabiliza como 8h en el día D, no se pierde
       ni se duplica.
-- [ ] Reporte del mes muestra correctamente Marcado/Programado/Diferencia
+- [manual-required] Reporte del mes muestra correctamente Marcado/Programado/Diferencia
       por empleado y el total mensual, filtrable por cliente y por empleado.
-- [ ] Exportar el reporte a Excel y PDF en los 3 alcances (empleado, cliente,
+- [manual-required] Exportar el reporte a Excel y PDF en los 3 alcances (empleado, cliente,
       todos).
-- [ ] Alertas del día muestra solo empleados con turno vencido + tolerancia
+- [manual-required] Alertas del día muestra solo empleados con turno vencido + tolerancia
       sin marcar ingreso, y desaparecen de la lista al marcar.
-- [ ] Exportar alertas a Excel y PDF.
-- [ ] `pnpm lint` y build sin errores.
+- [manual-required] Exportar alertas a Excel y PDF.
+- [manual-required] `pnpm lint` y build sin errores.

@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import QRCode from "qrcode";
 import {
   DAYS_OF_WEEK,
   MEMO_STATUS_LABELS,
@@ -2571,7 +2572,267 @@ export async function generateAllPayslipsPdf(input: AllPayslipsPdfInput) {
     const y = addHeader(doc, "Desprendible de pago", emp.full_name, colors, company, logo);
     drawPayslip(doc, y + 2, colors, emp, line, year, month, wageParams);
   });
-  addFooter(doc, company);
+    addFooter(doc, company);
   saveDoc(doc, `desprendibles-${year}-${String(month).padStart(2, "0")}.pdf`);
 }
+
+// ============================================================
+// Módulo Marcaciones (control de asistencia con QR)
+// ============================================================
+
+interface AttendanceReportPdfInput {
+  employees: { id: string; full_name: string; document_id?: string | null }[];
+  worked: Record<string, Record<string, number>>; // empId -> dayIso -> hours
+  scheduled: Record<string, Record<string, number>>; // empId -> dayIso -> hours
+  year: number;
+  month: number;
+  company?: CompanyProfile | null;
+  holidayDates: string[];
+  employeeClientNames?: Record<string, string>;
+  scopeLabel?: string; // "Cliente: X" | "Empleado: Y" | vacío = todos
+}
+
+function fmtHours(n: number): string {
+  if (!n) return "";
+  return String(Math.round(n * 100) / 100);
+}
+
+/** Rejilla mensual landscape: por empleado, filas Marcado / Programado / Diferencia. */
+export async function generateAttendanceReportPdf(input: AttendanceReportPdfInput) {
+  const { employees, worked, scheduled, year, month, company, holidayDates, employeeClientNames, scopeLabel } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF({ orientation: "landscape" });
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  const subtitle = scopeLabel ? `${monthLabel} · ${scopeLabel}` : monthLabel;
+  let y = addHeader(doc, "Reporte de marcaciones", subtitle, colors, company, logo);
+
+  const holidaySet = new Set(holidayDates);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const head = ["Empleado", "Cliente", "Concepto", ...Array.from({ length: daysInMonth }, (_, i) => String(i + 1)), "Total mes"];
+
+  const body: string[][] = [];
+  const diffFills: (RGB | null)[][] = [];
+  for (const emp of employees) {
+    const wRow = worked[emp.id] ?? {};
+    const sRow = scheduled[emp.id] ?? {};
+    let totalW = 0;
+    let totalS = 0;
+    const workedCells: string[] = [];
+    const schedCells: string[] = [];
+    const diffCells: string[] = [];
+    const fillsA: (RGB | null)[] = [colors.soft, colors.soft, colors.soft];
+    const fillsB: (RGB | null)[] = [null, null, null];
+    const fillsC: (RGB | null)[] = [null, null, null];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dayIso = isoOf(year, month, d);
+      const w = wRow[dayIso] ?? 0;
+      const s = sRow[dayIso] ?? 0;
+      const diff = Math.round((w - s) * 100) / 100;
+      totalW += w;
+      totalS += s;
+      workedCells.push(fmtHours(w));
+      schedCells.push(fmtHours(s));
+      diffCells.push(diff === 0 ? "" : fmtHours(diff));
+      const isSun = new Date(dayIso + "T00:00:00").getDay() === 0;
+      if (holidaySet.has(dayIso)) {
+        fillsA.push([253, 233, 180]);
+        fillsB.push([253, 233, 180]);
+        fillsC.push([253, 233, 180]);
+      } else if (isSun) {
+        fillsA.push([254, 226, 226]);
+        fillsB.push([254, 226, 226]);
+        fillsC.push([254, 226, 226]);
+      } else {
+        fillsA.push(null);
+        fillsB.push(null);
+        fillsC.push(null);
+      }
+      // Diferencia: rojo claro si negativo, verde claro si positivo.
+      if (diff < 0) fillsC[fillsC.length - 1] = [254, 226, 226];
+      else if (diff > 0) fillsC[fillsC.length - 1] = [226, 246, 226];
+    }
+    const clientName = employeeClientNames?.[emp.id] ?? "—";
+    // Marcado
+    body.push([emp.full_name, clientName, "Marcado", ...workedCells, fmtHours(totalW)]);
+    diffFills.push(fillsA.concat([null]));
+    // Programado
+    body.push(["", "", "Programado", ...schedCells, fmtHours(totalS)]);
+    diffFills.push(fillsB.concat([null]));
+    // Diferencia
+    body.push(["", "", "Diferencia", ...diffCells, fmtHours(Math.round((totalW - totalS) * 100) / 100)]);
+    diffFills.push(fillsC.concat([null]));
+  }
+
+  y += 4;
+  autoTable(doc, {
+    startY: y,
+    head: [head],
+    body,
+    theme: "grid",
+    styles: { fontSize: 6, cellPadding: 1, halign: "center", lineColor: [220, 220, 220], lineWidth: 0.1 },
+    headStyles: { fillColor: colors.brand, textColor: [255, 255, 255], fontSize: 6, halign: "center" },
+    columnStyles: {
+      0: { halign: "left", cellWidth: 40, fontStyle: "bold" },
+      1: { halign: "left", cellWidth: 28 },
+      2: { halign: "left", cellWidth: 22, fontStyle: "bold" },
+    },
+    didParseCell: (data) => {
+      if (data.section === "body") {
+        const fills = diffFills[data.row.index];
+        const fill = fills?.[data.column.index];
+        if (fill) data.cell.styles.fillColor = fill;
+      }
+    },
+  });
+
+  let finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  finalY = ensureSpace(doc, finalY, 16);
+  finalY += 6;
+  doc.setFontSize(8);
+  doc.setTextColor(...colors.brand);
+  doc.setFont("helvetica", "bold");
+  doc.text("Leyenda:", 14, finalY);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(60, 60, 60);
+  doc.text(
+    "Marcado = horas trabajadas (pares ingreso→salida asignadas al día del ingreso).  Programado = horas del turno.  Diferencia = Marcado − Programado.",
+    14,
+    finalY + 5
+  );
+  doc.setTextColor(20, 20, 20);
+
+  addFooter(doc, company);
+  saveDoc(doc, `reporte-marcaciones-${year}-${String(month).padStart(2, "0")}.pdf`);
+}
+
+interface AttendanceAlertsPdfInput {
+  alerts: {
+    employeeName: string;
+    documentId?: string | null;
+    jobPositionName?: string | null;
+    clientSite: string;
+    scheduledStart: string;
+    delayMinutes: number;
+  }[];
+  dateLabel: string;
+  company?: CompanyProfile | null;
+}
+
+/** Tabla simple de alertas de "no marcó ingreso" para un día. */
+export async function generateAttendanceAlertsPdf(input: AttendanceAlertsPdfInput) {
+  const { alerts, dateLabel, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Alertas de marcación", dateLabel, colors, company, logo);
+
+  if (alerts.length === 0) {
+    y += 6;
+    doc.setFontSize(11);
+    doc.setTextColor(60, 60, 60);
+    doc.text("Sin alertas: todos los empleados con turno programado marcaron su ingreso.", 14, y);
+    addFooter(doc, company);
+    saveDoc(doc, `alertas-marcacion-${dateLabel}.pdf`);
+    return;
+  }
+
+  const head = ["Empleado", "Documento", "Cargo", "Cliente / Sede esperado", "Ingreso prog.", "Retraso (min)"];
+  const body = alerts.map((a) => [
+    a.employeeName,
+    a.documentId ?? "—",
+    a.jobPositionName ?? "—",
+    a.clientSite,
+    a.scheduledStart,
+    String(a.delayMinutes),
+  ]);
+
+  y += 4;
+  autoTable(doc, {
+    startY: y,
+    head: [head],
+    body,
+    theme: "grid",
+    styles: { fontSize: 9, cellPadding: 2, halign: "left", lineColor: [220, 220, 220], lineWidth: 0.1 },
+    headStyles: { fillColor: colors.brand, textColor: [255, 255, 255], fontSize: 9, halign: "left" },
+    columnStyles: { 0: { fontStyle: "bold" } },
+  });
+
+  addFooter(doc, company);
+  saveDoc(doc, `alertas-marcacion-${dateLabel}.pdf`);
+}
+
+interface CheckpointQrPdfInput {
+  name: string;
+  qrToken: string;
+  clientName: string;
+  siteName?: string | null;
+  siteAddress?: string | null;
+  company?: CompanyProfile | null;
+}
+
+/** PDF imprimible con el QR del punto de marcación y sus datos, listo para pegar en el sitio. */
+export async function generateCheckpointQrPdf(input: CheckpointQrPdfInput) {
+  const { name, qrToken, clientName, siteName, siteAddress, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Punto de marcación", name, colors, company, logo);
+
+  // QR embebido (data URL PNG).
+  let qrDataUrl: string | null = null;
+  try {
+    qrDataUrl = await QRCode.toDataURL(qrToken, { width: 600, margin: 1 });
+  } catch {
+    qrDataUrl = null;
+  }
+
+  y += 10;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  if (qrDataUrl) {
+    const size = 110;
+    const x = (pageWidth - size) / 2;
+    doc.setFillColor(...colors.soft);
+    doc.roundedRect(x - 6, y - 6, size + 12, size + 12, 3, 3, "F");
+    try {
+      doc.addImage(qrDataUrl, imageFormatFromDataUrl(qrDataUrl), x, y, size, size);
+    } catch {
+      // ignore
+    }
+    y += size + 14;
+  }
+
+  doc.setTextColor(...colors.brand);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  doc.text(name, pageWidth / 2, y, { align: "center" });
+  y += 8;
+  doc.setFontSize(11);
+  doc.setTextColor(50, 50, 50);
+  doc.text(`Cliente: ${clientName}`, pageWidth / 2, y, { align: "center" });
+  if (siteName) {
+    y += 6;
+    doc.text(`Sede: ${siteName}`, pageWidth / 2, y, { align: "center" });
+  }
+  if (siteAddress) {
+    y += 6;
+    doc.setFontSize(9);
+    doc.setTextColor(110, 110, 110);
+    const lines = doc.splitTextToSize(siteAddress, pageWidth - 60);
+    doc.text(lines, pageWidth / 2, y, { align: "center" });
+    y += lines.length * 5;
+  }
+
+  y = Math.max(y, 240);
+  doc.setFontSize(9);
+  doc.setTextColor(90, 90, 90);
+  doc.setFont("helvetica", "italic");
+  const note = "Pega este código en la entrada del sitio. El empleado lo escanea desde el módulo Marcaciones para registrar su ingreso/salida.";
+  const noteLines = doc.splitTextToSize(note, pageWidth - 50);
+  doc.text(noteLines, pageWidth / 2, y, { align: "center" });
+
+  addFooter(doc, company);
+  saveDoc(doc, `qr-punto-${name.replace(/\s+/g, "-").toLowerCase()}.pdf`);
+}
+
 

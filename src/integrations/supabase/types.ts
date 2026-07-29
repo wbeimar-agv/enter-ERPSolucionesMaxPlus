@@ -3660,6 +3660,128 @@ export type Database = {
           },
         ]
       }
+      attendance_checkpoints: {
+        Row: {
+          client_id: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          qr_token: string
+          site_id: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          client_id: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          qr_token?: string
+          site_id?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          qr_token?: string
+          site_id?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_checkpoints_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_checkpoints_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_checkpoints_site_id_fkey"
+            columns: ["site_id"]
+            referencedRelation: "client_sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attendance_records: {
+        Row: {
+          checkpoint_id: string
+          client_id: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          employee_id: string
+          id: string
+          marked_at: string
+          marked_date: string
+          type: string
+        }
+        Insert: {
+          checkpoint_id: string
+          client_id: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id: string
+          id?: string
+          marked_at?: string
+          marked_date: string
+          type: string
+        }
+        Update: {
+          checkpoint_id?: string
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id?: string
+          id?: string
+          marked_at?: string
+          marked_date?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_records_checkpoint_id_fkey"
+            columns: ["checkpoint_id"]
+            referencedRelation: "attendance_checkpoints"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -7637,7 +7759,7 @@ export type Database = {
         | "vacaciones"
         | "tardanza"
         | "horas_extra"
-      wage_unit: "cop" | "percent" | "hora"
+      wage_unit: "cop" | "percent" | "hora" | "minuto"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -8979,7 +9101,7 @@ export const Constants = {
         "tardanza",
         "horas_extra",
       ],
-      wage_unit: ["cop", "percent", "hora"],
+      wage_unit: ["cop", "percent", "hora", "minuto"],
     },
   },
   realtime: {

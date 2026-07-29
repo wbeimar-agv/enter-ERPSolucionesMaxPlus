@@ -16,6 +16,7 @@ import PublicSurveyAnswer from "./pages/PublicSurveyAnswer";
 import Assignments from "./pages/Assignments";
 import Payroll from "./pages/Payroll";
 import ShiftSchedule from "./pages/ShiftSchedule";
+import Attendance from "./pages/Attendance";
 import PayrollRuns from "./pages/PayrollRuns";
 import UniformDeliveries from "./pages/UniformDeliveries";
 import Memos from "./pages/Memos";
@@ -225,6 +226,18 @@ export const routers = [
             moduleKey="personal"
           >
             <UniformDeliveries />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "marcaciones",
+        name: "attendance",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
+            moduleKey="personal"
+          >
+            <Attendance />
           </RoleGuard>
         ),
       },
