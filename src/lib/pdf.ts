@@ -2397,29 +2397,49 @@ function drawPayslip(
 
   y += 6;
   y = addSectionTitle(doc, "Devengados", y, colors);
+  const devengadosBody: string[][] = [
+    ["Ordinarias", String(line.ordinary_hours), moneyPdf(line.ordinary_pay)],
+    [conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), moneyPdf(line.extra_diurna_pay)],
+    [conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), moneyPdf(line.extra_nocturna_pay)],
+    [conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), moneyPdf(line.recargo_nocturno_pay)],
+    [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), moneyPdf(line.dominical_festivo_pay)],
+    [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), moneyPdf(line.extra_dominical_diurna_pay)],
+    [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), moneyPdf(line.extra_dominical_nocturna_pay)],
+    ["Novedades (bonos)", "", moneyPdf(line.novedades_bonuses)],
+    ["Auxilio de transporte", "", moneyPdf(line.transport_allowance)],
+  ];
+  // Sub-bloque "Bonos y auxilios no salariales": no llevan horas/recargo
+  // asociado y no afectan seguridad social ni prestaciones. Se muestra solo
+  // cuando el empleado tiene al menos un bono configurado, antes del total.
+  let subHeaderIdx = -1;
+  if ((line.non_salary_bonuses_total ?? 0) > 0) {
+    subHeaderIdx = devengadosBody.length;
+    devengadosBody.push(["Bonos y auxilios no salariales", "", ""]);
+    devengadosBody.push(
+      ["Bono de alimentación", "", moneyPdf(line.food_allowance ?? 0)],
+      ["Bono de cumplimiento de metas", "", moneyPdf(line.performance_bonus ?? 0)],
+      ["Bono de fechas especiales", "", moneyPdf(line.special_dates_bonus ?? 0)],
+      ["Auxilios/subsidio extralegal", "", moneyPdf(line.extralegal_allowance ?? 0)],
+    );
+  }
+  devengadosBody.push(["Total devengado", "", moneyPdf(line.gross_total)]);
+  const totalDevengadoIdx = devengadosBody.length - 1;
   autoTable(doc, {
     startY: y,
     head: [["Concepto", "Horas", "Valor"]],
-    body: [
-      ["Ordinarias", String(line.ordinary_hours), moneyPdf(line.ordinary_pay)],
-      [conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), moneyPdf(line.extra_diurna_pay)],
-      [conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), moneyPdf(line.extra_nocturna_pay)],
-      [conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), moneyPdf(line.recargo_nocturno_pay)],
-      [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), moneyPdf(line.dominical_festivo_pay)],
-      [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), moneyPdf(line.extra_dominical_diurna_pay)],
-      [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), moneyPdf(line.extra_dominical_nocturna_pay)],
-      ["Novedades (bonos)", "", moneyPdf(line.novedades_bonuses)],
-      ["Auxilio de transporte", "", moneyPdf(line.transport_allowance)],
-      ["Total devengado", "", moneyPdf(line.gross_total)],
-    ],
+    body: devengadosBody,
     theme: "grid",
     styles: { fontSize: 9, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
     headStyles: { fillColor: colors.brand, textColor: [255, 255, 255] },
     columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
     didParseCell: (data) => {
-      if (data.section === "body" && data.row.index === 9) {
+      if (data.section !== "body") return;
+      if (data.row.index === totalDevengadoIdx) {
         data.cell.styles.fontStyle = "bold";
         data.cell.styles.fillColor = colors.soft;
+      } else if (data.row.index === subHeaderIdx) {
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = colors.zebra;
       }
     },
   });

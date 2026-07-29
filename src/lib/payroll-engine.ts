@@ -81,10 +81,29 @@ export interface DayDetail {
   note: string;
 }
 
+export interface NonSalaryBonuses {
+  food_allowance: number;
+  performance_bonus: number;
+  special_dates_bonus: number;
+  extralegal_allowance: number;
+}
+
 export interface PayrollRunLineResult {
   employee_id: string;
   base_salary: number;
   transport_allowance: number;
+  /**
+   * Bonos y auxilios extralegales no constitutivos de salario: se suman al
+   * total devengado y al neto a pagar, pero NO a la base de seguridad social
+   * (salud/pensión) ni de cesantías/prima/vacaciones. Se agregan a gross_total
+   * y net_total después de calcular salariedGross, igual que el auxilio de
+   * transporte. No deben incluirse en una futura liquidación final de contrato.
+   */
+  food_allowance: number;
+  performance_bonus: number;
+  special_dates_bonus: number;
+  extralegal_allowance: number;
+  non_salary_bonuses_total: number;
   ordinary_hours: number;
   ordinary_pay: number;
   extra_diurna_hours: number;
@@ -383,8 +402,25 @@ export function buildPayrollRunLine(input: {
   period: EnginePeriodSettings;
   params: WageParams;
   specialDates: Set<string>;
+  /**
+   * Bonos y auxilios extralegales no constitutivos de salario leídos de la
+   * ficha del empleado en el momento de liquidar (valores mensuales fijos).
+   * Opcional: si no se pasa, todos se tratan como 0.
+   */
+  nonSalaryBonuses?: Partial<NonSalaryBonuses>;
 }): PayrollRunLineResult {
   const { employee_id, base_salary, year, month, shifts, events, period, params, specialDates } = input;
+
+  const nsb = input.nonSalaryBonuses;
+  const food_allowance = nsb?.food_allowance ?? 0;
+  const performance_bonus = nsb?.performance_bonus ?? 0;
+  const special_dates_bonus = nsb?.special_dates_bonus ?? 0;
+  const extralegal_allowance = nsb?.extralegal_allowance ?? 0;
+  // Suma de los 4 bonos no salariales; se agrega a gross_total/net_total
+  // después de los cálculos legales, sin tocar salariedGross.
+  const non_salary_bonuses_total = round2(
+    food_allowance + performance_bonus + special_dates_bonus + extralegal_allowance
+  );
 
   const hourly = base_salary / param(params, "jornada_maxima_mensual", MONTHLY_HOURS);
   const dailySalary = base_salary / DAYS_PER_MONTH;
@@ -403,6 +439,11 @@ export function buildPayrollRunLine(input: {
     employee_id,
     base_salary,
     transport_allowance,
+    food_allowance,
+    performance_bonus,
+    special_dates_bonus,
+    extralegal_allowance,
+    non_salary_bonuses_total,
     ordinary_hours: 0,
     ordinary_pay: 0,
     extra_diurna_hours: 0,
@@ -588,7 +629,9 @@ export function buildPayrollRunLine(input: {
     line.extra_dominical_nocturna_pay +
     line.novedades_bonuses;
 
-  line.gross_total = round2(salariedGross + line.transport_allowance);
+  line.gross_total = round2(
+    salariedGross + line.transport_allowance + line.non_salary_bonuses_total
+  );
 
   // Seguridad social a cargo del empleado.
   line.health_deduction = round2(salariedGross * (param(params, "salud_empleado", 4) / 100));

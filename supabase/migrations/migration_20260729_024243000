@@ -1,0 +1,36 @@
+-- ============================================================
+-- Bonos y auxilios extralegales NO constitutivos de salario
+-- ============================================================
+-- Estos bonos se suman al total devengado y al neto a pagar de la
+-- liquidación de nómina, pero NO son factor de salario: no generan
+-- descuento de seguridad social (salud/pensión) ni base de cesantías,
+-- prima o provisión de vacaciones. Se manejan igual que el auxilio de
+-- transporte (también no salarial): se agregan a gross_total/net_total
+-- DESPUÉS de calcular salariedGross, sin tocar la base legal.
+-- No deben incluirse en una futura liquidación final de contrato
+-- (módulo que hoy no existe en el proyecto).
+
+-- ------------------------------------------------------------
+-- 1. Empleados: 4 columnas (valores mensuales fijos que se repiten
+--    cada mes mientras no se editen). Mismo patrón de migración que
+--    los datos de pago (bank_account_number): add column if not
+--    exists, sin RLS nueva (employees ya tiene RLS).
+-- ------------------------------------------------------------
+alter table public.employees
+  add column if not exists food_allowance numeric default 0,
+  add column if not exists performance_bonus numeric default 0,
+  add column if not exists special_dates_bonus numeric default 0,
+  add column if not exists extralegal_allowance numeric default 0;
+
+-- ------------------------------------------------------------
+-- 2. Líneas de liquidación: espejo de los 4 bonos liquidados en el
+--    mes (trazabilidad) + total agregado para no recalcularlo en cada
+--    consumidor. Mismo patrón que novedades_bonuses (numeric not null
+--    default 0).
+-- ------------------------------------------------------------
+alter table public.payroll_run_lines
+  add column if not exists food_allowance numeric not null default 0,
+  add column if not exists performance_bonus numeric not null default 0,
+  add column if not exists special_dates_bonus numeric not null default 0,
+  add column if not exists extralegal_allowance numeric not null default 0,
+  add column if not exists non_salary_bonuses_total numeric not null default 0;

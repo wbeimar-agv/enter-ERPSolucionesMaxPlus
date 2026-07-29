@@ -3660,128 +3660,6 @@ export type Database = {
           },
         ]
       }
-      attendance_checkpoints: {
-        Row: {
-          client_id: string
-          company_id: string
-          created_at: string
-          id: string
-          name: string
-          qr_token: string
-          site_id: string | null
-          status: Database["public"]["Enums"]["employee_status"]
-        }
-        Insert: {
-          client_id: string
-          company_id?: string
-          created_at?: string
-          id?: string
-          name: string
-          qr_token?: string
-          site_id?: string | null
-          status?: Database["public"]["Enums"]["employee_status"]
-        }
-        Update: {
-          client_id?: string
-          company_id?: string
-          created_at?: string
-          id?: string
-          name?: string
-          qr_token?: string
-          site_id?: string | null
-          status?: Database["public"]["Enums"]["employee_status"]
-        }
-        Relationships: [
-          {
-            foreignKeyName: "attendance_checkpoints_client_id_fkey"
-            columns: ["client_id"]
-            referencedRelation: "clients"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_checkpoints_company_id_fkey"
-            columns: ["company_id"]
-            referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_checkpoints_site_id_fkey"
-            columns: ["site_id"]
-            referencedRelation: "client_sites"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      attendance_records: {
-        Row: {
-          checkpoint_id: string
-          client_id: string
-          company_id: string
-          created_at: string
-          created_by: string | null
-          employee_id: string
-          id: string
-          marked_at: string
-          marked_date: string
-          type: string
-        }
-        Insert: {
-          checkpoint_id: string
-          client_id: string
-          company_id?: string
-          created_at?: string
-          created_by?: string | null
-          employee_id: string
-          id?: string
-          marked_at?: string
-          marked_date: string
-          type: string
-        }
-        Update: {
-          checkpoint_id?: string
-          client_id?: string
-          company_id?: string
-          created_at?: string
-          created_by?: string | null
-          employee_id?: string
-          id?: string
-          marked_at?: string
-          marked_date?: string
-          type?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "attendance_records_checkpoint_id_fkey"
-            columns: ["checkpoint_id"]
-            referencedRelation: "attendance_checkpoints"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_records_client_id_fkey"
-            columns: ["client_id"]
-            referencedRelation: "clients"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_records_company_id_fkey"
-            columns: ["company_id"]
-            referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_records_created_by_fkey"
-            columns: ["created_by"]
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_records_employee_id_fkey"
-            columns: ["employee_id"]
-            referencedRelation: "employees"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       audit_logs: {
         Row: {
           action: string
@@ -4987,15 +4865,19 @@ export type Database = {
           document_id: string
           email: string | null
           eps_id: string | null
+          extralegal_allowance: number | null
+          food_allowance: number | null
           full_name: string
           hire_date: string | null
           id: string
           job_position_id: string | null
           notes: string | null
           pension_fund_id: string | null
+          performance_bonus: number | null
           phone: string | null
           photo_url: string | null
           severance_fund_id: string | null
+          special_dates_bonus: number | null
           status: Database["public"]["Enums"]["employee_status"]
           updated_at: string
           wellness_fund_id: string | null
@@ -5012,15 +4894,19 @@ export type Database = {
           document_id: string
           email?: string | null
           eps_id?: string | null
+          extralegal_allowance?: number | null
+          food_allowance?: number | null
           full_name: string
           hire_date?: string | null
           id?: string
           job_position_id?: string | null
           notes?: string | null
           pension_fund_id?: string | null
+          performance_bonus?: number | null
           phone?: string | null
           photo_url?: string | null
           severance_fund_id?: string | null
+          special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
           wellness_fund_id?: string | null
@@ -5037,15 +4923,19 @@ export type Database = {
           document_id?: string
           email?: string | null
           eps_id?: string | null
+          extralegal_allowance?: number | null
+          food_allowance?: number | null
           full_name?: string
           hire_date?: string | null
           id?: string
           job_position_id?: string | null
           notes?: string | null
           pension_fund_id?: string | null
+          performance_bonus?: number | null
           phone?: string | null
           photo_url?: string | null
           severance_fund_id?: string | null
+          special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
           wellness_fund_id?: string | null
@@ -6249,20 +6139,25 @@ export type Database = {
           extra_dominical_nocturna_pay: number
           extra_nocturna_hours: number
           extra_nocturna_pay: number
+          extralegal_allowance: number
+          food_allowance: number
           gross_total: number
           health_deduction: number
           id: string
           intereses_cesantias_prov: number
           net_total: number
+          non_salary_bonuses_total: number
           novedades_bonuses: number
           novedades_deductions: number
           ordinary_hours: number
           ordinary_pay: number
           pension_deduction: number
+          performance_bonus: number
           prima_prov: number
           recargo_nocturno_hours: number
           recargo_nocturno_pay: number
           run_id: string
+          special_dates_bonus: number
           transport_allowance: number
           vacaciones_prov: number
         }
@@ -6282,20 +6177,25 @@ export type Database = {
           extra_dominical_nocturna_pay?: number
           extra_nocturna_hours?: number
           extra_nocturna_pay?: number
+          extralegal_allowance?: number
+          food_allowance?: number
           gross_total?: number
           health_deduction?: number
           id?: string
           intereses_cesantias_prov?: number
           net_total?: number
+          non_salary_bonuses_total?: number
           novedades_bonuses?: number
           novedades_deductions?: number
           ordinary_hours?: number
           ordinary_pay?: number
           pension_deduction?: number
+          performance_bonus?: number
           prima_prov?: number
           recargo_nocturno_hours?: number
           recargo_nocturno_pay?: number
           run_id: string
+          special_dates_bonus?: number
           transport_allowance?: number
           vacaciones_prov?: number
         }
@@ -6315,20 +6215,25 @@ export type Database = {
           extra_dominical_nocturna_pay?: number
           extra_nocturna_hours?: number
           extra_nocturna_pay?: number
+          extralegal_allowance?: number
+          food_allowance?: number
           gross_total?: number
           health_deduction?: number
           id?: string
           intereses_cesantias_prov?: number
           net_total?: number
+          non_salary_bonuses_total?: number
           novedades_bonuses?: number
           novedades_deductions?: number
           ordinary_hours?: number
           ordinary_pay?: number
           pension_deduction?: number
+          performance_bonus?: number
           prima_prov?: number
           recargo_nocturno_hours?: number
           recargo_nocturno_pay?: number
           run_id?: string
+          special_dates_bonus?: number
           transport_allowance?: number
           vacaciones_prov?: number
         }
@@ -7759,7 +7664,7 @@ export type Database = {
         | "vacaciones"
         | "tardanza"
         | "horas_extra"
-      wage_unit: "cop" | "percent" | "hora" | "minuto"
+      wage_unit: "cop" | "percent" | "hora"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -9101,7 +9006,7 @@ export const Constants = {
         "tardanza",
         "horas_extra",
       ],
-      wage_unit: ["cop", "percent", "hora", "minuto"],
+      wage_unit: ["cop", "percent", "hora"],
     },
   },
   realtime: {

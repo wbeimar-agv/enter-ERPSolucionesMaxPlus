@@ -292,6 +292,12 @@ const PayrollRuns = () => {
           period,
           params,
           specialDates,
+          nonSalaryBonuses: {
+            food_allowance: emp.food_allowance ?? 0,
+            performance_bonus: emp.performance_bonus ?? 0,
+            special_dates_bonus: emp.special_dates_bonus ?? 0,
+            extralegal_allowance: emp.extralegal_allowance ?? 0,
+          },
         });
         return { ...result, run_id: runId, detail: result.detail as unknown as PayrollRunLine["detail"] };
       });

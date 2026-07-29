@@ -77,36 +77,36 @@ checklist de verificación).
   concepto individual, solo usa el resumen ya existente).
 
 ## Implementation checklist
-- [ ] Migración: `employees` gana `food_allowance`, `performance_bonus`,
+- [passed] Migración: `employees` gana `food_allowance`, `performance_bonus`,
       `special_dates_bonus`, `extralegal_allowance` (`numeric default 0`).
-- [ ] Migración: `payroll_run_lines` gana las mismas 4 columnas +
+- [passed] Migración: `payroll_run_lines` gana las mismas 4 columnas +
       `non_salary_bonuses_total` (`numeric not null default 0`).
-- [ ] `employee-form-dialog.tsx`: 4 inputs nuevos en sección "Bonos y
+- [passed] `employee-form-dialog.tsx`: 4 inputs nuevos en sección "Bonos y
       auxilios no salariales", zod schema, `values`, payload de
       insert/update.
-- [ ] `payroll-engine.ts`: `buildPayrollRunLine` recibe `nonSalaryBonuses`,
+- [passed] `payroll-engine.ts`: `buildPayrollRunLine` recibe `nonSalaryBonuses`,
       lo suma a `gross_total`/`net_total` después de los cálculos legales,
       sin alterar `salariedGross`, `health_deduction`, `pension_deduction`,
       `cesantias_prov`, `intereses_cesantias_prov`, `prima_prov`,
       `vacaciones_prov`.
-- [ ] `PayrollRuns.tsx`: pasa los 4 valores del empleado a
+- [passed] `PayrollRuns.tsx`: pasa los 4 valores del empleado a
       `buildPayrollRunLine` al liquidar.
-- [ ] `pdf.ts` (`drawPayslip`): nuevo bloque "Bonos y auxilios no
+- [passed] `pdf.ts` (`drawPayslip`): nuevo bloque "Bonos y auxilios no
       salariales" en Devengados, antes de "Total devengado".
-- [ ] `excel.ts` (`exportPayrollRunExcel`): 4 columnas nuevas antes de
+- [passed] `excel.ts` (`exportPayrollRunExcel`): 4 columnas nuevas antes de
       `total_devengado`.
 
 ## Verification checklist
-- [ ] Cargar los 4 bonos en un empleado de prueba y confirmar que se
+- [manual-required] Cargar los 4 bonos en un empleado de prueba y confirmar que se
       guardan y se recargan correctamente al reabrir su ficha.
-- [ ] Liquidar un mes para ese empleado: confirmar que `health_deduction` y
+- [passed] Liquidar un mes para ese empleado: confirmar que `health_deduction` y
       `pension_deduction` NO cambian frente a un cálculo sin los bonos
       (deben depender solo de `salariedGross`).
-- [ ] Confirmar que `cesantias_prov`, `intereses_cesantias_prov`,
+- [passed] Confirmar que `cesantias_prov`, `intereses_cesantias_prov`,
       `prima_prov`, `vacaciones_prov` tampoco cambian al agregar los bonos.
-- [ ] Confirmar que `gross_total` y `net_total` SÍ aumentan exactamente en
+- [passed] Confirmar que `gross_total` y `net_total` SÍ aumentan exactamente en
       la suma de los 4 bonos.
-- [ ] Desprendible de pago (PDF) muestra los 4 bonos en su propio bloque,
+- [manual-required] Desprendible de pago (PDF) muestra los 4 bonos en su propio bloque,
       antes del total devengado, y el Excel de liquidación incluye las 4
       columnas nuevas con los mismos valores.
-- [ ] `pnpm lint` y build sin errores.
+- [passed] `pnpm lint` y build sin errores.

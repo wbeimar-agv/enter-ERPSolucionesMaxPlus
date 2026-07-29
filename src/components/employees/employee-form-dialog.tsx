@@ -54,6 +54,10 @@ const schema = z.object({
   severance_fund_id: z.string().optional(),
   wellness_fund_id: z.string().optional(),
   base_salary: z.string().optional(),
+  food_allowance: z.string().optional(),
+  performance_bonus: z.string().optional(),
+  special_dates_bonus: z.string().optional(),
+  extralegal_allowance: z.string().optional(),
   bank_account_number: z.string().optional(),
   bank_account_type: z.enum(["ahorros", "corriente"]).optional().or(z.literal("")),
   bank_entity_id: z.string().optional(),
@@ -143,6 +147,10 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
           : prefillFromInterview?.salary_expectation != null
             ? String(prefillFromInterview.salary_expectation)
             : "",
+      food_allowance: employee?.food_allowance ? String(employee.food_allowance) : "",
+      performance_bonus: employee?.performance_bonus ? String(employee.performance_bonus) : "",
+      special_dates_bonus: employee?.special_dates_bonus ? String(employee.special_dates_bonus) : "",
+      extralegal_allowance: employee?.extralegal_allowance ? String(employee.extralegal_allowance) : "",
       bank_account_number: employee?.bank_account_number ?? "",
       bank_account_type: (employee?.bank_account_type ?? "") as "ahorros" | "corriente" | "",
       bank_entity_id: employee?.bank_entity_id ?? "",
@@ -208,6 +216,10 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       severance_fund_id: values.severance_fund_id || null,
       wellness_fund_id: values.wellness_fund_id || null,
       base_salary: values.base_salary ? Number(values.base_salary) : null,
+      food_allowance: values.food_allowance ? Number(values.food_allowance) : 0,
+      performance_bonus: values.performance_bonus ? Number(values.performance_bonus) : 0,
+      special_dates_bonus: values.special_dates_bonus ? Number(values.special_dates_bonus) : 0,
+      extralegal_allowance: values.extralegal_allowance ? Number(values.extralegal_allowance) : 0,
       bank_account_number: values.bank_account_number || null,
       bank_account_type: values.bank_account_type || null,
       bank_entity_id: values.bank_entity_id || null,
@@ -485,6 +497,34 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 rounded-lg border border-border p-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Bonos y auxilios no salariales</p>
+              <p className="text-xs text-muted-foreground">
+                Valores mensuales fijos que se suman al total devengado y al neto a pagar, pero no
+                generan descuento de seguridad social ni base de cesantías, prima o vacaciones.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="food_allowance">Bono de alimentación (COP)</Label>
+                <Input id="food_allowance" type="number" step="1000" {...form.register("food_allowance")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="performance_bonus">Bono de cumplimiento de metas (COP)</Label>
+                <Input id="performance_bonus" type="number" step="1000" {...form.register("performance_bonus")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="special_dates_bonus">Bono de fechas especiales (COP)</Label>
+                <Input id="special_dates_bonus" type="number" step="1000" {...form.register("special_dates_bonus")} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="extralegal_allowance">Auxilios/subsidio extralegal (COP)</Label>
+                <Input id="extralegal_allowance" type="number" step="1000" {...form.register("extralegal_allowance")} />
               </div>
             </div>
           </div>
