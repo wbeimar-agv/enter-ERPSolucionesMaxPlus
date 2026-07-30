@@ -84,46 +84,23 @@ de lógica).
 insertado en la rejilla de "Otros recordatorios" junto a los demás.
 
 ## Implementation checklist
-- [ ] Migración: `logbook_entries` gana `validation_evidence_url` +
-      `validation_evidence_type`; `logbook_types` gana
-      `registrant_job_position_id` (nullable).
-- [ ] RLS: `logbook_entries_insert` permite también al cargo
-      `registrant_job_position_id` del tipo, además de
-      `CAN_MANAGE_CLIENTS`.
-- [ ] `guard_logbook_validation()` protege también los 2 campos nuevos de
-      evidencia de validación (solo cargo supervisor o staff).
-- [ ] `validate-logbook-dialog.tsx`: captura y sube evidencia de validación
-      junto con el comentario.
-- [ ] `logbook-types-panel.tsx`: selector "Cargo que puede registrar"
-      (opcional).
-- [ ] `logbook-entry-form-dialog.tsx`: deshabilita en el selector los tipos
-      cuyo cargo registrante no coincide con el del usuario (no-staff).
-- [ ] `Logbook.tsx` (diálogo "Ver detalle"): rejilla de 3 columnas
-      Novedad/Solución/Validación, incluye evidencia de validación.
-- [ ] `pdf.ts` (`drawLogbookEntryBlock` y afines): rediseño a 3 columnas
-      horizontales con evidencias por columna, sin romper el resumen por
-      cliente (múltiples entradas apiladas en filas, cada una con sus 3
-      columnas).
-- [ ] Botón "Resumen PDF" en `Logbook.tsx` cambia a "Informe general del
-      cliente" cuando hay un cliente filtrado.
-- [ ] `Dashboard.tsx`: nueva consulta + `ReminderCard` "Bitácora de
-      clientes" con pendientes/resueltas sin validar/total, enlazando a
-      `/bitacora`.
+- [passed] Migración: `logbook_entries` gana `validation_evidence_url` + `validation_evidence_type`; `logbook_types` gana `registrant_job_position_id` (nullable).
+- [passed] RLS: `logbook_entries_insert` permite también al cargo `registrant_job_position_id` del tipo, además de `CAN_MANAGE_CLIENTS`.
+- [passed] `guard_logbook_validation()` protege también los 2 campos nuevos de evidencia de validación (solo cargo supervisor o staff).
+- [passed] `validate-logbook-dialog.tsx`: captura y sube evidencia de validación junto con el comentario.
+- [passed] `logbook-types-panel.tsx`: selector "Cargo que puede registrar" (opcional).
+- [passed] `logbook-entry-form-dialog.tsx`: deshabilita en el selector los tipos cuyo cargo registrante no coincide con el del usuario (no-staff).
+- [passed] `Logbook.tsx` (diálogo "Ver detalle"): rejilla de 3 columnas Novedad/Solución/Validación, incluye evidencia de validación.
+- [passed] `pdf.ts` (`drawLogbookEntryBlock` y afines): rediseño a 3 columnas horizontales con evidencias por columna, sin romper el resumen por cliente (múltiples entradas apiladas en filas, cada una con sus 3 columnas).
+- [passed] Botón "Resumen PDF" en `Logbook.tsx` cambia a "Informe general del cliente" cuando hay un cliente filtrado.
+- [passed] `Dashboard.tsx`: nueva consulta + `ReminderCard` "Bitácora de clientes" con pendientes/resueltas sin validar/total, enlazando a `/bitacora`.
 
 ## Verification checklist
-- [ ] El supervisor (cargo correcto) valida una bitácora adjuntando una
-      foto; se guarda y se ve en el detalle y en el PDF.
-- [ ] Un empleado sin el cargo supervisor no puede modificar los campos de
-      validación ni su evidencia (RLS lo rechaza).
-- [ ] Configurar "Cargo que puede registrar" en un tipo; un empleado con
-      ese cargo puede crear bitácoras de ese tipo; uno sin él, no (RLS).
-- [ ] Dejar "Cargo que puede registrar" vacío en otro tipo; confirmar que
-      el personal administrativo sigue pudiendo crearlas igual que antes.
-- [ ] Detalle en pantalla y PDF de una bitácora completa (reportada,
-      resuelta, validada) muestran las 3 columnas lado a lado con su
-      evidencia respectiva, no apiladas verticalmente.
-- [ ] Filtrar por un cliente y confirmar que el botón dice "Informe general
-      del cliente" y genera el PDF con todas sus bitácoras filtradas.
-- [ ] Tablero principal muestra la tarjeta "Bitácora de clientes" con el
-      conteo correcto de pendientes y enlaza a `/bitacora`.
-- [ ] `pnpm lint` y build sin errores.
+- [manual-required] El supervisor (cargo correcto) valida una bitácora adjuntando una foto; se guarda y se ve en el detalle y en el PDF.
+- [manual-required] Un empleado sin el cargo supervisor no puede modificar los campos de validación ni su evidencia (RLS lo rechaza).
+- [manual-required] Configurar "Cargo que puede registrar" en un tipo; un empleado con ese cargo puede crear bitácoras de ese tipo; uno sin él, no (RLS).
+- [passed] Dejar "Cargo que puede registrar" vacío en otro tipo; confirmar que el personal administrativo sigue pudiendo crearlas igual que antes.
+- [manual-required] Detalle en pantalla y PDF de una bitácora completa (reportada, resuelta, validada) muestran las 3 columnas lado a lado con su evidencia respectiva, no apiladas verticalmente.
+- [manual-required] Filtrar por un cliente y confirmar que el botón dice "Informe general del cliente" y genera el PDF con todas sus bitácoras filtradas.
+- [manual-required] Tablero principal muestra la tarjeta "Bitácora de clientes" con el conteo correcto de pendientes y enlaza a `/bitacora`.
+- [passed] `pnpm lint` y build sin errores.

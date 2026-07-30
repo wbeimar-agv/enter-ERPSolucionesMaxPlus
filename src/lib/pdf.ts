@@ -2883,32 +2883,183 @@ function fmtDateTime(value: string | null): string {
   return value ? new Date(value).toLocaleString("es-CO") : "—";
 }
 
-function drawLogbookEvidence(
+// --- Renderizado del bloque de bitácora en 3 columnas horizontales ----------
+// Cada entrada se dibuja como una fila de 3 columnas iguales (Novedad |
+// Solución | Validación); la fila avanza por la altura de la columna más alta.
+
+const LOGBOOK_COL_WIDTH = 58;
+const LOGBOOK_COL_GAP = 4;
+const LOGBOOK_LINE_H = 4.3;
+const LOGBOOK_IMG_MAX_H = 38;
+
+function fitImage(colWidth: number, maxH: number, w: number, h: number): { iw: number; ih: number } {
+  if (!w || !h) return { iw: colWidth, ih: maxH };
+  const ratio = w / h;
+  if (colWidth / maxH > ratio) return { iw: maxH * ratio, ih: maxH };
+  return { iw: colWidth, ih: colWidth / ratio };
+}
+
+async function loadImageWithSize(
+  url: string
+): Promise<{ dataUrl: string; w: number; h: number } | null> {
+  const dataUrl = await loadImageAsDataUrl(url);
+  if (!dataUrl) return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve({ dataUrl, w: img.naturalWidth || 0, h: img.naturalHeight || 0 });
+    img.onerror = () => resolve({ dataUrl, w: 0, h: 0 });
+    img.src = dataUrl;
+  });
+}
+
+type LogbookColSegment =
+  | { kind: "label"; text: string }
+  | { kind: "meta"; label: string; value: string }
+  | { kind: "text"; text: string }
+  | { kind: "image"; label: string; dataUrl: string; w: number; h: number }
+  | { kind: "videoLink"; label: string; url: string }
+  | { kind: "materials"; label: string; items: { name: string; quantity: number }[] };
+
+function segmentHeight(doc: jsPDF, width: number, seg: LogbookColSegment): number {
+  switch (seg.kind) {
+    case "label":
+      return 6;
+    case "meta":
+      return 5;
+    case "text": {
+      doc.setFontSize(9);
+      const lines = (doc.splitTextToSize(seg.text, width) as string[]).length;
+      return lines * LOGBOOK_LINE_H + 2;
+    }
+    case "image": {
+      const { ih } = fitImage(width, LOGBOOK_IMG_MAX_H, seg.w, seg.h);
+      return 5 + ih + 2;
+    }
+    case "videoLink": {
+      doc.setFontSize(8);
+      const lines = (doc.splitTextToSize(seg.url, width) as string[]).length;
+      return 5 + lines * 4 + 2;
+    }
+    case "materials":
+      return 5 + seg.items.length * LOGBOOK_LINE_H + 2;
+  }
+}
+
+function drawSegment(
   doc: jsPDF,
+  x: number,
+  width: number,
   y: number,
-  label: string,
-  url: string | null,
-  type: string | null,
+  seg: LogbookColSegment,
   colors: DocColors
 ): number {
-  if (!url) return y;
-  y = ensureSpace(doc, y, 24);
-  doc.setFontSize(9);
-  doc.setTextColor(...colors.brand);
-  doc.text(label, 14, y);
-  doc.setTextColor(20, 20, 20);
-  y += 5;
-  doc.setFontSize(8);
-  doc.setTextColor(80, 80, 80);
-  const prefix = type === "video" ? "Ver video: " : "Evidencia disponible en: ";
-  const lines = doc.splitTextToSize(prefix + url, 180);
-  for (const line of lines) {
-    y = ensureSpace(doc, y, 6);
-    doc.textWithLink(line, 14, y, { url });
-    y += 5;
+  const h = segmentHeight(doc, width, seg);
+  switch (seg.kind) {
+    case "label":
+      doc.setFontSize(9);
+      doc.setTextColor(...colors.brand);
+      doc.text(seg.text, x, y + 4);
+      doc.setTextColor(20, 20, 20);
+      break;
+    case "meta": {
+      doc.setFontSize(8);
+      doc.setTextColor(110, 110, 110);
+      const labelText = `${seg.label}:`;
+      doc.text(labelText, x, y + 3.5);
+      const labelW = doc.getTextWidth(`${seg.label}: `);
+      doc.setTextColor(40, 40, 40);
+      doc.text(seg.value, x + labelW, y + 3.5);
+      doc.setTextColor(20, 20, 20);
+      break;
+    }
+    case "text": {
+      doc.setFontSize(9);
+      doc.setTextColor(20, 20, 20);
+      const lines = doc.splitTextToSize(seg.text, width) as string[];
+      lines.forEach((ln, i) => doc.text(ln, x, y + 3.5 + i * LOGBOOK_LINE_H));
+      break;
+    }
+    case "image": {
+      doc.setFontSize(8);
+      doc.setTextColor(...colors.brand);
+      doc.text(seg.label, x, y + 3.5);
+      const { iw, ih } = fitImage(width, LOGBOOK_IMG_MAX_H, seg.w, seg.h);
+      const imgX = x + (width - iw) / 2;
+      try {
+        doc.addImage(seg.dataUrl, imageFormatFromDataUrl(seg.dataUrl), imgX, y + 5, iw, ih);
+        doc.setDrawColor(210, 210, 210);
+        doc.setLineWidth(0.2);
+        doc.rect(imgX, y + 5, iw, ih);
+      } catch {
+        doc.setFontSize(7);
+        doc.setTextColor(120, 120, 120);
+        doc.text("No se pudo cargar la imagen.", x, y + 9);
+        doc.setTextColor(20, 20, 20);
+      }
+      break;
+    }
+    case "videoLink": {
+      doc.setFontSize(8);
+      doc.setTextColor(...colors.brand);
+      doc.text(seg.label, x, y + 3.5);
+      doc.setTextColor(40, 40, 40);
+      const lines = doc.splitTextToSize(seg.url, width) as string[];
+      lines.forEach((ln, i) => doc.textWithLink(ln, x, y + 8.5 + i * 4, { url: seg.url }));
+      break;
+    }
+    case "materials": {
+      doc.setFontSize(8);
+      doc.setTextColor(...colors.brand);
+      doc.text(seg.label, x, y + 3.5);
+      doc.setTextColor(20, 20, 20);
+      seg.items.forEach((it, i) => {
+        doc.text(`${it.name} — ${it.quantity}`, x, y + 8.5 + i * LOGBOOK_LINE_H);
+      });
+      break;
+    }
   }
-  doc.setTextColor(20, 20, 20);
-  return y + 4;
+  return h;
+}
+
+function measureColumn(doc: jsPDF, width: number, segs: LogbookColSegment[]): number {
+  let total = 0;
+  for (const s of segs) total += segmentHeight(doc, width, s) + 2;
+  return total;
+}
+
+function drawColumn(
+  doc: jsPDF,
+  x: number,
+  width: number,
+  y: number,
+  segs: LogbookColSegment[],
+  colors: DocColors
+): number {
+  let cy = y;
+  for (const s of segs) {
+    const h = drawSegment(doc, x, width, cy, s, colors);
+    cy += h + 2;
+  }
+  return cy;
+}
+
+/** Fallback para entradas más altas que una página: apila las columnas con paginación interna. */
+function drawColumnFlowing(
+  doc: jsPDF,
+  x: number,
+  width: number,
+  y: number,
+  segs: LogbookColSegment[],
+  colors: DocColors
+): number {
+  let cy = y;
+  for (const s of segs) {
+    const h = segmentHeight(doc, width, s);
+    cy = ensureSpace(doc, cy, h + 2);
+    drawSegment(doc, x, width, cy, s, colors);
+    cy += h + 2;
+  }
+  return cy;
 }
 
 async function drawLogbookEntryBlock(
@@ -2919,111 +3070,133 @@ async function drawLogbookEntryBlock(
   colors: DocColors
 ): Promise<number> {
   const { entry } = item;
-  y = ensureSpace(doc, y, 70);
+
+  // Título del bloque (ancho completo).
+  y = ensureSpace(doc, y, 16);
   y = addSectionTitle(doc, `#${index} · ${entry.title}`, y, colors);
 
-  const pairs: [string, string][] = [
-    ["Cliente", item.clientName],
-    ["Tipo", item.typeName],
-    ["Estado", LOGBOOK_PDF_STATUS_LABEL[entry.status] ?? entry.status],
-    ["Reportada", fmtDateTime(entry.reported_at)],
-    ["Resuelta", fmtDateTime(entry.resolved_at)],
-    ["Validada", fmtDateTime(entry.validated_at)],
-  ];
-  y = drawMatrix(doc, y, pairs, colors);
-  y += 6;
-
-  if (entry.description) {
-    y = ensureSpace(doc, y, 20);
-    y = addSectionTitle(doc, "Novedad reportada", y, colors);
-    y = drawWrappedText(doc, y, entry.description, colors);
-    y += 4;
+  // Meta compartida (cliente / tipo / estado) en ancho completo.
+  y = ensureSpace(doc, y, 8);
+  doc.setFontSize(8);
+  doc.setTextColor(100, 100, 100);
+  const metaText = `Cliente: ${item.clientName}   ·   Tipo: ${item.typeName}   ·   Estado: ${
+    LOGBOOK_PDF_STATUS_LABEL[entry.status] ?? entry.status
+  }`;
+  const metaLines = doc.splitTextToSize(metaText, 182) as string[];
+  for (const ln of metaLines) {
+    y = ensureSpace(doc, y, 6);
+    doc.text(ln, 14, y + 3.5);
+    y += 5;
   }
+  doc.setTextColor(20, 20, 20);
+  y += 2;
 
-  // Evidencia "antes"
+  // Pre-cargar imágenes de las 3 evidencias (foto => embebida; video => enlace).
+  const beforeImg = entry.evidence_before_url ? await loadImageWithSize(entry.evidence_before_url) : null;
+  const afterImg = entry.evidence_after_url ? await loadImageWithSize(entry.evidence_after_url) : null;
+  const validationImg = entry.validation_evidence_url
+    ? await loadImageWithSize(entry.validation_evidence_url)
+    : null;
+
+  // Columna 1 — Novedad.
+  const col1: LogbookColSegment[] = [{ kind: "label", text: "Novedad" }];
+  col1.push({ kind: "meta", label: "Reportada", value: fmtDateTime(entry.reported_at) });
+  if (entry.description) col1.push({ kind: "text", text: entry.description });
   if (entry.evidence_before_url) {
-    const beforeData =
-      entry.evidence_before_type === "foto"
-        ? await loadImageAsDataUrl(entry.evidence_before_url)
-        : null;
-    if (beforeData) {
-      y = ensureSpace(doc, y, 64);
-      doc.setFontSize(9);
-      doc.setTextColor(...colors.brand);
-      doc.text("Evidencia (antes)", 14, y);
-      doc.setTextColor(20, 20, 20);
-      try {
-        doc.addImage(beforeData, imageFormatFromDataUrl(beforeData), 14, y + 3, 90, 56);
-        doc.setDrawColor(200, 200, 200);
-        doc.rect(14, y + 3, 90, 56);
-      } catch {
-        doc.setFontSize(8);
-        doc.text("No se pudo cargar la imagen.", 14, y + 20);
-      }
-      y += 64;
+    if (entry.evidence_before_type === "foto" && beforeImg) {
+      col1.push({
+        kind: "image",
+        label: "Evidencia (antes)",
+        dataUrl: beforeImg.dataUrl,
+        w: beforeImg.w,
+        h: beforeImg.h,
+      });
     } else {
-      y = drawLogbookEvidence(doc, y, "Evidencia (antes)", entry.evidence_before_url, entry.evidence_before_type, colors);
+      col1.push({
+        kind: "videoLink",
+        label: entry.evidence_before_type === "video" ? "Ver video (antes)" : "Evidencia (antes)",
+        url: entry.evidence_before_url,
+      });
     }
   }
 
-  // Solución
-  if (entry.resolution_description) {
-    y = ensureSpace(doc, y, 20);
-    y = addSectionTitle(doc, "Solución aplicada", y, colors);
-    y = drawWrappedText(doc, y, entry.resolution_description, colors);
-    y += 4;
-  }
-
-  // Evidencia "después"
-  if (entry.evidence_after_url) {
-    const afterData =
-      entry.evidence_after_type === "foto"
-        ? await loadImageAsDataUrl(entry.evidence_after_url)
-        : null;
-    if (afterData) {
-      y = ensureSpace(doc, y, 64);
-      doc.setFontSize(9);
-      doc.setTextColor(...colors.brand);
-      doc.text("Evidencia (después)", 14, y);
-      doc.setTextColor(20, 20, 20);
-      try {
-        doc.addImage(afterData, imageFormatFromDataUrl(afterData), 14, y + 3, 90, 56);
-        doc.setDrawColor(200, 200, 200);
-        doc.rect(14, y + 3, 90, 56);
-      } catch {
-        doc.setFontSize(8);
-        doc.text("No se pudo cargar la imagen.", 14, y + 20);
-      }
-      y += 64;
-    } else {
-      y = drawLogbookEvidence(doc, y, "Evidencia (después)", entry.evidence_after_url, entry.evidence_after_type, colors);
-    }
-  }
-
-  // Materiales usados
+  // Columna 2 — Solución.
+  const col2: LogbookColSegment[] = [{ kind: "label", text: "Solución" }];
+  col2.push({ kind: "meta", label: "Resuelta", value: fmtDateTime(entry.resolved_at) });
+  if (entry.resolution_description) col2.push({ kind: "text", text: entry.resolution_description });
   if (item.materials.length > 0) {
-    y = ensureSpace(doc, y, 30);
-    autoTable(doc, {
-      startY: y,
-      head: [["Material / recurso", "Cantidad usada"]],
-      body: item.materials.map((m) => [m.name, String(m.quantity)]),
-      theme: "grid",
-      headStyles: { fillColor: colors.brand, textColor: 255, fontSize: 9 },
-      styles: { fontSize: 9, lineColor: [225, 225, 225], lineWidth: 0.2 },
-      alternateRowStyles: { fillColor: colors.zebra },
-    });
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+    col2.push({ kind: "materials", label: "Materiales usados", items: item.materials });
+  }
+  if (entry.evidence_after_url) {
+    if (entry.evidence_after_type === "foto" && afterImg) {
+      col2.push({
+        kind: "image",
+        label: "Evidencia (después)",
+        dataUrl: afterImg.dataUrl,
+        w: afterImg.w,
+        h: afterImg.h,
+      });
+    } else {
+      col2.push({
+        kind: "videoLink",
+        label: entry.evidence_after_type === "video" ? "Ver video (después)" : "Evidencia (después)",
+        url: entry.evidence_after_url,
+      });
+    }
   }
 
-  // Validación del supervisor
-  if (entry.supervisor_comments || entry.status === "validada") {
-    y = ensureSpace(doc, y, 20);
-    y = addSectionTitle(doc, "Validación del supervisor", y, colors);
-    const validationText = entry.supervisor_comments
-      ? `${entry.supervisor_comments}${entry.validated_at ? ` (validada el ${fmtDateTime(entry.validated_at)})` : ""}`
-      : `Validada el ${fmtDateTime(entry.validated_at)}`;
-    y = drawWrappedText(doc, y, validationText, colors);
-    y += 4;
+  // Columna 3 — Validación.
+  const col3: LogbookColSegment[] = [{ kind: "label", text: "Validación" }];
+  col3.push({ kind: "meta", label: "Validada", value: fmtDateTime(entry.validated_at) });
+  if (entry.supervisor_comments) col3.push({ kind: "text", text: entry.supervisor_comments });
+  if (entry.validation_evidence_url) {
+    if (entry.validation_evidence_type === "foto" && validationImg) {
+      col3.push({
+        kind: "image",
+        label: "Evidencia de validación",
+        dataUrl: validationImg.dataUrl,
+        w: validationImg.w,
+        h: validationImg.h,
+      });
+    } else {
+      col3.push({
+        kind: "videoLink",
+        label:
+          entry.validation_evidence_type === "video" ? "Ver video (validación)" : "Evidencia de validación",
+        url: entry.validation_evidence_url,
+      });
+    }
+  }
+
+  const x1 = 14;
+  const x2 = x1 + LOGBOOK_COL_WIDTH + LOGBOOK_COL_GAP;
+  const x3 = x2 + LOGBOOK_COL_WIDTH + LOGBOOK_COL_GAP;
+
+  const h1 = measureColumn(doc, LOGBOOK_COL_WIDTH, col1);
+  const h2 = measureColumn(doc, LOGBOOK_COL_WIDTH, col2);
+  const h3 = measureColumn(doc, LOGBOOK_COL_WIDTH, col3);
+  const rowH = Math.max(h1, h2, h3);
+
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const pageCapacity = pageHeight - 20 - 18;
+
+  if (rowH <= pageCapacity) {
+    // Fila de 3 columnas alineadas; avanza por la columna más alta.
+    y = ensureSpace(doc, y, rowH + 2);
+    const topY = y;
+    drawColumn(doc, x1, LOGBOOK_COL_WIDTH, topY, col1, colors);
+    drawColumn(doc, x2, LOGBOOK_COL_WIDTH, topY, col2, colors);
+    drawColumn(doc, x3, LOGBOOK_COL_WIDTH, topY, col3, colors);
+    doc.setDrawColor(225, 225, 225);
+    doc.setLineWidth(0.2);
+    doc.line(x2 - LOGBOOK_COL_GAP / 2, topY - 1, x2 - LOGBOOK_COL_GAP / 2, topY + rowH);
+    doc.line(x3 - LOGBOOK_COL_GAP / 2, topY - 1, x3 - LOGBOOK_COL_GAP / 2, topY + rowH);
+    y = topY + rowH;
+  } else {
+    // Entrada más alta que una página: apila las columnas con paginación interna.
+    y = drawColumnFlowing(doc, x1, LOGBOOK_COL_WIDTH, y, col1, colors);
+    y = drawColumnFlowing(doc, x1, LOGBOOK_COL_WIDTH, y, col2, colors);
+    y = drawColumnFlowing(doc, x1, LOGBOOK_COL_WIDTH, y, col3, colors);
   }
 
   return y + 8;
@@ -3037,18 +3210,7 @@ export async function generateLogbookReportPdf(
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(doc, "Bitácora de Novedades", item.clientName, colors, company, logo);
-  y = drawMatrix(
-    doc,
-    y + 2,
-    [
-      ["Cliente", item.clientName],
-      ["Tipo", item.typeName],
-      ["Estado", LOGBOOK_PDF_STATUS_LABEL[item.entry.status] ?? item.entry.status],
-      ["Generado", new Date().toLocaleString("es-CO")],
-    ],
-    colors
-  );
-  y += 8;
+  y += 6;
   await drawLogbookEntryBlock(doc, y, item, 1, colors);
   addFooter(doc, company);
   const safeClient = item.clientName.replace(/\s+/g, "_");

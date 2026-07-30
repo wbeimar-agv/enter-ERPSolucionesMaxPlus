@@ -1,0 +1,98 @@
+-- ============================================================
+-- Bitácora: evidencia del supervisor al validar + cargo registrante por tipo.
+--   1. logbook_entries: validation_evidence_url / _type (foto|video),
+--      mismo patrón que evidence_before/after.
+--   2. logbook_types: registrant_job_position_id (nullable = cualquier admin).
+--   3. RLS logbook_entries_insert: permite también al empleado cuyo cargo
+--      coincide con registrant_job_position_id del tipo.
+--   4. guard_logbook_validation(): protege los 2 campos nuevos de evidencia
+--      de validación (solo cargo supervisor o staff).
+-- ============================================================
+
+-- 1) Evidencia de validación en logbook_entries
+alter table public.logbook_entries
+  add column if not exists validation_evidence_url text,
+  add column if not exists validation_evidence_type text check (validation_evidence_type in ('foto','video'));
+
+-- 2) Cargo registrante en logbook_types (nullable => cualquier personal admin)
+alter table public.logbook_types
+  add column if not exists registrant_job_position_id uuid references public.job_positions(id) on delete set null;
+
+-- 3) Insert: personal administrativo (CAN_MANAGE_CLIENTS) o el cargo registrante
+--      definido en el tipo de bitácora seleccionado (retrocompatible).
+drop policy if exists "logbook_entries_insert" on public.logbook_entries;
+create policy "logbook_entries_insert" on public.logbook_entries for insert with check (
+  (company_id = public.get_current_company_id(auth.uid()))
+  and (
+    public.has_role(auth.uid(),'admin')
+    or public.has_role(auth.uid(),'director_operativo')
+    or public.has_role(auth.uid(),'coordinador_rrhh')
+    or exists (
+      select 1 from public.logbook_types lt
+      where lt.id = logbook_entries.logbook_type_id
+        and lt.registrant_job_position_id = public.get_current_job_position_id(auth.uid())
+    )
+  )
+);
+
+-- 4) Guard: la evidencia de validación sólo la toca el cargo supervisor (o staff).
+create or replace function public.guard_logbook_validation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_staff boolean;
+  v_is_supervisor boolean;
+  v_is_responsible boolean;
+  v_my_job uuid;
+  v_type record;
+begin
+  if TG_OP <> 'UPDATE' then
+    return new;
+  end if;
+
+  select public.is_staff(auth.uid()) into v_is_staff;
+  if coalesce(v_is_staff, false) then
+    return new;  -- el staff puede tocar todos los campos
+  end if;
+
+  select public.get_current_job_position_id(auth.uid()) into v_my_job;
+  select into v_type
+    lt.responsible_job_position_id,
+    lt.supervisor_job_position_id,
+    lt.requires_supervisor_validation
+  from public.logbook_types lt where lt.id = new.logbook_type_id;
+
+  v_is_responsible := v_my_job is not null and v_type.responsible_job_position_id = v_my_job;
+  v_is_supervisor := v_my_job is not null and v_type.requires_supervisor_validation = true
+    and v_type.supervisor_job_position_id = v_my_job;
+
+  -- Campos de validación (incluida la nueva evidencia): sólo el cargo supervisor.
+  if new.status in ('validada','rechazada')
+     or new.supervisor_comments is distinct from old.supervisor_comments
+     or new.validated_by is distinct from old.validated_by
+     or new.validated_at is distinct from old.validated_at
+     or new.validation_evidence_url is distinct from old.validation_evidence_url
+     or new.validation_evidence_type is distinct from old.validation_evidence_type then
+    if not v_is_supervisor then
+      raise exception 'Solo el cargo supervisor puede validar la bitácora.';
+    end if;
+  end if;
+
+  -- Campos de resolución: sólo el cargo responsable (o staff).
+  if new.status = 'resuelta'
+     or new.resolution_description is distinct from old.resolution_description
+     or new.evidence_after_url is distinct from old.evidence_after_url
+     or new.evidence_after_type is distinct from old.evidence_after_type
+     or new.resolved_by is distinct from old.resolved_by
+     or new.resolved_at is distinct from old.resolved_at then
+    if not v_is_responsible then
+      raise exception 'Solo el cargo responsable puede registrar la resolución.';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;

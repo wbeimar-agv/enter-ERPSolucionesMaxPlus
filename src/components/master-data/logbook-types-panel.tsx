@@ -48,6 +48,8 @@ import {
 } from "@/lib/types";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
+const NONE = "none";
+
 export function LogbookTypesPanel() {
   const { profile } = useAuth();
   const [types, setTypes] = useState<LogbookType[]>([]);
@@ -61,6 +63,7 @@ export function LogbookTypesPanel() {
   const [responsibleJobPositionId, setResponsibleJobPositionId] = useState("");
   const [requiresValidation, setRequiresValidation] = useState(false);
   const [supervisorJobPositionId, setSupervisorJobPositionId] = useState("");
+  const [registrantJobPositionId, setRegistrantJobPositionId] = useState("");
   const [frequencyDays, setFrequencyDays] = useState("7");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
@@ -94,6 +97,7 @@ export function LogbookTypesPanel() {
     setResponsibleJobPositionId("");
     setRequiresValidation(false);
     setSupervisorJobPositionId("");
+    setRegistrantJobPositionId("");
     setFrequencyDays("7");
     setStatus("activo");
     setFormOpen(true);
@@ -105,6 +109,7 @@ export function LogbookTypesPanel() {
     setResponsibleJobPositionId(type.responsible_job_position_id ?? "");
     setRequiresValidation(type.requires_supervisor_validation);
     setSupervisorJobPositionId(type.supervisor_job_position_id ?? "");
+    setRegistrantJobPositionId(type.registrant_job_position_id ?? "");
     setFrequencyDays(String(type.report_frequency_days));
     setStatus(type.status);
     setFormOpen(true);
@@ -131,6 +136,7 @@ export function LogbookTypesPanel() {
       responsible_job_position_id: responsibleJobPositionId,
       requires_supervisor_validation: requiresValidation,
       supervisor_job_position_id: requiresValidation ? supervisorJobPositionId || null : null,
+      registrant_job_position_id: registrantJobPositionId || null,
       report_frequency_days: freq,
       status,
     };
@@ -187,6 +193,7 @@ export function LogbookTypesPanel() {
               <TableHead>Nombre</TableHead>
               <TableHead>Cargo responsable</TableHead>
               <TableHead>Validación</TableHead>
+              <TableHead>Cargo que registra</TableHead>
               <TableHead>Informe cada</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
@@ -203,6 +210,11 @@ export function LogbookTypesPanel() {
                   {type.requires_supervisor_validation
                     ? `Sí — ${type.supervisor_job_position_id ? jobPositionsMap.get(type.supervisor_job_position_id) ?? "—" : "—"}`
                     : "No requiere"}
+                </TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {type.registrant_job_position_id
+                    ? jobPositionsMap.get(type.registrant_job_position_id) ?? "—"
+                    : "Cualquier admin."}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{type.report_frequency_days} días</TableCell>
                 <TableCell>
@@ -272,6 +284,30 @@ export function LogbookTypesPanel() {
               </Select>
               <p className="text-xs text-muted-foreground">
                 Cualquier empleado con este cargo podrá ver y resolver las bitácoras de este tipo.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>Cargo que puede registrar</Label>
+              <Select
+                value={registrantJobPositionId || NONE}
+                onValueChange={(v) => setRegistrantJobPositionId(v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Cualquier personal administrativo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Cualquier personal administrativo</SelectItem>
+                  {jobPositions.map((jp) => (
+                    <SelectItem key={jp.id} value={jp.id}>
+                      {jp.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Si se define, sólo los empleados con este cargo podrán registrar bitácoras de este tipo.
+                Si se deja en "Cualquier personal administrativo", cualquier usuario con permiso de
+                clientes puede registrarlas (comportamiento por defecto).
               </p>
             </div>
             <div className="space-y-3 rounded-lg border border-border p-3">

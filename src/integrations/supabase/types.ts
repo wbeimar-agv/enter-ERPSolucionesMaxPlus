@@ -5662,6 +5662,8 @@ export type Database = {
           title: string
           validated_at: string | null
           validated_by: string | null
+          validation_evidence_type: string | null
+          validation_evidence_url: string | null
         }
         Insert: {
           client_id: string
@@ -5685,6 +5687,8 @@ export type Database = {
           title: string
           validated_at?: string | null
           validated_by?: string | null
+          validation_evidence_type?: string | null
+          validation_evidence_url?: string | null
         }
         Update: {
           client_id?: string
@@ -5708,6 +5712,8 @@ export type Database = {
           title?: string
           validated_at?: string | null
           validated_by?: string | null
+          validation_evidence_type?: string | null
+          validation_evidence_url?: string | null
         }
         Relationships: [
           {
@@ -5791,6 +5797,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          registrant_job_position_id: string | null
           report_frequency_days: number
           requires_supervisor_validation: boolean
           responsible_job_position_id: string
@@ -5802,6 +5809,7 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          registrant_job_position_id?: string | null
           report_frequency_days?: number
           requires_supervisor_validation?: boolean
           responsible_job_position_id: string
@@ -5813,6 +5821,7 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          registrant_job_position_id?: string | null
           report_frequency_days?: number
           requires_supervisor_validation?: boolean
           responsible_job_position_id?: string
@@ -5824,6 +5833,12 @@ export type Database = {
             foreignKeyName: "logbook_types_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_types_registrant_job_position_id_fkey"
+            columns: ["registrant_job_position_id"]
+            referencedRelation: "job_positions"
             referencedColumns: ["id"]
           },
           {
