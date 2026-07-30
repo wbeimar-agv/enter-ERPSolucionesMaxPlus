@@ -53,27 +53,27 @@ Fuera de alcance: el campo "Cargo asociado" de la pestaña **"Tipos de servicio"
 - `Employee` y `JobPosition` se actualizan solos (se generan desde el esquema) al aplicar la migración.
 
 ## Implementation checklist
-- [ ] Migración: crear `job_position_service_types` con RLS (select por compañía, escritura admin/director_operativo/coordinador_rrhh) y `unique(job_position_id, service_type_id)`.
-- [ ] Migración: backfill de `job_position_service_types` desde `job_positions.service_type_id`.
-- [ ] Migración: agregar `employees.service_type_id` (FK a `service_types`, `on delete set null`).
-- [ ] Migración: backfill de `employees.service_type_id` desde el cargo del empleado.
-- [ ] Migración: eliminar columna `job_positions.service_type_id`.
-- [ ] `service-costing-panel.tsx`: leer/escribir vínculos vía `job_position_service_types`, sin bloquear cargos ya vinculados a otro tipo de servicio.
-- [ ] `service-costing-panel.tsx`: actualizar texto de ayuda del formulario.
-- [ ] `employee-form-dialog.tsx`: selector de tipo de servicio condicional (oculto/auto/obligatorio según cantidad de tipos vinculados al cargo).
-- [ ] `employee-form-dialog.tsx`: autocompletar salario y guardar `service_type_id` según la elección.
-- [ ] `work-plan-editor-dialog.tsx`: usar `employee.service_type_id` para sugerir horario del contrato.
-- [ ] `PayrollRuns.tsx`: resolver salario por `emp.service_type_id`; limpiar fetch/import de `job_positions`/`JobPosition` si queda sin uso.
-- [ ] `ShiftSchedule.tsx`: resolver salario por `emp.service_type_id`, conservando el uso existente de `jobPositions` en la UI.
-- [ ] `src/lib/types.ts`: agregar tipo `JobPositionServiceType`.
+- [passed] Migración: crear `job_position_service_types` con RLS (select por compañía, escritura admin/director_operativo/coordinador_rrhh) y `unique(job_position_id, service_type_id)`.
+- [passed] Migración: backfill de `job_position_service_types` desde `job_positions.service_type_id`.
+- [passed] Migración: agregar `employees.service_type_id` (FK a `service_types`, `on delete set null`).
+- [passed] Migración: backfill de `employees.service_type_id` desde el cargo del empleado.
+- [passed] Migración: eliminar columna `job_positions.service_type_id`.
+- [passed] `service-costing-panel.tsx`: leer/escribir vínculos vía `job_position_service_types`, sin bloquear cargos ya vinculados a otro tipo de servicio.
+- [passed] `service-costing-panel.tsx`: actualizar texto de ayuda del formulario.
+- [passed] `employee-form-dialog.tsx`: selector de tipo de servicio condicional (oculto/auto/obligatorio según cantidad de tipos vinculados al cargo).
+- [passed] `employee-form-dialog.tsx`: autocompletar salario y guardar `service_type_id` según la elección.
+- [passed] `work-plan-editor-dialog.tsx`: usar `employee.service_type_id` para sugerir horario del contrato.
+- [passed] `PayrollRuns.tsx`: resolver salario por `emp.service_type_id`; limpiar fetch/import de `job_positions`/`JobPosition` si queda sin uso.
+- [passed] `ShiftSchedule.tsx`: resolver salario por `emp.service_type_id`, conservando el uso existente de `jobPositions` en la UI.
+- [passed] `src/lib/types.ts`: agregar tipo `JobPositionServiceType`.
 
 ## Verification checklist
-- [ ] En Costeo, vincular el mismo cargo a dos tipos de servicio distintos y confirmar que ambos quedan guardados (sin checkbox deshabilitado).
-- [ ] Desvincular un cargo de un tipo de servicio sin afectar su vínculo con otro tipo de servicio.
-- [ ] Crear un empleado con un cargo sin tipos de servicio vinculados: no aparece el selector, salario no se autocompleta desde costeo.
-- [ ] Crear un empleado con un cargo con exactamente 1 tipo de servicio vinculado: no aparece el selector, salario se autocompleta igual que antes.
-- [ ] Crear un empleado con un cargo con 2+ tipos de servicio vinculados: el selector es obligatorio; al elegir uno, el salario se autocompleta con el costeo correspondiente.
-- [ ] Plan de trabajo de un empleado con `service_type_id` definido: la sugerencia de días/horario del contrato coincide con la línea del tipo de servicio elegido por el empleado.
-- [ ] Nómina (`PayrollRuns.tsx`) liquida el salario tomando el costeo del `service_type_id` del empleado (no del cargo).
-- [ ] Turnos (`ShiftSchedule.tsx`) calcula el valor del turno con el mismo criterio de salario.
-- [ ] `pnpm run build` y lint sin errores tras los cambios.
+- [manual-required] En Costeo, vincular el mismo cargo a dos tipos de servicio distintos y confirmar que ambos quedan guardados (sin checkbox deshabilitado).
+- [manual-required] Desvincular un cargo de un tipo de servicio sin afectar su vínculo con otro tipo de servicio.
+- [manual-required] Crear un empleado con un cargo sin tipos de servicio vinculados: no aparece el selector, salario no se autocompleta desde costeo.
+- [manual-required] Crear un empleado con un cargo con exactamente 1 tipo de servicio vinculado: no aparece el selector, salario se autocompleta igual que antes.
+- [manual-required] Crear un empleado con un cargo con 2+ tipos de servicio vinculados: el selector es obligatorio; al elegir uno, el salario se autocompleta con el costeo correspondiente.
+- [manual-required] Plan de trabajo de un empleado con `service_type_id` definido: la sugerencia de días/horario del contrato coincide con la línea del tipo de servicio elegido por el empleado.
+- [manual-required] Nómina (`PayrollRuns.tsx`) liquida el salario tomando el costeo del `service_type_id` del empleado (no del cargo).
+- [manual-required] Turnos (`ShiftSchedule.tsx`) calcula el valor del turno con el mismo criterio de salario.
+- [passed] `pnpm run build` y lint sin errores tras los cambios.

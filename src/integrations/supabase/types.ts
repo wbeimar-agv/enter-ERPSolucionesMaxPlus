@@ -4894,6 +4894,7 @@ export type Database = {
           performance_bonus: number | null
           phone: string | null
           photo_url: string | null
+          service_type_id: string | null
           severance_fund_id: string | null
           special_dates_bonus: number | null
           status: Database["public"]["Enums"]["employee_status"]
@@ -4923,6 +4924,7 @@ export type Database = {
           performance_bonus?: number | null
           phone?: string | null
           photo_url?: string | null
+          service_type_id?: string | null
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
@@ -4952,6 +4954,7 @@ export type Database = {
           performance_bonus?: number | null
           phone?: string | null
           photo_url?: string | null
+          service_type_id?: string | null
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
@@ -4999,6 +5002,12 @@ export type Database = {
             foreignKeyName: "employees_pension_fund_id_fkey"
             columns: ["pension_fund_id"]
             referencedRelation: "pension_funds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_service_type_id_fkey"
+            columns: ["service_type_id"]
+            referencedRelation: "service_types"
             referencedColumns: ["id"]
           },
           {
@@ -5587,6 +5596,49 @@ export type Database = {
           },
         ]
       }
+      job_position_service_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          job_position_id: string
+          service_type_id: string
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          job_position_id: string
+          service_type_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          job_position_id?: string
+          service_type_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_position_service_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_position_service_types_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_position_service_types_service_type_id_fkey"
+            columns: ["service_type_id"]
+            referencedRelation: "service_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_positions: {
         Row: {
           area_id: string | null
@@ -5595,7 +5647,6 @@ export type Database = {
           created_at: string
           id: string
           name: string
-          service_type_id: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
@@ -5605,7 +5656,6 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
-          service_type_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
@@ -5615,7 +5665,6 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
-          service_type_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -5629,12 +5678,6 @@ export type Database = {
             foreignKeyName: "job_positions_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "job_positions_service_type_id_fkey"
-            columns: ["service_type_id"]
-            referencedRelation: "service_types"
             referencedColumns: ["id"]
           },
         ]

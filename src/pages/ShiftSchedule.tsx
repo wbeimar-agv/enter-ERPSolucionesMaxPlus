@@ -262,21 +262,19 @@ const ShiftSchedule = () => {
 
   const shiftById = useMemo(() => new Map(shiftTypes.map((s) => [s.id, s])), [shiftTypes]);
 
-  // Salario para el cálculo del turno: se toma del costeo del cargo del
-  // empleado (Tablas maestras › Nómina › Costeo › Salario del empleado), con
-  // el salario cargado en el empleado (base_salary) como respaldo si su
-  // cargo no tiene costeo asociado. Igual criterio que usa la liquidación.
+  // Salario para el cálculo del turno: se toma del costeo del tipo de servicio
+  // elegido para el empleado (Tablas maestras › Nómina › Costeo › Salario del
+  // empleado), con el salario cargado en el empleado (base_salary) como respaldo
+  // si no tiene un tipo de servicio con costeo. Igual criterio que usa la liquidación.
   const salaryByEmployeeId = useMemo(() => {
-    const positionById = new Map(jobPositions.map((p) => [p.id, p]));
     const costingByServiceType = new Map(serviceCosting.map((c) => [c.service_type_id, c]));
     const map = new Map<string, number>();
     for (const emp of employees) {
-      const position = emp.job_position_id ? positionById.get(emp.job_position_id) : undefined;
-      const costing = position?.service_type_id ? costingByServiceType.get(position.service_type_id) : undefined;
+      const costing = emp.service_type_id ? costingByServiceType.get(emp.service_type_id) : undefined;
       map.set(emp.id, costing?.employee_salary ?? emp.base_salary ?? 0);
     }
     return map;
-  }, [employees, jobPositions, serviceCosting]);
+  }, [employees, serviceCosting]);
 
   /**
    * Calcula el valor del turno para un empleado en un día dado, replicando

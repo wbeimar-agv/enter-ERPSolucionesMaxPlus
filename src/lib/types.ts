@@ -101,6 +101,7 @@ export type Area = Tables<"areas">;
 
 export type ServiceType = Tables<"service_types">;
 export type ServiceCosting = Tables<"service_costing">;
+export type JobPositionServiceType = Tables<"job_position_service_types">;
 export type ClientContractService = Tables<"client_contract_services">;
 
 export type AddonDuration = Tables<"addon_durations">;

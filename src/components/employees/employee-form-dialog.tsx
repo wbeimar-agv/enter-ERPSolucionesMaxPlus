@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -34,9 +34,11 @@ import {
   type EpsProvider,
   type Interview,
   type JobPosition,
+  type JobPositionServiceType,
   type PensionFund,
   type SeveranceFund,
   type ServiceCosting,
+  type ServiceType,
   type WellnessFund,
 } from "@/lib/types";
 
@@ -46,6 +48,7 @@ const schema = z.object({
   phone: z.string().optional(),
   email: z.string().email("Correo inválido").optional().or(z.literal("")),
   job_position_id: z.string().min(1, "Selecciona el cargo"),
+  service_type_id: z.string().optional(),
   hire_date: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
   eps_id: z.string().optional(),
@@ -89,6 +92,9 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   const [jobPositionOptions, setJobPositionOptions] = useState<JobPosition[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [serviceCosting, setServiceCosting] = useState<ServiceCosting[]>([]);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [positionLinks, setPositionLinks] = useState<JobPositionServiceType[]>([]);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [bankEntities, setBankEntities] = useState<BankEntity[]>([]);
   const areasMap = new Map(areas.map((a) => [a.id, a.name]));
 
@@ -101,8 +107,9 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     setPhotoFile(null);
     setPhotoRemoved(false);
     setPhotoFieldKey((k) => k + 1);
+    setCatalogLoaded(false);
     const load = async () => {
-      const [eps, pension, arl, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes] = await Promise.all([
+      const [eps, pension, arl, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
@@ -112,6 +119,8 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         supabase.from("service_costing").select("*").eq("status", "activo"),
         supabase.from("areas").select("*").eq("status", "activo").order("name"),
         supabase.from("bank_entities").select("*").eq("status", "activo").order("name"),
+        supabase.from("service_types").select("*").order("name"),
+        supabase.from("job_position_service_types").select("*"),
       ]);
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
@@ -122,6 +131,9 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       setServiceCosting(costing.data ?? []);
       setAreas(areasRes.data ?? []);
       setBankEntities(bankEntitiesRes.data ?? []);
+      setServiceTypes(serviceTypesRes.data ?? []);
+      setPositionLinks(positionLinksRes.data ?? []);
+      setCatalogLoaded(true);
     };
     load();
   }, [open, employee?.id]);
@@ -134,6 +146,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       phone: employee?.phone ?? prefillFromInterview?.candidate_phone ?? "",
       email: employee?.email ?? "",
       job_position_id: employee?.job_position_id ?? prefillFromInterview?.job_position_id ?? "",
+      service_type_id: employee?.service_type_id ?? "",
       hire_date: employee?.hire_date ?? "",
       status: employee?.status ?? "activo",
       eps_id: employee?.eps_id ?? "",
@@ -159,12 +172,19 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   });
 
   const selectedJobPositionId = form.watch("job_position_id");
-  const costingRate = (() => {
-    const position = jobPositionOptions.find((p) => p.id === selectedJobPositionId);
-    if (!position?.service_type_id) return null;
-    const costing = serviceCosting.find((c) => c.service_type_id === position.service_type_id);
-    return costing?.employee_salary ?? null;
-  })();
+  // Tipos de servicio vinculados al cargo seleccionado (relación muchos a muchos en la
+  // tabla puente job_position_service_types).
+  const linkedServiceTypeIds = useMemo(
+    () =>
+      positionLinks
+        .filter((l) => l.job_position_id === selectedJobPositionId)
+        .map((l) => l.service_type_id),
+    [positionLinks, selectedJobPositionId]
+  );
+  const selectedServiceTypeId = form.watch("service_type_id") || null;
+  const costingRate = selectedServiceTypeId
+    ? serviceCosting.find((c) => c.service_type_id === selectedServiceTypeId)?.employee_salary ?? null
+    : null;
   const selectedArea = (() => {
     const position = jobPositionOptions.find((p) => p.id === selectedJobPositionId);
     return position?.area_id ? areasMap.get(position.area_id) ?? null : null;
@@ -179,7 +199,43 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [costingRate]);
 
+  // Mantiene coherente el tipo de servicio elegido con los vínculos del cargo: si el cargo
+  // no tiene tipos vinculados se limpia; si tiene uno se asigna automáticamente; si tiene
+  // varios, se conserva la elección del usuario mientras siga siendo válida.
+  useEffect(() => {
+    if (!catalogLoaded) return;
+    const current = form.getValues("service_type_id");
+    if (linkedServiceTypeIds.length === 0) {
+      if (current) form.setValue("service_type_id", "");
+    } else if (linkedServiceTypeIds.length === 1) {
+      const only = linkedServiceTypeIds[0];
+      if (current !== only) form.setValue("service_type_id", only);
+    } else if (current && !linkedServiceTypeIds.includes(current)) {
+      form.setValue("service_type_id", "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogLoaded, linkedServiceTypeIds]);
+
   const onSubmit = async (values: FormValues) => {
+    // Si el cargo tiene varios tipos de servicio vinculados, el empleado debe elegir cuál
+    // le aplica; se valida antes de hacer nada (p. ej. subir la foto).
+    const linkedIds = positionLinks
+      .filter((l) => l.job_position_id === values.job_position_id)
+      .map((l) => l.service_type_id);
+    if (linkedIds.length >= 2 && !linkedIds.includes(values.service_type_id || "")) {
+      form.setError("service_type_id", {
+        type: "manual",
+        message: "Selecciona el tipo de servicio aplicable al empleado.",
+      });
+      return;
+    }
+    const serviceTypeIdToSave =
+      linkedIds.length === 0
+        ? null
+        : linkedIds.length === 1
+          ? linkedIds[0]
+          : values.service_type_id || null;
+
     setSubmitting(true);
 
     let photoUrl: string | null = employee?.photo_url ?? null;
@@ -207,6 +263,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       phone: values.phone || null,
       email: values.email || null,
       job_position_id: values.job_position_id,
+      service_type_id: serviceTypeIdToSave,
       area_id: selectedPosition?.area_id ?? null,
       hire_date: values.hire_date || null,
       status: values.status,
@@ -336,6 +393,37 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               <Label htmlFor="hire_date">Fecha de ingreso</Label>
               <Input id="hire_date" type="date" {...form.register("hire_date")} />
             </div>
+            {linkedServiceTypeIds.length >= 2 && (
+              <div className="space-y-2">
+                <Label>Tipo de servicio</Label>
+                <Select
+                  value={form.watch("service_type_id")}
+                  onValueChange={(v) => form.setValue("service_type_id", v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecciona el tipo de servicio" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {linkedServiceTypeIds.map((id) => {
+                      const st = serviceTypes.find((s) => s.id === id);
+                      return (
+                        <SelectItem key={id} value={id}>
+                          {st?.name ?? "—"}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+                {form.formState.errors.service_type_id && (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.service_type_id.message}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  El cargo se asocia a varios tipos de servicio; elige cuál aplica a este empleado.
+                </p>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="base_salary">Salario estimado (COP)</Label>
               <Input
@@ -348,7 +436,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               {costingRate != null && (
                 <p className="text-xs text-muted-foreground">
                   Definido automáticamente según el salario del empleado configurado en el costeo del
-                  cargo seleccionado.
+                  tipo de servicio aplicable al cargo.
                 </p>
               )}
             </div>

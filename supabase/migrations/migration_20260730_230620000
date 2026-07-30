@@ -1,0 +1,8 @@
+-- El desvinculado de un cargo (quitar el checkbox al guardar el costeo) es parte de
+-- editar el costeo, que pueden hacer admin / director_operativo / coordinador_rrhh.
+-- Por eso la política de borrado de la tabla puente admite esos tres roles (no solo admin).
+drop policy if exists job_position_service_types_delete_admin on public.job_position_service_types;
+create policy job_position_service_types_delete on public.job_position_service_types
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid())) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  );

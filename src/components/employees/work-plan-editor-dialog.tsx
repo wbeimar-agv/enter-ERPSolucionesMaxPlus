@@ -164,11 +164,12 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
     load();
   }, [open, employee]);
 
-  // Carga informativa de lo que exige el contrato del cliente para el cargo del empleado:
-  // se busca el service_type_id del cargo y la línea de servicio coincidente en un contrato vigente.
+  // Carga informativa de lo que exige el contrato del cliente para el empleado: se usa
+  // el service_type_id elegido para el empleado (un cargo puede tener varios) y se busca
+  // la línea de servicio coincidente en un contrato vigente del cliente.
   useEffect(() => {
-    const positionServiceTypeId = jobPosition?.service_type_id;
-    if (!clientId || !positionServiceTypeId) {
+    const employeeServiceTypeId = employee?.service_type_id ?? null;
+    if (!clientId || !employeeServiceTypeId) {
       setContractInfo(null);
       return;
     }
@@ -189,7 +190,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
         .from("client_contract_services")
         .select("*")
         .in("contract_id", contractIds)
-        .eq("service_type_id", positionServiceTypeId)
+        .eq("service_type_id", employeeServiceTypeId)
         .limit(1);
       const line = ((services ?? [])[0] as ClientContractService | undefined) ?? null;
       if (line) {
@@ -204,7 +205,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
       setContractLoading(false);
     };
     loadContractInfo();
-  }, [clientId, jobPosition?.service_type_id]);
+  }, [clientId, employee?.service_type_id]);
 
   const updateMatrix = (activityId: string, patch: Partial<ScheduleMatrixValue>) => {
     setMatrix((prev) => ({

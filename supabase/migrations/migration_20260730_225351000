@@ -1,0 +1,55 @@
+-- ============================================================
+-- Tabla puente: un cargo puede asociarse a varios tipos de servicio
+-- (reemplaza la relación 1:1 que vivía en job_positions.service_type_id)
+-- ============================================================
+create table if not exists public.job_position_service_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  job_position_id uuid not null references public.job_positions(id) on delete cascade,
+  service_type_id uuid not null references public.service_types(id) on delete cascade,
+  created_at timestamp with time zone not null default now(),
+  constraint job_position_service_types_job_position_id_service_type_id_key unique (job_position_id, service_type_id)
+);
+
+alter table public.job_position_service_types enable row level security;
+
+create policy job_position_service_types_select_company on public.job_position_service_types
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy job_position_service_types_insert on public.job_position_service_types
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid())) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  );
+
+create policy job_position_service_types_update on public.job_position_service_types
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid())) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid())) and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh'))
+  );
+
+create policy job_position_service_types_delete_admin on public.job_position_service_types
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid())) and public.has_role(auth.uid(), 'admin')
+  );
+
+-- Migración de datos: pasar los vínculos existentes (uno por cargo) a la tabla puente.
+insert into public.job_position_service_types (job_position_id, service_type_id, company_id)
+select jp.id, jp.service_type_id, jp.company_id
+from public.job_positions jp
+where jp.service_type_id is not null
+on conflict (job_position_id, service_type_id) do nothing;
+
+-- El empleado guarda el tipo de servicio aplicable (un cargo puede tener varios).
+alter table public.employees add column if not exists service_type_id uuid references public.service_types(id) on delete set null;
+
+-- Backfill: el empleado hereda el tipo de servicio único que tenía su cargo.
+update public.employees e
+set service_type_id = jp.service_type_id
+from public.job_positions jp
+where e.job_position_id = jp.id
+  and jp.service_type_id is not null;
+
+-- La relación cargo ↔ tipo de servicio pasa a vivir en la tabla puente (muchos a muchos).
+alter table public.job_positions drop column if exists service_type_id;

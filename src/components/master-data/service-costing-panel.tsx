@@ -44,6 +44,7 @@ import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_SERVICE_COSTING,
   type JobPosition,
+  type JobPositionServiceType,
   type ServiceCosting,
   type ServiceType,
 } from "@/lib/types";
@@ -55,6 +56,7 @@ export function ServiceCostingPanel() {
   const [rows, setRows] = useState<ServiceCosting[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [positionLinks, setPositionLinks] = useState<JobPositionServiceType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -74,10 +76,11 @@ export function ServiceCostingPanel() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [costingRes, typesRes, positionsRes] = await Promise.all([
+    const [costingRes, typesRes, positionsRes, linksRes] = await Promise.all([
       supabase.from("service_costing").select("*").order("created_at"),
       supabase.from("service_types").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
+      supabase.from("job_position_service_types").select("*"),
     ]);
     if (costingRes.error) {
       toast.error("No se pudo cargar el costeo", { description: costingRes.error.message });
@@ -86,6 +89,7 @@ export function ServiceCostingPanel() {
     }
     setServiceTypes(typesRes.data ?? []);
     setJobPositions(positionsRes.data ?? []);
+    setPositionLinks(linksRes.data ?? []);
     setLoading(false);
   };
 
@@ -93,7 +97,12 @@ export function ServiceCostingPanel() {
     fetchData();
   }, []);
 
-  const positionsByServiceType = (id: string) => jobPositions.filter((p) => p.service_type_id === id);
+  const positionsByServiceType = (id: string) => {
+    const linkedIds = new Set(
+      positionLinks.filter((l) => l.service_type_id === id).map((l) => l.job_position_id)
+    );
+    return jobPositions.filter((p) => linkedIds.has(p.id));
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -145,17 +154,24 @@ export function ServiceCostingPanel() {
       return;
     }
 
-    // Sync job positions associated with this service type: assign the selected ones, and
-    // release positions that were previously linked to this service type but got unchecked.
+    // Sincroniza los vínculos cargo ↔ tipo de servicio en la tabla puente: crea los
+    // vínculos recién marcados y elimina los desmarcados, sin tocar los vínculos de
+    // este cargo con otros tipos de servicio.
     const previouslyLinked = positionsByServiceType(serviceTypeId).map((p) => p.id);
     const toLink = selectedPositionIds.filter((id) => !previouslyLinked.includes(id));
     const toUnlink = previouslyLinked.filter((id) => !selectedPositionIds.includes(id));
 
     if (toLink.length > 0) {
-      await supabase.from("job_positions").update({ service_type_id: serviceTypeId }).in("id", toLink);
+      await supabase
+        .from("job_position_service_types")
+        .insert(toLink.map((job_position_id) => ({ job_position_id, service_type_id: serviceTypeId })));
     }
     if (toUnlink.length > 0) {
-      await supabase.from("job_positions").update({ service_type_id: null }).in("id", toUnlink);
+      await supabase
+        .from("job_position_service_types")
+        .delete()
+        .eq("service_type_id", serviceTypeId)
+        .in("job_position_id", toUnlink);
     }
 
     setSubmitting(false);
@@ -360,33 +376,21 @@ export function ServiceCostingPanel() {
             <div className="space-y-2 rounded-lg border border-border p-3">
               <Label>Cargos asociados a este tipo de servicio</Label>
               <p className="text-xs text-muted-foreground">
-                Un cargo solo puede pertenecer a un tipo de servicio a la vez.
+                Un cargo puede asociarse a varios tipos de servicio.
               </p>
               {jobPositions.length === 0 ? (
                 <p className="text-xs text-muted-foreground">No hay cargos registrados.</p>
               ) : (
                 <div className="space-y-1.5 pt-1">
-                  {jobPositions.map((p) => {
-                    const linkedElsewhere = p.service_type_id && p.service_type_id !== serviceTypeId;
-                    return (
-                      <label
-                        key={p.id}
-                        className={`flex items-center gap-2 text-sm ${linkedElsewhere ? "opacity-50" : ""}`}
-                      >
-                        <Checkbox
-                          checked={selectedPositionIds.includes(p.id)}
-                          disabled={!!linkedElsewhere}
-                          onCheckedChange={() => togglePosition(p.id)}
-                        />
-                        {p.name}
-                        {linkedElsewhere && (
-                          <span className="text-xs text-muted-foreground">
-                            (en {serviceTypesMap.get(p.service_type_id!) ?? "otro servicio"})
-                          </span>
-                        )}
-                      </label>
-                    );
-                  })}
+                  {jobPositions.map((p) => (
+                    <label key={p.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={selectedPositionIds.includes(p.id)}
+                        onCheckedChange={() => togglePosition(p.id)}
+                      />
+                      {p.name}
+                    </label>
+                  ))}
                 </div>
               )}
             </div>
