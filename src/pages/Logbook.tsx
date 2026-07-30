@@ -121,13 +121,7 @@ const Logbook = () => {
 
   const didTriggerReports = useRef(false);
 
-  const canCreate = profile
-    ? CAN_MANAGE_CLIENTS.includes(profile.role) ||
-      (currentJobPositionId != null &&
-        logbookTypes.some(
-          (t) => t.status === "activo" && t.registrant_job_position_id === currentJobPositionId
-        ))
-    : false;
+  const canCreate = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const isStaff = profile ? STAFF_ROLES.includes(profile.role) : false;
 
@@ -343,7 +337,7 @@ const Logbook = () => {
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={downloadSummaryPdf} disabled={pdfBusy || filtered.length === 0}>
             <FileDown className="h-4 w-4" />
-            {clientFilter !== ALL ? "Informe general del cliente" : "Resumen PDF"}
+            Resumen PDF
           </Button>
           {canCreate && (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -541,7 +535,6 @@ const Logbook = () => {
         onOpenChange={setCreateOpen}
         clients={clients}
         logbookTypes={logbookTypes}
-        currentJobPositionId={currentJobPositionId}
         onCreated={fetchEntries}
       />
 
@@ -562,13 +555,11 @@ const Logbook = () => {
       />
 
       <Dialog open={!!detailTarget} onOpenChange={(open) => !open && setDetailTarget(null)}>
-        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{detailTarget?.title}</DialogTitle>
             <DialogDescription>
-              {detailTarget
-                ? `${clientsMap.get(detailTarget.client_id) ?? detailTarget.clients?.name ?? "—"} · ${typeOf(detailTarget)?.name ?? "—"}`
-                : ""}
+              {detailTarget ? `${clientsMap.get(detailTarget.client_id) ?? detailTarget.clients?.name ?? "—"} · ${typeOf(detailTarget)?.name ?? "—"}` : ""}
             </DialogDescription>
           </DialogHeader>
           {detailTarget && (
@@ -577,76 +568,52 @@ const Logbook = () => {
                 <Badge variant={statusVariant[detailTarget.status as LogbookEntryStatus] ?? "secondary"}>
                   {statusLabel(detailTarget)}
                 </Badge>
+                <span className="text-muted-foreground">
+                  Reportada: {new Date(detailTarget.reported_at).toLocaleString("es-CO")}
+                </span>
               </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                {/* Columna 1 — Novedad */}
-                <div className="space-y-2 rounded-lg border border-module-border p-3">
-                  <p className="text-xs font-semibold uppercase text-module">Novedad</p>
-                  {detailTarget.description ? (
-                    <p className="whitespace-pre-wrap">{detailTarget.description}</p>
-                  ) : (
-                    <p className="text-muted-foreground">Sin descripción</p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    Reportada: {new Date(detailTarget.reported_at).toLocaleString("es-CO")}
-                  </p>
-                  <EvidencePreview
-                    label="Evidencia antes"
-                    url={detailTarget.evidence_before_url}
-                    type={detailTarget.evidence_before_type}
-                  />
+              {detailTarget.description && (
+                <div>
+                  <p className="text-xs font-medium uppercase text-muted-foreground">Descripción</p>
+                  <p className="whitespace-pre-wrap">{detailTarget.description}</p>
                 </div>
-                {/* Columna 2 — Solución */}
-                <div className="space-y-2 rounded-lg border border-module-border p-3">
-                  <p className="text-xs font-semibold uppercase text-module">Solución</p>
-                  {detailTarget.resolution_description ? (
-                    <p className="whitespace-pre-wrap">{detailTarget.resolution_description}</p>
-                  ) : (
-                    <p className="text-muted-foreground">Sin resolución registrada</p>
-                  )}
+              )}
+              <EvidencePreview label="Evidencia antes" url={detailTarget.evidence_before_url} type={detailTarget.evidence_before_type} />
+              {detailTarget.resolution_description && (
+                <div className="rounded-lg border border-module-border bg-module-soft p-3">
+                  <p className="text-xs font-medium uppercase text-muted-foreground">Solución</p>
+                  <p className="whitespace-pre-wrap">{detailTarget.resolution_description}</p>
                   {detailTarget.resolved_at && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Resuelta: {new Date(detailTarget.resolved_at).toLocaleString("es-CO")}
                     </p>
                   )}
-                  {detailMaterials.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium uppercase text-muted-foreground">Materiales usados</p>
-                      <ul className="mt-1 space-y-0.5">
-                        {detailMaterials.map((m, i) => (
-                          <li key={i}>
-                            {m.name} — <strong>{m.quantity}</strong>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  <EvidencePreview
-                    label="Evidencia después"
-                    url={detailTarget.evidence_after_url}
-                    type={detailTarget.evidence_after_type}
-                  />
                 </div>
-                {/* Columna 3 — Validación */}
-                <div className="space-y-2 rounded-lg border border-module-border p-3">
-                  <p className="text-xs font-semibold uppercase text-module">Validación</p>
-                  {detailTarget.supervisor_comments ? (
-                    <p className="whitespace-pre-wrap">{detailTarget.supervisor_comments}</p>
-                  ) : (
-                    <p className="text-muted-foreground">Sin comentarios del supervisor</p>
-                  )}
+              )}
+              {detailMaterials.length > 0 && (
+                <div>
+                  <p className="text-xs font-medium uppercase text-muted-foreground">Materiales usados</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {detailMaterials.map((m, i) => (
+                      <li key={i}>
+                        {m.name} — <strong>{m.quantity}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <EvidencePreview label="Evidencia después" url={detailTarget.evidence_after_url} type={detailTarget.evidence_after_type} />
+              {detailTarget.supervisor_comments && (
+                <div className="rounded-lg border border-module-border bg-module-soft p-3">
+                  <p className="text-xs font-medium uppercase text-muted-foreground">Comentarios del supervisor</p>
+                  <p className="whitespace-pre-wrap">{detailTarget.supervisor_comments}</p>
                   {detailTarget.validated_at && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Validada: {new Date(detailTarget.validated_at).toLocaleString("es-CO")}
                     </p>
                   )}
-                  <EvidencePreview
-                    label="Evidencia de validación"
-                    url={detailTarget.validation_evidence_url}
-                    type={detailTarget.validation_evidence_type}
-                  />
                 </div>
-              </div>
+              )}
             </div>
           )}
         </DialogContent>
@@ -687,9 +654,9 @@ function EvidencePreview({
     <div>
       <p className="text-xs font-medium uppercase text-muted-foreground">{label}</p>
       {type === "video" ? (
-        <video src={url} controls className="mt-1 h-40 w-full rounded-lg border border-module-border bg-black object-contain" />
+        <video src={url} controls className="mt-1 h-48 rounded-lg border border-module-border bg-black object-contain" />
       ) : (
-        <img src={url} alt={label} className="mt-1 h-40 w-full rounded-lg border border-module-border object-cover" />
+        <img src={url} alt={label} className="mt-1 h-48 rounded-lg border border-module-border object-cover" />
       )}
     </div>
   );

@@ -23,14 +23,13 @@ import {
 } from "@/components/ui/dialog";
 import { EvidenceCaptureField, type EvidenceValue } from "@/components/logbook/evidence-capture-field";
 import { Loader2, Plus } from "lucide-react";
-import { CAN_MANAGE_CLIENTS, type Client, type LogbookType } from "@/lib/types";
+import type { Client, LogbookType } from "@/lib/types";
 
 interface LogbookEntryFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   clients: Client[];
   logbookTypes: LogbookType[];
-  currentJobPositionId: string | null;
   onCreated: () => void;
 }
 
@@ -41,7 +40,6 @@ export function LogbookEntryFormDialog({
   onOpenChange,
   clients,
   logbookTypes,
-  currentJobPositionId,
   onCreated,
 }: LogbookEntryFormDialogProps) {
   const { profile } = useAuth();
@@ -50,7 +48,6 @@ export function LogbookEntryFormDialog({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [evidence, setEvidence] = useState<EvidenceValue | null>(null);
-  const [jobPositionNames, setJobPositionNames] = useState<Map<string, string>>(new Map());
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -62,24 +59,6 @@ export function LogbookEntryFormDialog({
       setEvidence(null);
     }
   }, [open]);
-
-  // Nombres de cargos para anotar en el selector qué tipos no puede registrar.
-  useEffect(() => {
-    if (!open) return;
-    supabase
-      .from("job_positions")
-      .select("id, name")
-      .then(({ data }) => {
-        setJobPositionNames(new Map((data ?? []).map((j) => [j.id, j.name] as [string, string])));
-      });
-  }, [open]);
-
-  const canRegisterAny = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) : false;
-  const canRegisterType = (t: LogbookType) => {
-    if (canRegisterAny) return true;
-    if (!t.registrant_job_position_id) return false;
-    return t.registrant_job_position_id === currentJobPositionId;
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,23 +166,11 @@ export function LogbookEntryFormDialog({
                   <SelectItem value={NONE}>—</SelectItem>
                   {logbookTypes
                     .filter((t) => t.status === "activo")
-                    .map((t) => {
-                      const allowed = canRegisterType(t);
-                      const cargoName = t.registrant_job_position_id
-                        ? jobPositionNames.get(t.registrant_job_position_id) ?? "—"
-                        : null;
-                      const note = !allowed
-                        ? cargoName
-                          ? ` · Solo puede registrar: ${cargoName}`
-                          : " · Solo personal administrativo"
-                        : "";
-                      return (
-                        <SelectItem key={t.id} value={t.id} disabled={!allowed}>
-                          {t.name}
-                          {note}
-                        </SelectItem>
-                      );
-                    })}
+                    .map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>

@@ -20,7 +20,6 @@ import {
   ScrollText,
   ClipboardSignature,
   ShieldAlert,
-  NotebookPen,
 } from "lucide-react";
 import {
   PAYROLL_STATUS_LABELS,
@@ -36,7 +35,6 @@ import {
   type Memo,
   type PermissionRequest,
   type EmployeeContract,
-  type LogbookEntry,
 } from "@/lib/types";
 
 interface Stats {
@@ -69,7 +67,6 @@ const Dashboard = () => {
   const [pendingMemos, setPendingMemos] = useState<Memo[]>([]);
   const [permissionRequests, setPermissionRequests] = useState<PermissionRequest[]>([]);
   const [probationContracts, setProbationContracts] = useState<EmployeeContract[]>([]);
-  const [logbookEntries, setLogbookEntries] = useState<LogbookEntry[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -106,7 +103,6 @@ const Dashboard = () => {
           memosRes,
           permissionsRes,
           probationContractsRes,
-          logbookRes,
         ] = await Promise.all([
           supabase.from("employees").select("id", { count: "exact", head: true }).eq("status", "activo"),
           supabase.from("clients").select("id", { count: "exact", head: true }).eq("status", "activo"),
@@ -125,7 +121,6 @@ const Dashboard = () => {
             .eq("has_probation_period", true)
             .is("renewal_decision", null)
             .not("probation_end_date", "is", null),
-          supabase.from("logbook_entries").select("*").neq("status", "validada"),
         ]);
         setStats({
           activeEmployees: employeesRes.count ?? 0,
@@ -151,7 +146,6 @@ const Dashboard = () => {
         setPendingMemos(memosRes.data ?? []);
         setPermissionRequests(permissionsRes.data ?? []);
         setProbationContracts(probationContractsRes.data ?? []);
-        setLogbookEntries((logbookRes.data as LogbookEntry[] | null) ?? []);
       }
       setLoading(false);
     };
@@ -324,18 +318,6 @@ const Dashboard = () => {
     { label: "Rechazados", value: rejectedPermissions.length, variant: "destructive" },
   ];
 
-  const logbookPending = logbookEntries.filter((e) => e.status === "pendiente").length;
-  const logbookResolvedUnvalidated = logbookEntries.filter((e) => e.status === "resuelta").length;
-  const logbookBlocks: ReminderBlock[] = [
-    { label: "Pendientes", value: logbookPending, variant: logbookPending > 0 ? "warning" : "success" },
-    {
-      label: "Resueltas sin validar",
-      value: logbookResolvedUnvalidated,
-      variant: logbookResolvedUnvalidated > 0 ? "warning" : "neutral",
-    },
-    { label: "Total activas", value: logbookEntries.length, variant: "neutral" },
-  ];
-
   return (
     <div className="space-y-6">
       <div>
@@ -468,13 +450,6 @@ const Dashboard = () => {
             icon={ClipboardSignature}
             blocks={permissionsBlocks}
             viewAllPath="/permisos"
-          />
-          <ReminderCard
-            title="Bitácora de clientes"
-            description="Novedades reportadas pendientes de resolver o validar"
-            icon={NotebookPen}
-            blocks={logbookBlocks}
-            viewAllPath="/bitacora"
           />
         </div>
       </div>

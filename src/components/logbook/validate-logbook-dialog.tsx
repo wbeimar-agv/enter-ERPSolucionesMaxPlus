@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EvidenceCaptureField, type EvidenceValue } from "@/components/logbook/evidence-capture-field";
 import { Loader2, BadgeCheck, RotateCcw } from "lucide-react";
 import type { LogbookEntry, LogbookType } from "@/lib/types";
 
@@ -34,13 +33,11 @@ export function ValidateLogbookDialog({
 }: ValidateLogbookDialogProps) {
   const { profile } = useAuth();
   const [comments, setComments] = useState("");
-  const [evidence, setEvidence] = useState<EvidenceValue | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (open) {
       setComments(entry?.supervisor_comments ?? "");
-      setEvidence(null);
     }
   }, [open, entry?.id]);
 
@@ -52,26 +49,6 @@ export function ValidateLogbookDialog({
       return;
     }
     setSubmitting(true);
-
-    // Subir la evidencia de validación (foto/video) sólo al dar visto bueno.
-    let validationEvidenceUrl: string | null = null;
-    let validationEvidenceType: "foto" | "video" | null = null;
-    if (status === "validada" && evidence) {
-      const ext = evidence.file.name.split(".").pop() || (evidence.type === "video" ? "webm" : "jpg");
-      const filePath = `${entry.id}-validation-${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from("logbook-evidence")
-        .upload(filePath, evidence.file, { upsert: true });
-      if (uploadError) {
-        setSubmitting(false);
-        toast.error("No se pudo subir la evidencia de validación", { description: uploadError.message });
-        return;
-      }
-      const { data: publicUrlData } = supabase.storage.from("logbook-evidence").getPublicUrl(filePath);
-      validationEvidenceUrl = publicUrlData.publicUrl;
-      validationEvidenceType = evidence.type;
-    }
-
     const now = new Date().toISOString();
     const payload =
       status === "validada"
@@ -80,12 +57,6 @@ export function ValidateLogbookDialog({
             supervisor_comments: comments.trim() || null,
             validated_by: profile?.id ?? null,
             validated_at: now,
-            ...(validationEvidenceUrl
-              ? {
-                  validation_evidence_url: validationEvidenceUrl,
-                  validation_evidence_type: validationEvidenceType,
-                }
-              : {}),
           }
         : {
             status: "pendiente" as const,
@@ -135,11 +106,6 @@ export function ValidateLogbookDialog({
               responsable con tus comentarios visibles.
             </p>
           </div>
-          <EvidenceCaptureField
-            label="Evidencia de validación (opcional)"
-            value={evidence}
-            onChange={setEvidence}
-          />
         </div>
         <DialogFooter className="gap-2 sm:justify-between">
           <Button
