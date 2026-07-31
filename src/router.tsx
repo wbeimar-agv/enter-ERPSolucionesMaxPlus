@@ -60,7 +60,7 @@ export const routers = [
         path: "empleados",
         name: "employees",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal" submoduleKey="empleados">
             <Employees />
           </RoleGuard>
         ),
@@ -69,7 +69,7 @@ export const routers = [
         path: "empleados/:id",
         name: "employee-record",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal" submoduleKey="empleados">
             <EmployeeRecord />
           </RoleGuard>
         ),
@@ -114,7 +114,7 @@ export const routers = [
         path: "clientes",
         name: "clients",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios" submoduleKey="clientes">
             <Clients />
           </RoleGuard>
         ),
@@ -123,7 +123,7 @@ export const routers = [
         path: "clientes/:id",
         name: "client-record",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios" submoduleKey="clientes">
             <ClientRecord />
           </RoleGuard>
         ),
@@ -132,7 +132,7 @@ export const routers = [
         path: "clientes/contratos",
         name: "client-contracts",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios" submoduleKey="contratos">
             <ClientContracts />
           </RoleGuard>
         ),
@@ -213,7 +213,7 @@ export const routers = [
         path: "nomina/liquidacion",
         name: "payroll-runs",
         element: (
-          <RoleGuard allow={["admin", "coordinador_rrhh"]} moduleKey="nomina">
+          <RoleGuard allow={["admin", "coordinador_rrhh"]} moduleKey="nomina" submoduleKey="liquidacion">
             <PayrollRuns />
           </RoleGuard>
         ),
@@ -237,6 +237,7 @@ export const routers = [
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
             moduleKey="personal"
+            submoduleKey="dotacion"
           >
             <UniformDeliveries />
           </RoleGuard>
@@ -261,6 +262,7 @@ export const routers = [
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
             moduleKey="personal"
+            submoduleKey="memorandos"
           >
             <Memos />
           </RoleGuard>
@@ -273,6 +275,7 @@ export const routers = [
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
             moduleKey="personal"
+            submoduleKey="permisos"
           >
             <PermissionRequests />
           </RoleGuard>
@@ -282,7 +285,7 @@ export const routers = [
         path: "tablas-maestras",
         name: "master-data",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="tablas_maestras">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="tablas_maestras" submoduleKey="tablas_maestras">
             <MasterData />
           </RoleGuard>
         ),

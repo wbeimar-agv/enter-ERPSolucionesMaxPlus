@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { can } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -61,7 +62,9 @@ const Memos = () => {
   const [deleting, setDeleting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const canCreate = canManage && can(profile, "personal", "memorandos", "create");
+  const canEdit = canManage && can(profile, "personal", "memorandos", "update");
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "memorandos", "delete") : false;
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
@@ -173,7 +176,7 @@ const Memos = () => {
                           Firmar
                         </Button>
                       )}
-                      {canManage && (
+                      {canEdit && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -218,7 +221,7 @@ const Memos = () => {
             Llamados de atención con base en la normatividad colombiana, firma digital y hoja de descargos.
           </p>
         </div>
-        {canManage && (
+        {canCreate && (
           <Button onClick={() => setCreateOpen(true)} className="bg-module text-module-foreground hover:bg-module/90">
             <Plus className="h-4 w-4" />
             Nuevo memorando

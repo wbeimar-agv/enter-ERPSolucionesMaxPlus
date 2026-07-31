@@ -39,7 +39,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA, type AppRole } from "@/lib/types";
+import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA, type AppRole, type ModuleKey } from "@/lib/types";
+import { can } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
@@ -109,6 +110,9 @@ interface MasterCatalogPanelProps {
   hasCode?: boolean;
   parent?: ParentConfig;
   allowedRoles?: AppRole[];
+  /** Módulo/submódulo para el chequeo de permisos CRUD del perfil (default: tablas maestras). */
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
 }
 
 export function MasterCatalogPanel({
@@ -118,6 +122,8 @@ export function MasterCatalogPanel({
   hasCode = true,
   parent,
   allowedRoles,
+  moduleKey = "tablas_maestras",
+  submoduleKey = "tablas_maestras",
 }: MasterCatalogPanelProps) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<CatalogRow[]>([]);
@@ -133,8 +139,12 @@ export function MasterCatalogPanel({
   const [deleteTarget, setDeleteTarget] = useState<CatalogRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  const canManage = profile ? (allowedRoles ?? CAN_MANAGE_MASTER_DATA).includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const roleCanManage = profile ? (allowedRoles ?? CAN_MANAGE_MASTER_DATA).includes(profile.role) : false;
+  const roleCanDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  // Perfil: capa restrictiva (intersección con el rol).
+  const canCreate = roleCanManage && can(profile, moduleKey, submoduleKey, "create");
+  const canEdit = roleCanManage && can(profile, moduleKey, submoduleKey, "update");
+  const canDelete = roleCanDelete && can(profile, moduleKey, submoduleKey, "delete");
 
   const fetchRows = async () => {
     setLoading(true);
@@ -274,7 +284,7 @@ export function MasterCatalogPanel({
           <h2 className="text-base font-semibold text-foreground">{title}</h2>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />
@@ -302,7 +312,7 @@ export function MasterCatalogPanel({
               {parent && <TableHead>{parent.label}</TableHead>}
               {hasCode && <TableHead>Código</TableHead>}
               <TableHead>Estado</TableHead>
-              {(canManage || canDelete) && <TableHead className="w-20" />}
+              {(canEdit || canDelete) && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -316,10 +326,10 @@ export function MasterCatalogPanel({
                     {row.status === "activo" ? "Activo" : "Inactivo"}
                   </Badge>
                 </TableCell>
-                {(canManage || canDelete) && (
+                {(canEdit || canDelete) && (
                   <TableCell>
                     <div className="flex gap-1">
-                      {canManage && (
+                      {canEdit && (
                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>

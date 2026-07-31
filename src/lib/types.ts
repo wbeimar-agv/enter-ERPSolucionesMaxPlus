@@ -148,6 +148,17 @@ export type ModuleKey =
   | "tablas_maestras"
   | "usuarios";
 export type ModulePermissions = Record<ModuleKey, boolean>;
+export type CrudAction = "read" | "create" | "update" | "delete";
+export type CrudActions = Record<CrudAction, boolean>;
+/** Permisos por submódulo: { [submoduleKey]: { read, create, update, delete } }. */
+export type SubmodulePermissions = Record<string, CrudActions>;
+/**
+ * Configuración de un módulo en `access_profiles.modules`:
+ * - `true`/ausente → acceso total al módulo (retrocompatible con perfiles viejos).
+ * - `false` → módulo oculto.
+ * - objeto → granular por submódulo con las 4 acciones.
+ */
+export type ModuleConfig = boolean | SubmodulePermissions;
 export type ProfileWithAccess = Profile & { access_profile: AccessProfile | null };
 
 export const ROLE_LABELS: Record<AppRole, string> = {

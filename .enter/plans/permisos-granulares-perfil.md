@@ -87,29 +87,29 @@ Para cada página, sumar `&& can(profile, <modulo>, <submodulo>, <accion>)` a lo
 - `Checkbox`/`Dialog` del design system para el árbol de selección.
 
 ## Implementation checklist
-- [ ] `types.ts`: tipos `CrudAction`, `CrudActions`, `SubmodulePermissions`, `ModuleConfig`.
-- [ ] `access.ts`: `ACCESS_TREE` (módulos + submódulos + labels).
-- [ ] `access.ts`: `buildDefaultModules()` y helpers `canViewSubmodule` + `can` (retrocompatibles).
-- [ ] `access-profiles-panel.tsx`: estado anidado + UI árbol con 4 toggles CRUD por submódulo.
-- [ ] `access-profiles-panel.tsx`: guardar `modules` anidado y mostrar conteo retrocompatible.
-- [ ] `app-layout.tsx`: `key`/`submoduleKey` en NAV_ENTRIES + filtro por `canViewSubmodule`.
-- [ ] `role-guard.tsx`: prop `submoduleKey` + `canViewSubmodule`.
-- [ ] `router.tsx`: `submoduleKey` en las 7 rutas (empleados, clientes, dotacion, memorandos, permisos, liquidacion, tablas_maestras).
-- [ ] `Employees.tsx`: crear/editar/eliminar con `&& can('personal','empleados',accion)`.
-- [ ] `Clients.tsx`: con `&& can('negocios','clientes',accion)`.
-- [ ] `UniformDeliveries.tsx`: generar/manual y eliminar con `&& can('personal','dotacion',accion)`.
-- [ ] `Memorandos`: crear/editar/eliminar con `&& can('personal','memorandos',accion)`.
-- [ ] `PermissionRequests.tsx`: crear/aprobar/eliminar con `&& can('personal','permisos',accion)`.
-- [ ] `PayrollRuns.tsx`: liquidar/eliminar con `&& can('nomina','liquidacion',accion)`.
-- [ ] `master-catalog-panel.tsx`: props `moduleKey`/`submoduleKey` + `&& can(...)` en crear/editar/eliminar; pasar contexto desde `MasterData.tsx` e `inventory-panel.tsx`.
+- [done] `types.ts`: tipos `CrudAction`, `CrudActions`, `SubmodulePermissions`, `ModuleConfig`.
+- [done] `access.ts`: `ACCESS_TREE` (módulos + submódulos + labels).
+- [done] `access.ts`: `buildDefaultModules()` y helpers `canViewSubmodule` + `can` (retrocompatibles).
+- [done] `access-profiles-panel.tsx`: estado anidado + UI árbol con 4 toggles CRUD por submódulo.
+- [done] `access-profiles-panel.tsx`: guardar `modules` anidado y mostrar conteo retrocompatible.
+- [done] `app-layout.tsx`: `key`/`submoduleKey` en NAV_ENTRIES + filtro por `canViewSubmodule`.
+- [done] `role-guard.tsx`: prop `submoduleKey` + `canViewSubmodule`.
+- [done] `router.tsx`: `submoduleKey` en las rutas (empleados, clientes, contratos, dotacion, memorandos, permisos, liquidacion, tablas_maestras).
+- [done] `Employees.tsx`: crear/editar/eliminar con `&& can('personal','empleados',accion)`.
+- [done] `Clients.tsx`: con `&& can('negocios','clientes',accion)`.
+- [done] `UniformDeliveries.tsx`: generar/manual y eliminar con `&& can('personal','dotacion',accion)`.
+- [done] `Memos.tsx`: crear (canCreate) / compromiso (canEdit) / eliminar; layout y firma por rol.
+- [done] `PermissionRequests.tsx`: crear (canCreate) / aprobar (update) / eliminar.
+- [done] `PayrollRuns.tsx`: liquidar/eliminar con `&& can('nomina','liquidacion',accion)`.
+- [done] `master-catalog-panel.tsx`: props `moduleKey`/`submoduleKey` + `&& can(...)` en crear/editar/eliminar; contexto pasado desde `MasterData.tsx` (default) e `inventory-panel.tsx` (`personal`/`dotacion`).
 
 ## Verification checklist
-- [ ] Crear un perfil nuevo: por defecto "acceso total"; al desmarcar "Eliminar" de Empleados, un usuario con ese perfil (coordinador_rrhh) ya no ve el botón eliminar en Empleados, aunque su rol lo permita.
-- [ ] Desmarcar "Crear" de Clientes oculta el botón "Nuevo cliente"; marcarlo lo vuelve a mostrar.
-- [ ] Desmarcar el submódulo "Dotación" (Ver) oculta la entrada del menú y bloquear `/dotacion` por URL.
-- [ ] Desmarcar todo el módulo "Nómina" oculta el grupo en el menú y bloquea `/nomina/liquidacion`.
-- [ ] Un usuario SIN perfil asignado sigue viendo todo lo que su rol permite (retrocompat).
-- [ ] Un perfil viejo (plano `true`) se abre en el editor y se interpreta como acceso total sin perder datos.
-- [ ] Admin (rol que permite todo) con un perfil restrictivo: los botones se ocultan según el perfil (intersección: el perfil nunca da más que el rol).
-- [ ] En Tablas maestras, desmarcar "Crear" oculta los botones "Nuevo registro" del `MasterCatalogPanel`.
-- [ ] `pnpm run build` y lint sin errores.
+- [manual] Crear un perfil nuevo: por defecto "acceso total"; al desmarcar "Eliminar" de Empleados, un usuario con ese perfil (coordinador_rrhh) ya no ve el botón eliminar en Empleados, aunque su rol lo permita.
+- [manual] Desmarcar "Crear" de Clientes oculta el botón "Nuevo cliente"; marcarlo lo vuelve a mostrar.
+- [manual] Desmarcar el submódulo "Dotación" (Ver) oculta la entrada del menú y bloquea `/dotacion` por URL.
+- [manual] Desmarcar todo el módulo "Nómina" oculta el grupo en el menú y bloquea `/nomina/liquidacion`.
+- [manual] Un usuario SIN perfil asignado sigue viendo todo lo que su rol permite (retrocompat).
+- [manual] Un perfil viejo (plano `true`) se abre en el editor y se interpreta como acceso total sin perder datos.
+- [manual] Admin (rol que permite todo) con un perfil restrictivo: los botones se ocultan según el perfil (intersección: el perfil nunca da más que el rol).
+- [manual] En Tablas maestras, desmarcar "Crear" oculta los botones "Nuevo registro" del `MasterCatalogPanel`.
+- [pending-build] `pnpm run build` y lint sin errores.

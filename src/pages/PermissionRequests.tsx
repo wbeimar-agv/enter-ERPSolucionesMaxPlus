@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { can } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -73,8 +74,9 @@ const PermissionRequests = () => {
   const [deleteTarget, setDeleteTarget] = useState<PermissionRequest | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) && can(profile, "personal", "permisos", "update") : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "permisos", "delete") : false;
+  const canCreate = can(profile, "personal", "permisos", "create");
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
@@ -154,10 +156,12 @@ const PermissionRequests = () => {
             Radica y firma solicitudes de permiso, con aprobación y generación de PDF.
           </p>
         </div>
-        <Button onClick={() => setFormOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Nueva solicitud
-        </Button>
+        {canCreate && (
+          <Button onClick={() => setFormOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Nueva solicitud
+          </Button>
+        )}
       </div>
 
       <Card>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { can } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -102,8 +103,9 @@ const Employees = () => {
   const [importInterviewOpen, setImportInterviewOpen] = useState(false);
   const [selectedInterview, setSelectedInterview] = useState<Interview | null>(null);
 
-  const canManage = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const canCreate = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) && can(profile, "personal", "empleados", "create") : false;
+  const canEdit = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) && can(profile, "personal", "empleados", "update") : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "empleados", "delete") : false;
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
 
@@ -322,7 +324,7 @@ const Employees = () => {
             Personal en misión: cargo y datos de seguridad social.
           </p>
         </div>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button variant="outline" onClick={handlePrintFilteredRecords} disabled={printingAll || filtered.length === 0}>
               {printingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
@@ -413,7 +415,7 @@ const Employees = () => {
                   <TableHead>Área</TableHead>
                   <TableHead>Contacto</TableHead>
                   <TableHead>Estado</TableHead>
-                  {canManage && <TableHead className="w-10" />}
+                  {(canEdit || canDelete) && <TableHead className="w-10" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -443,7 +445,7 @@ const Employees = () => {
                         {emp.status === "activo" ? "Activo" : "Inactivo"}
                       </Badge>
                     </TableCell>
-                    {canManage && (
+                    {canEdit && (
                       <TableCell>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>

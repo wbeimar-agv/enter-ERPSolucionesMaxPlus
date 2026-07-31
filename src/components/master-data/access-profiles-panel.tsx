@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -35,32 +35,40 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   CAN_MANAGE_ACCESS_PROFILES,
-  MODULE_LABELS,
   type AccessProfile,
+  type CrudAction,
+  type CrudActions,
+  type ModuleConfig,
   type ModuleKey,
-  type ModulePermissions,
+  type SubmodulePermissions,
 } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import {
+  ACCESS_TREE,
+  buildDefaultModules,
+  submodulesOf,
+} from "@/lib/access";
+import { Loader2, Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 
-const MODULE_ORDER: ModuleKey[] = [
-  "dashboard",
-  "negocios",
-  "personal",
-  "nomina",
-  "reportes",
-  "tablas_maestras",
-  "usuarios",
+const CRUD_ACTIONS: { key: CrudAction; label: string }[] = [
+  { key: "read", label: "Ver" },
+  { key: "create", label: "Crear" },
+  { key: "update", label: "Editar" },
+  { key: "delete", label: "Eliminar" },
 ];
 
-const EMPTY_MODULES: ModulePermissions = {
-  dashboard: true,
-  negocios: true,
-  personal: true,
-  nomina: true,
-  reportes: true,
-  tablas_maestras: true,
-  usuarios: true,
-};
+const FULL_ACTIONS: CrudActions = { read: true, create: true, update: true, delete: true };
+
+/** Lee la config de un módulo desde el jsonb crudo, normalizando a la forma anidada. */
+function readModuleConfig(raw: unknown, moduleKey: ModuleKey): ModuleConfig {
+  const subs = submodulesOf(moduleKey);
+  if (subs.length === 0) {
+    // Link-módulo: solo visibilidad (booleano). Un objeto viejo se trata como "true".
+    return typeof raw === "boolean" ? raw : true;
+  }
+  if (typeof raw === "boolean") return raw; // perfil viejo: true = acceso total
+  if (raw && typeof raw === "object") return raw as SubmodulePermissions;
+  return true;
+}
 
 export function AccessProfilesPanel() {
   const { profile } = useAuth();
@@ -72,7 +80,8 @@ export function AccessProfilesPanel() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [modules, setModules] = useState<ModulePermissions>(EMPTY_MODULES);
+  const [modules, setModules] = useState<Record<ModuleKey, ModuleConfig>>(buildDefaultModules());
+  const [expanded, setExpanded] = useState<Set<ModuleKey>>(new Set());
   const [submitting, setSubmitting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_ACCESS_PROFILES.includes(profile.role) : false;
@@ -96,7 +105,8 @@ export function AccessProfilesPanel() {
     setEditing(null);
     setName("");
     setDescription("");
-    setModules(EMPTY_MODULES);
+    setModules(buildDefaultModules());
+    setExpanded(new Set());
     setFormOpen(true);
   };
 
@@ -104,8 +114,65 @@ export function AccessProfilesPanel() {
     setEditing(item);
     setName(item.name);
     setDescription(item.description ?? "");
-    setModules({ ...EMPTY_MODULES, ...(item.modules as Partial<ModulePermissions>) });
+    const raw = (item.modules as Record<string, unknown> | null) ?? {};
+    const next = {} as Record<ModuleKey, ModuleConfig>;
+    for (const m of ACCESS_TREE) next[m.key] = readModuleConfig(raw[m.key], m.key);
+    setModules(next);
+    setExpanded(new Set());
     setFormOpen(true);
+  };
+
+  const toggleExpanded = (key: ModuleKey) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  /** ¿Está "visible" un módulo (no apagado)? */
+  const isModuleOn = (key: ModuleKey) => modules[key] !== false;
+
+  /** Submódulos efectivos de un módulo (objeto normalizado) */
+  const submoduleState = (key: ModuleKey): SubmodulePermissions => {
+    const cfg = modules[key];
+    if (cfg === true || cfg === false) return {};
+    return cfg;
+  };
+
+  const setModuleOn = (key: ModuleKey, on: boolean) => {
+    setModules((prev) => {
+      const next = { ...prev };
+      const subs = submodulesOf(key);
+      if (!on) {
+        next[key] = false;
+      } else if (subs.length === 0) {
+        next[key] = true;
+      } else {
+        // Al activar un grupo, si estaba apagado, se reconstruye con acceso total.
+        next[key] = prev[key] === false ? buildDefaultModules()[key] : prev[key];
+      }
+      return next;
+    });
+  };
+
+  const toggleAction = (
+    moduleKey: ModuleKey,
+    submoduleKey: string,
+    action: CrudAction,
+    value: boolean
+  ) => {
+    setModules((prev) => {
+      const next = { ...prev };
+      const cfg = prev[moduleKey];
+      const base: SubmodulePermissions =
+        cfg === true || cfg === false ? {} : { ...cfg };
+      const cur = base[submoduleKey] ?? { ...FULL_ACTIONS };
+      base[submoduleKey] = { ...cur, [action]: value };
+      next[moduleKey] = base;
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -138,16 +205,27 @@ export function AccessProfilesPanel() {
   };
 
   const visibleModulesCount = (item: AccessProfile) => {
-    const m = item.modules as Partial<ModulePermissions>;
-    return MODULE_ORDER.filter((key) => m?.[key] !== false).length;
+    const raw = (item.modules as Record<string, unknown> | null) ?? {};
+    return ACCESS_TREE.filter((m) => raw[m.key] !== false).length;
   };
+
+  const grantedCount = useMemo(() => {
+    let n = 0;
+    for (const m of ACCESS_TREE) {
+      if (!isModuleOn(m.key)) continue;
+      if (m.submodules.length === 0) n += 1;
+      else n += m.submodules.length;
+    }
+    return n;
+  }, [modules]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <p className="text-sm text-muted-foreground">
-          Define perfiles que restringen qué módulos ve un usuario en el menú, como capa adicional a
-          su rol. Un usuario sin perfil asignado ve todo lo que su rol ya permite.
+          Define qué módulos, submódulos y acciones CRUD (ver/crear/editar/eliminar) puede usar un
+          usuario con este perfil. Es una capa restrictiva sobre el rol: nunca da más de lo que el
+          rol ya permite.
         </p>
         {canManage && (
           <Button size="sm" onClick={openCreate}>
@@ -180,7 +258,7 @@ export function AccessProfilesPanel() {
                 <TableCell className="text-sm text-muted-foreground">{item.description || "—"}</TableCell>
                 <TableCell>
                   <Badge variant="secondary">
-                    {visibleModulesCount(item)} de {MODULE_ORDER.length}
+                    {visibleModulesCount(item)} de {ACCESS_TREE.length}
                   </Badge>
                 </TableCell>
                 {canManage && (
@@ -207,11 +285,11 @@ export function AccessProfilesPanel() {
       )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "Editar perfil de acceso" : "Nuevo perfil de acceso"}</DialogTitle>
             <DialogDescription>
-              Marca los módulos que un usuario con este perfil podrá ver en el menú.
+              Marca módulos, submódulos y las acciones CRUD permitidas. {grantedCount} elemento(s) habilitado(s).
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -227,20 +305,62 @@ export function AccessProfilesPanel() {
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
-            <div className="space-y-2 rounded-lg border border-border p-3">
-              <Label>Módulos visibles</Label>
-              <div className="space-y-2 pt-1">
-                {MODULE_ORDER.map((key) => (
-                  <label key={key} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={modules[key]}
-                      onCheckedChange={(checked) =>
-                        setModules((m) => ({ ...m, [key]: !!checked }))
-                      }
-                    />
-                    {MODULE_LABELS[key]}
-                  </label>
-                ))}
+            <div className="space-y-1 rounded-lg border border-border p-3">
+              <Label>Permisos</Label>
+              <div className="space-y-1 pt-1">
+                {ACCESS_TREE.map((m) => {
+                  const on = isModuleOn(m.key);
+                  const isOpen = expanded.has(m.key);
+                  const subs = m.submodules;
+                  return (
+                    <div key={m.key} className="rounded-md border border-border/60">
+                      <div className="flex items-center gap-2 p-2">
+                        {subs.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleExpanded(m.key)}
+                            className="text-muted-foreground hover:text-foreground"
+                            aria-label={isOpen ? "Contraer" : "Expandir"}
+                          >
+                            {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                          </button>
+                        ) : (
+                          <span className="inline-block w-4" />
+                        )}
+                        <Checkbox checked={on} onCheckedChange={(v) => setModuleOn(m.key, !!v)} />
+                        <span className="text-sm font-medium">{m.label}</span>
+                      </div>
+                      {subs.length > 0 && isOpen && on && (
+                        <div className="space-y-2 border-t border-border/60 bg-muted/30 p-2 pl-8">
+                          {subs.map((s) => {
+                            const state = submoduleState(m.key)[s.key] ?? FULL_ACTIONS;
+                            return (
+                              <div key={s.key} className="flex flex-wrap items-center gap-4">
+                                <span className="w-44 text-sm text-muted-foreground">{s.label}</span>
+                                <div className="flex flex-wrap gap-4">
+                                  {CRUD_ACTIONS.map((a) => (
+                                    <label key={a.key} className="flex items-center gap-1.5 text-xs">
+                                      <Checkbox
+                                        checked={state[a.key]}
+                                        onCheckedChange={(v) => toggleAction(m.key, s.key, a.key, !!v)}
+                                      />
+                                      {a.label}
+                                    </label>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {subs.length > 0 && isOpen && !on && (
+                        <p className="border-t border-border/60 p-2 pl-8 text-xs text-muted-foreground">
+                          Módulo desactivado.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
             <DialogFooter>

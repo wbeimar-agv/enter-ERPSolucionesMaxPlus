@@ -52,7 +52,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ROLE_LABELS, type AppRole, type ModuleKey } from "@/lib/types";
-import { canViewModule } from "@/lib/access";
+import { canViewModule, canViewSubmodule } from "@/lib/access";
 
 type LinkItem = {
   type: "link";
@@ -61,6 +61,8 @@ type LinkItem = {
   icon: React.ComponentType<{ className?: string }>;
   roles: AppRole[];
   moduleAccent?: boolean;
+  /** Clave del submódulo (para filtrar por `canViewSubmodule`). */
+  key?: string;
 };
 
 type GroupItem = {
@@ -71,7 +73,7 @@ type GroupItem = {
   children: LinkItem[];
 };
 
-type NavEntry = (LinkItem | GroupItem) & { moduleKey: ModuleKey };
+type NavEntry = (LinkItem | GroupItem) & { moduleKey: ModuleKey; submoduleKey?: string };
 
 const NAV_ENTRIES: NavEntry[] = [
   {
@@ -91,6 +93,7 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       {
         type: "link",
+        key: "clientes",
         to: "/clientes",
         label: "Clientes",
         icon: Building2,
@@ -98,6 +101,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "cotizaciones",
         to: "/cotizaciones",
         label: "Cotizaciones",
         icon: FileSpreadsheet,
@@ -105,6 +109,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "fidelizacion",
         to: "/fidelizacion",
         label: "Fidelización",
         icon: HeartHandshake,
@@ -112,6 +117,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "contratos",
         to: "/clientes/contratos",
         label: "Contratos",
         icon: FileSignature,
@@ -119,6 +125,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "bitacora",
         to: "/bitacora",
         label: "Bitácora",
         icon: NotebookPen,
@@ -135,6 +142,7 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       {
         type: "link",
+        key: "entrevistas",
         to: "/entrevistas",
         label: "Entrevistas",
         icon: ClipboardCheck,
@@ -142,6 +150,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "empleados",
         to: "/empleados",
         label: "Empleados",
         icon: IdCard,
@@ -149,6 +158,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "contratos",
         to: "/empleados/contratos",
         label: "Contratos",
         icon: FileSignature,
@@ -156,6 +166,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "plan_trabajo",
         to: "/empleados/planes-trabajo",
         label: "Plan de trabajo",
         icon: CalendarCheck,
@@ -163,6 +174,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "programacion",
         to: "/programacion",
         label: "Programación",
         icon: CalendarClock,
@@ -170,6 +182,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "marcaciones",
         to: "/marcaciones",
         label: "Marcaciones",
         icon: ScanLine,
@@ -177,6 +190,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "solicitudes_personal",
         to: "/empleados/solicitudes-personal",
         label: "Solicitud de personal",
         icon: UserPlus,
@@ -184,6 +198,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "dotacion",
         to: "/dotacion",
         label: "Dotación",
         icon: Shirt,
@@ -191,6 +206,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "memorandos",
         to: "/memorandos",
         label: "Memorandos",
         icon: ScrollText,
@@ -198,6 +214,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "permisos",
         to: "/permisos",
         label: "Permisos",
         icon: ClipboardSignature,
@@ -214,6 +231,7 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       {
         type: "link",
+        key: "turnos",
         to: "/nomina/turnos",
         label: "Turnos",
         icon: CalendarRange,
@@ -221,6 +239,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "novedades",
         to: "/novedades",
         label: "Novedades",
         icon: ClipboardList,
@@ -228,6 +247,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "liquidacion",
         to: "/nomina/liquidacion",
         label: "Liquidación",
         icon: Calculator,
@@ -246,6 +266,7 @@ const NAV_ENTRIES: NavEntry[] = [
   {
     type: "link",
     moduleKey: "tablas_maestras",
+    submoduleKey: "tablas_maestras",
     to: "/tablas-maestras",
     label: "Tablas maestras",
     icon: Database,
@@ -260,6 +281,7 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       {
         type: "link",
+        key: "usuarios",
         to: "/usuarios",
         label: "Usuarios",
         icon: ShieldCheck,
@@ -267,6 +289,7 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "auditoria",
         to: "/auditoria",
         label: "Log de auditoría",
         icon: History,
@@ -311,9 +334,14 @@ const AppLayout = () => {
   const visibleEntries = NAV_ENTRIES.filter((entry) => canViewModule(profile, entry.moduleKey))
     .map((entry) => {
       if (entry.type === "link") {
-        return entry.roles.includes(profile.role) ? entry : null;
+        if (!entry.roles.includes(profile.role)) return null;
+        return canViewSubmodule(profile, entry.moduleKey, entry.submoduleKey) ? entry : null;
       }
-      const children = entry.children.filter((child) => child.roles.includes(profile.role));
+      const children = entry.children.filter(
+        (child) =>
+          child.roles.includes(profile.role) &&
+          canViewSubmodule(profile, entry.moduleKey, child.key)
+      );
       return children.length > 0 ? { ...entry, children } : null;
     })
     .filter((entry): entry is NavEntry => entry !== null);

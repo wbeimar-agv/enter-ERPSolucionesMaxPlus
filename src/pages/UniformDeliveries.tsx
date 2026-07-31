@@ -54,6 +54,7 @@ import {
   type UniformDelivery,
   type UniformIssueType,
 } from "@/lib/types";
+import { can } from "@/lib/access";
 import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
@@ -80,8 +81,8 @@ const UniformDeliveries = () => {
   const [deleteTarget, setDeleteTarget] = useState<UniformDelivery | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_UNIFORMS.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const canManage = profile ? CAN_MANAGE_UNIFORMS.includes(profile.role) && can(profile, "personal", "dotacion", "create") : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "dotacion", "delete") : false;
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);

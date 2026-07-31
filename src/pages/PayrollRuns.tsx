@@ -63,6 +63,7 @@ import {
   generatePayrollRunSummaryPdf,
 } from "@/lib/pdf";
 import { exportPayrollRunExcel } from "@/lib/excel";
+import { can } from "@/lib/access";
 import { Calculator, Loader2, FileDown, FileText, Eye, Trash2, Layers } from "lucide-react";
 
 const money = (n: number) => `$ ${Number(n || 0).toLocaleString("es-CO")}`;
@@ -104,8 +105,8 @@ const PayrollRuns = () => {
   const [wageParams, setWageParams] = useState<WageParams>({});
   const [trace, setTrace] = useState<{ name: string; detail: PayrollTraceDay[] } | null>(null);
 
-  const canManage = profile ? CAN_MANAGE_PAYROLL_RUNS.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const canManage = profile ? CAN_MANAGE_PAYROLL_RUNS.includes(profile.role) && can(profile, "nomina", "liquidacion", "create") : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "nomina", "liquidacion", "delete") : false;
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", {
     month: "long",
     year: "numeric",

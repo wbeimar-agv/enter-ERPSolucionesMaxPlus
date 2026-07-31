@@ -418,6 +418,8 @@ export function InventoryPanel() {
               description="Categorías de los elementos de dotación."
               hasCode={false}
               allowedRoles={CAN_MANAGE_INVENTORY}
+              moduleKey="personal"
+              submoduleKey="dotacion"
             />
           )}
           {catalogDialog === "tipo" && (
@@ -427,6 +429,8 @@ export function InventoryPanel() {
               description="Tipo específico de elemento."
               hasCode={false}
               allowedRoles={CAN_MANAGE_INVENTORY}
+              moduleKey="personal"
+              submoduleKey="dotacion"
             />
           )}
           {catalogDialog === "responsable" && (
@@ -436,6 +440,8 @@ export function InventoryPanel() {
               description="Persona o área encargada de custodiar el inventario."
               hasCode={false}
               allowedRoles={CAN_MANAGE_INVENTORY}
+              moduleKey="personal"
+              submoduleKey="dotacion"
             />
           )}
           {catalogDialog === "talla" && (
@@ -445,6 +451,8 @@ export function InventoryPanel() {
               description="Tallas disponibles para prendas y calzado."
               hasCode={false}
               allowedRoles={CAN_MANAGE_INVENTORY}
+              moduleKey="personal"
+              submoduleKey="dotacion"
             />
           )}
           {catalogDialog === "novedad" && (
@@ -454,6 +462,8 @@ export function InventoryPanel() {
               description="Motivos para registrar entregas manuales/adicionales (ej. Daño, Pérdida, Cambio de talla)."
               hasCode={false}
               allowedRoles={CAN_MANAGE_INVENTORY}
+              moduleKey="personal"
+              submoduleKey="dotacion"
             />
           )}
         </DialogContent>
