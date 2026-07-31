@@ -267,6 +267,7 @@ const MasterData = () => {
                   <TabsTrigger value="tipos">Tipo</TabsTrigger>
                   <TabsTrigger value="responsables">Responsable</TabsTrigger>
                   <TabsTrigger value="tallas">Tallas</TabsTrigger>
+                  <TabsTrigger value="novedades-dotacion">Novedades de dotación</TabsTrigger>
                 </TabsList>
                 <TabsContent value="categorias" className="pt-4">
                   <MasterCatalogPanel
@@ -300,6 +301,15 @@ const MasterData = () => {
                     table="garment_sizes"
                     title="Tallas"
                     description="Tallas disponibles para prendas y calzado (ej. S, M, L, 38, 40)."
+                    hasCode={false}
+                    allowedRoles={CAN_MANAGE_INVENTORY}
+                  />
+                </TabsContent>
+                <TabsContent value="novedades-dotacion" className="pt-4">
+                  <MasterCatalogPanel
+                    table="uniform_issue_types"
+                    title="Novedades de dotación"
+                    description="Motivos para registrar entregas manuales/adicionales (ej. Daño, Pérdida, Cambio de talla)."
                     hasCode={false}
                     allowedRoles={CAN_MANAGE_INVENTORY}
                   />

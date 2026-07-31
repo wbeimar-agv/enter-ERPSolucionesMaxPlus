@@ -63,6 +63,7 @@ export type CatalogTable =
   | "addon_durations"
   | "areas"
   | "personnel_request_types"
+  | "uniform_issue_types"
   | "bank_entities";
 
 interface CatalogRow {
@@ -97,6 +98,7 @@ const EXAMPLE_BY_TABLE: Record<string, { name: string; parent?: string }> = {
   inventory_responsibles: { name: "Almacén Central" },
   garment_sizes: { name: "M" },
   personnel_request_types: { name: "Reemplazo" },
+  uniform_issue_types: { name: "Daño" },
   bank_entities: { name: "Bancolombia" },
 };
 

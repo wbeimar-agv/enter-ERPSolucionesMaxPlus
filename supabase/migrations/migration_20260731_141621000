@@ -1,0 +1,55 @@
+-- ============================================================
+-- Novedades de dotación (catálogo maestro): motivos para registrar
+-- entregas manuales/adicionales (daño, pérdida, cambio de talla, etc.)
+-- Forma estándar de catálogo (id, company_id, name, status, created_at).
+-- ============================================================
+create table if not exists public.uniform_issue_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now(),
+  constraint uniform_issue_types_company_id_name_key unique (company_id, name)
+);
+
+create trigger trg_set_company_id before insert or update on public.uniform_issue_types
+  for each row execute function public.set_company_id();
+
+alter table public.uniform_issue_types enable row level security;
+
+create policy uniform_issue_types_select_company on public.uniform_issue_types
+  for select
+  using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy uniform_issue_types_insert on public.uniform_issue_types
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  );
+
+create policy uniform_issue_types_update on public.uniform_issue_types
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  );
+
+create policy uniform_issue_types_delete_admin on public.uniform_issue_types
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid())) and public.has_role(auth.uid(), 'admin')
+  );
+
+-- Auditoría
+drop trigger if exists trg_audit_log on public.uniform_issue_types;
+create trigger trg_audit_log after insert or update or delete on public.uniform_issue_types
+  for each row execute function public.log_audit_event();
+
+-- ============================================================
+-- uniform_deliveries: novedad/reason de la entrega.
+-- null  => entrega programada (cuatrimestral automática)
+-- not null => entrega manual/adicional por novedad
+-- ============================================================
+alter table public.uniform_deliveries
+  add column if not exists issue_type_id uuid references public.uniform_issue_types(id) on delete set null;

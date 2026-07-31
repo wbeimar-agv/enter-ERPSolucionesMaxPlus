@@ -42,6 +42,7 @@ export function SignDeliveryDialog({
 }: SignDeliveryDialogProps) {
   const [signedByName, setSignedByName] = useState(defaultName);
   const [signature, setSignature] = useState<string | null>(null);
+  const [deliveredDate, setDeliveredDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [submitting, setSubmitting] = useState(false);
 
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
@@ -65,6 +66,7 @@ export function SignDeliveryDialog({
     setPhotoFile(null);
     setPhotoPreview(null);
     setSignature(null);
+    setDeliveredDate(new Date().toISOString().slice(0, 10));
     Promise.all([
       supabase.from("inventory_items").select("*").eq("status", "activo").order("name"),
       supabase.from("garment_sizes").select("*").eq("status", "activo").order("name"),
@@ -120,7 +122,7 @@ export function SignDeliveryDialog({
       .from("uniform_deliveries")
       .update({
         status: "entregada",
-        delivered_date: new Date().toISOString().slice(0, 10),
+        delivered_date: deliveredDate,
         signature_data: signature,
         signed_by_name: signedByName,
         signed_at: new Date().toISOString(),
@@ -207,6 +209,17 @@ export function SignDeliveryDialog({
               required
               value={signedByName}
               onChange={(e) => setSignedByName(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="delivered-date">Fecha de entrega</Label>
+            <Input
+              id="delivered-date"
+              type="date"
+              required
+              value={deliveredDate}
+              onChange={(e) => setDeliveredDate(e.target.value)}
             />
           </div>
 

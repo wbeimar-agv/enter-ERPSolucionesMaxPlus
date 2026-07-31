@@ -62,8 +62,9 @@ import {
   type PensionFund,
   type Profile,
   type SeveranceFund,
-  type UniformDelivery,
-  type WellnessFund,
+   type UniformDelivery,
+   type UniformIssueType,
+   type WellnessFund,
 } from "@/lib/types";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
@@ -94,6 +95,7 @@ const EmployeeRecord = () => {
   const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
+  const [issueTypes, setIssueTypes] = useState<UniformIssueType[]>([]);
   const [contractFormOpen, setContractFormOpen] = useState(false);
   const [editingContract, setEditingContract] = useState<EmployeeContract | null>(null);
   const [editFormOpen, setEditFormOpen] = useState(false);
@@ -113,6 +115,7 @@ const EmployeeRecord = () => {
   const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
+  const issueTypesMap = useMemo(() => new Map(issueTypes.map((t) => [t.id, t.name])), [issueTypes]);
   const commitmentsByMemo = useMemo(() => new Map(commitments.map((c) => [c.memo_id, c])), [commitments]);
 
   const load = async () => {
@@ -136,6 +139,7 @@ const EmployeeRecord = () => {
       pensionRes,
       severanceRes,
       wellnessRes,
+      issueTypesRes,
     ] = await Promise.all([
       supabase.from("employees").select("*").eq("id", id).maybeSingle(),
       supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
@@ -154,6 +158,7 @@ const EmployeeRecord = () => {
       supabase.from("pension_funds").select("*"),
       supabase.from("severance_funds").select("*"),
       supabase.from("wellness_funds").select("*"),
+      supabase.from("uniform_issue_types").select("*"),
     ]);
     if (empRes.error || !empRes.data) {
       toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
@@ -176,6 +181,7 @@ const EmployeeRecord = () => {
     setPensionOptions(pensionRes.data ?? []);
     setSeveranceOptions(severanceRes.data ?? []);
     setWellnessOptions(wellnessRes.data ?? []);
+    setIssueTypes(issueTypesRes.data ?? []);
     setLoading(false);
   };
 
@@ -409,6 +415,7 @@ const EmployeeRecord = () => {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Periodo</TableHead>
+                      <TableHead>Novedad</TableHead>
                       <TableHead>Fecha programada</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead>Firmado</TableHead>
@@ -418,6 +425,13 @@ const EmployeeRecord = () => {
                     {deliveries.map((d) => (
                       <TableRow key={d.id}>
                         <TableCell className="font-medium">{d.period_label}</TableCell>
+                        <TableCell>
+                          {d.issue_type_id ? (
+                            <Badge variant="secondary">{issueTypesMap.get(d.issue_type_id) ?? "Manual"}</Badge>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Programada</span>
+                          )}
+                        </TableCell>
                         <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
                         <TableCell>
                           <Badge variant={d.status === "entregada" ? "success" : "warning"}>

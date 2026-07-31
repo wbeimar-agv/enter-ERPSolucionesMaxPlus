@@ -7592,6 +7592,7 @@ export type Database = {
           employee_id: string
           id: string
           inventory_item_id: string | null
+          issue_type_id: string | null
           items_description: string | null
           period_label: string
           photo_url: string | null
@@ -7610,6 +7611,7 @@ export type Database = {
           employee_id: string
           id?: string
           inventory_item_id?: string | null
+          issue_type_id?: string | null
           items_description?: string | null
           period_label: string
           photo_url?: string | null
@@ -7628,6 +7630,7 @@ export type Database = {
           employee_id?: string
           id?: string
           inventory_item_id?: string | null
+          issue_type_id?: string | null
           items_description?: string | null
           period_label?: string
           photo_url?: string | null
@@ -7661,6 +7664,43 @@ export type Database = {
             foreignKeyName: "uniform_deliveries_inventory_item_id_fkey"
             columns: ["inventory_item_id"]
             referencedRelation: "inventory_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "uniform_deliveries_issue_type_id_fkey"
+            columns: ["issue_type_id"]
+            referencedRelation: "uniform_issue_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      uniform_issue_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "uniform_issue_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]

@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   Card,
   CardContent,
@@ -39,6 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SignDeliveryDialog } from "@/components/uniform/sign-delivery-dialog";
+import { ManualDeliveryDialog } from "@/components/uniform/manual-delivery-dialog";
 import { InventoryPanel } from "@/components/uniform/inventory-panel";
 import { generateDeliveryPdf } from "@/lib/pdf";
 import {
@@ -46,22 +48,35 @@ import {
   CAN_MANAGE_UNIFORMS,
   DELIVERY_STATUS_LABELS,
   UNIFORM_PERIODS,
+  type Area,
   type Employee,
+  type JobPosition,
   type UniformDelivery,
+  type UniformIssueType,
 } from "@/lib/types";
-import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2 } from "lucide-react";
+import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
+const NONE = "none";
+const PROGRAMADAS = "programadas";
 
 const UniformDeliveries = () => {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [issueTypes, setIssueTypes] = useState<UniformIssueType[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [areaFilter, setAreaFilter] = useState<string>("");
+  const [jobPositionFilter, setJobPositionFilter] = useState<string>("");
+  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
   const [signTarget, setSignTarget] = useState<UniformDelivery | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UniformDelivery | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -70,12 +85,16 @@ const UniformDeliveries = () => {
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const issueTypesMap = useMemo(() => new Map(issueTypes.map((t) => [t.id, t.name])), [issueTypes]);
 
   const fetchData = async () => {
     setLoading(true);
-    const [deliveriesRes, employeesRes] = await Promise.all([
+    const [deliveriesRes, employeesRes, areasRes, positionsRes, issueTypesRes] = await Promise.all([
       supabase.from("uniform_deliveries").select("*").order("scheduled_date", { ascending: false }),
       supabase.from("employees").select("*").order("full_name"),
+      supabase.from("areas").select("*").eq("status", "activo").order("name"),
+      supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
+      supabase.from("uniform_issue_types").select("*").order("name"),
     ]);
     if (deliveriesRes.error) {
       toast.error("No se pudo cargar la dotación", { description: deliveriesRes.error.message });
@@ -83,6 +102,9 @@ const UniformDeliveries = () => {
       setDeliveries(deliveriesRes.data ?? []);
     }
     setEmployees(employeesRes.data ?? []);
+    setAreas(areasRes.data ?? []);
+    setJobPositions(positionsRes.data ?? []);
+    setIssueTypes(issueTypesRes.data ?? []);
     setLoading(false);
   };
 
@@ -90,10 +112,24 @@ const UniformDeliveries = () => {
     fetchData();
   }, []);
 
-  const filtered = useMemo(
-    () => deliveries.filter((d) => statusFilter === "all" || d.status === statusFilter),
-    [deliveries, statusFilter]
-  );
+  const filtered = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return deliveries.filter((d) => {
+      if (statusFilter !== "all" && d.status !== statusFilter) return false;
+      if (issueTypeFilter === PROGRAMADAS && d.issue_type_id) return false;
+      if (issueTypeFilter !== "all" && issueTypeFilter !== PROGRAMADAS && d.issue_type_id !== issueTypeFilter) return false;
+      const emp = employeesMap.get(d.employee_id);
+      if (!emp) return false;
+      if (areaFilter && emp.area_id !== areaFilter) return false;
+      if (jobPositionFilter && emp.job_position_id !== jobPositionFilter) return false;
+      if (query) {
+        const name = (emp.full_name ?? "").toLowerCase();
+        const doc = (emp.document_id ?? "").toLowerCase();
+        if (!name.includes(query) && !doc.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [deliveries, statusFilter, issueTypeFilter, areaFilter, jobPositionFilter, searchQuery, employeesMap]);
 
   const handleGenerateSchedule = async () => {
     setGenerating(true);
@@ -166,6 +202,60 @@ const UniformDeliveries = () => {
     setDeleteTarget(null);
   };
 
+  const filterBar = !isEmployee && (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="Buscar por nombre o documento"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="pl-8"
+        />
+      </div>
+      <Select value={areaFilter || NONE} onValueChange={(v) => setAreaFilter(v === NONE ? "" : v)}>
+        <SelectTrigger>
+          <SelectValue placeholder="Todas las áreas" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NONE}>Todas las áreas</SelectItem>
+          {areas.map((a) => (
+            <SelectItem key={a.id} value={a.id}>
+              {a.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={jobPositionFilter || NONE} onValueChange={(v) => setJobPositionFilter(v === NONE ? "" : v)}>
+        <SelectTrigger>
+          <SelectValue placeholder="Todos los cargos" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NONE}>Todos los cargos</SelectItem>
+          {jobPositions.map((p) => (
+            <SelectItem key={p.id} value={p.id}>
+              {p.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select value={issueTypeFilter} onValueChange={setIssueTypeFilter}>
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Todas las novedades</SelectItem>
+          <SelectItem value={PROGRAMADAS}>Programadas (sin novedad)</SelectItem>
+          {issueTypes.map((t) => (
+            <SelectItem key={t.id} value={t.id}>
+              {t.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
   const deliveriesTab = (
     <Card className="border-module-border">
       <CardHeader className="gap-4">
@@ -185,6 +275,7 @@ const UniformDeliveries = () => {
             </SelectContent>
           </Select>
         </div>
+        {filterBar}
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -201,6 +292,7 @@ const UniformDeliveries = () => {
               <TableRow>
                 {!isEmployee && <TableHead>Empleado</TableHead>}
                 <TableHead>Periodo</TableHead>
+                <TableHead>Novedad</TableHead>
                 <TableHead>Fecha programada</TableHead>
                 <TableHead>Foto</TableHead>
                 <TableHead>Estado</TableHead>
@@ -214,6 +306,13 @@ const UniformDeliveries = () => {
                     <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
                   )}
                   <TableCell>{d.period_label}</TableCell>
+                  <TableCell>
+                    {d.issue_type_id ? (
+                      <Badge variant="secondary">{issueTypesMap.get(d.issue_type_id) ?? "Manual"}</Badge>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Programada</span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
                   <TableCell>
                     {d.photo_url ? (
@@ -295,10 +394,16 @@ const UniformDeliveries = () => {
           </p>
         </div>
         {canManage && (
-          <Button onClick={handleGenerateSchedule} disabled={generating} className="bg-module text-module-foreground hover:bg-module/90">
-            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            Generar programación del año
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" className="border-module-border text-module hover:bg-module-soft" onClick={() => setManualOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Nueva entrega manual
+            </Button>
+            <Button onClick={handleGenerateSchedule} disabled={generating} className="bg-module text-module-foreground hover:bg-module/90">
+              {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              Generar programación del año
+            </Button>
+          </div>
         )}
       </div>
 
@@ -333,6 +438,14 @@ const UniformDeliveries = () => {
             : employeesMap.get(signTarget?.employee_id ?? "")?.full_name ?? ""
         }
         onSigned={fetchData}
+      />
+
+      <ManualDeliveryDialog
+        open={manualOpen}
+        onOpenChange={setManualOpen}
+        employees={employees}
+        issueTypes={issueTypes}
+        onSaved={fetchData}
       />
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

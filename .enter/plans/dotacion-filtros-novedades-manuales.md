@@ -75,29 +75,29 @@ Acordado con el usuario:
 - El flujo existente de "Firmar recibido" (`SignDeliveryDialog`) para firmar las entregas manuales pendientes.
 
 ## Implementation checklist
-- [ ] Migración: crear `uniform_issue_types` (forma estándar) con trigger `trg_set_company_id`, RLS (select por compañía; insert/update admin/coordinador_rrhh/supervisor; delete admin) y trigger `trg_audit_log`.
-- [ ] Migración: agregar `uniform_deliveries.issue_type_id` (FK a `uniform_issue_types`, `on delete set null`).
-- [ ] `master-catalog-panel.tsx`: agregar `"uniform_issue_types"` a `CatalogTable` y a `EXAMPLE_BY_TABLE`.
-- [ ] `MasterData.tsx`: sub-pestaña "Novedades de dotación" en Inventario con `MasterCatalogPanel` (`hasCode={false}`, `allowedRoles={CAN_MANAGE_UNIFORMS}`).
-- [ ] `inventory-panel.tsx`: botón rápido "Novedades" + `Dialog` con el `MasterCatalogPanel`.
-- [ ] `sign-delivery-dialog.tsx`: campo fecha de entrega (default hoy) usado en el `update` de `delivered_date`.
-- [ ] `manual-delivery-dialog.tsx`: diálogo que inserta entrega pendiente con `issue_type_id` y `period_label: "Entrega manual"`.
-- [ ] `UniformDeliveries.tsx`: cargar áreas, cargos y tipos de novedad.
-- [ ] `UniformDeliveries.tsx`: barra de filtros (texto, área, cargo, tipo de novedad, estado) para staff; estado para empleado.
-- [ ] `UniformDeliveries.tsx`: botón "Nueva entrega manual" que abre el diálogo.
-- [ ] `UniformDeliveries.tsx`: columna "Novedad" en la tabla.
-- [ ] `lib/types.ts`: tipo `UniformIssueType` + entrada en `AUDIT_TABLE_LABELS`.
-- [ ] `EmployeeRecord.tsx`: cargar tipos de novedad y agregar columna "Novedad" en la pestaña Dotación.
+- [done] Migración: crear `uniform_issue_types` (forma estándar) con trigger `trg_set_company_id`, RLS (select por compañía; insert/update admin/coordinador_rrhh/supervisor; delete admin) y trigger `trg_audit_log`.
+- [done] Migración: agregar `uniform_deliveries.issue_type_id` (FK a `uniform_issue_types`, `on delete set null`).
+- [done] `master-catalog-panel.tsx`: agregar `"uniform_issue_types"` a `CatalogTable` y a `EXAMPLE_BY_TABLE`.
+- [done] `MasterData.tsx`: sub-pestaña "Novedades de dotación" en Inventario con `MasterCatalogPanel` (`hasCode={false}`, `allowedRoles={CAN_MANAGE_UNIFORMS}`).
+- [done] `inventory-panel.tsx`: botón rápido "Novedades" + `Dialog` con el `MasterCatalogPanel`.
+- [done] `sign-delivery-dialog.tsx`: campo fecha de entrega (default hoy) usado en el `update` de `delivered_date`.
+- [done] `manual-delivery-dialog.tsx`: diálogo que inserta entrega pendiente con `issue_type_id` y `period_label: "Entrega manual"`.
+- [done] `UniformDeliveries.tsx`: cargar áreas, cargos y tipos de novedad.
+- [done] `UniformDeliveries.tsx`: barra de filtros (texto, área, cargo, tipo de novedad, estado) para staff; estado para empleado.
+- [done] `UniformDeliveries.tsx`: botón "Nueva entrega manual" que abre el diálogo.
+- [done] `UniformDeliveries.tsx`: columna "Novedad" en la tabla.
+- [done] `lib/types.ts`: tipo `UniformIssueType` + entrada en `AUDIT_TABLE_LABELS`.
+- [done] `EmployeeRecord.tsx`: cargar tipos de novedad y agregar columna "Novedad" en la pestaña Dotación.
 
 ## Verification checklist
-- [ ] En Tablas maestras › Inventario › "Novedades de dotación" se pueden crear/editar/eliminar tipos (ej. Daño, Pérdida, Cambio de talla).
-- [ ] El botón rápido "Novedades" del panel de inventario de Dotación abre el mismo catálogo.
-- [ ] "Nueva entrega manual" exige empleado y tipo de novedad; al guardar crea una entrega "Pendiente" con periodo "Entrega manual" y la novedad seleccionada.
-- [ ] La entrega manual aparece en la lista con botón "Firmar recibido"; al firmarla, la fecha de entrega por defecto es hoy y se puede cambiar antes de confirmar.
-- [ ] La fecha entregada firmada coincide con la elegida (no la de hoy si se cambió).
-- [ ] Buscador de texto filtra por nombre o documento del empleado.
-- [ ] Filtro de área y de cargo acotan la lista a los empleados de esa área/cargo.
-- [ ] Filtro "Tipo de novedad › Programadas" muestra solo entregas sin novedad; elegir un tipo muestra solo las manuales de ese tipo.
-- [ ] "Generar programación del año" no colisiona con las entregas manuales (no las duplica ni las omite del cómputo).
-- [ ] En la ficha del empleado (pestaña Dotación) las entregas manuales muestran su novedad en la columna nueva.
-- [ ] `pnpm run build` y lint sin errores.
+- [manual] En Tablas maestras › Inventario › "Novedades de dotación" se pueden crear/editar/eliminar tipos (ej. Daño, Pérdida, Cambio de talla).
+- [manual] El botón rápido "Novedades" del panel de inventario de Dotación abre el mismo catálogo.
+- [manual] "Nueva entrega manual" exige empleado y tipo de novedad; al guardar crea una entrega "Pendiente" con periodo "Entrega manual" y la novedad seleccionada.
+- [manual] La entrega manual aparece en la lista con botón "Firmar recibido"; al firmarla, la fecha de entrega por defecto es hoy y se puede cambiar antes de confirmar.
+- [manual] La fecha entregada firmada coincide con la elegida (no la de hoy si se cambió).
+- [manual] Buscador de texto filtra por nombre o documento del empleado.
+- [manual] Filtro de área y de cargo acotan la lista a los empleados de esa área/cargo.
+- [manual] Filtro "Tipo de novedad › Programadas" muestra solo entregas sin novedad; elegir un tipo muestra solo las manuales de ese tipo.
+- [manual] "Generar programación del año" no colisiona con las entregas manuales (no las duplica ni las omite del cómputo).
+- [manual] En la ficha del empleado (pestaña Dotación) las entregas manuales muestran su novedad en la columna nueva.
+- [pending-build] `pnpm run build` y lint sin errores.

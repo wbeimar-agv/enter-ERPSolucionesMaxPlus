@@ -22,6 +22,7 @@ export type SeveranceFund = Tables<"severance_funds">;
 export type WellnessFund = Tables<"wellness_funds">;
 
 export type UniformDelivery = Tables<"uniform_deliveries">;
+export type UniformIssueType = Tables<"uniform_issue_types">;
 export type DeliveryStatus = Tables<"uniform_deliveries">["status"];
 
 export type MemoType = Tables<"memo_types">;
@@ -296,6 +297,7 @@ export const AUDIT_TABLE_LABELS: Record<string, { module: string; label: string 
   memo_commitments: { module: "Personal", label: "Actas de compromiso" },
   permission_requests: { module: "Personal", label: "Permisos" },
   uniform_deliveries: { module: "Personal", label: "Dotación" },
+  uniform_issue_types: { module: "Tablas maestras", label: "Novedades de dotación" },
   interviews: { module: "Personal", label: "Entrevistas" },
   payroll_events: { module: "Nómina", label: "Novedades" },
   assignments: { module: "Nómina", label: "Programación" },

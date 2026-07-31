@@ -48,7 +48,7 @@ import {
   type InventoryItemType,
   type InventoryResponsible,
 } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2, Tags, Boxes, Users, Shapes } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Tags, Boxes, Users, Shapes, AlertCircle } from "lucide-react";
 
 const NONE = "none";
 
@@ -63,7 +63,7 @@ export function InventoryPanel() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null);
-  const [catalogDialog, setCatalogDialog] = useState<null | "categoria" | "tipo" | "responsable" | "talla">(null);
+  const [catalogDialog, setCatalogDialog] = useState<null | "categoria" | "tipo" | "responsable" | "talla" | "novedad">(null);
 
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -194,6 +194,10 @@ export function InventoryPanel() {
             <Button size="sm" variant="outline" onClick={() => setCatalogDialog("talla")}>
               <Tags className="h-3.5 w-3.5" />
               Tallas
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setCatalogDialog("novedad")}>
+              <AlertCircle className="h-3.5 w-3.5" />
+              Novedades
             </Button>
             <Button size="sm" onClick={openCreate}>
               <Plus className="h-4 w-4" />
@@ -403,6 +407,7 @@ export function InventoryPanel() {
               {catalogDialog === "tipo" && "Tipos de inventario"}
               {catalogDialog === "responsable" && "Responsables de inventario"}
               {catalogDialog === "talla" && "Tallas"}
+              {catalogDialog === "novedad" && "Novedades de dotación"}
             </DialogTitle>
             <DialogDescription>Gestiona esta tabla maestra sin salir de Dotación.</DialogDescription>
           </DialogHeader>
@@ -438,6 +443,15 @@ export function InventoryPanel() {
               table="garment_sizes"
               title="Tallas"
               description="Tallas disponibles para prendas y calzado."
+              hasCode={false}
+              allowedRoles={CAN_MANAGE_INVENTORY}
+            />
+          )}
+          {catalogDialog === "novedad" && (
+            <MasterCatalogPanel
+              table="uniform_issue_types"
+              title="Novedades de dotación"
+              description="Motivos para registrar entregas manuales/adicionales (ej. Daño, Pérdida, Cambio de talla)."
               hasCode={false}
               allowedRoles={CAN_MANAGE_INVENTORY}
             />
