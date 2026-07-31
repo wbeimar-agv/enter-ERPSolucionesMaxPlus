@@ -256,7 +256,6 @@ export function ShiftTypesPanel() {
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="ej. manana"
-                  disabled={!!editing}
                 />
               </div>
               <div className="space-y-2">
