@@ -57,12 +57,13 @@ import {
   type EngineShiftType,
   type WageParams,
 } from "@/lib/payroll-engine";
+import { consolidatePayrollLines } from "@/lib/payroll-consolidation";
 import {
   generatePayslipPdf,
   generatePayrollRunSummaryPdf,
 } from "@/lib/pdf";
 import { exportPayrollRunExcel } from "@/lib/excel";
-import { Calculator, Loader2, FileDown, FileText, Eye, Trash2 } from "lucide-react";
+import { Calculator, Loader2, FileDown, FileText, Eye, Trash2, Layers } from "lucide-react";
 
 const money = (n: number) => `$ ${Number(n || 0).toLocaleString("es-CO")}`;
 const isoOf = (y: number, m: number, d: number) =>
@@ -75,17 +76,26 @@ const DEFAULT_PERIOD: EnginePeriodSettings = {
   night_end_time: "06:00",
 };
 
+type PayPeriod = "primera" | "segunda" | "mensual";
+const PAY_PERIOD_LABELS: Record<PayPeriod, string> = {
+  primera: "Primera quincena",
+  segunda: "Segunda quincena",
+  mensual: "Mes completo",
+};
+
 const PayrollRuns = () => {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
+  const [payPeriod, setPayPeriod] = useState<PayPeriod>("primera");
   const [loading, setLoading] = useState(true);
   const [liquidating, setLiquidating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [printingPayslip, setPrintingPayslip] = useState<string | null>(null);
   const [printingSummary, setPrintingSummary] = useState(false);
+  const [printingConsolidated, setPrintingConsolidated] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const [run, setRun] = useState<PayrollRun | null>(null);
@@ -100,13 +110,22 @@ const PayrollRuns = () => {
     month: "long",
     year: "numeric",
   });
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const dayRange =
+    payPeriod === "primera"
+      ? { start: 1, end: 15 }
+      : payPeriod === "segunda"
+        ? { start: 16, end: daysInMonth }
+        : undefined;
+  const periodFraction = payPeriod === "mensual" ? 1 : 0.5;
+  const periodLabel = PAY_PERIOD_LABELS[payPeriod];
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
 
   const fetchRun = async () => {
     setLoading(true);
     const [runRes, empRes, wageRes] = await Promise.all([
-      supabase.from("payroll_runs").select("*").eq("year", year).eq("month", month).maybeSingle(),
+      supabase.from("payroll_runs").select("*").eq("year", year).eq("month", month).eq("pay_period", payPeriod).maybeSingle(),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("wage_rate_parameters").select("code, value").eq("vigencia_year", year),
     ]);
@@ -131,7 +150,7 @@ const PayrollRuns = () => {
   useEffect(() => {
     fetchRun();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, month]);
+  }, [year, month, payPeriod]);
 
   const handleLiquidate = async () => {
     setLiquidating(true);
@@ -146,13 +165,14 @@ const PayrollRuns = () => {
           .select("id")
           .eq("year", year)
           .eq("month", month)
+          .eq("pay_period", payPeriod)
           .maybeSingle();
         runId = existingRun?.id ?? "";
       }
       if (!runId) {
         const { data: created, error } = await supabase
           .from("payroll_runs")
-          .insert({ year, month, status: "liquidada", created_by: profile?.id ?? null })
+          .insert({ year, month, pay_period: payPeriod, status: "liquidada", created_by: profile?.id ?? null })
           .select("id")
           .single();
         if (error || !created) throw new Error(error?.message ?? "No se pudo crear la liquidación");
@@ -282,6 +302,8 @@ const PayrollRuns = () => {
           base_salary: resolveSalary(emp),
           year,
           month,
+          dayRange,
+          periodFraction,
           shifts: entriesByEmp[emp.id] ?? [],
           events: eventsByEmp.get(emp.id) ?? [],
           period,
@@ -304,7 +326,7 @@ const PayrollRuns = () => {
         if (insErr) throw new Error(insErr.message);
       }
 
-      toast.success(`Liquidación de ${monthLabel} calculada`, {
+      toast.success(`Liquidación de ${monthLabel} — ${periodLabel} calculada`, {
         description: `${newLines.length} empleado(s) liquidados.`,
       });
       await fetchRun();
@@ -322,7 +344,7 @@ const PayrollRuns = () => {
     try {
       const { error } = await supabase.from("payroll_runs").delete().eq("id", run.id);
       if (error) throw new Error(error.message);
-      toast.success(`Liquidación de ${monthLabel} eliminada`);
+      toast.success(`Liquidación de ${monthLabel} — ${periodLabel} eliminada`);
       setDeleteConfirmOpen(false);
       await fetchRun();
     } catch (err) {
@@ -344,6 +366,7 @@ const PayrollRuns = () => {
         month,
         company: companyProfile,
         wageParams,
+        periodLabel,
       });
     } finally {
       setPrintingPayslip(null);
@@ -363,9 +386,50 @@ const PayrollRuns = () => {
         year,
         month,
         company: companyProfile,
+        periodLabel,
       });
     } finally {
       setPrintingSummary(false);
+    }
+  };
+
+  const handleConsolidatedSummary = async () => {
+    setPrintingConsolidated(true);
+    try {
+      const { data: runs } = await supabase
+        .from("payroll_runs")
+        .select("id")
+        .eq("year", year)
+        .eq("month", month)
+        .in("pay_period", ["primera", "segunda"]);
+      const ids = (runs ?? []).map((r) => (r as { id: string }).id);
+      if (ids.length === 0) {
+        toast.error("No hay quincenas liquidadas para consolidar", {
+          description: "Liquidar la primera y/o la segunda quincena primero.",
+        });
+        return;
+      }
+      const { data: ld } = await supabase
+        .from("payroll_run_lines")
+        .select("*")
+        .in("run_id", ids);
+      const consolidated = consolidatePayrollLines((ld ?? []) as PayrollRunLine[]);
+      if (consolidated.length === 0) {
+        toast.error("No hay líneas para consolidar");
+        return;
+      }
+      await generatePayrollRunSummaryPdf({
+        lines: consolidated,
+        employees,
+        year,
+        month,
+        company: companyProfile,
+        periodLabel: "Mes completo (consolidado)",
+      });
+    } catch (err) {
+      toast.error("No se pudo generar el consolidado", { description: (err as Error).message });
+    } finally {
+      setPrintingConsolidated(false);
     }
   };
 
@@ -376,7 +440,7 @@ const PayrollRuns = () => {
     }
     setExporting(true);
     try {
-      await exportPayrollRunExcel(lines, employeesMap, year, month, companyProfile);
+      await exportPayrollRunExcel(lines, employeesMap, year, month, companyProfile, periodLabel);
     } finally {
       setExporting(false);
     }
@@ -398,6 +462,17 @@ const PayrollRuns = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground">Periodo</label>
+            <Select value={payPeriod} onValueChange={(v) => setPayPeriod(v as PayPeriod)}>
+              <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {(Object.keys(PAY_PERIOD_LABELS) as PayPeriod[]).map((p) => (
+                  <SelectItem key={p} value={p}>{PAY_PERIOD_LABELS[p]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">Mes</label>
             <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
@@ -429,11 +504,11 @@ const PayrollRuns = () => {
         <CardHeader className="gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle className="text-base capitalize">{monthLabel}</CardTitle>
+              <CardTitle className="text-base capitalize">{monthLabel} — {periodLabel}</CardTitle>
               <CardDescription>
                 {run
                   ? `Estado: ${run.status === "liquidada" ? "Liquidada" : "Borrador"}`
-                  : "Sin liquidación generada para este mes."}
+                  : "Sin liquidación generada para este periodo."}
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -448,6 +523,10 @@ const PayrollRuns = () => {
                   {run ? "Reliquidar" : "Liquidar"}
                 </Button>
               )}
+              <Button variant="outline" onClick={handleConsolidatedSummary} disabled={printingConsolidated}>
+                {printingConsolidated ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+                Resumen consolidado del mes
+              </Button>
               <Button variant="outline" onClick={handleSummary} disabled={printingSummary || lines.length === 0}>
                 {printingSummary ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
                 Resumen de nómina
@@ -477,7 +556,7 @@ const PayrollRuns = () => {
             </div>
           ) : lines.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">
-              No hay liquidación para este mes. Pulsa "Liquidar" para generarla.
+              No hay liquidación para este periodo. Pulsa "Liquidar" para generarla.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -569,7 +648,7 @@ const PayrollRuns = () => {
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar la liquidación de {monthLabel}?</AlertDialogTitle>
+            <AlertDialogTitle>¿Eliminar la liquidación de {monthLabel} — {periodLabel}?</AlertDialogTitle>
             <AlertDialogDescription>
               Se eliminarán la liquidación y todas sus líneas por empleado. Los turnos programados y
               las novedades del mes no se ven afectados; puedes volver a liquidar cuando quieras.

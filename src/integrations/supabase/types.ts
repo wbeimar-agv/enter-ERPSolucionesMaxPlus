@@ -6537,6 +6537,7 @@ export type Database = {
           created_by: string | null
           id: string
           month: number
+          pay_period: string
           status: string
           year: number
         }
@@ -6547,6 +6548,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           month: number
+          pay_period?: string
           status?: string
           year: number
         }
@@ -6557,6 +6559,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           month?: number
+          pay_period?: string
           status?: string
           year?: number
         }

@@ -37,6 +37,7 @@ import {
   generatePayrollRunSummaryPdf,
   generateAllPayslipsPdf,
 } from "@/lib/pdf";
+import { consolidatePayrollLines } from "@/lib/payroll-consolidation";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from "lucide-react";
 import {
@@ -631,18 +632,20 @@ const Reports = () => {
     `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
   const fetchNomLines = async (): Promise<PayrollRunLine[]> => {
-    const { data: run } = await supabase
+    const { data: runs } = await supabase
       .from("payroll_runs")
       .select("id")
       .eq("year", nomYear)
-      .eq("month", nomMonth)
-      .maybeSingle();
-    if (!run) return [];
+      .eq("month", nomMonth);
+    const ids = (runs ?? []).map((r) => r.id);
+    if (ids.length === 0) return [];
     const { data: lines } = await supabase
       .from("payroll_run_lines")
       .select("*")
-      .eq("run_id", run.id);
-    return (lines ?? []) as PayrollRunLine[];
+      .in("run_id", ids);
+    // Consolida las corridas del mes (p. ej. primera + segunda quincena) en
+    // una línea por empleado; si solo hay una corrida, las deja igual.
+    return consolidatePayrollLines((lines ?? []) as PayrollRunLine[]);
   };
 
   const exportMonthlyShiftReport = async () => {
@@ -780,6 +783,7 @@ const Reports = () => {
         year: nomYear,
         month: nomMonth,
         company: companyProfile,
+        periodLabel: "Mes completo (consolidado)",
       });
     } finally {
       setNomLoading(null);
@@ -807,6 +811,7 @@ const Reports = () => {
         month: nomMonth,
         company: companyProfile,
         wageParams,
+        periodLabel: "Mes completo (consolidado)",
       });
     } finally {
       setNomLoading(null);

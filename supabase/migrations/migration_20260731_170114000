@@ -1,0 +1,16 @@
+-- ============================================================
+-- Nómina por quincena: permite varias corridas por mes
+-- (primera 1-15, segunda 16-fin, mensual completa).
+-- ============================================================
+alter table public.payroll_runs
+  add column if not exists pay_period text not null default 'mensual'
+  check (pay_period in ('mensual','primera','segunda'));
+
+-- Las corridas existentes quedan como 'mensual' (default). Se relaja el
+-- unique (company_id, year, month) para permitir hasta 3 corridas por mes.
+alter table public.payroll_runs
+  drop constraint if exists payroll_runs_company_id_year_month_key;
+
+alter table public.payroll_runs
+  add constraint payroll_runs_company_id_year_month_period_key
+  unique (company_id, year, month, pay_period);

@@ -58,28 +58,28 @@ Acordado con el usuario:
 - Selectores Mes/Año existentes en `PayrollRuns.tsx` y `Reports.tsx`.
 
 ## Implementation checklist
-- [ ] Migración: `payroll_runs.pay_period` (text, default 'mensual', check 'mensual'/'primera'/'segunda').
-- [ ] Migración: drop `payroll_runs_company_id_year_month_key` + unique `(company_id, year, month, pay_period)`.
-- [ ] `payroll-engine.ts`: `eachDayOfMonth` con rango start/end.
-- [ ] `payroll-engine.ts`: `buildPayrollRunLine` con `dayRange` (acota día-loop y filtra eventos de monto/horas por `start_date` en rango) y `periodFraction` (prorratea auxilio + 4 bonos no salariales).
-- [ ] `src/lib/payroll-consolidation.ts`: `consolidatePayrollLines` (suma campos, base_salary una sola vez, concatena `detail`).
-- [ ] `pdf.ts`: `periodLabel` en `PayslipPdfInput`/`PayrollRunSummaryPdfInput`/`AllPayslipsPdfInput` y en `drawPayslip`/títulos.
-- [ ] `excel.ts`: `periodLabel` en `exportPayrollRunExcel`.
-- [ ] `PayrollRuns.tsx`: estado `payPeriod` + Select; derivación de `dayRange`/`periodFraction`/`periodLabel`.
-- [ ] `PayrollRuns.tsx`: `fetchRun` con `.eq("pay_period")` y `useEffect` con `payPeriod`.
-- [ ] `PayrollRuns.tsx`: `handleLiquidate` con `pay_period`, `dayRange`, `periodFraction`.
-- [ ] `PayrollRuns.tsx`: `handlePayslip`/`handleSummary`/`handleExport` con `periodLabel`.
-- [ ] `PayrollRuns.tsx`: botón + handler "Resumen consolidado del mes" usando `consolidatePayrollLines`.
-- [ ] `Reports.tsx`: `fetchNomLines` lee todas las corridas del mes y consolida.
+- [done] Migración: `payroll_runs.pay_period` (text, default 'mensual', check 'mensual'/'primera'/'segunda').
+- [done] Migración: drop `payroll_runs_company_id_year_month_key` + unique `(company_id, year, month, pay_period)`.
+- [done] `payroll-engine.ts`: `eachDayOfMonth` con rango start/end.
+- [done] `payroll-engine.ts`: `buildPayrollRunLine` con `dayRange` (acota día-loop y filtra eventos de monto/horas por `start_date` en rango) y `periodFraction` (prorratea auxilio + 4 bonos no salariales).
+- [done] `src/lib/payroll-consolidation.ts`: `consolidatePayrollLines` (suma campos, base_salary una sola vez, concatena `detail`).
+- [done] `pdf.ts`: `periodLabel` en `PayslipPdfInput`/`PayrollRunSummaryPdfInput`/`AllPayslipsPdfInput` y en `drawPayslip`/títulos.
+- [done] `excel.ts`: `periodLabel` en `exportPayrollRunExcel`.
+- [done] `PayrollRuns.tsx`: estado `payPeriod` + Select; derivación de `dayRange`/`periodFraction`/`periodLabel`.
+- [done] `PayrollRuns.tsx`: `fetchRun` con `.eq("pay_period")` y `useEffect` con `payPeriod`.
+- [done] `PayrollRuns.tsx`: `handleLiquidate` con `pay_period`, `dayRange`, `periodFraction`.
+- [done] `PayrollRuns.tsx`: `handlePayslip`/`handleSummary`/`handleExport` con `periodLabel`.
+- [done] `PayrollRuns.tsx`: botón + handler "Resumen consolidado del mes" usando `consolidatePayrollLines`.
+- [done] `Reports.tsx`: `fetchNomLines` lee todas las corridas del mes y consolida.
 
 ## Verification checklist
-- [ ] Liquidar Primera quincena: procesa solo días 1–15; el neto es ~la mitad del mes (auxilio/bonos al 50%).
-- [ ] Liquidar Segunda quincena: procesa días 16–fin (en febrero llega al 28; en julio al 31).
-- [ ] Liquidar Mes completo: idéntico al comportamiento actual (31 días, montos completos).
-- [ ] Cada quincena se puede relicuidar/eliminar de forma independiente sin tocar la otra.
-- [ ] Desprendible y resumen de cada quincena muestran "Primera quincena"/"Segunda quincena" en el título.
-- [ ] El "Resumen consolidado del mes" suma primera+segunda por empleado; sus totales coinciden con una liquidación de Mes completo del mismo mes.
-- [ ] Una novedad de monto único con fecha en la 2ª quincena aparece solo en la segunda y una sola vez en el consolidado.
-- [ ] Una incapacidad que cubre todo el mes se reparte entre las dos quincenas y el consolidado la muestra completa.
-- [ ] Reports › Nómina muestra el mes consolidado (no rompe con varias corridas por mes).
-- [ ] `pnpm run build` y lint sin errores.
+- [manual] Liquidar Primera quincena: procesa solo días 1–15; el neto es ~la mitad del mes (auxilio/bonos al 50%).
+- [manual] Liquidar Segunda quincena: procesa días 16–fin (en febrero llega al 28; en julio al 31).
+- [manual] Liquidar Mes completo: idéntico al comportamiento actual (31 días, montos completos).
+- [manual] Cada quincena se puede relicuidar/eliminar de forma independiente sin tocar la otra.
+- [manual] Desprendible y resumen de cada quincena muestran "Primera quincena"/"Segunda quincena" en el título.
+- [manual] El "Resumen consolidado del mes" suma primera+segunda por empleado; sus totales coinciden con una liquidación de Mes completo del mismo mes.
+- [manual] Una novedad de monto único con fecha en la 2ª quincena aparece solo en la segunda y una sola vez en el consolidado.
+- [manual] Una incapacidad que cubre todo el mes se reparte entre las dos quincenas y el consolidado la muestra completa.
+- [manual] Reports › Nómina muestra el mes consolidado (no rompe con varias corridas por mes).
+- [pending-build] `pnpm run build` y lint sin errores.

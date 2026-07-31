@@ -175,9 +175,11 @@ export async function exportPayrollRunExcel(
   employees: Map<string, Employee>,
   year: number,
   month: number,
-  company?: CompanyProfile | null
+  company?: CompanyProfile | null,
+  periodLabel?: string
 ) {
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long" });
+  const titleSuffix = periodLabel ? ` — ${periodLabel}` : "";
   const rows = lines.map((l) => {
     const emp = employees.get(l.employee_id);
     return {
@@ -210,7 +212,7 @@ export async function exportPayrollRunExcel(
     };
   });
   await exportToExcel(
-    `Liquidación ${monthLabel} ${year}`,
+    `Liquidación ${monthLabel} ${year}${titleSuffix}`,
     [
       { header: "Empleado", key: "empleado", width: 28 },
       { header: "Documento", key: "documento", width: 16 },

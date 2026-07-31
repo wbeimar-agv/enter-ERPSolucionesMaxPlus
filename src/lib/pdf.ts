@@ -2344,6 +2344,8 @@ interface PayslipPdfInput {
   company?: CompanyProfile | null;
   /** Parámetros de Tarifas (código -> valor) para mostrar el % de cada concepto. */
   wageParams?: Record<string, number>;
+  /** Etiqueta del periodo, ej. "Primera quincena"; si se omite se muestra solo el mes. */
+  periodLabel?: string;
 }
 
 /** Códigos de Tarifas asociados a cada concepto del desprendible. */
@@ -2379,11 +2381,13 @@ function drawPayslip(
   line: PayrollRunLine,
   year: number,
   month: number,
-  wageParams?: Record<string, number>
+  wageParams?: Record<string, number>,
+  periodLabel?: string
 ): number {
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  const periodPart = periodLabel ? ` — ${periodLabel}` : "";
   let y = startY;
-  y = addSectionTitle(doc, `Desprendible de pago — ${monthLabel}`, y, colors);
+  y = addSectionTitle(doc, `Desprendible de pago — ${monthLabel}${periodPart}`, y, colors);
   y = drawMatrix(
     doc,
     y,
@@ -2494,12 +2498,12 @@ function drawPayslip(
 
 /** Desprendible de pago individual. */
 export async function generatePayslipPdf(input: PayslipPdfInput) {
-  const { employee, line, year, month, company, wageParams } = input;
+  const { employee, line, year, month, company, wageParams, periodLabel } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const y = addHeader(doc, "Desprendible de pago", employee.full_name, colors, company, logo);
-  drawPayslip(doc, y + 2, colors, employee, line, year, month, wageParams);
+  drawPayslip(doc, y + 2, colors, employee, line, year, month, wageParams, periodLabel);
   addFooter(doc, company);
   saveDoc(doc, `desprendible-${employee.full_name.replace(/\s+/g, "_")}-${year}-${month}.pdf`);
 }
@@ -2510,16 +2514,19 @@ interface PayrollRunSummaryPdfInput {
   year: number;
   month: number;
   company?: CompanyProfile | null;
+  /** Etiqueta del periodo, ej. "Primera quincena" o "Mes completo (consolidado)". */
+  periodLabel?: string;
 }
 
 /** Resumen de nómina del mes (todos los empleados + totales). */
 export async function generatePayrollRunSummaryPdf(input: PayrollRunSummaryPdfInput) {
-  const { lines, employees, year, month, company } = input;
+  const { lines, employees, year, month, company, periodLabel } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF({ orientation: "landscape" });
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
-  let y = addHeader(doc, "Resumen de nómina", monthLabel, colors, company, logo);
+  const subtitle = periodLabel ? `${monthLabel} — ${periodLabel}` : monthLabel;
+  let y = addHeader(doc, "Resumen de nómina", subtitle, colors, company, logo);
 
   const empMap = new Map(employees.map((e) => [e.id, e]));
   const sum = (sel: (l: PayrollRunLine) => number) => lines.reduce((a, l) => a + sel(l), 0);
@@ -2577,11 +2584,12 @@ interface AllPayslipsPdfInput {
   month: number;
   company?: CompanyProfile | null;
   wageParams?: Record<string, number>;
+  periodLabel?: string;
 }
 
 /** Desprendibles del mes en lote (un empleado por página). */
 export async function generateAllPayslipsPdf(input: AllPayslipsPdfInput) {
-  const { lines, employees, year, month, company, wageParams } = input;
+  const { lines, employees, year, month, company, wageParams, periodLabel } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -2591,7 +2599,7 @@ export async function generateAllPayslipsPdf(input: AllPayslipsPdfInput) {
     if (!emp) return;
     if (idx > 0) doc.addPage();
     const y = addHeader(doc, "Desprendible de pago", emp.full_name, colors, company, logo);
-    drawPayslip(doc, y + 2, colors, emp, line, year, month, wageParams);
+    drawPayslip(doc, y + 2, colors, emp, line, year, month, wageParams, periodLabel);
   });
     addFooter(doc, company);
   saveDoc(doc, `desprendibles-${year}-${String(month).padStart(2, "0")}.pdf`);

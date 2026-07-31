@@ -374,11 +374,15 @@ function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-function eachDayOfMonth(year: number, month: number): string[] {
-  const days = new Date(year, month, 0).getDate();
+function isoOf(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function eachDayOfMonth(year: number, month: number, startDay = 1, endDay?: number): string[] {
+  const days = endDay ?? new Date(year, month, 0).getDate();
   const out: string[] = [];
-  for (let d = 1; d <= days; d++) {
-    out.push(`${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+  for (let d = startDay; d <= days; d++) {
+    out.push(isoOf(year, month, d));
   }
   return out;
 }
@@ -397,6 +401,17 @@ export function buildPayrollRunLine(input: {
   base_salary: number;
   year: number;
   month: number; // 1-12
+  /**
+   * Rango de días a liquidar (para quincenas). Si se omite, se liquida el mes
+   * completo. primera = {1,15}, segunda = {16, díasDelMes}, mensual = undefined.
+   */
+  dayRange?: { start: number; end: number };
+  /**
+   * Fracción del mes que cubre el periodo (1 = mes completo, 0.5 = cada
+   * quincena). Prorrea los montos fijos mensuales (auxilio de transporte y
+   * bonos no salariales) para que el consolidado de quincenas = mes completo.
+   */
+  periodFraction?: number;
   shifts: EngineShiftEntry[];
   events: EnginePayrollEvent[];
   period: EnginePeriodSettings;
@@ -410,12 +425,13 @@ export function buildPayrollRunLine(input: {
   nonSalaryBonuses?: Partial<NonSalaryBonuses>;
 }): PayrollRunLineResult {
   const { employee_id, base_salary, year, month, shifts, events, period, params, specialDates } = input;
+  const fraction = input.periodFraction ?? 1;
 
   const nsb = input.nonSalaryBonuses;
-  const food_allowance = nsb?.food_allowance ?? 0;
-  const performance_bonus = nsb?.performance_bonus ?? 0;
-  const special_dates_bonus = nsb?.special_dates_bonus ?? 0;
-  const extralegal_allowance = nsb?.extralegal_allowance ?? 0;
+  const food_allowance = round2((nsb?.food_allowance ?? 0) * fraction);
+  const performance_bonus = round2((nsb?.performance_bonus ?? 0) * fraction);
+  const special_dates_bonus = round2((nsb?.special_dates_bonus ?? 0) * fraction);
+  const extralegal_allowance = round2((nsb?.extralegal_allowance ?? 0) * fraction);
   // Suma de los 4 bonos no salariales; se agrega a gross_total/net_total
   // después de los cálculos legales, sin tocar salariedGross.
   const non_salary_bonuses_total = round2(
@@ -429,11 +445,20 @@ export function buildPayrollRunLine(input: {
   const shiftByDate = new Map<string, EngineShiftType | null>();
   for (const s of shifts) shiftByDate.set(s.date, s.shift_type);
 
-  // Auxilio de transporte: se paga si el salario base <= 2 SMMLV.
+  // Rango de días del periodo (para quincenas). Si no hay, mes completo.
+  const rangeStartIso = input.dayRange ? isoOf(year, month, input.dayRange.start) : null;
+  const rangeEndIso = input.dayRange ? isoOf(year, month, input.dayRange.end) : null;
+  const inRange = (dateIso: string): boolean => {
+    if (rangeStartIso === null || rangeEndIso === null) return true;
+    return dateIso >= rangeStartIso && dateIso <= rangeEndIso;
+  };
+
+  // Auxilio de transporte: se paga si el salario base <= 2 SMMLV. Se prorrea
+  // por la fracción del periodo (cada quincena = mitad).
   const smmlv = params["salario_minimo"];
   const auxilio = param(params, "auxilio_transporte", 0);
   const transport_allowance =
-    typeof smmlv === "number" && smmlv > 0 && base_salary <= 2 * smmlv ? auxilio : 0;
+    (typeof smmlv === "number" && smmlv > 0 && base_salary <= 2 * smmlv ? auxilio : 0) * fraction;
 
   const line: PayrollRunLineResult = {
     employee_id,
@@ -483,7 +508,7 @@ export function buildPayrollRunLine(input: {
     extra_dominical_nocturna: param(params, "extra_dominical_nocturna", 150),
   };
 
-  for (const dateIso of eachDayOfMonth(year, month)) {
+  for (const dateIso of eachDayOfMonth(year, month, input.dayRange?.start, input.dayRange?.end)) {
     const holiday = isHolidayDate(dateIso, specialDates);
     const coveringEvent = rangeEvents.find((e) => isCoveredByEvent(dateIso, e));
 
@@ -577,8 +602,11 @@ export function buildPayrollRunLine(input: {
   }
 
   // Eventos de monto único (bonificaciones, descuentos, préstamos, etc.).
+  // Se asocian a su fecha de inicio, por lo que solo se incluyen si cae en el
+  // rango del periodo (evita duplicarlos en ambas quincenas al consolidar).
   for (const ev of events) {
     if (!ev.event_type || !AMOUNT_EVENT_CODES.has(ev.event_type.code)) continue;
+    if (!inRange(ev.start_date)) continue;
     const amount = ev.amount ?? 0;
     if (ev.event_type.affects_salary) line.novedades_bonuses += amount;
     else line.novedades_deductions += amount;
@@ -586,8 +614,10 @@ export function buildPayrollRunLine(input: {
 
   // Eventos manuales basados en horas (horas extra manuales, tardanza): se
   // suman/restan sobre lo ya calculado por turno, sin reemplazar el día.
+  // También se asocian a su fecha de inicio (dentro del rango del periodo).
   for (const ev of events) {
     if (!ev.event_type || !HOUR_EVENT_CODES.has(ev.event_type.code)) continue;
+    if (!inRange(ev.start_date)) continue;
     const result = applyPayrollEvent(ev.event_type, ev.hours, dailySalary, hourly, params);
     if (ev.event_type.code === "horas_extra") {
       line.extra_diurna_hours += ev.hours ?? 0;
