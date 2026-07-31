@@ -40,14 +40,28 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_MANAGE_PERMISSION_TYPES, type JobPosition, type PermissionType } from "@/lib/types";
+import {
+  CAN_MANAGE_PERMISSION_TYPES,
+  type JobPosition,
+  type ModuleKey,
+  type PermissionType,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 import { parseBoolean } from "@/lib/excel-import";
 
 const NONE = "none";
 
-export function PermissionTypesPanel() {
+interface PermissionTypesPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function PermissionTypesPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "empleados",
+}: PermissionTypesPanelProps = {}) {
   const { profile } = useAuth();
   const [types, setTypes] = useState<PermissionType[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
@@ -65,7 +79,12 @@ export function PermissionTypesPanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_PERMISSION_TYPES.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_PERMISSION_TYPES
+  );
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
 
   const fetchAll = async () => {
@@ -191,7 +210,7 @@ export function PermissionTypesPanel() {
         <p className="text-sm text-muted-foreground">
           Parametriza los conceptos de permiso, si son de ley, si deducen horas de nómina y el cargo que autoriza.
         </p>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />
@@ -220,7 +239,7 @@ export function PermissionTypesPanel() {
               <TableHead>Deducción de nómina</TableHead>
               <TableHead>Cargo que autoriza</TableHead>
               <TableHead>Estado</TableHead>
-              {canManage && <TableHead className="w-20" />}
+              {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -241,20 +260,24 @@ export function PermissionTypesPanel() {
                     {t.status === "activo" ? "Activo" : "Inactivo"}
                   </Badge>
                 </TableCell>
-                {canManage && (
+                {(canManage || canDelete) && (
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(t)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(t)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      {canManage && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(t)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(t)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 )}

@@ -32,12 +32,25 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_MANAGE_WAGE_RATES, type PayrollPeriodSettings } from "@/lib/types";
+import {
+  CAN_MANAGE_WAGE_RATES,
+  type ModuleKey,
+  type PayrollPeriodSettings,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
-export function PayrollPeriodSettingsPanel() {
+interface PayrollPeriodSettingsPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function PayrollPeriodSettingsPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "nomina",
+}: PayrollPeriodSettingsPanelProps = {}) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<PayrollPeriodSettings[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,7 +65,12 @@ export function PayrollPeriodSettingsPanel() {
   const [nightEnd, setNightEnd] = useState("06:00");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_WAGE_RATES.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_WAGE_RATES
+  );
 
   const fetchRows = async () => {
     setLoading(true);
@@ -134,7 +152,7 @@ export function PayrollPeriodSettingsPanel() {
           Define la jornada diurna y nocturna por vigencia. Se usa en la liquidación para separar
           horas diurnas/nocturnas de cada turno.
         </p>
-        {canManage && (
+        {canCreate && (
           <Button size="sm" onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Nueva jornada
@@ -155,7 +173,7 @@ export function PayrollPeriodSettingsPanel() {
               <TableHead>Vigencia</TableHead>
               <TableHead>Jornada diurna</TableHead>
               <TableHead>Jornada nocturna</TableHead>
-              {canManage && <TableHead className="w-20" />}
+              {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -166,20 +184,24 @@ export function PayrollPeriodSettingsPanel() {
                 </TableCell>
                 <TableCell className="text-sm">{`${row.day_start_time.slice(0, 5)} - ${row.day_end_time.slice(0, 5)}`}</TableCell>
                 <TableCell className="text-sm">{`${row.night_start_time.slice(0, 5)} - ${row.night_end_time.slice(0, 5)}`}</TableCell>
-                {canManage && (
+                {(canManage || canDelete) && (
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(row)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      {canManage && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(row)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 )}

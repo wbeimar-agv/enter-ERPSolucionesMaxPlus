@@ -40,7 +40,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_DELETE_RECORDS, CAN_MANAGE_ACTIVITIES, type Activity, type JobPosition } from "@/lib/types";
+import {
+  CAN_DELETE_RECORDS,
+  CAN_MANAGE_ACTIVITIES,
+  type Activity,
+  type JobPosition,
+  type ModuleKey,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, FileText, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
@@ -54,7 +61,15 @@ function sanitizeStorageKey(value: string): string {
     .replace(/^-|-$/g, "");
 }
 
-export function ActivitiesPanel() {
+interface ActivitiesPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function ActivitiesPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "empleados",
+}: ActivitiesPanelProps = {}) {
   const { profile } = useAuth();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [positions, setPositions] = useState<JobPosition[]>([]);
@@ -72,8 +87,13 @@ export function ActivitiesPanel() {
   const [existingPdfUrl, setExistingPdfUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_ACTIVITIES.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_ACTIVITIES,
+    CAN_DELETE_RECORDS
+  );
   const positionsMap = new Map(positions.map((p) => [p.id, p.name]));
 
   const fetchAll = async () => {
@@ -220,7 +240,7 @@ export function ActivitiesPanel() {
           Actividades asociadas a un cargo específico, cada una con su PDF de instrucciones. Se usan para armar el
           cronograma del cargo y los planes de trabajo de los empleados.
         </p>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />

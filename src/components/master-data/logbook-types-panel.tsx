@@ -45,10 +45,20 @@ import {
   CAN_MANAGE_LOGBOOK_TYPES,
   type JobPosition,
   type LogbookType,
+  type ModuleKey,
 } from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
-export function LogbookTypesPanel() {
+interface LogbookTypesPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function LogbookTypesPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "clientes",
+}: LogbookTypesPanelProps = {}) {
   const { profile } = useAuth();
   const [types, setTypes] = useState<LogbookType[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
@@ -65,8 +75,13 @@ export function LogbookTypesPanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_LOGBOOK_TYPES.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_LOGBOOK_TYPES,
+    CAN_DELETE_RECORDS
+  );
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((j) => [j.id, j.name])), [jobPositions]);
 
   const fetchAll = async () => {
@@ -166,7 +181,7 @@ export function LogbookTypesPanel() {
           Define cada tipo de novedad de bitácora: el cargo responsable de resolverla, si requiere
           validación de un supervisor y cada cuántos días se reenvía el informe de pendientes al cliente.
         </p>
-        {canManage && (
+        {canCreate && (
           <Button size="sm" onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Nuevo tipo

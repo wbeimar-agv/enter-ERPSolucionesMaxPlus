@@ -33,10 +33,24 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_DELETE_RECORDS, CAN_MANAGE_WAGE_RATES, type PayrollEventTypeCatalog } from "@/lib/types";
+import {
+  CAN_DELETE_RECORDS,
+  CAN_MANAGE_WAGE_RATES,
+  type ModuleKey,
+  type PayrollEventTypeCatalog,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
-export function PayrollEventTypesPanel() {
+interface PayrollEventTypesPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function PayrollEventTypesPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "nomina",
+}: PayrollEventTypesPanelProps = {}) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<PayrollEventTypeCatalog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,8 +67,13 @@ export function PayrollEventTypesPanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_WAGE_RATES.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_WAGE_RATES,
+    CAN_DELETE_RECORDS
+  );
 
   const fetchRows = async () => {
     setLoading(true);
@@ -139,7 +158,7 @@ export function PayrollEventTypesPanel() {
           Tipos de novedad de nómina con banderas legales (afecta salario, prestacional, seguridad
           social). La liquidación usa estas banderas para calcular el impacto de cada novedad.
         </p>
-        {canManage && (
+        {canCreate && (
           <Button size="sm" onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Nuevo tipo

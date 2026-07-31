@@ -25,10 +25,25 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ActivityScheduleMatrix, type ScheduleMatrixValue } from "@/components/schedule/activity-schedule-matrix";
 import { WeeklyScheduleView } from "@/components/schedule/weekly-schedule-view";
-import { CAN_MANAGE_ACTIVITIES, type Activity, type JobPosition, type ScheduleEntry } from "@/lib/types";
+import {
+  CAN_MANAGE_ACTIVITIES,
+  type Activity,
+  type JobPosition,
+  type ModuleKey,
+  type ScheduleEntry,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Save, Trash2 } from "lucide-react";
 
-export function SchedulePanel() {
+interface SchedulePanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function SchedulePanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "empleados",
+}: SchedulePanelProps = {}) {
   const { profile } = useAuth();
   const [positions, setPositions] = useState<JobPosition[]>([]);
   const [jobPositionId, setJobPositionId] = useState("");
@@ -40,7 +55,12 @@ export function SchedulePanel() {
   const [deleting, setDeleting] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_ACTIVITIES.includes(profile.role) : false;
+  const { canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_ACTIVITIES
+  );
 
   const hasAnyEntry = useMemo(
     () => Object.values(matrix).some((row) => row.days_of_week.length > 0 || row.start_time || row.end_time),
@@ -176,9 +196,9 @@ export function SchedulePanel() {
               </SelectContent>
             </Select>
           </div>
-          {canManage && jobPositionId && (
+          {(canManage || canDelete) && jobPositionId && (
             <div className="flex gap-2">
-              {hasAnyEntry && (
+              {hasAnyEntry && canDelete && (
                 <Button
                   variant="outline"
                   className="text-destructive hover:text-destructive"
@@ -189,10 +209,12 @@ export function SchedulePanel() {
                   Eliminar cronograma
                 </Button>
               )}
-              <Button onClick={handleSave} disabled={submitting || loadingSchedule}>
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                Guardar cronograma
-              </Button>
+              {canManage && (
+                <Button onClick={handleSave} disabled={submitting || loadingSchedule}>
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  Guardar cronograma
+                </Button>
+              )}
             </div>
           )}
         </CardContent>

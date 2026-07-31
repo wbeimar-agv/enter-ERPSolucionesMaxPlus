@@ -40,12 +40,27 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
-import { CAN_DELETE_RECORDS, CAN_MANAGE_JOB_POSITIONS, type Area, type JobPosition } from "@/lib/types";
+import {
+  CAN_DELETE_RECORDS,
+  CAN_MANAGE_JOB_POSITIONS,
+  type Area,
+  type JobPosition,
+  type ModuleKey,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 
 const NONE = "none";
 
-export function JobPositionsPanel() {
+interface JobPositionsPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function JobPositionsPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "empleados",
+}: JobPositionsPanelProps = {}) {
   const { profile } = useAuth();
   const [positions, setPositions] = useState<JobPosition[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
@@ -61,8 +76,13 @@ export function JobPositionsPanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_JOB_POSITIONS.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_JOB_POSITIONS,
+    CAN_DELETE_RECORDS
+  );
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
 
   const fetchAll = async () => {
@@ -169,7 +189,7 @@ export function JobPositionsPanel() {
         <p className="text-sm text-muted-foreground">
           Cargos disponibles, seleccionables al crear un empleado o registrar una entrevista, agrupados por área.
         </p>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />

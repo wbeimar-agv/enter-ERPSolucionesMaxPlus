@@ -33,11 +33,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_DELETE_RECORDS, CAN_MANAGE_WAGE_RATES, type SpecialDate } from "@/lib/types";
+import { CAN_DELETE_RECORDS, CAN_MANAGE_WAGE_RATES, type ModuleKey, type SpecialDate } from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
-export function SpecialDatesPanel() {
+interface SpecialDatesPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function SpecialDatesPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "nomina",
+}: SpecialDatesPanelProps = {}) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<SpecialDate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,8 +60,13 @@ export function SpecialDatesPanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_WAGE_RATES.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_WAGE_RATES,
+    CAN_DELETE_RECORDS
+  );
 
   const fetchRows = async () => {
     setLoading(true);
@@ -148,7 +162,7 @@ export function SpecialDatesPanel() {
           Fechas especiales propias de la empresa (adicionales a los festivos oficiales colombianos).
           Se usan en turnos y liquidación para aplicar recargo festivo.
         </p>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />

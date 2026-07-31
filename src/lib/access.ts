@@ -1,4 +1,5 @@
 import type {
+  AppRole,
   CrudAction,
   CrudActions,
   ModuleConfig,
@@ -10,8 +11,9 @@ import type {
 /**
  * Árbol de permisos: fuente de verdad para el editor de perfiles y las
  * etiquetas. Los módulos sin submódulos (dashboard, reportes) son solo
- * visibilidad (booleano). tablas_maestras se modela con un submódulo
- * homónimo para poder parametrizar su CRUD.
+ * visibilidad (booleano). `tablas_maestras` se desglosa en un submódulo por
+ * sub-pestaña del catálogo, para que cada grupo de tablas maestras pueda
+ * parametrizarse de forma independiente (ver/crear/editar/eliminar).
  */
 export interface SubmoduleNode {
   key: string;
@@ -65,7 +67,17 @@ export const ACCESS_TREE: ModuleNode[] = [
   {
     key: "tablas_maestras",
     label: "Tablas maestras",
-    submodules: [{ key: "tablas_maestras", label: "Tablas maestras" }],
+    submodules: [
+      { key: "seguridad_social", label: "Seguridad social" },
+      { key: "ubicacion", label: "Ubicación" },
+      { key: "clientes", label: "Clientes" },
+      { key: "empleados", label: "Empleados" },
+      { key: "contratos", label: "Contratos" },
+      { key: "inventario", label: "Inventario" },
+      { key: "nomina", label: "Nómina" },
+      { key: "entrevistas", label: "Entrevista" },
+      { key: "mi_empresa", label: "Mi empresa" },
+    ],
   },
   {
     key: "usuarios",
@@ -165,4 +177,32 @@ export function can(
   const sub = cfg[submoduleKey];
   if (!sub) return true;
   return sub[action] !== false;
+}
+
+export interface MasterCrudFlags {
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+/**
+ * Banderas CRUD de una tabla/sub-pestaña maestra combinando rol y perfil.
+ * `manageRoles` habilita crear/editar; `deleteRoles` habilita eliminar (si no
+ * se pasa, toma `manageRoles`, para paneles donde eliminar comparte el mismo
+ * rol que gestionar). La capa de perfil solo restringe (intersección con rol).
+ */
+export function masterCrudFlags(
+  profile: ProfileWithAccess | null | undefined,
+  moduleKey: ModuleKey,
+  submoduleKey: string,
+  manageRoles: readonly AppRole[],
+  deleteRoles?: readonly AppRole[]
+): MasterCrudFlags {
+  const roleManage = profile ? manageRoles.includes(profile.role) : false;
+  const roleDelete = profile ? (deleteRoles ?? manageRoles).includes(profile.role) : false;
+  return {
+    canCreate: roleManage && can(profile, moduleKey, submoduleKey, "create"),
+    canEdit: roleManage && can(profile, moduleKey, submoduleKey, "update"),
+    canDelete: roleDelete && can(profile, moduleKey, submoduleKey, "delete"),
+  };
 }

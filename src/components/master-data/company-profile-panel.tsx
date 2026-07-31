@@ -46,7 +46,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_MANAGE_COMPANY_PROFILE, type CompanyBankAccount, type CompanyProfile } from "@/lib/types";
+import {
+  CAN_MANAGE_COMPANY_PROFILE,
+  type CompanyBankAccount,
+  type CompanyProfile,
+  type ModuleKey,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon } from "lucide-react";
 
 /** Storage object keys must be ASCII-safe: strip accents/diacritics and any other unsafe chars. */
@@ -117,9 +123,22 @@ function ImageUploadField({
   );
 }
 
-export function CompanyProfilePanel() {
+interface CompanyProfilePanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function CompanyProfilePanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "mi_empresa",
+}: CompanyProfilePanelProps = {}) {
   const { profile } = useAuth();
-  const canManage = profile ? CAN_MANAGE_COMPANY_PROFILE.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_COMPANY_PROFILE
+  );
 
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -436,7 +455,7 @@ export function CompanyProfilePanel() {
             <CardTitle className="text-base">Cuentas bancarias</CardTitle>
             <CardDescription>Registra al menos 3 cuentas con su código QR de pago.</CardDescription>
           </div>
-          {canManage && (
+          {canCreate && (
             <Button size="sm" onClick={() => setAccountFormOpen(true)}>
               <Plus className="h-4 w-4" />
               Agregar cuenta
@@ -454,7 +473,7 @@ export function CompanyProfilePanel() {
                   <TableHead>Tipo</TableHead>
                   <TableHead>Número</TableHead>
                   <TableHead>QR</TableHead>
-                  {canManage && <TableHead className="w-16" />}
+                  {(canManage || canDelete) && <TableHead className="w-16" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -474,7 +493,7 @@ export function CompanyProfilePanel() {
                         <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                    {canManage && (
+                    {canDelete && (
                       <TableCell>
                         <Button
                           variant="ghost"

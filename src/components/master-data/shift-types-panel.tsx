@@ -33,10 +33,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_DELETE_RECORDS, CAN_MANAGE_WAGE_RATES, type ShiftType } from "@/lib/types";
+import { CAN_DELETE_RECORDS, CAN_MANAGE_WAGE_RATES, type ModuleKey, type ShiftType } from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
-export function ShiftTypesPanel() {
+interface ShiftTypesPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function ShiftTypesPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "nomina",
+}: ShiftTypesPanelProps = {}) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<ShiftType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,8 +65,13 @@ export function ShiftTypesPanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_WAGE_RATES.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_WAGE_RATES,
+    CAN_DELETE_RECORDS
+  );
 
   const fetchRows = async () => {
     setLoading(true);
@@ -152,7 +166,7 @@ export function ShiftTypesPanel() {
           tiempo trabajado y qué recargos aplica (nocturno, dominical/festivo y horas extra).
           Desactiva un recargo para casos como un turno que se paga en domingo sin el recargo dominical.
         </p>
-        {canManage && (
+        {canCreate && (
           <Button size="sm" onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Nuevo tipo

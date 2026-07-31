@@ -33,7 +33,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA } from "@/lib/types";
+import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA, type ModuleKey } from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload, Eye, EyeOff } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
@@ -131,12 +132,16 @@ interface SocialSecurityProviderPanelProps {
   table: SocialSecurityTable;
   title: string;
   description: string;
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
 }
 
 export function SocialSecurityProviderPanel({
   table,
   title,
   description,
+  moduleKey = "tablas_maestras",
+  submoduleKey = "seguridad_social",
 }: SocialSecurityProviderPanelProps) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<ProviderRow[]>([]);
@@ -149,8 +154,13 @@ export function SocialSecurityProviderPanel({
   const [deleteTarget, setDeleteTarget] = useState<ProviderRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_MASTER_DATA.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_MASTER_DATA,
+    CAN_DELETE_RECORDS
+  );
 
   const fetchRows = async () => {
     setLoading(true);
@@ -285,7 +295,7 @@ export function SocialSecurityProviderPanel({
           <h2 className="text-base font-semibold text-foreground">{title}</h2>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />

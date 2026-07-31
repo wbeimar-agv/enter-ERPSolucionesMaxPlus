@@ -40,14 +40,29 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CAN_MANAGE_WAGE_RATES, WAGE_UNIT_LABELS, type WageRateParameter, type WageUnit } from "@/lib/types";
+import {
+  CAN_MANAGE_WAGE_RATES,
+  WAGE_UNIT_LABELS,
+  type ModuleKey,
+  type WageRateParameter,
+  type WageUnit,
+} from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => CURRENT_YEAR - 2 + i);
 
-export function WageRatePanel() {
+interface WageRatePanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function WageRatePanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "nomina",
+}: WageRatePanelProps = {}) {
   const { profile } = useAuth();
   const [rates, setRates] = useState<WageRateParameter[]>([]);
   const [loading, setLoading] = useState(true);
@@ -66,7 +81,12 @@ export function WageRatePanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_WAGE_RATES.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_WAGE_RATES
+  );
 
   const fetchRates = async () => {
     setLoading(true);
@@ -197,7 +217,7 @@ export function WageRatePanel() {
           Parámetros salariales de referencia (Colombia) por vigencia (año). Ajusta los valores
           anualmente según el decreto de salario mínimo y transporte vigente.
         </p>
-        {canManage && (
+        {canCreate && (
           <div className="flex flex-wrap items-end gap-2">
             <div className="space-y-1">
               <Label htmlFor="wage-year-filter" className="text-xs text-muted-foreground">
@@ -244,7 +264,7 @@ export function WageRatePanel() {
               <TableHead>Valor</TableHead>
               <TableHead>Unidad</TableHead>
               <TableHead>Estado</TableHead>
-              {canManage && <TableHead className="w-20" />}
+              {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -269,20 +289,24 @@ export function WageRatePanel() {
                     {rate.status === "activo" ? "Activo" : "Inactivo"}
                   </Badge>
                 </TableCell>
-                {canManage && (
+                {(canManage || canDelete) && (
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(rate)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(rate)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      {canManage && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(rate)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => setDeleteTarget(rate)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 )}

@@ -45,13 +45,23 @@ import {
   INTERVIEW_TYPE_APPLIES_TO_LABELS,
   type InterviewType,
   type InterviewTypeAppliesTo,
+  type ModuleKey,
 } from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 const VALID_APPLIES_TO: InterviewTypeAppliesTo[] = ["empleado", "cliente", "otro"];
 
-export function InterviewTypesPanel() {
+interface InterviewTypesPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function InterviewTypesPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "entrevistas",
+}: InterviewTypesPanelProps = {}) {
   const { profile } = useAuth();
   const [types, setTypes] = useState<InterviewType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,8 +75,13 @@ export function InterviewTypesPanel() {
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_INTERVIEW_TYPES.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_INTERVIEW_TYPES,
+    CAN_DELETE_RECORDS
+  );
 
   const fetchTypes = async () => {
     setLoading(true);
@@ -163,7 +178,7 @@ export function InterviewTypesPanel() {
           Clasifica el banco de preguntas según a quién va dirigido (entrevistas de personal, encuestas de
           percepción de clientes, etc.).
         </p>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />

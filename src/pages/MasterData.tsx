@@ -111,6 +111,7 @@ const MasterData = () => {
                 <TabsContent value="departamentos" className="pt-4">
                   <MasterCatalogPanel
                     table="departments"
+                    submoduleKey="ubicacion"
                     title="Departamentos"
                     description="Departamentos de Colombia usados en la ubicación de clientes."
                     hasCode={false}
@@ -120,6 +121,7 @@ const MasterData = () => {
                 <TabsContent value="ciudades" className="pt-4">
                   <MasterCatalogPanel
                     table="cities"
+                    submoduleKey="ubicacion"
                     title="Ciudades"
                     description="Ciudades o municipios, agrupados por departamento."
                     hasCode={false}
@@ -130,6 +132,7 @@ const MasterData = () => {
                 <TabsContent value="barrios" className="pt-4">
                   <MasterCatalogPanel
                     table="neighborhoods"
+                    submoduleKey="ubicacion"
                     title="Barrios"
                     description="Barrios o sectores, agrupados por ciudad."
                     hasCode={false}
@@ -150,6 +153,7 @@ const MasterData = () => {
                 <TabsContent value="categoria-empresa" className="pt-4">
                   <MasterCatalogPanel
                     table="client_business_types"
+                    submoduleKey="clientes"
                     title="Categoría / tipo de empresa"
                     description="Clasificación del cliente según su tipo de empresa, seleccionable al crear un cliente."
                     hasCode={false}
@@ -181,6 +185,7 @@ const MasterData = () => {
                 <TabsContent value="areas" className="pt-4">
                   <MasterCatalogPanel
                     table="areas"
+                    submoduleKey="empleados"
                     title="Áreas / dependencias"
                     description="Áreas o dependencias de la organización, asignables a los cargos."
                     hasCode={false}
@@ -207,6 +212,7 @@ const MasterData = () => {
                 <TabsContent value="solicitudes-personal" className="pt-4">
                   <MasterCatalogPanel
                     table="personnel_request_types"
+                    submoduleKey="empleados"
                     title="Tipos de solicitud"
                     description="Tipos de solicitud de personal disponibles al radicar una solicitud (ej. Reemplazo, Vacante nueva, Incremento de dotación)."
                     hasCode={false}
@@ -215,6 +221,7 @@ const MasterData = () => {
                 <TabsContent value="entidades-bancarias" className="pt-4">
                   <MasterCatalogPanel
                     table="bank_entities"
+                    submoduleKey="empleados"
                     title="Entidades bancarias"
                     description="Bancos disponibles para asignar como banco de pago a los empleados."
                     hasCode={false}
@@ -245,6 +252,7 @@ const MasterData = () => {
                 <TabsContent value="tiempo-asignacion" className="pt-4">
                   <MasterCatalogPanel
                     table="addon_durations"
+                    submoduleKey="contratos"
                     title="Tiempo de asignación"
                     description="Duraciones parametrizables para los valores agregados (ej. 3 meses, 6 meses, Indefinido)."
                     hasCode={false}
@@ -272,6 +280,7 @@ const MasterData = () => {
                 <TabsContent value="categorias" className="pt-4">
                   <MasterCatalogPanel
                     table="inventory_categories"
+                    submoduleKey="inventario"
                     title="Categoría de inventario"
                     description="Categorías de los elementos de dotación (ej. Uniformes, EPP, Calzado)."
                     hasCode={false}
@@ -281,6 +290,7 @@ const MasterData = () => {
                 <TabsContent value="tipos" className="pt-4">
                   <MasterCatalogPanel
                     table="inventory_item_types"
+                    submoduleKey="inventario"
                     title="Tipo de inventario"
                     description="Tipo específico de elemento (ej. Camisa, Pantalón, Casco, Guantes)."
                     hasCode={false}
@@ -290,6 +300,7 @@ const MasterData = () => {
                 <TabsContent value="responsables" className="pt-4">
                   <MasterCatalogPanel
                     table="inventory_responsibles"
+                    submoduleKey="inventario"
                     title="Responsable de inventario"
                     description="Persona o área encargada de custodiar el inventario."
                     hasCode={false}
@@ -299,6 +310,7 @@ const MasterData = () => {
                 <TabsContent value="tallas" className="pt-4">
                   <MasterCatalogPanel
                     table="garment_sizes"
+                    submoduleKey="inventario"
                     title="Tallas"
                     description="Tallas disponibles para prendas y calzado (ej. S, M, L, 38, 40)."
                     hasCode={false}
@@ -308,6 +320,7 @@ const MasterData = () => {
                 <TabsContent value="novedades-dotacion" className="pt-4">
                   <MasterCatalogPanel
                     table="uniform_issue_types"
+                    submoduleKey="inventario"
                     title="Novedades de dotación"
                     description="Motivos para registrar entregas manuales/adicionales (ej. Daño, Pérdida, Cambio de talla)."
                     hasCode={false}

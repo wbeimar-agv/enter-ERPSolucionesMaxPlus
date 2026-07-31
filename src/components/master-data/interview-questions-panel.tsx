@@ -47,7 +47,9 @@ import {
   type InterviewQuestionOption,
   type InterviewQuestionType,
   type InterviewType,
+  type ModuleKey,
 } from "@/lib/types";
+import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, X, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
@@ -62,7 +64,15 @@ const EMPTY_OPTIONS: OptionDraft[] = [
   { option_label: "", score: "5" },
 ];
 
-export function InterviewQuestionsPanel() {
+interface InterviewQuestionsPanelProps {
+  moduleKey?: ModuleKey;
+  submoduleKey?: string;
+}
+
+export function InterviewQuestionsPanel({
+  moduleKey = "tablas_maestras",
+  submoduleKey = "entrevistas",
+}: InterviewQuestionsPanelProps = {}) {
   const { profile } = useAuth();
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [optionsByQuestion, setOptionsByQuestion] = useState<Record<string, InterviewQuestionOption[]>>({});
@@ -81,8 +91,13 @@ export function InterviewQuestionsPanel() {
   const [options, setOptions] = useState<OptionDraft[]>(EMPTY_OPTIONS);
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
+    profile,
+    moduleKey,
+    submoduleKey,
+    CAN_MANAGE_INTERVIEWS,
+    CAN_DELETE_RECORDS
+  );
   const interviewTypesMap = new Map(interviewTypes.map((t) => [t.id, t.name]));
 
   const fetchAll = async () => {
@@ -293,7 +308,7 @@ export function InterviewQuestionsPanel() {
         <p className="text-sm text-muted-foreground">
           Banco único de preguntas de entrevista/evaluación. Cada opción de respuesta tiene su propio puntaje.
         </p>
-        {canManage && (
+        {canCreate && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />
