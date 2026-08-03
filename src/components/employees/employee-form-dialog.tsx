@@ -429,7 +429,8 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               <Input
                 id="base_salary"
                 type="number"
-                step="1000"
+                step="any"
+                min="0"
                 disabled={costingRate != null}
                 {...form.register("base_salary")}
               />
