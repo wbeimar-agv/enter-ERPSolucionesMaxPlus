@@ -571,6 +571,7 @@ const PayrollRuns = () => {
                     <TableHead className="text-right">Extras</TableHead>
                     <TableHead className="text-right">Recargo noct.</TableHead>
                     <TableHead className="text-right">Dominical</TableHead>
+                    <TableHead className="text-right">Incapacidad</TableHead>
                     <TableHead className="text-right">Novedades</TableHead>
                     <TableHead className="text-right">Salud</TableHead>
                     <TableHead className="text-right">Pensión</TableHead>
@@ -596,6 +597,7 @@ const PayrollRuns = () => {
                         </TableCell>
                         <TableCell className="text-right text-sm">{money(line.recargo_nocturno_pay)}</TableCell>
                         <TableCell className="text-right text-sm">{money(line.dominical_festivo_pay)}</TableCell>
+                        <TableCell className="text-right text-sm">{money(line.incapacidad_pay ?? 0)}</TableCell>
                         <TableCell className="text-right text-sm">{money(nov)}</TableCell>
                         <TableCell className="text-right text-sm text-destructive">-{money(line.health_deduction)}</TableCell>
                         <TableCell className="text-right text-sm text-destructive">-{money(line.pension_deduction)}</TableCell>

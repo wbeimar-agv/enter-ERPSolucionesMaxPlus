@@ -2546,7 +2546,7 @@ export async function generatePayrollRunSummaryPdf(input: PayrollRunSummaryPdfIn
   y += 4;
   autoTable(doc, {
     startY: y,
-    head: [["Empleado", "Salario base", "Ordinaria", "Extras", "Recargo noct.", "Dominical", "Novedades", "Salud", "Pensión", "Neto"]],
+    head: [["Empleado", "Salario base", "Ordinaria", "Extras", "Recargo noct.", "Dominical", "Incapacidad", "Novedades", "Salud", "Pensión", "Neto"]],
     body: lines.map((l) => {
       const emp = empMap.get(l.employee_id);
       return [
@@ -2556,6 +2556,7 @@ export async function generatePayrollRunSummaryPdf(input: PayrollRunSummaryPdfIn
         moneyPdf(l.extra_diurna_pay + l.extra_nocturna_pay + l.extra_dominical_diurna_pay + l.extra_dominical_nocturna_pay),
         moneyPdf(l.recargo_nocturno_pay),
         moneyPdf(l.dominical_festivo_pay),
+        moneyPdf(l.incapacidad_pay ?? 0),
         moneyPdf(l.novedades_bonuses - l.novedades_deductions),
         moneyPdf(l.health_deduction),
         moneyPdf(l.pension_deduction),
@@ -2569,6 +2570,7 @@ export async function generatePayrollRunSummaryPdf(input: PayrollRunSummaryPdfIn
       moneyPdf(sum((l) => l.extra_diurna_pay + l.extra_nocturna_pay + l.extra_dominical_diurna_pay + l.extra_dominical_nocturna_pay)),
       moneyPdf(sum((l) => l.recargo_nocturno_pay)),
       moneyPdf(sum((l) => l.dominical_festivo_pay)),
+      moneyPdf(sum((l) => l.incapacidad_pay ?? 0)),
       moneyPdf(sum((l) => l.novedades_bonuses - l.novedades_deductions)),
       moneyPdf(sum((l) => l.health_deduction)),
       moneyPdf(sum((l) => l.pension_deduction)),
@@ -2581,7 +2583,7 @@ export async function generatePayrollRunSummaryPdf(input: PayrollRunSummaryPdfIn
     columnStyles: {
       0: { cellWidth: 60 },
       1: { halign: "right" }, 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" },
-      5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" }, 8: { halign: "right" }, 9: { halign: "right" },
+      5: { halign: "right" }, 6: { halign: "right" }, 7: { halign: "right" }, 8: { halign: "right" }, 9: { halign: "right" }, 10: { halign: "right" },
     },
   });
 

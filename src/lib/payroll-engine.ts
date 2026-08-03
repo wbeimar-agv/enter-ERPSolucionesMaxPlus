@@ -544,6 +544,26 @@ export function buildPayrollRunLine(input: {
     }
 
     const shift = shiftByDate.get(dateIso) ?? null;
+
+    // Turno de incapacidad: paga el salario al % paramétrico (Tarifas), sin
+    // auxilio de transporte; aporta a salud/pensión vía salariedGross.
+    if (shift?.code === "incapacidad") {
+      const pct = param(params, "incapacidad_pct_empleador", 66.67);
+      const value = round2(dailySalary * (pct / 100));
+      line.incapacidad_pay += value;
+      transportExcludedDays++;
+      line.detail.push({
+        date: dateIso,
+        shift: shift.name,
+        day_hours: 0,
+        night_hours: 0,
+        recargo_pct: pct,
+        value,
+        note: `${shift.name} ${pct}%`,
+      });
+      continue;
+    }
+
     const split = computeDaySplit(shift, period);
     // El recargo dominical/festivo aplica en domingos además de festivos
     // (alineado con la vista previa de Turnos).
