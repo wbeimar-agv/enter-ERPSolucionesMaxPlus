@@ -1,0 +1,55 @@
+-- ============================================================
+-- Ajuste automático de stock de inventario al entregar/devolver
+-- elementos a clientes mediante actas de entrega.
+--  - Acta de entrega (kind='entrega'): resta las cantidades.
+--  - Acta de devolución (kind='devolucion'): suma las cantidades.
+-- SECURITY DEFINER con set search_path = public: hace bypass de
+-- RLS pero valida explícitamente compañía del caller + rol permitido.
+-- ============================================================
+create or replace function public.adjust_inventory_stock(p_item_id uuid, p_delta numeric)
+returns numeric
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user_company uuid;
+  v_item_company uuid;
+  v_new_stock numeric;
+begin
+  if auth.uid() is null then
+    raise exception 'Debe estar autenticado para ajustar el inventario.';
+  end if;
+
+  select i.company_id into v_item_company
+  from public.inventory_items i
+  where i.id = p_item_id;
+
+  if v_item_company is null then
+    raise exception 'El elemento de inventario no existe.';
+  end if;
+
+  v_user_company := public.get_current_company_id(auth.uid());
+
+  if v_user_company is null or v_user_company <> v_item_company then
+    raise exception 'Sin permisos para ajustar el stock de este elemento.';
+  end if;
+
+  if not (
+    public.has_role(auth.uid(), 'admin')
+    or public.has_role(auth.uid(), 'director_operativo')
+    or public.has_role(auth.uid(), 'coordinador_rrhh')
+    or public.has_role(auth.uid(), 'supervisor')
+  ) then
+    raise exception 'Sin permisos para ajustar el stock del inventario.';
+  end if;
+
+  update public.inventory_items
+    set stock_quantity = greatest(0, coalesce(stock_quantity, 0) + p_delta),
+        updated_at = now()
+    where id = p_item_id
+    returning stock_quantity into v_new_stock;
+
+  return v_new_stock;
+end;
+$$;

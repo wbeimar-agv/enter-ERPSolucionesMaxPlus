@@ -8085,6 +8085,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      adjust_inventory_stock: {
+        Args: { p_delta: number; p_item_id: string }
+        Returns: number
+      }
       generate_contract_number: {
         Args: { p_company_id: string; p_prefix: string }
         Returns: string

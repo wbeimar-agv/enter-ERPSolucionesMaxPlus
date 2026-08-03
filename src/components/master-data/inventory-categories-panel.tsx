@@ -47,18 +47,16 @@ interface InventoryCategoriesPanelProps {
   submoduleKey?: string;
 }
 
-type CategoryRow = InventoryCategory;
-
 export function InventoryCategoriesPanel({
   moduleKey = "tablas_maestras",
   submoduleKey = "inventario",
 }: InventoryCategoriesPanelProps = {}) {
   const { profile } = useAuth();
-  const [rows, setRows] = useState<CategoryRow[]>([]);
+  const [rows, setRows] = useState<InventoryCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<CategoryRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<CategoryRow | null>(null);
+  const [editing, setEditing] = useState<InventoryCategory | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<InventoryCategory | null>(null);
   const [name, setName] = useState("");
   const [applies, setApplies] = useState(false);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
