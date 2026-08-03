@@ -44,6 +44,7 @@ import {
   CAN_MANAGE_CONTRACTS,
   type AddonDuration,
   type ContractAddonOption,
+  type InventoryCategory,
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
@@ -64,6 +65,7 @@ export function AddonOptionsPanel({
   const { profile } = useAuth();
   const [rows, setRows] = useState<ContractAddonOption[]>([]);
   const [durations, setDurations] = useState<AddonDuration[]>([]);
+  const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -72,6 +74,7 @@ export function AddonOptionsPanel({
 
   const [name, setName] = useState("");
   const [durationId, setDurationId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -83,12 +86,19 @@ export function AddonOptionsPanel({
     CAN_DELETE_RECORDS
   );
   const durationsMap = new Map(durations.map((d) => [d.id, d.name]));
+  const categoriesMap = new Map(categories.map((c) => [c.id, c.name]));
 
   const fetchData = async () => {
     setLoading(true);
-    const [rowsRes, durationsRes] = await Promise.all([
+    const [rowsRes, durationsRes, categoriesRes] = await Promise.all([
       supabase.from("contract_addon_options").select("*").order("name"),
       supabase.from("addon_durations").select("*").eq("status", "activo").order("name"),
+      supabase
+        .from("inventory_categories")
+        .select("*")
+        .eq("applies_to_client_contracts", true)
+        .eq("status", "activo")
+        .order("name"),
     ]);
     if (rowsRes.error) {
       toast.error("No se pudieron cargar los valores agregados", { description: rowsRes.error.message });
@@ -96,6 +106,7 @@ export function AddonOptionsPanel({
       setRows(rowsRes.data ?? []);
     }
     setDurations(durationsRes.data ?? []);
+    setCategories(categoriesRes.data ?? []);
     setLoading(false);
   };
 
@@ -107,6 +118,7 @@ export function AddonOptionsPanel({
     setEditing(null);
     setName("");
     setDurationId("");
+    setCategoryId("");
     setStatus("activo");
     setFormOpen(true);
   };
@@ -115,6 +127,7 @@ export function AddonOptionsPanel({
     setEditing(row);
     setName(row.name);
     setDurationId(row.duration_id ?? "");
+    setCategoryId(row.inventory_category_id ?? "");
     setStatus(row.status);
     setFormOpen(true);
   };
@@ -122,7 +135,7 @@ export function AddonOptionsPanel({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, duration_id: durationId || null, status };
+    const payload = { name, duration_id: durationId || null, inventory_category_id: categoryId || null, status };
     const { error } = editing
       ? await supabase.from("contract_addon_options").update(payload).eq("id", editing.id)
       : await supabase.from("contract_addon_options").insert(payload);
@@ -219,6 +232,7 @@ export function AddonOptionsPanel({
             <TableRow>
               <TableHead>Nombre</TableHead>
               <TableHead>Tiempo de asignación</TableHead>
+              <TableHead>Categoría vinculada</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -229,6 +243,9 @@ export function AddonOptionsPanel({
                 <TableCell className="font-medium">{row.name}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {row.duration_id ? durationsMap.get(row.duration_id) ?? "—" : "—"}
+                </TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {row.inventory_category_id ? categoriesMap.get(row.inventory_category_id) ?? "—" : "—"}
                 </TableCell>
                 <TableCell>
                   <Badge variant={row.status === "activo" ? "success" : "secondary"}>
@@ -290,6 +307,26 @@ export function AddonOptionsPanel({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Categoría de inventario (entregable al cliente)</Label>
+              <Select value={categoryId || NONE} onValueChange={(v) => setCategoryId(v === NONE ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Sin categoría vinculada" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin categoría vinculada</SelectItem>
+                  {categories.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Solo se ofrecen categorías marcadas como "aplica contratos de clientes". Al asociar este
+                valor agregado a un contrato, los ítems de esta categoría se entregan al cliente.
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <Label htmlFor="addon-status">Activo</Label>

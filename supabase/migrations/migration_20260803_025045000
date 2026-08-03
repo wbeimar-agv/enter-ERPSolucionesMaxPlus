@@ -1,0 +1,33 @@
+-- Amplía las políticas de acta a director_operativo (mismo rol que gestiona clientes)
+-- para que el auto-borrador al guardar contrato funcione para todos los creadores de contrato.
+drop policy if exists client_delivery_acts_insert on public.client_delivery_acts;
+drop policy if exists client_delivery_acts_update on public.client_delivery_acts;
+create policy client_delivery_acts_insert on public.client_delivery_acts
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  );
+create policy client_delivery_acts_update on public.client_delivery_acts
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  );
+
+drop policy if exists client_delivery_act_items_insert on public.client_delivery_act_items;
+drop policy if exists client_delivery_act_items_update on public.client_delivery_act_items;
+create policy client_delivery_act_items_insert on public.client_delivery_act_items
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  );
+create policy client_delivery_act_items_update on public.client_delivery_act_items
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'director_operativo') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'supervisor'))
+  );

@@ -38,6 +38,10 @@ import {
   type Quote,
   type ShiftType,
   type UniformDelivery,
+  type ClientDeliveryAct,
+  type ItemCondition,
+  DELIVERY_MODE_LABELS,
+  ITEM_CONDITION_LABELS,
 } from "@/lib/types";
 
 type RGB = [number, number, number];
@@ -3088,4 +3092,159 @@ export async function generateLogbookReportSummaryPdf(
   saveDoc(doc, `bitacora-resumen-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
+export interface DeliveryActItemInput {
+  description: string;
+  quantity: number;
+  condition: ItemCondition | null;
+  photoUrl: string | null;
+}
+
+export interface DeliveryActPdfInput {
+  act: ClientDeliveryAct;
+  client: Client;
+  contract: ClientContract | null;
+  addonNames: string[];
+  items: DeliveryActItemInput[];
+  company: CompanyProfile | null;
+  parentActNumber?: string | null;
+}
+
+/**
+ * Acta de entrega (o devolución) de valores agregados a un cliente. Reutiliza
+ * la cabecera/pie corporativos y la matriz de datos; embebe las fotos de los
+ * elementos, la firma de quien entrega y la foto de aceptación del cliente.
+ * Devuelve el jsPDF para que el llamador lo descargue o lo suba a Storage.
+ */
+export async function generateDeliveryActPdf(input: DeliveryActPdfInput): Promise<jsPDF> {
+  const { act, client, contract, addonNames, items, company, parentActNumber } = input;
+  const colors = resolveColors(company);
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const isReturn = act.kind === "devolucion";
+  const title = isReturn ? "Acta de devolución de valores agregados" : "Acta de entrega de valores agregados";
+  const subtitle = act.act_number || undefined;
+
+  const itemPhotoUrls = items.map((it) => it.photoUrl);
+  const [signature, acceptance, ...itemPhotos] = await Promise.all([
+    act.delivery_user_signature_url ? loadImageAsDataUrl(act.delivery_user_signature_url) : Promise.resolve(null),
+    act.client_acceptance_photo_url ? loadImageAsDataUrl(act.client_acceptance_photo_url) : Promise.resolve(null),
+    ...itemPhotoUrls.map((url) => (url ? loadImageAsDataUrl(url) : Promise.resolve(null))),
+  ]);
+
+  const doc = new jsPDF();
+  let y = addHeader(doc, title, subtitle, colors, company, logo);
+
+  y = ensureSpace(doc, y, 30);
+  y = addSectionTitle(doc, "Datos del acta", y, colors);
+  const pairs: [string, string][] = [
+    ["Cliente", client.name],
+    ["NIT", client.nit || "—"],
+    ["Contrato N.°", contract?.contract_number || "—"],
+    ["Vigencia", contract ? `${contract.start_date}${contract.end_date ? ` → ${contract.end_date}` : ""}` : "—"],
+    ["Modo de entrega", act.delivery_mode ? DELIVERY_MODE_LABELS[act.delivery_mode] : "—"],
+    ["Fecha", act.delivery_date || "—"],
+    ["Entrega", act.delivered_by_name || "—"],
+    ["Recibe (cliente)", act.client_rep_name || "—"],
+  ];
+  if (isReturn && parentActNumber) pairs.push(["Acta original", parentActNumber]);
+  y = drawMatrix(doc, y, pairs, colors);
+
+  y = ensureSpace(doc, y, 20);
+  y = addSectionTitle(doc, "Valores agregados", y, colors);
+  doc.setFontSize(9);
+  doc.text(addonNames.length > 0 ? addonNames.join(", ") : "—", 14, y);
+  y += 6;
+
+  y = ensureSpace(doc, y, 30);
+  y = addSectionTitle(doc, "Elementos entregados", y, colors);
+  autoTable(doc, {
+    startY: y,
+    head: [["#", "Descripción", "Cantidad", "Condición"]],
+    body: items.map((it, i) => [
+      String(i + 1),
+      it.description || "—",
+      String(it.quantity),
+      it.condition ? ITEM_CONDITION_LABELS[it.condition] : "—",
+    ]),
+    theme: "grid",
+    headStyles: { fillColor: colors.brand, textColor: 255 },
+    alternateRowStyles: { fillColor: colors.zebra },
+    styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+
+  const withPhotos = items
+    .map((it, i) => ({ description: it.description, condition: it.condition, data: itemPhotos[i] }))
+    .filter((p) => p.data);
+  if (withPhotos.length > 0) {
+    y = ensureSpace(doc, y, 50);
+    y = addSectionTitle(doc, "Evidencia fotográfica", y, colors);
+    const thumb = 42;
+    const gap = 8;
+    let x = 14;
+    const maxWidth = doc.internal.pageSize.getWidth() - 14;
+    for (const p of withPhotos) {
+      if (x + thumb > maxWidth) {
+        x = 14;
+        y += thumb + 14;
+        y = ensureSpace(doc, y, thumb + 14);
+      }
+      try {
+        doc.addImage(p.data!, imageFormatFromDataUrl(p.data!), x, y, thumb, thumb);
+      } catch {
+        // ignore malformed image
+      }
+      doc.setFontSize(7);
+      doc.setTextColor(120, 120, 120);
+      const cap = (p.description || "Ítem").slice(0, 22);
+      doc.text(cap, x, y + thumb + 4);
+      if (p.condition) doc.text(ITEM_CONDITION_LABELS[p.condition], x, y + thumb + 8);
+      doc.setTextColor(20, 20, 20);
+      x += thumb + gap;
+    }
+    y += thumb + 14;
+  }
+
+  y = ensureSpace(doc, y, 50);
+  y = addSectionTitle(doc, "Firmas", y, colors);
+  const colWidth = 85;
+  const boxHeight = 30;
+  doc.setFontSize(9);
+  doc.text("Firma de quien entrega:", 14, y);
+  doc.setDrawColor(200, 200, 200);
+  doc.rect(14, y + 3, colWidth, boxHeight);
+  if (signature) {
+    try {
+      doc.addImage(signature, imageFormatFromDataUrl(signature), 16, y + 5, colWidth - 4, boxHeight - 4);
+    } catch {
+      // ignore malformed signature
+    }
+  }
+  doc.setFontSize(8);
+  doc.text(act.delivered_by_name || "—", 14, y + boxHeight + 8);
+
+  const cx = 14 + colWidth + 8;
+  doc.setFontSize(9);
+  doc.text("Aceptación del cliente:", cx, y);
+  doc.rect(cx, y + 3, colWidth, boxHeight);
+  if (acceptance) {
+    try {
+      doc.addImage(acceptance, imageFormatFromDataUrl(acceptance), cx + 2, y + 5, colWidth - 4, boxHeight - 4);
+    } catch {
+      // ignore malformed acceptance photo
+    }
+  }
+  doc.setFontSize(8);
+  doc.text(act.client_rep_name || "—", cx, y + boxHeight + 8);
+  y += boxHeight + 14;
+
+  if (act.notes) {
+    y = ensureSpace(doc, y, 20);
+    y = addSectionTitle(doc, "Observaciones", y, colors);
+    doc.setFontSize(9);
+    doc.text(act.notes, 14, y, { maxWidth: doc.internal.pageSize.getWidth() - 28 });
+  }
+
+  addFooter(doc, company);
+  return doc;
+}
 

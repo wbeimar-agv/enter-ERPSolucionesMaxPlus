@@ -381,6 +381,46 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceLinesStaffTotal]);
 
+  // Crea automáticamente un acta de entrega en borrador cuando el contrato recién creado
+  // incluye valores agregados vinculados a una categoría de inventario "aplica contratos
+  // de clientes", precargando los ítems de esas categorías para que se complete luego.
+  const maybeCreateDraftDeliveryAct = async (contractId: string, clientId: string) => {
+    const linked = addonOptions.filter((a) => selectedAddons.includes(a.id) && a.inventory_category_id);
+    if (linked.length === 0) return;
+    const categoryIds = Array.from(
+      new Set(linked.map((a) => a.inventory_category_id).filter((c): c is string => !!c))
+    );
+    const { data: existing } = await supabase
+      .from("client_delivery_acts")
+      .select("id")
+      .eq("contract_id", contractId)
+      .eq("kind", "entrega")
+      .eq("status", "borrador")
+      .maybeSingle();
+    if (existing) return;
+    const { count } = await supabase.from("client_delivery_acts").select("*", { count: "exact", head: true });
+    const seq = (count ?? 0) + 1;
+    const actNumber = `ACTA-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`;
+    const { data: act, error } = await supabase
+      .from("client_delivery_acts")
+      .insert({ act_number: actNumber, kind: "entrega", client_id: clientId, contract_id: contractId, status: "borrador" })
+      .select("*")
+      .maybeSingle();
+    if (error || !act) return;
+    const { data: invItems } = await supabase
+      .from("inventory_items")
+      .select("*")
+      .in("category_id", categoryIds)
+      .order("name");
+    const rows = ((invItems ?? []) as { id: string; name: string }[]).map((it) => ({
+      act_id: act.id,
+      inventory_item_id: it.id,
+      description: it.name,
+      quantity: 1,
+    }));
+    if (rows.length > 0) await supabase.from("client_delivery_act_items").insert(rows);
+  };
+
   const onSubmit = async (values: FormValues) => {
     if (!client) return;
     setSubmitting(true);
@@ -413,6 +453,10 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       await supabase
         .from("contract_addons")
         .insert(selectedAddons.map((addon_id) => ({ contract_id: savedContract.id, addon_id })));
+    }
+
+    if (!currentContract) {
+      await maybeCreateDraftDeliveryAct(savedContract.id, client.id);
     }
 
     // Sync contracted service lines, snapshotting the unit rate at save time.

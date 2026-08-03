@@ -3,6 +3,10 @@ import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { can } from "@/lib/access";
+import { generateDeliveryActPdf } from "@/lib/pdf";
+import { DeliveryActFormDialog } from "@/components/clients/delivery-act-form-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,21 +19,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, FileText, Download, RefreshCw } from "lucide-react";
 import {
-  ArrowLeft,
-  Loader2,
-  Mail,
-  Phone,
-  Building2,
-  MapPin,
-} from "lucide-react";
-import {
+  CAN_MANAGE_CLIENTS,
   CONTRACT_STATUS_LABELS,
+  DELIVERY_ACT_KIND_LABELS,
+  DELIVERY_ACT_STATUS_LABELS,
+  DELIVERY_MODE_LABELS,
   QUOTE_STATUS_LABELS,
   type Client,
   type ClientContract,
   type ClientContractService,
+  type ClientDeliveryAct,
+  type ClientDeliveryActItem,
   type ClientSite,
+  type ContractAddonOption,
   type Quote,
   type ServiceType,
 } from "@/lib/types";
@@ -42,10 +46,18 @@ const STATUS_BADGE: Record<string, "success" | "warning" | "secondary" | "destru
   convertida: "success",
 };
 
+const ACT_STATUS_BADGE: Record<string, "success" | "warning" | "secondary" | "destructive"> = {
+  borrador: "secondary",
+  entregado: "success",
+  devuelto: "warning",
+  anulado: "destructive",
+};
+
 const ClientRecord = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  useAuth();
+  const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [client, setClient] = useState<Client | null>(null);
   const [sites, setSites] = useState<ClientSite[]>([]);
@@ -53,6 +65,17 @@ const ClientRecord = () => {
   const [contracts, setContracts] = useState<ClientContract[]>([]);
   const [contractServices, setContractServices] = useState<ClientContractService[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [actas, setActas] = useState<ClientDeliveryAct[]>([]);
+  const [actItems, setActItems] = useState<ClientDeliveryActItem[]>([]);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingAct, setEditingAct] = useState<ClientDeliveryAct | null>(null);
+  const [formMode, setFormMode] = useState<"entrega" | "devolucion">("entrega");
+  const [formParent, setFormParent] = useState<{ id: string; actNumber: string | null } | null>(null);
+  const [formContractId, setFormContractId] = useState<string | null>(null);
+  const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+
+  const canCreate = !!profile && CAN_MANAGE_CLIENTS.includes(profile.role) && can(profile, "negocios", "clientes", "create");
+  const canEdit = !!profile && CAN_MANAGE_CLIENTS.includes(profile.role) && can(profile, "negocios", "clientes", "update");
 
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
   const contractServicesByContract = useMemo(() => {
@@ -64,16 +87,18 @@ const ClientRecord = () => {
     }
     return map;
   }, [contractServices]);
+  const actNumberById = useMemo(() => new Map(actas.map((a) => [a.id, a.act_number])), [actas]);
 
   const load = async () => {
     if (!id) return;
     setLoading(true);
-    const [clientRes, sitesRes, quotesRes, contractsRes, serviceTypesRes] = await Promise.all([
+    const [clientRes, sitesRes, quotesRes, contractsRes, serviceTypesRes, actasRes] = await Promise.all([
       supabase.from("clients").select("*").eq("id", id).maybeSingle(),
       supabase.from("client_sites").select("*").eq("client_id", id).order("name"),
       supabase.from("quotes").select("*").eq("client_id", id).order("created_at", { ascending: false }),
       supabase.from("client_contracts").select("*").eq("client_id", id).order("start_date", { ascending: false }),
       supabase.from("service_types").select("*"),
+      supabase.from("client_delivery_acts").select("*").eq("client_id", id).order("created_at", { ascending: false }),
     ]);
     if (clientRes.error || !clientRes.data) {
       toast.error("No se pudo cargar el cliente", { description: clientRes.error?.message });
@@ -84,6 +109,7 @@ const ClientRecord = () => {
     setQuotes(quotesRes.data ?? []);
     setContracts(contractsRes.data ?? []);
     setServiceTypes(serviceTypesRes.data ?? []);
+    setActas((actasRes.data ?? []) as ClientDeliveryAct[]);
 
     const contractIds = (contractsRes.data ?? []).map((c) => c.id);
     if (contractIds.length > 0) {
@@ -95,6 +121,18 @@ const ClientRecord = () => {
     } else {
       setContractServices([]);
     }
+
+    const actIds = (actasRes.data ?? []).map((a) => (a as ClientDeliveryAct).id);
+    if (actIds.length > 0) {
+      const { data: itemsData } = await supabase
+        .from("client_delivery_act_items")
+        .select("*")
+        .in("act_id", actIds)
+        .order("created_at");
+      setActItems((itemsData ?? []) as ClientDeliveryActItem[]);
+    } else {
+      setActItems([]);
+    }
     setLoading(false);
   };
 
@@ -102,6 +140,94 @@ const ClientRecord = () => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const openNewActa = () => {
+    setEditingAct(null);
+    setFormMode("entrega");
+    setFormParent(null);
+    setFormContractId(null);
+    setFormOpen(true);
+  };
+
+  const openEditActa = (act: ClientDeliveryAct) => {
+    setEditingAct(act);
+    setFormMode(act.kind);
+    setFormParent(act.parent_acta_id ? { id: act.parent_acta_id, actNumber: actNumberById.get(act.parent_acta_id) ?? null } : null);
+    setFormContractId(act.contract_id ?? null);
+    setFormOpen(true);
+  };
+
+  const openDevolucion = (act: ClientDeliveryAct) => {
+    setEditingAct(null);
+    setFormMode("devolucion");
+    setFormParent({ id: act.id, actNumber: act.act_number });
+    setFormContractId(act.contract_id ?? null);
+    setFormOpen(true);
+  };
+
+  const buildActPdfContext = async (act: ClientDeliveryAct) => {
+    const contract = contracts.find((c) => c.id === act.contract_id) ?? null;
+    let addonNames: string[] = [];
+    if (act.contract_id) {
+      const { data: links } = await supabase.from("contract_addons").select("addon_id").eq("contract_id", act.contract_id);
+      const addonIds = (links ?? []).map((l) => l.addon_id);
+      if (addonIds.length) {
+        const { data: addons } = await supabase.from("contract_addon_options").select("*").in("id", addonIds);
+        addonNames = ((addons ?? []) as ContractAddonOption[]).map((a) => a.name);
+      }
+    }
+    const items = actItems
+      .filter((it) => it.act_id === act.id)
+      .map((it) => ({
+        description: it.description ?? "",
+        quantity: Number(it.quantity ?? 1),
+        condition: it.condition,
+        photoUrl: it.photo_url ?? null,
+      }));
+    return { act, client: client!, contract, addonNames, items, company: companyProfile };
+  };
+
+  const regeneratePdf = async (act: ClientDeliveryAct) => {
+    if (!client) return;
+    setPdfBusy(act.id);
+    try {
+      const ctx = await buildActPdfContext(act);
+      const doc = await generateDeliveryActPdf({ ...ctx, parentActNumber: act.parent_acta_id ? actNumberById.get(act.parent_acta_id) ?? null : null });
+      const blob = doc.output("blob");
+      const path = `acta-${act.id}.pdf`;
+      const { error: upErr } = await supabase.storage.from("delivery-acts").upload(path, blob, { upsert: true, contentType: "application/pdf" });
+      if (upErr) {
+        toast.error("No se pudo subir el PDF", { description: upErr.message });
+      } else {
+        const pdfUrl = supabase.storage.from("delivery-acts").getPublicUrl(path).data.publicUrl;
+        await supabase.from("client_delivery_acts").update({ pdf_url: pdfUrl, updated_at: new Date().toISOString() }).eq("id", act.id);
+        toast.success("PDF generado");
+        await load();
+      }
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", { description: String(err) });
+    }
+    setPdfBusy(null);
+  };
+
+  const downloadPdf = async (act: ClientDeliveryAct) => {
+    if (!act.pdf_url) {
+      await regeneratePdf(act);
+      return;
+    }
+    try {
+      const res = await fetch(act.pdf_url);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${act.act_number || "acta"}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      window.open(act.pdf_url, "_blank");
+    }
+  };
 
   if (loading) {
     return (
@@ -161,6 +287,7 @@ const ClientRecord = () => {
               <TabsTrigger value="sedes">Sedes</TabsTrigger>
               <TabsTrigger value="cotizaciones">Cotizaciones</TabsTrigger>
               <TabsTrigger value="contratos">Contratos</TabsTrigger>
+              <TabsTrigger value="actas">Actas de entrega</TabsTrigger>
             </TabsList>
 
             <TabsContent value="sedes" className="pt-4">
@@ -263,9 +390,130 @@ const ClientRecord = () => {
                 </Table>
               )}
             </TabsContent>
+
+            <TabsContent value="actas" className="pt-4">
+              <div className="mb-3 flex justify-end">
+                {canCreate && (
+                  <Button size="sm" onClick={openNewActa}>
+                    <Plus className="h-4 w-4" />
+                    Nuevo acta
+                  </Button>
+                )}
+              </div>
+              {actas.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin actas de entrega registradas.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>N.º acta</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Modo</TableHead>
+                      <TableHead>Fecha</TableHead>
+                      <TableHead>Estado</TableHead>
+                      {(canEdit || canCreate) && <TableHead className="w-40" />}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {actas.map((act) => (
+                      <TableRow key={act.id}>
+                        <TableCell className="font-medium">{act.act_number || "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant={act.kind === "devolucion" ? "secondary" : "success"}>
+                            {DELIVERY_ACT_KIND_LABELS[act.kind]}
+                          </Badge>
+                          {act.parent_acta_id && (
+                            <span className="ml-2 text-xs text-muted-foreground">
+                              de {actNumberById.get(act.parent_acta_id) ?? "—"}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {act.delivery_mode ? DELIVERY_MODE_LABELS[act.delivery_mode] : "—"}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{act.delivery_date ?? "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant={ACT_STATUS_BADGE[act.status] ?? "secondary"}>
+                            {DELIVERY_ACT_STATUS_LABELS[act.status]}
+                          </Badge>
+                        </TableCell>
+                        {(canEdit || canCreate) && (
+                          <TableCell>
+                            <div className="flex gap-1">
+                              {act.pdf_url && (
+                                <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
+                                  <a href={act.pdf_url} target="_blank" rel="noreferrer" title="Ver PDF">
+                                    <FileText className="h-3.5 w-3.5" />
+                                  </a>
+                                </Button>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => downloadPdf(act)}
+                                title="Descargar PDF"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </Button>
+                              {canEdit && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => regeneratePdf(act)}
+                                  disabled={pdfBusy === act.id}
+                                  title="Generar/Regenerar PDF"
+                                >
+                                  {pdfBusy === act.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                                </Button>
+                              )}
+                              {canEdit && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => openEditActa(act)}
+                                  title="Editar"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                              {canCreate && act.kind === "entrega" && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-primary"
+                                  onClick={() => openDevolucion(act)}
+                                  title="Registrar devolución"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
           </Tabs>
         </CardContent>
       </Card>
+
+      <DeliveryActFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        clientId={client.id}
+        contractId={formContractId}
+        editingAct={editingAct}
+        mode={formMode}
+        parentActaId={formParent?.id ?? null}
+        parentActNumber={formParent?.actNumber ?? null}
+        onSaved={load}
+      />
     </div>
   );
 };

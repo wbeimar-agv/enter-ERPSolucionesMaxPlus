@@ -1,6 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
+import { InventoryCategoriesPanel } from "@/components/master-data/inventory-categories-panel";
 import { SocialSecurityProviderPanel } from "@/components/master-data/social-security-provider-panel";
 import { JobPositionsPanel } from "@/components/master-data/job-positions-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
@@ -278,14 +279,7 @@ const MasterData = () => {
                   <TabsTrigger value="novedades-dotacion">Novedades de dotación</TabsTrigger>
                 </TabsList>
                 <TabsContent value="categorias" className="pt-4">
-                  <MasterCatalogPanel
-                    table="inventory_categories"
-                    submoduleKey="inventario"
-                    title="Categoría de inventario"
-                    description="Categorías de los elementos de dotación (ej. Uniformes, EPP, Calzado)."
-                    hasCode={false}
-                    allowedRoles={CAN_MANAGE_INVENTORY}
-                  />
+                  <InventoryCategoriesPanel moduleKey="tablas_maestras" submoduleKey="inventario" />
                 </TabsContent>
                 <TabsContent value="tipos" className="pt-4">
                   <MasterCatalogPanel

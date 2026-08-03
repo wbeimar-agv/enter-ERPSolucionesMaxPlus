@@ -212,7 +212,7 @@ export function AccessProfilesPanel() {
   const grantedCount = useMemo(() => {
     let n = 0;
     for (const m of ACCESS_TREE) {
-      if (!isModuleOn(m.key)) continue;
+      if (modules[m.key] === false) continue;
       if (m.submodules.length === 0) n += 1;
       else n += m.submodules.length;
     }

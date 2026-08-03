@@ -3967,6 +3967,155 @@ export type Database = {
           },
         ]
       }
+      client_delivery_act_items: {
+        Row: {
+          act_id: string
+          company_id: string
+          condition: Database["public"]["Enums"]["item_condition"] | null
+          created_at: string
+          description: string | null
+          id: string
+          inventory_item_id: string | null
+          photo_url: string | null
+          quantity: number
+        }
+        Insert: {
+          act_id: string
+          company_id?: string
+          condition?: Database["public"]["Enums"]["item_condition"] | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          inventory_item_id?: string | null
+          photo_url?: string | null
+          quantity?: number
+        }
+        Update: {
+          act_id?: string
+          company_id?: string
+          condition?: Database["public"]["Enums"]["item_condition"] | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          inventory_item_id?: string | null
+          photo_url?: string | null
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_delivery_act_items_act_id_fkey"
+            columns: ["act_id"]
+            referencedRelation: "client_delivery_acts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_delivery_act_items_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_delivery_act_items_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            referencedRelation: "inventory_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_delivery_acts: {
+        Row: {
+          act_number: string | null
+          client_acceptance_photo_url: string | null
+          client_id: string
+          client_rep_document: string | null
+          client_rep_name: string | null
+          company_id: string
+          contract_id: string | null
+          created_at: string
+          delivered_by_name: string | null
+          delivered_by_user_id: string | null
+          delivery_date: string | null
+          delivery_mode: Database["public"]["Enums"]["delivery_mode"] | null
+          delivery_user_signature_url: string | null
+          id: string
+          kind: Database["public"]["Enums"]["delivery_act_kind"]
+          notes: string | null
+          parent_acta_id: string | null
+          pdf_url: string | null
+          status: Database["public"]["Enums"]["delivery_act_status"]
+          updated_at: string
+        }
+        Insert: {
+          act_number?: string | null
+          client_acceptance_photo_url?: string | null
+          client_id: string
+          client_rep_document?: string | null
+          client_rep_name?: string | null
+          company_id?: string
+          contract_id?: string | null
+          created_at?: string
+          delivered_by_name?: string | null
+          delivered_by_user_id?: string | null
+          delivery_date?: string | null
+          delivery_mode?: Database["public"]["Enums"]["delivery_mode"] | null
+          delivery_user_signature_url?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["delivery_act_kind"]
+          notes?: string | null
+          parent_acta_id?: string | null
+          pdf_url?: string | null
+          status?: Database["public"]["Enums"]["delivery_act_status"]
+          updated_at?: string
+        }
+        Update: {
+          act_number?: string | null
+          client_acceptance_photo_url?: string | null
+          client_id?: string
+          client_rep_document?: string | null
+          client_rep_name?: string | null
+          company_id?: string
+          contract_id?: string | null
+          created_at?: string
+          delivered_by_name?: string | null
+          delivered_by_user_id?: string | null
+          delivery_date?: string | null
+          delivery_mode?: Database["public"]["Enums"]["delivery_mode"] | null
+          delivery_user_signature_url?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["delivery_act_kind"]
+          notes?: string | null
+          parent_acta_id?: string | null
+          pdf_url?: string | null
+          status?: Database["public"]["Enums"]["delivery_act_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_delivery_acts_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_delivery_acts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_delivery_acts_contract_id_fkey"
+            columns: ["contract_id"]
+            referencedRelation: "client_contracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_delivery_acts_parent_acta_id_fkey"
+            columns: ["parent_acta_id"]
+            referencedRelation: "client_delivery_acts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_loyalty_events: {
         Row: {
           created_at: string
@@ -4460,6 +4609,7 @@ export type Database = {
           created_at: string
           duration_id: string | null
           id: string
+          inventory_category_id: string | null
           name: string
           status: Database["public"]["Enums"]["employee_status"]
         }
@@ -4468,6 +4618,7 @@ export type Database = {
           created_at?: string
           duration_id?: string | null
           id?: string
+          inventory_category_id?: string | null
           name: string
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -4476,6 +4627,7 @@ export type Database = {
           created_at?: string
           duration_id?: string | null
           id?: string
+          inventory_category_id?: string | null
           name?: string
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -4490,6 +4642,12 @@ export type Database = {
             foreignKeyName: "contract_addon_options_duration_id_fkey"
             columns: ["duration_id"]
             referencedRelation: "addon_durations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_addon_options_inventory_category_id_fkey"
+            columns: ["inventory_category_id"]
+            referencedRelation: "inventory_categories"
             referencedColumns: ["id"]
           },
         ]
@@ -5426,6 +5584,7 @@ export type Database = {
       }
       inventory_categories: {
         Row: {
+          applies_to_client_contracts: boolean
           company_id: string
           created_at: string
           id: string
@@ -5433,6 +5592,7 @@ export type Database = {
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          applies_to_client_contracts?: boolean
           company_id?: string
           created_at?: string
           id?: string
@@ -5440,6 +5600,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          applies_to_client_contracts?: boolean
           company_id?: string
           created_at?: string
           id?: string
@@ -5495,6 +5656,7 @@ export type Database = {
           location: string | null
           min_stock: number | null
           name: string
+          receipt_photo_url: string | null
           responsible_id: string | null
           size_id: string | null
           status: Database["public"]["Enums"]["employee_status"]
@@ -5510,6 +5672,7 @@ export type Database = {
           location?: string | null
           min_stock?: number | null
           name: string
+          receipt_photo_url?: string | null
           responsible_id?: string | null
           size_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
@@ -5525,6 +5688,7 @@ export type Database = {
           location?: string | null
           min_stock?: number | null
           name?: string
+          receipt_photo_url?: string | null
           responsible_id?: string | null
           size_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
@@ -7962,6 +8126,9 @@ export type Database = {
         | "empleado"
       assignment_status: "activa" | "finalizada"
       contract_status: "vigente" | "vencido" | "terminado"
+      delivery_act_kind: "entrega" | "devolucion"
+      delivery_act_status: "borrador" | "entregado" | "devuelto" | "anulado"
+      delivery_mode: "prestamo" | "comodato" | "definitivo"
       delivery_status: "pendiente" | "entregada"
       employee_specialty:
         | "aseo"
@@ -7973,6 +8140,7 @@ export type Database = {
         | "otro"
       employee_status: "activo" | "inactivo"
       interview_status: "en_progreso" | "completada"
+      item_condition: "bueno" | "regular" | "danado"
       memo_status:
         | "borrador"
         | "enviado"
@@ -7997,105 +8165,6 @@ export type Database = {
   realtime: {
     Tables: {
       messages: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_26: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_27: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_07_28: {
         Row: {
           event: string | null
           extension: string
@@ -8228,6 +8297,105 @@ export type Database = {
         Relationships: []
       }
       messages_2026_08_01: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_08_02: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_08_03: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_08_04: {
         Row: {
           event: string | null
           extension: string
@@ -9301,6 +9469,9 @@ export const Constants = {
       ],
       assignment_status: ["activa", "finalizada"],
       contract_status: ["vigente", "vencido", "terminado"],
+      delivery_act_kind: ["entrega", "devolucion"],
+      delivery_act_status: ["borrador", "entregado", "devuelto", "anulado"],
+      delivery_mode: ["prestamo", "comodato", "definitivo"],
       delivery_status: ["pendiente", "entregada"],
       employee_specialty: [
         "aseo",
@@ -9313,6 +9484,7 @@ export const Constants = {
       ],
       employee_status: ["activo", "inactivo"],
       interview_status: ["en_progreso", "completada"],
+      item_condition: ["bueno", "regular", "danado"],
       memo_status: [
         "borrador",
         "enviado",

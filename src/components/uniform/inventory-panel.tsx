@@ -40,6 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
+import { InventoryCategoriesPanel } from "@/components/master-data/inventory-categories-panel";
 import {
   CAN_MANAGE_INVENTORY,
   type GarmentSize,
@@ -73,6 +74,8 @@ export function InventoryPanel() {
   const [location, setLocation] = useState("");
   const [stockQuantity, setStockQuantity] = useState("0");
   const [minStock, setMinStock] = useState("");
+  const [receiptPhotoUrl, setReceiptPhotoUrl] = useState<string | null>(null);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_INVENTORY.includes(profile.role) : false;
@@ -117,6 +120,8 @@ export function InventoryPanel() {
     setLocation("");
     setStockQuantity("0");
     setMinStock("");
+    setReceiptPhotoUrl(null);
+    setReceiptFile(null);
     setFormOpen(true);
   };
 
@@ -130,12 +135,30 @@ export function InventoryPanel() {
     setLocation(item.location ?? "");
     setStockQuantity(String(item.stock_quantity));
     setMinStock(item.min_stock != null ? String(item.min_stock) : "");
+    setReceiptPhotoUrl(item.receipt_photo_url ?? null);
+    setReceiptFile(null);
     setFormOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+
+    let finalReceiptUrl = receiptPhotoUrl;
+    if (receiptFile) {
+      const ext = (receiptFile.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `receipt-${Date.now()}.${ext || "jpg"}`;
+      const { error: upErr } = await supabase.storage
+        .from("inventory-receipts")
+        .upload(path, receiptFile, { upsert: true });
+      if (upErr) {
+        setSubmitting(false);
+        toast.error("No se pudo subir la foto del recibo", { description: upErr.message });
+        return;
+      }
+      finalReceiptUrl = supabase.storage.from("inventory-receipts").getPublicUrl(path).data.publicUrl;
+    }
+
     const payload = {
       name,
       category_id: categoryId || null,
@@ -145,6 +168,7 @@ export function InventoryPanel() {
       location: location || null,
       stock_quantity: Number(stockQuantity) || 0,
       min_stock: minStock ? Number(minStock) : null,
+      receipt_photo_url: finalReceiptUrl,
     };
     const { error } = editing
       ? await supabase.from("inventory_items").update(payload).eq("id", editing.id)
@@ -386,6 +410,28 @@ export function InventoryPanel() {
                 />
               </div>
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="item-receipt">Foto del recibo de stock</Label>
+              <div className="flex items-center gap-3">
+                {receiptPhotoUrl && !receiptFile ? (
+                  <a
+                    href={receiptPhotoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Ver recibo actual
+                  </a>
+                ) : null}
+                <Input
+                  id="item-receipt"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+                />
+              </div>
+              {receiptFile && <p className="text-xs text-muted-foreground">{receiptFile.name}</p>}
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
                 Cancelar
@@ -412,15 +458,7 @@ export function InventoryPanel() {
             <DialogDescription>Gestiona esta tabla maestra sin salir de Dotación.</DialogDescription>
           </DialogHeader>
           {catalogDialog === "categoria" && (
-            <MasterCatalogPanel
-              table="inventory_categories"
-              title="Categoría de inventario"
-              description="Categorías de los elementos de dotación."
-              hasCode={false}
-              allowedRoles={CAN_MANAGE_INVENTORY}
-              moduleKey="personal"
-              submoduleKey="dotacion"
-            />
+            <InventoryCategoriesPanel moduleKey="personal" submoduleKey="dotacion" />
           )}
           {catalogDialog === "tipo" && (
             <MasterCatalogPanel

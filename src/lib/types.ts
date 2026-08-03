@@ -33,6 +33,12 @@ export type MemoCommitment = Tables<"memo_commitments">;
 export type ClientContract = Tables<"client_contracts">;
 export type ContractStatus = Tables<"client_contracts">["status"];
 export type ContractAddonOption = Tables<"contract_addon_options">;
+export type DeliveryActKind = Database["public"]["Enums"]["delivery_act_kind"];
+export type DeliveryMode = Database["public"]["Enums"]["delivery_mode"];
+export type DeliveryActStatus = Database["public"]["Enums"]["delivery_act_status"];
+export type ItemCondition = Database["public"]["Enums"]["item_condition"];
+export type ClientDeliveryAct = Tables<"client_delivery_acts">;
+export type ClientDeliveryActItem = Tables<"client_delivery_act_items">;
 
 export type ContractType = Tables<"contract_types">;
 export type ContractAppliesTo = ContractType["applies_to"];
@@ -220,6 +226,30 @@ export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   vigente: "Vigente",
   vencido: "Vencido",
   terminado: "Terminado",
+};
+
+export const DELIVERY_ACT_KIND_LABELS: Record<DeliveryActKind, string> = {
+  entrega: "Entrega",
+  devolucion: "Devolución",
+};
+
+export const DELIVERY_MODE_LABELS: Record<DeliveryMode, string> = {
+  prestamo: "Préstamo",
+  comodato: "Comodato",
+  definitivo: "Definitivo",
+};
+
+export const DELIVERY_ACT_STATUS_LABELS: Record<DeliveryActStatus, string> = {
+  borrador: "Borrador",
+  entregado: "Entregado",
+  devuelto: "Devuelto",
+  anulado: "Anulado",
+};
+
+export const ITEM_CONDITION_LABELS: Record<ItemCondition, string> = {
+  bueno: "Bueno",
+  regular: "Regular",
+  danado: "Dañado",
 };
 
 export const RENEWAL_DECISION_LABELS: Record<RenewalDecision, string> = {
