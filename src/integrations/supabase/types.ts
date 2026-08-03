@@ -6403,6 +6403,7 @@ export type Database = {
           id: string
           is_manual: boolean
           name: string
+          pays_transport_allowance: boolean
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
@@ -6415,6 +6416,7 @@ export type Database = {
           id?: string
           is_manual?: boolean
           name: string
+          pays_transport_allowance?: boolean
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
@@ -6427,6 +6429,7 @@ export type Database = {
           id?: string
           is_manual?: boolean
           name?: string
+          pays_transport_allowance?: boolean
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -6585,6 +6588,7 @@ export type Database = {
           gross_total: number
           health_deduction: number
           id: string
+          incapacidad_pay: number
           intereses_cesantias_prov: number
           net_total: number
           non_salary_bonuses_total: number
@@ -6623,6 +6627,7 @@ export type Database = {
           gross_total?: number
           health_deduction?: number
           id?: string
+          incapacidad_pay?: number
           intereses_cesantias_prov?: number
           net_total?: number
           non_salary_bonuses_total?: number
@@ -6661,6 +6666,7 @@ export type Database = {
           gross_total?: number
           health_deduction?: number
           id?: string
+          incapacidad_pay?: number
           intereses_cesantias_prov?: number
           net_total?: number
           non_salary_bonuses_total?: number

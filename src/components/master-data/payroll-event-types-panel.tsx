@@ -63,6 +63,7 @@ export function PayrollEventTypesPanel({
   const [affectsSalary, setAffectsSalary] = useState(false);
   const [affectsPrestacional, setAffectsPrestacional] = useState(false);
   const [affectsSs, setAffectsSs] = useState(false);
+  const [paysTransport, setPaysTransport] = useState(true);
   const [isManual, setIsManual] = useState(true);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
@@ -97,6 +98,7 @@ export function PayrollEventTypesPanel({
     setAffectsSalary(false);
     setAffectsPrestacional(false);
     setAffectsSs(false);
+    setPaysTransport(true);
     setIsManual(true);
     setStatus("activo");
     setFormOpen(true);
@@ -109,6 +111,7 @@ export function PayrollEventTypesPanel({
     setAffectsSalary(row.affects_salary);
     setAffectsPrestacional(row.affects_prestacional);
     setAffectsSs(row.affects_ss);
+    setPaysTransport(row.pays_transport_allowance);
     setIsManual(row.is_manual);
     setStatus(row.status);
     setFormOpen(true);
@@ -123,6 +126,7 @@ export function PayrollEventTypesPanel({
       affects_salary: affectsSalary,
       affects_prestacional: affectsPrestacional,
       affects_ss: affectsSs,
+      pays_transport_allowance: paysTransport,
       is_manual: isManual,
       status,
     };
@@ -156,7 +160,8 @@ export function PayrollEventTypesPanel({
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <p className="text-sm text-muted-foreground">
           Tipos de novedad de nómina con banderas legales (afecta salario, prestacional, seguridad
-          social). La liquidación usa estas banderas para calcular el impacto de cada novedad.
+          social y auxilio de transporte). La liquidación usa estas banderas para calcular el
+          impacto de cada novedad.
         </p>
         {canCreate && (
           <Button size="sm" onClick={openCreate}>
@@ -182,6 +187,7 @@ export function PayrollEventTypesPanel({
                 <TableHead className="text-center">Salario</TableHead>
                 <TableHead className="text-center">Prestacional</TableHead>
                 <TableHead className="text-center">Seg. social</TableHead>
+                <TableHead className="text-center">Aux. transp.</TableHead>
                 <TableHead className="text-center">Manual</TableHead>
                 <TableHead>Estado</TableHead>
                 {(canManage || canDelete) && <TableHead className="w-20" />}
@@ -200,6 +206,9 @@ export function PayrollEventTypesPanel({
                   </TableCell>
                   <TableCell className="text-center">
                     <Checkbox checked={row.affects_ss} disabled />
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Checkbox checked={row.pays_transport_allowance} disabled />
                   </TableCell>
                   <TableCell className="text-center">
                     <Checkbox checked={row.is_manual} disabled />
@@ -273,6 +282,10 @@ export function PayrollEventTypesPanel({
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox checked={affectsSs} onCheckedChange={(v) => setAffectsSs(v === true)} />
                   Afecta seg. social
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={paysTransport} onCheckedChange={(v) => setPaysTransport(v === true)} />
+                  Paga auxilio de transporte
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox checked={isManual} onCheckedChange={(v) => setIsManual(v === true)} />

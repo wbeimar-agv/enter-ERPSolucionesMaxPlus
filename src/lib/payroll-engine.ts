@@ -57,6 +57,8 @@ export interface EngineEventType {
   affects_salary: boolean;
   affects_prestacional: boolean;
   affects_ss: boolean;
+  /** Si false, los días cubiertos por esta novedad no generan auxilio de transporte. */
+  pays_transport_allowance: boolean;
   is_manual: boolean;
 }
 
@@ -119,6 +121,8 @@ export interface PayrollRunLineResult {
   extra_dominical_nocturna_hours: number;
   extra_dominical_nocturna_pay: number;
   novedades_bonuses: number;
+  /** Valor pagado por incapacidad (al % paramétrico); desglose del desprendible. */
+  incapacidad_pay: number;
   novedades_deductions: number;
   health_deduction: number;
   pension_deduction: number;
@@ -454,16 +458,16 @@ export function buildPayrollRunLine(input: {
   };
 
   // Auxilio de transporte: se paga si el salario base <= 2 SMMLV. Se prorrea
-  // por la fracción del periodo (cada quincena = mitad).
+  // por la fracción del periodo y se excluyen los días cubiertos por novedades
+  // cuya bandera pays_transport_allowance = false (p. ej. incapacidad).
   const smmlv = params["salario_minimo"];
   const auxilio = param(params, "auxilio_transporte", 0);
-  const transport_allowance =
-    (typeof smmlv === "number" && smmlv > 0 && base_salary <= 2 * smmlv ? auxilio : 0) * fraction;
 
   const line: PayrollRunLineResult = {
     employee_id,
     base_salary,
-    transport_allowance,
+    transport_allowance: 0,
+    incapacidad_pay: 0,
     food_allowance,
     performance_bonus,
     special_dates_bonus,
@@ -508,26 +512,29 @@ export function buildPayrollRunLine(input: {
     extra_dominical_nocturna: param(params, "extra_dominical_nocturna", 150),
   };
 
-  for (const dateIso of eachDayOfMonth(year, month, input.dayRange?.start, input.dayRange?.end)) {
+  const periodDays = eachDayOfMonth(year, month, input.dayRange?.start, input.dayRange?.end);
+  let transportExcludedDays = 0;
+  for (const dateIso of periodDays) {
     const holiday = isHolidayDate(dateIso, specialDates);
     const coveringEvent = rangeEvents.find((e) => isCoveredByEvent(dateIso, e));
 
     if (coveringEvent?.event_type) {
-      const result = applyPayrollEvent(
-        coveringEvent.event_type,
-        coveringEvent.hours,
-        dailySalary,
-        hourly,
-        params
-      );
-      if (result.isBonus) line.novedades_bonuses += result.value;
-      if (result.isDeduction) line.novedades_deductions += result.value;
+      const et = coveringEvent.event_type;
+      if (!et.pays_transport_allowance) transportExcludedDays++;
+      const result = applyPayrollEvent(et, coveringEvent.hours, dailySalary, hourly, params);
+      if (et.code === "incapacidad") {
+        line.incapacidad_pay += result.value;
+      } else if (result.isBonus) {
+        line.novedades_bonuses += result.value;
+      } else if (result.isDeduction) {
+        line.novedades_deductions += result.value;
+      }
       line.detail.push({
         date: dateIso,
-        shift: coveringEvent.event_type.name,
+        shift: et.name,
         day_hours: 0,
         night_hours: 0,
-        recargo_pct: coveringEvent.event_type.code === "incapacidad"
+        recargo_pct: et.code === "incapacidad"
           ? param(params, "incapacidad_pct_empleador", 66.67)
           : 0,
         value: result.value,
@@ -601,6 +608,16 @@ export function buildPayrollRunLine(input: {
     });
   }
 
+  // Auxilio de transporte prorrateado por días del periodo, excluyendo los
+  // días con novedades que no pagan transporte (p. ej. incapacidad).
+  const periodDayCount = periodDays.length;
+  const eligibleDays = Math.max(0, periodDayCount - transportExcludedDays);
+  const transportBase =
+    typeof smmlv === "number" && smmlv > 0 && base_salary <= 2 * smmlv ? auxilio : 0;
+  line.transport_allowance = round2(
+    transportBase * fraction * (periodDayCount > 0 ? eligibleDays / periodDayCount : 0)
+  );
+
   // Eventos de monto único (bonificaciones, descuentos, préstamos, etc.).
   // Se asocian a su fecha de inicio, por lo que solo se incluyen si cae en el
   // rango del periodo (evita duplicarlos en ambas quincenas al consolidar).
@@ -646,6 +663,7 @@ export function buildPayrollRunLine(input: {
   line.extra_dominical_diurna_pay = round2(line.extra_dominical_diurna_pay);
   line.extra_dominical_nocturna_pay = round2(line.extra_dominical_nocturna_pay);
   line.novedades_bonuses = round2(line.novedades_bonuses);
+  line.incapacidad_pay = round2(line.incapacidad_pay);
   line.novedades_deductions = round2(line.novedades_deductions);
 
   // Base salarial = todo lo devengado salarial (sin auxilio de transporte).
@@ -657,7 +675,8 @@ export function buildPayrollRunLine(input: {
     line.dominical_festivo_pay +
     line.extra_dominical_diurna_pay +
     line.extra_dominical_nocturna_pay +
-    line.novedades_bonuses;
+    line.novedades_bonuses +
+    line.incapacidad_pay;
 
   line.gross_total = round2(
     salariedGross + line.transport_allowance + line.non_salary_bonuses_total

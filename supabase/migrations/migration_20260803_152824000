@@ -1,0 +1,20 @@
+-- ============================================================
+-- Incapacidad: parametrizar reglas de liquidación por tablas.
+--  1) Tipo de novedad: bandera "paga auxilio de transporte".
+--     Por defecto true; para incapacidad NO se paga auxilio de transporte.
+--  2) Línea de liquidación: desglose del valor de incapacidad para el
+--     desprendible (antes iba lumped en novedades_bonuses).
+-- ============================================================
+
+-- 1) payroll_event_types: bandera de auxilio de transporte.
+alter table public.payroll_event_types
+  add column if not exists pays_transport_allowance boolean not null default true;
+
+-- La incapacidad no da derecho a auxilio de transporte.
+update public.payroll_event_types
+  set pays_transport_allowance = false
+  where code = 'incapacidad';
+
+-- 2) payroll_run_lines: valor de incapacidad (desglose del desprendible).
+alter table public.payroll_run_lines
+  add column if not exists incapacidad_pay numeric not null default 0;

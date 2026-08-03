@@ -287,6 +287,7 @@ const PayrollRuns = () => {
                 affects_salary: et.affects_salary,
                 affects_prestacional: et.affects_prestacional,
                 affects_ss: et.affects_ss,
+                pays_transport_allowance: et.pays_transport_allowance,
                 is_manual: et.is_manual,
               }
             : null,

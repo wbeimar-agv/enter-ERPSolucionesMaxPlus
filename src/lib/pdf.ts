@@ -2360,6 +2360,7 @@ const PAYSLIP_CONCEPT_WAGE_CODE: Record<string, string> = {
   dominical_festivo: "dominical_festivo",
   extra_dominical_diurna: "extra_dominical_diurna",
   extra_dominical_nocturna: "extra_dominical_nocturna",
+  incapacidad: "incapacidad_pct_empleador",
   salud: "salud_empleado",
   pension: "pension_empleado",
   cesantias: "cesantias",
@@ -2414,9 +2415,16 @@ function drawPayslip(
     [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), moneyPdf(line.dominical_festivo_pay)],
     [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), moneyPdf(line.extra_dominical_diurna_pay)],
     [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), moneyPdf(line.extra_dominical_nocturna_pay)],
-    ["Novedades (bonos)", "", moneyPdf(line.novedades_bonuses)],
-    ["Auxilio de transporte", "", moneyPdf(line.transport_allowance)],
   ];
+  if ((line.incapacidad_pay ?? 0) > 0) {
+    devengadosBody.push([
+      conceptWithPct("Incapacidad (EPS/ARL)", "incapacidad", wageParams),
+      "",
+      moneyPdf(line.incapacidad_pay),
+    ]);
+  }
+  devengadosBody.push(["Novedades (bonos)", "", moneyPdf(line.novedades_bonuses)]);
+  devengadosBody.push(["Auxilio de transporte", "", moneyPdf(line.transport_allowance)]);
   // Sub-bloque "Bonos y auxilios no salariales": no llevan horas/recargo
   // asociado y no afectan seguridad social ni prestaciones. Se muestra solo
   // cuando el empleado tiene al menos un bono configurado, antes del total.

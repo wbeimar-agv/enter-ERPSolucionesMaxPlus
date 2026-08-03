@@ -49,6 +49,7 @@ export function consolidatePayrollLines(lines: PayrollRunLine[]): PayrollRunLine
       extra_dominical_nocturna_hours: sum((l) => l.extra_dominical_nocturna_hours),
       extra_dominical_nocturna_pay: sum((l) => l.extra_dominical_nocturna_pay),
       novedades_bonuses: sum((l) => l.novedades_bonuses),
+      incapacidad_pay: sum((l) => l.incapacidad_pay),
       novedades_deductions: sum((l) => l.novedades_deductions),
       health_deduction: sum((l) => l.health_deduction),
       pension_deduction: sum((l) => l.pension_deduction),
