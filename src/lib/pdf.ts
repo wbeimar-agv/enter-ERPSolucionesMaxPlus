@@ -1630,7 +1630,25 @@ export async function buildQuotePdf(
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const clientPhoto = client.photo_url ? await loadImageAsDataUrl(client.photo_url) : null;
   let y = addHeader(doc, "Cotización de Servicios", client.name, colors, company, logo);
+
+  // Foto del cliente en el encabezado (a la derecha, sobre la franja de marca):
+  // ubicación estética que no altera el flujo ni el formato del documento.
+  if (clientPhoto) {
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const size = 22;
+    const px = pageWidth - 14 - size;
+    const py = (30 - size) / 2;
+    // Marco blanco redondeado que separa la foto del color de marca.
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(px - 2, py - 2, size + 4, size + 4, 4, 4, "F");
+    try {
+      doc.addImage(clientPhoto, imageFormatFromDataUrl(clientPhoto), px, py, size, size);
+    } catch {
+      // ignore malformed photo
+    }
+  }
 
   y = addSectionTitle(doc, "Datos del cliente", y + 2, colors);
   y = drawMatrix(
