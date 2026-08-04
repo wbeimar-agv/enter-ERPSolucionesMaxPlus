@@ -357,6 +357,8 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
     onSaved();
   };
 
+  const selectedClient = clients.find((c) => c.id === form.watch("client_id")) ?? null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
@@ -368,6 +370,25 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          {selectedClient && (
+            <div className="flex items-center gap-4 rounded-lg border border-border bg-muted/30 p-3">
+              {selectedClient.photo_url ? (
+                <img
+                  src={selectedClient.photo_url}
+                  alt={selectedClient.name}
+                  className="h-16 w-16 rounded-full border-2 border-border object-cover shadow-sm"
+                />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-border bg-background text-xl font-semibold text-muted-foreground">
+                  {selectedClient.name.charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div>
+                <p className="text-xs text-muted-foreground">Cliente cotizado</p>
+                <p className="font-medium">{selectedClient.name}</p>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
               <Label>Cliente</Label>

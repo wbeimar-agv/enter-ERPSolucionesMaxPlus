@@ -383,9 +383,22 @@ const QuoteDetail = () => {
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="font-display text-2xl">{quote.quote_number || "Sin número"}</CardTitle>
-            <CardDescription>{client.name}</CardDescription>
+          <div className="flex items-center gap-4">
+            {client.photo_url ? (
+              <img
+                src={client.photo_url}
+                alt={client.name}
+                className="h-16 w-16 rounded-full border-2 border-border object-cover shadow-sm"
+              />
+            ) : (
+              <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-border bg-muted text-xl font-semibold text-muted-foreground">
+                {client.name.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <CardTitle className="font-display text-2xl">{quote.quote_number || "Sin número"}</CardTitle>
+              <CardDescription>{client.name}</CardDescription>
+            </div>
           </div>
           <Badge variant={STATUS_BADGE[quote.status] ?? "secondary"} className="w-fit">
             {QUOTE_STATUS_LABELS[quote.status] ?? quote.status}
