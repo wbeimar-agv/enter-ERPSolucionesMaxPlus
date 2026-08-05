@@ -147,6 +147,10 @@ export function InventoryPanel() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name) {
+      toast.error("Selecciona un tipo de inventario para el nombre del ítem");
+      return;
+    }
     setSubmitting(true);
 
     let finalReceiptUrl = receiptPhotoUrl;
@@ -345,8 +349,31 @@ export function InventoryPanel() {
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="item-name">Nombre del ítem</Label>
-              <Input id="item-name" required value={name} onChange={(e) => setName(e.target.value)} />
+              <Label>Nombre del ítem (tipo de inventario)</Label>
+              <Select
+                value={typeId || NONE}
+                onValueChange={(v) => {
+                  if (v === NONE) {
+                    setTypeId("");
+                    setName("");
+                  } else {
+                    setTypeId(v);
+                    setName(types.find((t) => t.id === v)?.name ?? "");
+                  }
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona un tipo de inventario" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {types.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -360,22 +387,6 @@ export function InventoryPanel() {
                     {categories.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Tipo</Label>
-                <Select value={typeId || NONE} onValueChange={(v) => setTypeId(v === NONE ? "" : v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecciona" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>Sin definir</SelectItem>
-                    {types.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
