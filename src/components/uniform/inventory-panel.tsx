@@ -91,6 +91,7 @@ export function InventoryPanel() {
     () => items.filter((it) => !typeFilter || it.type_id === typeFilter),
     [items, typeFilter]
   );
+  const selectedSize = sizes.find((s) => s.id === sizeId) ?? null;
 
   const fetchAll = async () => {
     setLoading(true);
@@ -398,7 +399,7 @@ export function InventoryPanel() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Talla</Label>
+                <Label>Talla/Referencia</Label>
                 <Select value={sizeId || NONE} onValueChange={(v) => setSizeId(v === NONE ? "" : v)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Selecciona" />
@@ -408,6 +409,7 @@ export function InventoryPanel() {
                     {sizes.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
                         {s.name}
+                        {s.color ? ` - ${s.color}` : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -429,6 +431,16 @@ export function InventoryPanel() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="size-desc">Descripción de la talla</Label>
+              <Input
+                id="size-desc"
+                disabled
+                readOnly
+                value={selectedSize?.descripcion ?? ""}
+                placeholder="Se muestra al seleccionar una talla/referencia"
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="item-location">Ubicación física</Label>
