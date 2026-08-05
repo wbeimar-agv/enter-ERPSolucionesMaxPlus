@@ -41,6 +41,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
 import { InventoryCategoriesPanel } from "@/components/master-data/inventory-categories-panel";
+import { InventoryItemTypesPanel } from "@/components/master-data/inventory-item-types-panel";
+import { GarmentSizesPanel } from "@/components/master-data/garment-sizes-panel";
 import {
   CAN_MANAGE_INVENTORY,
   type GarmentSize,
@@ -226,7 +228,7 @@ export function InventoryPanel() {
             </Button>
             <Button size="sm" variant="outline" onClick={() => setCatalogDialog("talla")}>
               <Tags className="h-3.5 w-3.5" />
-              Tallas
+              Talla/Referencia
             </Button>
             <Button size="sm" variant="outline" onClick={() => setCatalogDialog("novedad")}>
               <AlertCircle className="h-3.5 w-3.5" />
@@ -356,9 +358,12 @@ export function InventoryPanel() {
                   if (v === NONE) {
                     setTypeId("");
                     setName("");
+                    setCategoryId("");
                   } else {
+                    const tipo = types.find((t) => t.id === v);
                     setTypeId(v);
-                    setName(types.find((t) => t.id === v)?.name ?? "");
+                    setName(tipo?.name ?? "");
+                    setCategoryId(tipo?.category_id ?? "");
                   }
                 }}
               >
@@ -498,7 +503,7 @@ export function InventoryPanel() {
               {catalogDialog === "categoria" && "Categorías de inventario"}
               {catalogDialog === "tipo" && "Tipos de inventario"}
               {catalogDialog === "responsable" && "Responsables de inventario"}
-              {catalogDialog === "talla" && "Tallas"}
+              {catalogDialog === "talla" && "Talla/Referencia"}
               {catalogDialog === "novedad" && "Novedades de dotación"}
             </DialogTitle>
             <DialogDescription>Gestiona esta tabla maestra sin salir de Dotación.</DialogDescription>
@@ -507,15 +512,7 @@ export function InventoryPanel() {
             <InventoryCategoriesPanel moduleKey="personal" submoduleKey="dotacion" />
           )}
           {catalogDialog === "tipo" && (
-            <MasterCatalogPanel
-              table="inventory_item_types"
-              title="Tipo de inventario"
-              description="Tipo específico de elemento."
-              hasCode={false}
-              allowedRoles={CAN_MANAGE_INVENTORY}
-              moduleKey="personal"
-              submoduleKey="dotacion"
-            />
+            <InventoryItemTypesPanel moduleKey="personal" submoduleKey="dotacion" />
           )}
           {catalogDialog === "responsable" && (
             <MasterCatalogPanel
@@ -529,15 +526,7 @@ export function InventoryPanel() {
             />
           )}
           {catalogDialog === "talla" && (
-            <MasterCatalogPanel
-              table="garment_sizes"
-              title="Tallas"
-              description="Tallas disponibles para prendas y calzado."
-              hasCode={false}
-              allowedRoles={CAN_MANAGE_INVENTORY}
-              moduleKey="personal"
-              submoduleKey="dotacion"
-            />
+            <GarmentSizesPanel moduleKey="personal" submoduleKey="dotacion" />
           )}
           {catalogDialog === "novedad" && (
             <MasterCatalogPanel

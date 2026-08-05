@@ -2,6 +2,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { MasterCatalogPanel } from "@/components/master-data/master-catalog-panel";
 import { InventoryCategoriesPanel } from "@/components/master-data/inventory-categories-panel";
+import { InventoryItemTypesPanel } from "@/components/master-data/inventory-item-types-panel";
+import { GarmentSizesPanel } from "@/components/master-data/garment-sizes-panel";
 import { SocialSecurityProviderPanel } from "@/components/master-data/social-security-provider-panel";
 import { JobPositionsPanel } from "@/components/master-data/job-positions-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
@@ -275,21 +277,14 @@ const MasterData = () => {
                   <TabsTrigger value="categorias">Categoría</TabsTrigger>
                   <TabsTrigger value="tipos">Tipo</TabsTrigger>
                   <TabsTrigger value="responsables">Responsable</TabsTrigger>
-                  <TabsTrigger value="tallas">Tallas</TabsTrigger>
+                  <TabsTrigger value="tallas">Talla/Referencia</TabsTrigger>
                   <TabsTrigger value="novedades-dotacion">Novedades de dotación</TabsTrigger>
                 </TabsList>
                 <TabsContent value="categorias" className="pt-4">
                   <InventoryCategoriesPanel moduleKey="tablas_maestras" submoduleKey="inventario" />
                 </TabsContent>
                 <TabsContent value="tipos" className="pt-4">
-                  <MasterCatalogPanel
-                    table="inventory_item_types"
-                    submoduleKey="inventario"
-                    title="Tipo de inventario"
-                    description="Tipo específico de elemento (ej. Camisa, Pantalón, Casco, Guantes)."
-                    hasCode={false}
-                    allowedRoles={CAN_MANAGE_INVENTORY}
-                  />
+                  <InventoryItemTypesPanel moduleKey="tablas_maestras" submoduleKey="inventario" />
                 </TabsContent>
                 <TabsContent value="responsables" className="pt-4">
                   <MasterCatalogPanel
@@ -302,14 +297,7 @@ const MasterData = () => {
                   />
                 </TabsContent>
                 <TabsContent value="tallas" className="pt-4">
-                  <MasterCatalogPanel
-                    table="garment_sizes"
-                    submoduleKey="inventario"
-                    title="Tallas"
-                    description="Tallas disponibles para prendas y calzado (ej. S, M, L, 38, 40)."
-                    hasCode={false}
-                    allowedRoles={CAN_MANAGE_INVENTORY}
-                  />
+                  <GarmentSizesPanel moduleKey="tablas_maestras" submoduleKey="inventario" />
                 </TabsContent>
                 <TabsContent value="novedades-dotacion" className="pt-4">
                   <MasterCatalogPanel

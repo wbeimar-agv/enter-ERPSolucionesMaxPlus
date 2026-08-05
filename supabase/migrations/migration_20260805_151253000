@@ -1,0 +1,14 @@
+-- ============================================================
+-- 1) Tipo de inventario: categoría asociada. Se carga automáticamente al
+--    seleccionar el tipo al crear/editar un ítem de inventario.
+-- 2) Talla/Referencia: campos color y descripción.
+-- (Tablas existentes con RLS por compañía; sólo se agregan columnas.)
+-- ============================================================
+
+alter table public.inventory_item_types
+  add column if not exists category_id uuid
+  references public.inventory_categories(id) on delete set null;
+
+alter table public.garment_sizes
+  add column if not exists color text,
+  add column if not exists descripcion text;
