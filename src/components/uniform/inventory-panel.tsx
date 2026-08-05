@@ -61,6 +61,7 @@ export function InventoryPanel() {
   const [responsibles, setResponsibles] = useState<InventoryResponsible[]>([]);
   const [sizes, setSizes] = useState<GarmentSize[]>([]);
   const [loading, setLoading] = useState(true);
+  const [typeFilter, setTypeFilter] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null);
@@ -84,6 +85,10 @@ export function InventoryPanel() {
   const typesMap = useMemo(() => new Map(types.map((t) => [t.id, t.name])), [types]);
   const responsiblesMap = useMemo(() => new Map(responsibles.map((r) => [r.id, r.name])), [responsibles]);
   const sizesMap = useMemo(() => new Map(sizes.map((s) => [s.id, s.name])), [sizes]);
+  const filteredItems = useMemo(
+    () => items.filter((it) => !typeFilter || it.type_id === typeFilter),
+    [items, typeFilter]
+  );
 
   const fetchAll = async () => {
     setLoading(true);
@@ -231,12 +236,42 @@ export function InventoryPanel() {
         )}
       </div>
 
+      {!loading && items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Label className="text-xs text-muted-foreground">Filtrar por tipo</Label>
+          <div className="w-56">
+            <Select value={typeFilter || NONE} onValueChange={(v) => setTypeFilter(v === NONE ? "" : v)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Todos los tipos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Todos</SelectItem>
+                {types.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {typeFilter && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setTypeFilter("")}>
+              Limpiar
+            </Button>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         </div>
       ) : items.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">No hay ítems de inventario registrados.</p>
+      ) : filteredItems.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Ningún ítem coincide con el tipo seleccionado.
+        </p>
       ) : (
         <Table>
           <TableHeader>
@@ -252,7 +287,7 @@ export function InventoryPanel() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {items.map((item) => (
+            {filteredItems.map((item) => (
               <TableRow key={item.id}>
                 <TableCell className="font-medium">{item.name}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
