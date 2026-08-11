@@ -1,0 +1,6 @@
+-- Elimina la fecha especial "Aniversario de la empresa" del 2026-07-31.
+-- El 31 de julio NO es festivo oficial colombiano; esta fecha especial la marcaba
+-- erróneamente como festivo en la liquidación (ver detalle y desprendible).
+DELETE FROM public.special_dates
+  WHERE date = '2026-07-31'::date
+    AND name = 'Aniversario de la empresa';
