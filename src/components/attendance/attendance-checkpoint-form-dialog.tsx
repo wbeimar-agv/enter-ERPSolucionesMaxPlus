@@ -49,7 +49,7 @@ import {
   type ClientSite,
 } from "@/lib/types";
 import { generateCheckpointQrPdf } from "@/lib/pdf";
-import { Loader2, Plus, Pencil, Trash2, Download, QrCode, MapPin } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Download, QrCode, MapPin, Upload } from "lucide-react";
 
 type CheckpointRow = AttendanceCheckpoint & {
   clients: { name: string } | null;
@@ -77,6 +77,8 @@ export function AttendanceCheckpointFormDialog() {
   const [name, setName] = useState("");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
 
   const fetchRows = async () => {
     setLoading(true);
@@ -136,6 +138,8 @@ export function AttendanceCheckpointFormDialog() {
     setSiteId("");
     setName("");
     setStatus("activo");
+    setImageUrl(null);
+    setImageFile(null);
     setFormOpen(true);
   };
 
@@ -155,6 +159,8 @@ export function AttendanceCheckpointFormDialog() {
       });
     setName(row.name);
     setStatus(row.status);
+    setImageUrl(row.image_url ?? null);
+    setImageFile(null);
     setFormOpen(true);
   };
 
@@ -165,11 +171,28 @@ export function AttendanceCheckpointFormDialog() {
       return;
     }
     setSubmitting(true);
+
+    let finalImageUrl = imageUrl;
+    if (imageFile) {
+      const ext = (imageFile.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `checkpoint-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || "jpg"}`;
+      const { error: upErr } = await supabase.storage
+        .from("attendance-checkpoints")
+        .upload(path, imageFile, { upsert: true });
+      if (upErr) {
+        setSubmitting(false);
+        toast.error("No se pudo subir la imagen", { description: upErr.message });
+        return;
+      }
+      finalImageUrl = supabase.storage.from("attendance-checkpoints").getPublicUrl(path).data.publicUrl;
+    }
+
     const payload = {
       client_id: clientId,
       site_id: siteId || null,
       name,
       status,
+      image_url: finalImageUrl,
     };
     const { error } = editing
       ? await supabase.from("attendance_checkpoints").update(payload).eq("id", editing.id)
@@ -207,6 +230,7 @@ export function AttendanceCheckpointFormDialog() {
       clientName: row.clients?.name ?? "",
       siteName: row.client_sites?.name ?? null,
       siteAddress: row.client_sites?.address ?? null,
+      imageUrl: row.image_url ?? null,
       company: companyProfile,
     });
     setDownloading(null);
@@ -362,6 +386,41 @@ export function AttendanceCheckpointFormDialog() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="ej. Entrada principal"
               />
+            </div>
+            <div className="space-y-2">
+              <Label>Imagen para compartir (opcional)</Label>
+              <div className="flex items-center gap-3">
+                {imageUrl && !imageFile ? (
+                  <img
+                    src={imageUrl}
+                    alt="Imagen del punto"
+                    className="h-16 w-16 rounded-md border border-border object-cover"
+                  />
+                ) : null}
+                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs hover:bg-accent">
+                  <Upload className="h-3.5 w-3.5" />
+                  {imageFile ? imageFile.name : imageUrl ? "Cambiar imagen" : "Subir imagen"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {(imageUrl || imageFile) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setImageUrl(null);
+                      setImageFile(null);
+                    }}
+                  >
+                    Quitar
+                  </Button>
+                )}
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <input

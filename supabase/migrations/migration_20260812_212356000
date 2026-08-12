@@ -1,0 +1,53 @@
+-- ============================================================
+-- Puntos de marcación (asistencia): QR fijo + imagen para compartir.
+-- ============================================================
+create table if not exists public.attendance_checkpoints (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  site_id uuid references public.client_sites(id) on delete set null,
+  name text not null,
+  qr_token text not null default gen_random_uuid()::text,
+  image_url text,
+  status text not null default 'activo' check (status in ('activo','inactivo')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists attendance_checkpoints_qr_token_key on public.attendance_checkpoints(qr_token);
+
+create trigger trg_set_company_id before insert or update on public.attendance_checkpoints
+  for each row execute function public.set_company_id();
+
+alter table public.attendance_checkpoints enable row level security;
+
+create policy attendance_checkpoints_select on public.attendance_checkpoints
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy attendance_checkpoints_insert on public.attendance_checkpoints
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy attendance_checkpoints_update on public.attendance_checkpoints
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy attendance_checkpoints_delete on public.attendance_checkpoints
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid())) and public.has_role(auth.uid(),'admin')
+  );
+
+drop trigger if exists trg_audit_log on public.attendance_checkpoints;
+create trigger trg_audit_log after insert or update or delete on public.attendance_checkpoints
+  for each row execute function public.log_audit_event();
+
+-- Bucket público para imágenes de los puntos de marcación.
+insert into storage.buckets (id, name, public) values ('attendance-checkpoints', 'attendance-checkpoints', true) on conflict (id) do nothing;
+create policy "attendance_checkpoints_read" on storage.objects for select using (bucket_id = 'attendance-checkpoints');
+create policy "attendance_checkpoints_insert" on storage.objects for insert with check (bucket_id = 'attendance-checkpoints' and auth.uid() is not null);
+create policy "attendance_checkpoints_update" on storage.objects for update using (bucket_id = 'attendance-checkpoints' and auth.uid() is not null);
+create policy "attendance_checkpoints_delete" on storage.objects for delete using (bucket_id = 'attendance-checkpoints' and auth.uid() is not null);

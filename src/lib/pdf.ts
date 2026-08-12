@@ -2829,12 +2829,13 @@ interface CheckpointQrPdfInput {
   clientName: string;
   siteName?: string | null;
   siteAddress?: string | null;
+  imageUrl?: string | null;
   company?: CompanyProfile | null;
 }
 
 /** PDF imprimible con el QR del punto de marcación y sus datos, listo para pegar en el sitio. */
 export async function generateCheckpointQrPdf(input: CheckpointQrPdfInput) {
-  const { name, qrToken, clientName, siteName, siteAddress, company } = input;
+  const { name, qrToken, clientName, siteName, siteAddress, imageUrl, company } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -2882,6 +2883,21 @@ export async function generateCheckpointQrPdf(input: CheckpointQrPdfInput) {
     const lines = doc.splitTextToSize(siteAddress, pageWidth - 60);
     doc.text(lines, pageWidth / 2, y, { align: "center" });
     y += lines.length * 5;
+  }
+
+  if (imageUrl) {
+    const imgData = await loadImageAsDataUrl(imageUrl);
+    if (imgData) {
+      const imgSize = 40;
+      const imgX = (pageWidth - imgSize) / 2;
+      y += 8;
+      try {
+        doc.addImage(imgData, imageFormatFromDataUrl(imgData), imgX, y, imgSize, imgSize);
+      } catch {
+        // ignore malformed image
+      }
+      y += imgSize + 6;
+    }
   }
 
   y = Math.max(y, 240);

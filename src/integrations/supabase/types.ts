@@ -3660,6 +3660,64 @@ export type Database = {
           },
         ]
       }
+      attendance_checkpoints: {
+        Row: {
+          client_id: string
+          company_id: string
+          created_at: string
+          id: string
+          image_url: string | null
+          name: string
+          qr_token: string
+          site_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          client_id: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          name: string
+          qr_token?: string
+          site_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          name?: string
+          qr_token?: string
+          site_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_checkpoints_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_checkpoints_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_checkpoints_site_id_fkey"
+            columns: ["site_id"]
+            referencedRelation: "client_sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
