@@ -149,6 +149,7 @@ export type ModuleKey =
   | "dashboard"
   | "negocios"
   | "personal"
+  | "operacion"
   | "nomina"
   | "reportes"
   | "tablas_maestras"

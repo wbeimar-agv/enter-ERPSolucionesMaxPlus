@@ -74,9 +74,9 @@ const PermissionRequests = () => {
   const [deleteTarget, setDeleteTarget] = useState<PermissionRequest | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) && can(profile, "personal", "permisos", "update") : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "permisos", "delete") : false;
-  const canCreate = can(profile, "personal", "permisos", "create");
+  const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) && can(profile, "operacion", "permisos", "update") : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "operacion", "permisos", "delete") : false;
+  const canCreate = can(profile, "operacion", "permisos", "create");
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);

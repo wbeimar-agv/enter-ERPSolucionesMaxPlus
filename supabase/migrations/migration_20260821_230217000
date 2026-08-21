@@ -1,0 +1,39 @@
+-- Reubica los submódulos que se mueven al nuevo módulo "Operación" dentro
+-- del JSON de permisos de cada perfil de acceso, preservando los permisos
+-- configurados (read/create/update/delete). Solo mueve claves existentes.
+do $$
+declare
+  rec record;
+  m jsonb;
+  personal jsonb;
+  negocios jsonb;
+  operacion jsonb;
+begin
+  for rec in select id, modules from access_profiles where jsonb_typeof(modules) = 'object' loop
+    m := rec.modules;
+    personal := m->'personal';
+    negocios := m->'negocios';
+    operacion := '{}'::jsonb;
+
+    if jsonb_typeof(personal) = 'object' then
+      if personal ? 'plan_trabajo' then operacion := operacion || jsonb_build_object('plan_trabajo', personal->'plan_trabajo'); end if;
+      if personal ? 'programacion' then operacion := operacion || jsonb_build_object('programacion', personal->'programacion'); end if;
+      if personal ? 'marcaciones' then operacion := operacion || jsonb_build_object('marcaciones', personal->'marcaciones'); end if;
+      if personal ? 'permisos' then operacion := operacion || jsonb_build_object('permisos', personal->'permisos'); end if;
+      personal := personal - 'plan_trabajo' - 'programacion' - 'marcaciones' - 'permisos';
+      m := m || jsonb_build_object('personal', personal);
+    end if;
+
+    if jsonb_typeof(negocios) = 'object' then
+      if negocios ? 'bitacora' then operacion := operacion || jsonb_build_object('bitacora', negocios->'bitacora'); end if;
+      negocios := negocios - 'bitacora';
+      m := m || jsonb_build_object('negocios', negocios);
+    end if;
+
+    if operacion <> '{}'::jsonb then
+      m := m || jsonb_build_object('operacion', operacion);
+    end if;
+
+    update access_profiles set modules = m where id = rec.id;
+  end loop;
+end $$;

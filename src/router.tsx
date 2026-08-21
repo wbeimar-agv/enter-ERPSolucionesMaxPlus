@@ -96,7 +96,7 @@ export const routers = [
         path: "empleados/planes-trabajo",
         name: "work-plans",
         element: (
-          <RoleGuard allow={["admin", "coordinador_rrhh", "supervisor"]} moduleKey="personal">
+          <RoleGuard allow={["admin", "coordinador_rrhh", "supervisor"]} moduleKey="operacion" submoduleKey="plan_trabajo">
             <WorkPlans />
           </RoleGuard>
         ),
@@ -143,7 +143,8 @@ export const routers = [
         element: (
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
-            moduleKey="negocios"
+            moduleKey="operacion"
+            submoduleKey="bitacora"
           >
             <Logbook />
           </RoleGuard>
@@ -191,7 +192,8 @@ export const routers = [
         element: (
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
-            moduleKey="personal"
+            moduleKey="operacion"
+            submoduleKey="programacion"
           >
             <Assignments />
           </RoleGuard>
@@ -249,7 +251,8 @@ export const routers = [
         element: (
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
-            moduleKey="personal"
+            moduleKey="operacion"
+            submoduleKey="marcaciones"
           >
             <Attendance />
           </RoleGuard>
@@ -274,7 +277,7 @@ export const routers = [
         element: (
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
-            moduleKey="personal"
+            moduleKey="operacion"
             submoduleKey="permisos"
           >
             <PermissionRequests />

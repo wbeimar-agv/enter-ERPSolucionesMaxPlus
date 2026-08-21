@@ -8280,7 +8280,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_06: {
+      messages_2026_08_15: {
         Row: {
           event: string | null
           extension: string
@@ -8313,7 +8313,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_07: {
+      messages_2026_08_16: {
         Row: {
           event: string | null
           extension: string
@@ -8346,7 +8346,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_08: {
+      messages_2026_08_17: {
         Row: {
           event: string | null
           extension: string
@@ -8379,7 +8379,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_09: {
+      messages_2026_08_18: {
         Row: {
           event: string | null
           extension: string
@@ -8412,7 +8412,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_10: {
+      messages_2026_08_19: {
         Row: {
           event: string | null
           extension: string
@@ -8445,7 +8445,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_11: {
+      messages_2026_08_20: {
         Row: {
           event: string | null
           extension: string
@@ -8478,7 +8478,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_12: {
+      messages_2026_08_21: {
         Row: {
           event: string | null
           extension: string

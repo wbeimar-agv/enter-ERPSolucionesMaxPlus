@@ -35,7 +35,6 @@ export const ACCESS_TREE: ModuleNode[] = [
       { key: "cotizaciones", label: "Cotizaciones" },
       { key: "fidelizacion", label: "Fidelización" },
       { key: "contratos", label: "Contratos" },
-      { key: "bitacora", label: "Bitácora" },
     ],
   },
   {
@@ -45,13 +44,20 @@ export const ACCESS_TREE: ModuleNode[] = [
       { key: "entrevistas", label: "Entrevistas" },
       { key: "empleados", label: "Empleados" },
       { key: "contratos", label: "Contratos" },
-      { key: "plan_trabajo", label: "Plan de trabajo" },
-      { key: "programacion", label: "Programación" },
-      { key: "marcaciones", label: "Marcaciones" },
       { key: "solicitudes_personal", label: "Solicitud de personal" },
       { key: "dotacion", label: "Dotación" },
       { key: "memorandos", label: "Memorandos" },
+    ],
+  },
+  {
+    key: "operacion",
+    label: "Operación",
+    submodules: [
+      { key: "plan_trabajo", label: "Plan de trabajo" },
+      { key: "programacion", label: "Programación" },
+      { key: "marcaciones", label: "Marcaciones" },
       { key: "permisos", label: "Permisos" },
+      { key: "bitacora", label: "Bitácora" },
     ],
   },
   {
