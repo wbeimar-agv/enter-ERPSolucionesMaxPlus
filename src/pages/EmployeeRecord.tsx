@@ -16,6 +16,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
@@ -33,6 +42,9 @@ import {
   CheckCircle2,
   Pencil,
   FileSignature,
+  Upload,
+  Trash2,
+  FileText,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -62,6 +74,8 @@ import {
   type PensionFund,
   type Profile,
   type SeveranceFund,
+   type EmployeeDocument,
+   type EmployeeDocumentType,
    type UniformDelivery,
    type UniformIssueType,
    type WellnessFund,
@@ -101,6 +115,12 @@ const EmployeeRecord = () => {
   const [editFormOpen, setEditFormOpen] = useState(false);
   const [commitmentTarget, setCommitmentTarget] = useState<Memo | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [documentTypes, setDocumentTypes] = useState<EmployeeDocumentType[]>([]);
+  const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
+  const [docTypeId, setDocTypeId] = useState("");
+  const [docName, setDocName] = useState("");
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const canManageContracts = profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false;
   const canEditEmployee = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
@@ -116,6 +136,7 @@ const EmployeeRecord = () => {
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
   const issueTypesMap = useMemo(() => new Map(issueTypes.map((t) => [t.id, t.name])), [issueTypes]);
+  const documentTypesMap = useMemo(() => new Map(documentTypes.map((t) => [t.id, t.name])), [documentTypes]);
   const commitmentsByMemo = useMemo(() => new Map(commitments.map((c) => [c.memo_id, c])), [commitments]);
 
   const load = async () => {
@@ -140,6 +161,8 @@ const EmployeeRecord = () => {
       severanceRes,
       wellnessRes,
       issueTypesRes,
+      docTypesRes,
+      documentsRes,
     ] = await Promise.all([
       supabase.from("employees").select("*").eq("id", id).maybeSingle(),
       supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
@@ -159,6 +182,8 @@ const EmployeeRecord = () => {
       supabase.from("severance_funds").select("*"),
       supabase.from("wellness_funds").select("*"),
       supabase.from("uniform_issue_types").select("*"),
+      supabase.from("employee_document_types").select("*").eq("status", "activo").order("name"),
+      supabase.from("employee_documents").select("*").eq("employee_id", id).order("uploaded_at", { ascending: false }),
     ]);
     if (empRes.error || !empRes.data) {
       toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
@@ -182,6 +207,8 @@ const EmployeeRecord = () => {
     setSeveranceOptions(severanceRes.data ?? []);
     setWellnessOptions(wellnessRes.data ?? []);
     setIssueTypes(issueTypesRes.data ?? []);
+    setDocumentTypes(docTypesRes.data ?? []);
+    setDocuments(documentsRes.data ?? []);
     setLoading(false);
   };
 
@@ -211,6 +238,11 @@ const EmployeeRecord = () => {
         approvedByMap: profilesMap,
         jobPositionsMap,
         commitmentsByMemo,
+        documents: documents.map((d) => ({
+          name: d.name,
+          typeName: documentTypesMap.get(d.document_type_id ?? "") ?? null,
+          uploadedAt: d.uploaded_at,
+        })),
         company: companyProfile,
       });
     } finally {
@@ -239,6 +271,55 @@ const EmployeeRecord = () => {
     } finally {
       setGeneratingPdf(false);
     }
+  };
+
+  const handleUploadDocument = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!employee) return;
+    if (!docFile) {
+      toast.error("Selecciona un archivo");
+      return;
+    }
+    setUploadingDoc(true);
+    const ext = (docFile.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const path = `doc-${employee.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || "bin"}`;
+    const { error: upErr } = await supabase.storage
+      .from("employee-documents")
+      .upload(path, docFile, { upsert: true });
+    if (upErr) {
+      setUploadingDoc(false);
+      toast.error("No se pudo subir el documento", { description: upErr.message });
+      return;
+    }
+    const fileUrl = supabase.storage.from("employee-documents").getPublicUrl(path).data.publicUrl;
+    const { error } = await supabase.from("employee_documents").insert({
+      employee_id: employee.id,
+      document_type_id: docTypeId || null,
+      name: docName || docFile.name,
+      file_url: fileUrl,
+      content_type: docFile.type || null,
+      uploaded_by: profile?.id ?? null,
+    });
+    setUploadingDoc(false);
+    if (error) {
+      toast.error("No se pudo registrar el documento", { description: error.message });
+      return;
+    }
+    toast.success("Documento cargado");
+    setDocTypeId("");
+    setDocName("");
+    setDocFile(null);
+    load();
+  };
+
+  const handleDeleteDocument = async (d: EmployeeDocument) => {
+    const { error } = await supabase.from("employee_documents").delete().eq("id", d.id);
+    if (error) {
+      toast.error("No se pudo eliminar", { description: error.message });
+      return;
+    }
+    toast.success("Documento eliminado");
+    load();
   };
 
   if (loading) {
@@ -327,6 +408,7 @@ const EmployeeRecord = () => {
               <TabsTrigger value="memos">Memorandos</TabsTrigger>
               <TabsTrigger value="contracts">Contratos</TabsTrigger>
               <TabsTrigger value="interviews">Entrevistas</TabsTrigger>
+              <TabsTrigger value="documents">Documentos</TabsTrigger>
             </TabsList>
 
             <TabsContent value="assignments" className="pt-4">
@@ -623,6 +705,101 @@ const EmployeeRecord = () => {
                                 i.approved_at
                               ).toLocaleDateString("es-CO")}`
                             : "Sin aprobar"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </TabsContent>
+            <TabsContent value="documents" className="pt-4">
+              {canEditEmployee && (
+                <form
+                  onSubmit={handleUploadDocument}
+                  className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border border-border p-3"
+                >
+                  <div className="min-w-[180px] flex-1 space-y-1">
+                    <Label className="text-xs text-muted-foreground">Tipo de documento</Label>
+                    <Select value={docTypeId} onValueChange={setDocTypeId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecciona un tipo" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {documentTypes.map((t) => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="min-w-[160px] flex-1 space-y-1">
+                    <Label className="text-xs text-muted-foreground">Nombre (opcional)</Label>
+                    <Input
+                      value={docName}
+                      onChange={(e) => setDocName(e.target.value)}
+                      placeholder="Nombre del documento"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Archivo (PDF/imagen)</Label>
+                    <Input
+                      type="file"
+                      accept="application/pdf,image/*"
+                      onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
+                      className="text-xs"
+                    />
+                  </div>
+                  <Button type="submit" size="sm" disabled={uploadingDoc}>
+                    {uploadingDoc && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <Upload className="h-3.5 w-3.5" />
+                    Cargar
+                  </Button>
+                </form>
+              )}
+              {documents.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Sin documentos cargados.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Documento</TableHead>
+                      <TableHead>Fecha</TableHead>
+                      <TableHead className="w-20" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {documents.map((d) => (
+                      <TableRow key={d.id}>
+                        <TableCell className="font-medium">
+                          {documentTypesMap.get(d.document_type_id ?? "") ?? "—"}
+                        </TableCell>
+                        <TableCell>
+                          <a
+                            href={d.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-primary hover:underline"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            {d.name}
+                          </a>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {new Date(d.uploaded_at).toLocaleDateString("es-CO")}
+                        </TableCell>
+                        <TableCell>
+                          {canEditEmployee && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => handleDeleteDocument(d)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}

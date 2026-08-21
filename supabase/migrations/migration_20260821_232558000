@@ -1,0 +1,83 @@
+-- ============================================================
+-- Hoja de vida del empleado: documentos soporte (PDF/imagen) con tipo.
+-- ============================================================
+
+-- 1) Tabla maestra: tipo de documento.
+create table if not exists public.employee_document_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  name text not null,
+  status text not null default 'activo' check (status in ('activo','inactivo')),
+  created_at timestamptz not null default now()
+);
+create trigger trg_set_company_id before insert or update on public.employee_document_types
+  for each row execute function public.set_company_id();
+alter table public.employee_document_types enable row level security;
+create policy employee_document_types_select on public.employee_document_types
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy employee_document_types_insert on public.employee_document_types
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy employee_document_types_update on public.employee_document_types
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy employee_document_types_delete on public.employee_document_types
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid())) and public.has_role(auth.uid(),'admin')
+  );
+drop trigger if exists trg_audit_log on public.employee_document_types;
+create trigger trg_audit_log after insert or update or delete on public.employee_document_types
+  for each row execute function public.log_audit_event();
+
+-- 2) Documentos soporte del empleado.
+create table if not exists public.employee_documents (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  document_type_id uuid references public.employee_document_types(id) on delete set null,
+  name text not null,
+  file_url text not null,
+  content_type text,
+  uploaded_at timestamptz not null default now(),
+  uploaded_by uuid
+);
+create trigger trg_set_company_id before insert or update on public.employee_documents
+  for each row execute function public.set_company_id();
+alter table public.employee_documents enable row level security;
+create policy employee_documents_select on public.employee_documents
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy employee_documents_insert on public.employee_documents
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy employee_documents_update on public.employee_documents
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy employee_documents_delete on public.employee_documents
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+drop trigger if exists trg_audit_log on public.employee_documents;
+create trigger trg_audit_log after insert or update or delete on public.employee_documents
+  for each row execute function public.log_audit_event();
+
+-- 3) Bucket público para documentos del empleado.
+insert into storage.buckets (id, name, public) values ('employee-documents', 'employee-documents', true) on conflict (id) do nothing;
+create policy "employee_documents_read" on storage.objects for select using (bucket_id = 'employee-documents');
+create policy "employee_documents_insert" on storage.objects for insert with check (bucket_id = 'employee-documents' and auth.uid() is not null);
+create policy "employee_documents_update" on storage.objects for update using (bucket_id = 'employee-documents' and auth.uid() is not null);
+create policy "employee_documents_delete" on storage.objects for delete using (bucket_id = 'employee-documents' and auth.uid() is not null);

@@ -74,6 +74,8 @@ export type MonthlyShiftEntry = Tables<"monthly_shift_entries">;
 export type AttendanceCheckpoint = Tables<"attendance_checkpoints">;
 export type AttendanceRecord = Tables<"attendance_records">;
 export type AttendanceRecordType = "ingreso" | "salida";
+export type EmployeeDocumentType = Tables<"employee_document_types">;
+export type EmployeeDocument = Tables<"employee_documents">;
 export type PayrollRun = Tables<"payroll_runs">;
 export type PayrollRunLine = Tables<"payroll_run_lines">;
 

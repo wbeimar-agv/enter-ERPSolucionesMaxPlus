@@ -833,6 +833,7 @@ export interface EmployeeFullRecordInput {
   approvedByMap?: Map<string, string>;
   jobPositionsMap?: Map<string, string>;
   commitmentsByMemo?: Map<string, MemoCommitment>;
+  documents?: { name: string; typeName: string | null; uploadedAt: string | null }[];
   company?: CompanyProfile | null;
 }
 
@@ -859,6 +860,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
     approvedByMap,
     jobPositionsMap,
     commitmentsByMemo,
+    documents = [],
     company,
   } = input;
 
@@ -1218,6 +1220,25 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
               i.approved_at
             ).toLocaleDateString("es-CO")})`
           : "Sin aprobar",
+      ]),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255 },
+      alternateRowStyles: { fillColor: colors.zebra },
+      styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    });
+  }
+
+  // ---------- Documentos soporte ----------
+  if (documents.length > 0) {
+    y = ensureSpace(doc, y + 4, 30);
+    y = addSectionTitle(doc, `Documentos soporte (${documents.length})`, y, colors);
+    autoTable(doc, {
+      startY: y,
+      head: [["Tipo", "Documento", "Fecha de carga"]],
+      body: documents.map((d) => [
+        d.typeName ?? "—",
+        d.name,
+        d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString("es-CO") : "—",
       ]),
       theme: "grid",
       headStyles: { fillColor: colors.brand, textColor: 255 },

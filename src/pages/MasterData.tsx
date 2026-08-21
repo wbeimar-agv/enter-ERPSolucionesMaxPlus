@@ -181,6 +181,7 @@ const MasterData = () => {
                   <TabsTrigger value="permisos">Permisos</TabsTrigger>
                   <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
                   <TabsTrigger value="entidades-bancarias">Entidades bancarias</TabsTrigger>
+                  <TabsTrigger value="tipos-documento">Tipos de documento</TabsTrigger>
                 </TabsList>
                 <TabsContent value="lista-cargos" className="pt-4">
                   <JobPositionsPanel />
@@ -233,6 +234,16 @@ const MasterData = () => {
               </Tabs>
             </TabsContent>
 
+            <TabsContent value="tipos-documento" className="pt-4">
+              <MasterCatalogPanel
+                table="employee_document_types"
+                submoduleKey="empleados"
+                title="Tipo de documento"
+                description="Tipos de documento soporte que se pueden cargar a la hoja de vida del empleado (ej. Cédula, Contrato, Certificado, Referencias)."
+                hasCode={false}
+                allowedRoles={CAN_MANAGE_JOB_POSITIONS}
+              />
+            </TabsContent>
             <TabsContent value="contratos" className="pt-4">
               <Tabs defaultValue="tipos-contrato">
                 <TabsList className="flex-wrap">
