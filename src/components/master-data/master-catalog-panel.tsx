@@ -65,7 +65,8 @@ export type CatalogTable =
   | "areas"
   | "personnel_request_types"
   | "uniform_issue_types"
-  | "bank_entities";
+  | "bank_entities"
+  | "employee_document_types";
 
 interface CatalogRow {
   id: string;
@@ -101,6 +102,7 @@ const EXAMPLE_BY_TABLE: Record<string, { name: string; parent?: string }> = {
   personnel_request_types: { name: "Reemplazo" },
   uniform_issue_types: { name: "Daño" },
   bank_entities: { name: "Bancolombia" },
+  employee_document_types: { name: "Cédula" },
 };
 
 interface MasterCatalogPanelProps {
