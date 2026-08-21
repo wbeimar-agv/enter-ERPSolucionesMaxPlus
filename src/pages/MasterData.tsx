@@ -231,19 +231,19 @@ const MasterData = () => {
                     hasCode={false}
                   />
                 </TabsContent>
+                <TabsContent value="tipos-documento" className="pt-4">
+                  <MasterCatalogPanel
+                    table="employee_document_types"
+                    submoduleKey="empleados"
+                    title="Tipo de documento"
+                    description="Tipos de documento soporte que se pueden cargar a la hoja de vida del empleado (ej. Cédula, Contrato, Certificado, Referencias)."
+                    hasCode={false}
+                    allowedRoles={CAN_MANAGE_JOB_POSITIONS}
+                  />
+                </TabsContent>
               </Tabs>
             </TabsContent>
 
-            <TabsContent value="tipos-documento" className="pt-4">
-              <MasterCatalogPanel
-                table="employee_document_types"
-                submoduleKey="empleados"
-                title="Tipo de documento"
-                description="Tipos de documento soporte que se pueden cargar a la hoja de vida del empleado (ej. Cédula, Contrato, Certificado, Referencias)."
-                hasCode={false}
-                allowedRoles={CAN_MANAGE_JOB_POSITIONS}
-              />
-            </TabsContent>
             <TabsContent value="contratos" className="pt-4">
               <Tabs defaultValue="tipos-contrato">
                 <TabsList className="flex-wrap">
