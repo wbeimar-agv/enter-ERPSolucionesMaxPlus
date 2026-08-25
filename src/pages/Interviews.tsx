@@ -166,12 +166,16 @@ const Interviews = () => {
     setGeneratingPdf(true);
     try {
       const ids = interviews.map((i) => i.id);
-      const [questionsRes, optionsRes, answersRes] = await Promise.all([
+      const jobPositionIds = Array.from(new Set(interviews.map((i) => i.job_position_id).filter((x): x is string => !!x)));
+      const [questionsRes, optionsRes, answersRes, jpServiceTypesRes] = await Promise.all([
         supabase.from("interview_questions").select("*").eq("status", "activo").order("sort_order"),
         supabase.from("interview_question_options").select("*").order("sort_order"),
         supabase.from("interview_answers").select("*").in("interview_id", ids),
+        jobPositionIds.length > 0
+          ? supabase.from("job_position_service_types").select("job_position_id, service_type_id").in("job_position_id", jobPositionIds)
+          : Promise.resolve({ data: [], error: null }),
       ]);
-      const questions: InterviewQuestion[] = questionsRes.data ?? [];
+      const allQuestions: InterviewQuestion[] = questionsRes.data ?? [];
       const optionsByQuestion: Record<string, InterviewQuestionOption[]> = {};
       for (const opt of optionsRes.data ?? []) {
         optionsByQuestion[opt.question_id] = optionsByQuestion[opt.question_id] || [];
@@ -183,11 +187,26 @@ const Interviews = () => {
         list.push(a);
         answersByInterview.set(a.interview_id, list);
       }
+      // Mapa: job_position_id -> [service_type_id] para filtrar preguntas por cargo.
+      const jpServiceTypesMap = new Map<string, string[]>();
+      for (const link of (jpServiceTypesRes.data ?? []) as { job_position_id: string; service_type_id: string }[]) {
+        const list = jpServiceTypesMap.get(link.job_position_id) ?? [];
+        list.push(link.service_type_id);
+        jpServiceTypesMap.set(link.job_position_id, list);
+      }
+      const filterQuestions = (interview: { job_position_id: string | null }): InterviewQuestion[] => {
+        const jpId = interview.job_position_id;
+        const serviceTypeIds = jpId ? jpServiceTypesMap.get(jpId) ?? [] : [];
+        if (serviceTypeIds.length === 0) {
+          return allQuestions.filter((q) => !q.service_type_id);
+        }
+        return allQuestions.filter((q) => !q.service_type_id || serviceTypeIds.includes(q.service_type_id));
+      };
 
       await generateInterviewsBatchPdf(
         interviews.map((interview) => ({
           interview,
-          questions,
+          questions: filterQuestions(interview),
           optionsByQuestion,
           answers: answersByInterview.get(interview.id) ?? [],
           jobPositionsMap,

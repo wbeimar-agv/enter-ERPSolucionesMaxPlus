@@ -48,6 +48,7 @@ import {
   type InterviewQuestionType,
   type InterviewType,
   type ModuleKey,
+  type ServiceType,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, X, Upload } from "lucide-react";
@@ -77,6 +78,7 @@ export function InterviewQuestionsPanel({
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [optionsByQuestion, setOptionsByQuestion] = useState<Record<string, InterviewQuestionOption[]>>({});
   const [interviewTypes, setInterviewTypes] = useState<InterviewType[]>([]);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -86,6 +88,7 @@ export function InterviewQuestionsPanel({
   const [questionText, setQuestionText] = useState("");
   const [category, setCategory] = useState("");
   const [interviewTypeId, setInterviewTypeId] = useState("");
+  const [serviceTypeId, setServiceTypeId] = useState("");
   const [questionType, setQuestionType] = useState<InterviewQuestionType>("opcion_unica");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [options, setOptions] = useState<OptionDraft[]>(EMPTY_OPTIONS);
@@ -99,13 +102,15 @@ export function InterviewQuestionsPanel({
     CAN_DELETE_RECORDS
   );
   const interviewTypesMap = new Map(interviewTypes.map((t) => [t.id, t.name]));
+  const serviceTypesMap = new Map(serviceTypes.map((s) => [s.id, s.name]));
 
   const fetchAll = async () => {
     setLoading(true);
-    const [questionsRes, optionsRes, interviewTypesRes] = await Promise.all([
+    const [questionsRes, optionsRes, interviewTypesRes, serviceTypesRes] = await Promise.all([
       supabase.from("interview_questions").select("*").order("sort_order").order("question_text"),
       supabase.from("interview_question_options").select("*").order("sort_order"),
       supabase.from("interview_types").select("*").order("name"),
+      supabase.from("service_types").select("*").eq("status", "activo").order("name"),
     ]);
     if (questionsRes.error) {
       toast.error("No se pudieron cargar las preguntas", { description: questionsRes.error.message });
@@ -119,6 +124,7 @@ export function InterviewQuestionsPanel({
     }
     setOptionsByQuestion(grouped);
     setInterviewTypes(interviewTypesRes.data ?? []);
+    setServiceTypes(serviceTypesRes.data ?? []);
     setLoading(false);
   };
 
@@ -131,6 +137,7 @@ export function InterviewQuestionsPanel({
     setQuestionText("");
     setCategory("");
     setInterviewTypeId("");
+    setServiceTypeId("");
     setQuestionType("opcion_unica");
     setStatus("activo");
     setOptions(EMPTY_OPTIONS);
@@ -142,6 +149,7 @@ export function InterviewQuestionsPanel({
     setQuestionText(question.question_text);
     setCategory(question.category ?? "");
     setInterviewTypeId(question.interview_type_id ?? "");
+    setServiceTypeId(question.service_type_id ?? "");
     setQuestionType(question.question_type);
     setStatus(question.status);
     const existing = optionsByQuestion[question.id] ?? [];
@@ -171,6 +179,7 @@ export function InterviewQuestionsPanel({
       question_text: questionText,
       category: category || null,
       interview_type_id: interviewTypeId || null,
+      service_type_id: serviceTypeId || null,
       question_type: questionType,
       status,
     };
@@ -334,6 +343,7 @@ export function InterviewQuestionsPanel({
             <TableRow>
               <TableHead>Pregunta</TableHead>
               <TableHead>Tipo de entrevista</TableHead>
+              <TableHead>Tipo de servicio</TableHead>
               <TableHead>Categoría</TableHead>
               <TableHead>Tipo de pregunta</TableHead>
               <TableHead>Opciones (puntaje)</TableHead>
@@ -347,6 +357,9 @@ export function InterviewQuestionsPanel({
                 <TableCell className="max-w-xs font-medium">{q.question_text}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {q.interview_type_id ? interviewTypesMap.get(q.interview_type_id) ?? "—" : "—"}
+                </TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {q.service_type_id ? serviceTypesMap.get(q.service_type_id) ?? "—" : "Todos"}
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{q.category ?? "—"}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">
@@ -416,6 +429,25 @@ export function InterviewQuestionsPanel({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de servicio (opcional)</Label>
+              <Select value={serviceTypeId || "all"} onValueChange={(v) => setServiceTypeId(v === "all" ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Aplica a todos los servicios" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los servicios</SelectItem>
+                  {serviceTypes.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Si seleccionas un tipo de servicio, la pregunta solo se cargará en entrevistas cuyo cargo tenga ese tipo de servicio asociado.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Tipo de pregunta</Label>

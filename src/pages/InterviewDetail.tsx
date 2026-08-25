@@ -102,7 +102,7 @@ const InterviewDetail = () => {
   const load = async () => {
     if (!id) return;
     setLoading(true);
-    const [interviewRes, questionsRes, optionsRes, answersRes, jobPositionsRes, departmentsRes, citiesRes, neighborhoodsRes, profilesRes] = await Promise.all([
+    const [interviewRes, questionsRes, optionsRes, answersRes, jobPositionsRes, departmentsRes, citiesRes, neighborhoodsRes, profilesRes, jpServiceTypesRes] = await Promise.all([
       supabase.from("interviews").select("*").eq("id", id).maybeSingle(),
       supabase.from("interview_questions").select("*").eq("status", "activo").order("sort_order"),
       supabase.from("interview_question_options").select("*").order("sort_order"),
@@ -112,6 +112,7 @@ const InterviewDetail = () => {
       supabase.from("cities").select("*"),
       supabase.from("neighborhoods").select("*"),
       supabase.from("profiles").select("*"),
+      supabase.from("job_position_service_types").select("job_position_id, service_type_id"),
     ]);
     if (interviewRes.error || !interviewRes.data) {
       toast.error("No se pudo cargar la entrevista", { description: interviewRes.error?.message });
@@ -119,7 +120,19 @@ const InterviewDetail = () => {
       setInterview(interviewRes.data);
       setNotes(interviewRes.data.notes ?? "");
     }
-    setQuestions(questionsRes.data ?? []);
+    // Filtrar preguntas: solo las que aplican al tipo de servicio del cargo de la entrevista.
+    // service_type_id = null → aplica a todos; si tiene valor, solo si el cargo lo tiene asociado.
+    const jpId = (interviewRes.data as Interview | null)?.job_position_id ?? null;
+    const jpServiceTypeIds = jpId
+      ? (jpServiceTypesRes.data ?? [])
+          .filter((l: { job_position_id: string; service_type_id: string }) => l.job_position_id === jpId)
+          .map((l: { job_position_id: string; service_type_id: string }) => l.service_type_id)
+      : [];
+    const allQuestions: InterviewQuestion[] = questionsRes.data ?? [];
+    const filteredQuestions = jpServiceTypeIds.length > 0
+      ? allQuestions.filter((q) => !q.service_type_id || jpServiceTypeIds.includes(q.service_type_id))
+      : allQuestions.filter((q) => !q.service_type_id);
+    setQuestions(filteredQuestions);
     const grouped: Record<string, InterviewQuestionOption[]> = {};
     for (const opt of optionsRes.data ?? []) {
       grouped[opt.question_id] = grouped[opt.question_id] || [];

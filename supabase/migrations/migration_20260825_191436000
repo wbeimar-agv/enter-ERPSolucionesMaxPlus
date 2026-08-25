@@ -1,0 +1,6 @@
+-- Permite asociar una pregunta de entrevista a un tipo de servicio específico.
+-- NULL = aplica a todos los tipos de servicio (pregunta general).
+-- Un valor = la pregunta solo carga en entrevistas cuyo cargo tenga ese tipo de servicio.
+alter table public.interview_questions
+  add column if not exists service_type_id uuid
+  references public.service_types(id) on delete set null;
