@@ -194,13 +194,18 @@ const Interviews = () => {
         list.push(link.service_type_id);
         jpServiceTypesMap.set(link.job_position_id, list);
       }
-      const filterQuestions = (interview: { job_position_id: string | null }): InterviewQuestion[] => {
+      const filterQuestions = (interview: { job_position_id: string | null; interview_type_id: string | null }): InterviewQuestion[] => {
         const jpId = interview.job_position_id;
         const serviceTypeIds = jpId ? jpServiceTypesMap.get(jpId) ?? [] : [];
-        if (serviceTypeIds.length === 0) {
-          return allQuestions.filter((q) => !q.service_type_id);
-        }
-        return allQuestions.filter((q) => !q.service_type_id || serviceTypeIds.includes(q.service_type_id));
+        const typeId = interview.interview_type_id;
+        return allQuestions.filter((q) => {
+          const typeMatch = typeId ? q.interview_type_id === typeId : !q.interview_type_id;
+          if (!typeMatch) return false;
+          const serviceMatch = serviceTypeIds.length > 0
+            ? (!q.service_type_id || serviceTypeIds.includes(q.service_type_id))
+            : !q.service_type_id;
+          return serviceMatch;
+        });
       };
 
       await generateInterviewsBatchPdf(

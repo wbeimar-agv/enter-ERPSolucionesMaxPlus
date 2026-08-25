@@ -120,18 +120,26 @@ const InterviewDetail = () => {
       setInterview(interviewRes.data);
       setNotes(interviewRes.data.notes ?? "");
     }
-    // Filtrar preguntas: solo las que aplican al tipo de servicio del cargo de la entrevista.
-    // service_type_id = null → aplica a todos; si tiene valor, solo si el cargo lo tiene asociado.
+    // Filtrar preguntas: solo las del tipo de entrevista seleccionado Y que
+    // apliquen al tipo de servicio del cargo (service_type_id null = general).
     const jpId = (interviewRes.data as Interview | null)?.job_position_id ?? null;
+    const interviewTypeId = (interviewRes.data as Interview | null)?.interview_type_id ?? null;
     const jpServiceTypeIds = jpId
       ? (jpServiceTypesRes.data ?? [])
           .filter((l: { job_position_id: string; service_type_id: string }) => l.job_position_id === jpId)
           .map((l: { job_position_id: string; service_type_id: string }) => l.service_type_id)
       : [];
     const allQuestions: InterviewQuestion[] = questionsRes.data ?? [];
-    const filteredQuestions = jpServiceTypeIds.length > 0
-      ? allQuestions.filter((q) => !q.service_type_id || jpServiceTypeIds.includes(q.service_type_id))
-      : allQuestions.filter((q) => !q.service_type_id);
+    const filteredQuestions = allQuestions.filter((q) => {
+      const typeMatch = interviewTypeId
+        ? q.interview_type_id === interviewTypeId
+        : !q.interview_type_id;
+      if (!typeMatch) return false;
+      const serviceMatch = jpServiceTypeIds.length > 0
+        ? (!q.service_type_id || jpServiceTypeIds.includes(q.service_type_id))
+        : !q.service_type_id;
+      return serviceMatch;
+    });
     setQuestions(filteredQuestions);
     const grouped: Record<string, InterviewQuestionOption[]> = {};
     for (const opt of optionsRes.data ?? []) {

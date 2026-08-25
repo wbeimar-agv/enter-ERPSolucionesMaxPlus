@@ -29,6 +29,7 @@ import {
   type Department,
   type EducationLevel,
   type Employee,
+  type InterviewType,
   type JobPosition,
   type Neighborhood,
 } from "@/lib/types";
@@ -51,6 +52,8 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
   const [candidatePhone, setCandidatePhone] = useState("");
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [jobPositionId, setJobPositionId] = useState("");
+  const [interviewTypes, setInterviewTypes] = useState<InterviewType[]>([]);
+  const [interviewTypeId, setInterviewTypeId] = useState("");
   const [interviewDate, setInterviewDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [experienceYears, setExperienceYears] = useState("");
   const [educationLevel, setEducationLevel] = useState<EducationLevel | "">("");
@@ -79,6 +82,12 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
       .eq("status", "activo")
       .order("name")
       .then(({ data }) => setJobPositions(data ?? []));
+    supabase
+      .from("interview_types")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setInterviewTypes(data ?? []));
     supabase
       .from("departments")
       .select("*")
@@ -138,6 +147,7 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
         candidate_phone: candidatePhone || null,
         position_applied: selectedPositionName,
         job_position_id: jobPositionId || null,
+        interview_type_id: interviewTypeId || null,
         employee_id: isExistingEmployee && employeeId ? employeeId : null,
         interview_date: interviewDate,
         interviewer_id: profile?.id,
@@ -235,6 +245,22 @@ export function InterviewFormDialog({ open, onOpenChange }: InterviewFormDialogP
                   {jobPositions.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de entrevista</Label>
+              <Select value={interviewTypeId || NONE} onValueChange={(v) => setInterviewTypeId(v === NONE ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el tipo de entrevista" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {interviewTypes.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
                     </SelectItem>
                   ))}
                 </SelectContent>

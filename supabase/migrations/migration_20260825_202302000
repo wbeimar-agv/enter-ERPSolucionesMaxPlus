@@ -1,0 +1,5 @@
+-- Permite asociar una entrevista a un tipo de entrevista específico,
+-- para que solo se carguen las preguntas parametrizadas para ese tipo.
+alter table public.interviews
+  add column if not exists interview_type_id uuid
+  references public.interview_types(id) on delete set null;

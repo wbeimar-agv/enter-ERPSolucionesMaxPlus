@@ -5625,6 +5625,7 @@ export type Database = {
           experience_years: number | null
           id: string
           interview_date: string
+          interview_type_id: string | null
           interviewer_id: string | null
           job_position_id: string | null
           max_possible_score: number
@@ -5651,6 +5652,7 @@ export type Database = {
           experience_years?: number | null
           id?: string
           interview_date?: string
+          interview_type_id?: string | null
           interviewer_id?: string | null
           job_position_id?: string | null
           max_possible_score?: number
@@ -5677,6 +5679,7 @@ export type Database = {
           experience_years?: number | null
           id?: string
           interview_date?: string
+          interview_type_id?: string | null
           interviewer_id?: string | null
           job_position_id?: string | null
           max_possible_score?: number
@@ -5707,6 +5710,12 @@ export type Database = {
             foreignKeyName: "interviews_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interviews_interview_type_id_fkey"
+            columns: ["interview_type_id"]
+            referencedRelation: "interview_types"
             referencedColumns: ["id"]
           },
           {
