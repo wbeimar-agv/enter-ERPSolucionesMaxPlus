@@ -1,0 +1,13 @@
+-- Firma digital remota de contratos de empleado mediante enlace público.
+alter table public.employee_contracts
+  add column if not exists public_token text unique,
+  add column if not exists link_disabled boolean not null default false;
+
+-- RLS: acceso público anónimo por token (select) para cargar el contrato en la página de firma.
+create policy employee_contracts_public_select on public.employee_contracts
+  for select using (public_token IS NOT NULL);
+
+-- RLS: actualización anónima por token (firma del empleado) mientras el enlace no esté deshabilitado.
+create policy employee_contracts_public_update on public.employee_contracts
+  for update using (public_token IS NOT NULL AND link_disabled = false)
+  with check (public_token IS NOT NULL);

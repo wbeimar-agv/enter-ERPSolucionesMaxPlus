@@ -11,6 +11,7 @@ import Logbook from "./pages/Logbook";
 import Quotes from "./pages/Quotes";
 import QuoteDetail from "./pages/QuoteDetail";
 import PublicQuoteSign from "./pages/PublicQuoteSign";
+import PublicEmployeeContractSign from "./pages/PublicEmployeeContractSign";
 import Loyalty from "./pages/Loyalty";
 import LoyaltyPlanDetail from "./pages/LoyaltyPlanDetail";
 import PublicSurveyAnswer from "./pages/PublicSurveyAnswer";
@@ -44,6 +45,11 @@ export const routers = [
     path: "/cotizacion/:token",
     name: "public-quote-sign",
     element: <PublicQuoteSign />,
+  },
+  {
+    path: "/firma-contrato/:token",
+    name: "public-employee-contract-sign",
+    element: <PublicEmployeeContractSign />,
   },
   {
     path: "/encuesta/:token",

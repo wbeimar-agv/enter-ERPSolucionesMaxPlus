@@ -3807,6 +3807,92 @@ export type Database = {
           },
         ]
       }
+      checklist_areas: {
+        Row: {
+          created_at: string
+          hotel_id: string
+          id: string
+          nombre: string
+          orden: number
+        }
+        Insert: {
+          created_at?: string
+          hotel_id: string
+          id?: string
+          nombre: string
+          orden?: number
+        }
+        Update: {
+          created_at?: string
+          hotel_id?: string
+          id?: string
+          nombre?: string
+          orden?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checklist_areas_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      checklist_elementos: {
+        Row: {
+          area_id: string | null
+          created_at: string
+          hotel_id: string
+          id: string
+          nombre: string
+          observacion_guia: string | null
+          orden: number
+          unidad_inventario: string | null
+          usa_funcionamiento: boolean
+          usa_inventario: boolean
+          usa_limpieza: boolean
+        }
+        Insert: {
+          area_id?: string | null
+          created_at?: string
+          hotel_id: string
+          id?: string
+          nombre: string
+          observacion_guia?: string | null
+          orden?: number
+          unidad_inventario?: string | null
+          usa_funcionamiento?: boolean
+          usa_inventario?: boolean
+          usa_limpieza?: boolean
+        }
+        Update: {
+          area_id?: string | null
+          created_at?: string
+          hotel_id?: string
+          id?: string
+          nombre?: string
+          observacion_guia?: string | null
+          orden?: number
+          unidad_inventario?: string | null
+          usa_funcionamiento?: boolean
+          usa_inventario?: boolean
+          usa_limpieza?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checklist_elementos_area_id_fkey"
+            columns: ["area_id"]
+            referencedRelation: "checklist_areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checklist_elementos_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cities: {
         Row: {
           company_id: string
@@ -4913,6 +4999,7 @@ export type Database = {
           id: string
           is_indefinite: boolean
           job_position_id: string | null
+          link_disabled: boolean
           minimum_wage_value: number | null
           monthly_rate: number | null
           non_salary_allowance_value: number | null
@@ -4920,6 +5007,7 @@ export type Database = {
           notes: string | null
           position_title: string | null
           probation_end_date: string | null
+          public_token: string | null
           renewal_decided_at: string | null
           renewal_decided_by: string | null
           renewal_decision: string | null
@@ -4954,6 +5042,7 @@ export type Database = {
           id?: string
           is_indefinite?: boolean
           job_position_id?: string | null
+          link_disabled?: boolean
           minimum_wage_value?: number | null
           monthly_rate?: number | null
           non_salary_allowance_value?: number | null
@@ -4961,6 +5050,7 @@ export type Database = {
           notes?: string | null
           position_title?: string | null
           probation_end_date?: string | null
+          public_token?: string | null
           renewal_decided_at?: string | null
           renewal_decided_by?: string | null
           renewal_decision?: string | null
@@ -4995,6 +5085,7 @@ export type Database = {
           id?: string
           is_indefinite?: boolean
           job_position_id?: string | null
+          link_disabled?: boolean
           minimum_wage_value?: number | null
           monthly_rate?: number | null
           non_salary_allowance_value?: number | null
@@ -5002,6 +5093,7 @@ export type Database = {
           notes?: string | null
           position_title?: string | null
           probation_end_date?: string | null
+          public_token?: string | null
           renewal_decided_at?: string | null
           renewal_decided_by?: string | null
           renewal_decision?: string | null
@@ -5326,6 +5418,152 @@ export type Database = {
           },
         ]
       }
+      entregas_habitacion: {
+        Row: {
+          created_at: string
+          estado_entrada: string
+          estado_salida: string
+          fecha_entrada: string
+          fecha_salida: string | null
+          firma_entrega_entrada: string | null
+          firma_entrega_salida: string | null
+          firma_recibe_entrada: string | null
+          firma_recibe_salida: string | null
+          habitacion_id: string | null
+          hotel_id: string
+          id: string
+          notas_entrada: string | null
+          notas_salida: string | null
+          reserva_id: string | null
+          video_entrada: string | null
+          video_salida: string | null
+        }
+        Insert: {
+          created_at?: string
+          estado_entrada?: string
+          estado_salida?: string
+          fecha_entrada?: string
+          fecha_salida?: string | null
+          firma_entrega_entrada?: string | null
+          firma_entrega_salida?: string | null
+          firma_recibe_entrada?: string | null
+          firma_recibe_salida?: string | null
+          habitacion_id?: string | null
+          hotel_id: string
+          id?: string
+          notas_entrada?: string | null
+          notas_salida?: string | null
+          reserva_id?: string | null
+          video_entrada?: string | null
+          video_salida?: string | null
+        }
+        Update: {
+          created_at?: string
+          estado_entrada?: string
+          estado_salida?: string
+          fecha_entrada?: string
+          fecha_salida?: string | null
+          firma_entrega_entrada?: string | null
+          firma_entrega_salida?: string | null
+          firma_recibe_entrada?: string | null
+          firma_recibe_salida?: string | null
+          habitacion_id?: string | null
+          hotel_id?: string
+          id?: string
+          notas_entrada?: string | null
+          notas_salida?: string | null
+          reserva_id?: string | null
+          video_entrada?: string | null
+          video_salida?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entregas_habitacion_habitacion_id_fkey"
+            columns: ["habitacion_id"]
+            referencedRelation: "habitaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_habitacion_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_habitacion_reserva_id_fkey"
+            columns: ["reserva_id"]
+            referencedRelation: "reservas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      entregas_habitacion_items: {
+        Row: {
+          created_at: string
+          elemento_id: string | null
+          entrega_id: string
+          funcionamiento_entrada: string | null
+          funcionamiento_salida: string | null
+          hotel_id: string
+          id: string
+          inventario_cantidad_entrada: number | null
+          inventario_cantidad_salida: number | null
+          limpieza_entrada: string | null
+          limpieza_salida: string | null
+          observaciones_entrada: string | null
+          observaciones_salida: string | null
+        }
+        Insert: {
+          created_at?: string
+          elemento_id?: string | null
+          entrega_id: string
+          funcionamiento_entrada?: string | null
+          funcionamiento_salida?: string | null
+          hotel_id: string
+          id?: string
+          inventario_cantidad_entrada?: number | null
+          inventario_cantidad_salida?: number | null
+          limpieza_entrada?: string | null
+          limpieza_salida?: string | null
+          observaciones_entrada?: string | null
+          observaciones_salida?: string | null
+        }
+        Update: {
+          created_at?: string
+          elemento_id?: string | null
+          entrega_id?: string
+          funcionamiento_entrada?: string | null
+          funcionamiento_salida?: string | null
+          hotel_id?: string
+          id?: string
+          inventario_cantidad_entrada?: number | null
+          inventario_cantidad_salida?: number | null
+          limpieza_entrada?: string | null
+          limpieza_salida?: string | null
+          observaciones_entrada?: string | null
+          observaciones_salida?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entregas_habitacion_items_elemento_id_fkey"
+            columns: ["elemento_id"]
+            referencedRelation: "checklist_elementos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_habitacion_items_entrega_id_fkey"
+            columns: ["entrega_id"]
+            referencedRelation: "entregas_habitacion"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_habitacion_items_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       eps_providers: {
         Row: {
           access_password: string | null
@@ -5417,6 +5655,234 @@ export type Database = {
             foreignKeyName: "garment_sizes_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      habitaciones: {
+        Row: {
+          capacidad: number
+          created_at: string
+          estado: string
+          hotel_id: string
+          id: string
+          notas: string | null
+          numero: string
+          piso: string | null
+          tarifa: number
+          tipo: string
+        }
+        Insert: {
+          capacidad?: number
+          created_at?: string
+          estado?: string
+          hotel_id: string
+          id?: string
+          notas?: string | null
+          numero: string
+          piso?: string | null
+          tarifa?: number
+          tipo?: string
+        }
+        Update: {
+          capacidad?: number
+          created_at?: string
+          estado?: string
+          hotel_id?: string
+          id?: string
+          notas?: string | null
+          numero?: string
+          piso?: string | null
+          tarifa?: number
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "habitaciones_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      hotels: {
+        Row: {
+          activo: boolean
+          admin_documento: string | null
+          admin_email: string | null
+          admin_nombre: string | null
+          admin_telefono: string | null
+          ciudad: string | null
+          codigo: string | null
+          created_at: string
+          created_by: string | null
+          direccion: string | null
+          email: string | null
+          estrellas: number
+          id: string
+          logo_url: string | null
+          nit: string | null
+          nombre: string
+          razon_social: string | null
+          telefono: string | null
+          ubicacion: string | null
+        }
+        Insert: {
+          activo?: boolean
+          admin_documento?: string | null
+          admin_email?: string | null
+          admin_nombre?: string | null
+          admin_telefono?: string | null
+          ciudad?: string | null
+          codigo?: string | null
+          created_at?: string
+          created_by?: string | null
+          direccion?: string | null
+          email?: string | null
+          estrellas?: number
+          id?: string
+          logo_url?: string | null
+          nit?: string | null
+          nombre: string
+          razon_social?: string | null
+          telefono?: string | null
+          ubicacion?: string | null
+        }
+        Update: {
+          activo?: boolean
+          admin_documento?: string | null
+          admin_email?: string | null
+          admin_nombre?: string | null
+          admin_telefono?: string | null
+          ciudad?: string | null
+          codigo?: string | null
+          created_at?: string
+          created_by?: string | null
+          direccion?: string | null
+          email?: string | null
+          estrellas?: number
+          id?: string
+          logo_url?: string | null
+          nit?: string | null
+          nombre?: string
+          razon_social?: string | null
+          telefono?: string | null
+          ubicacion?: string | null
+        }
+        Relationships: []
+      }
+      huespedes: {
+        Row: {
+          apellido: string | null
+          created_at: string
+          direccion: string | null
+          documento: string
+          documento_foto: string | null
+          email: string
+          firma: string | null
+          foto_selfie: string | null
+          hotel_id: string
+          id: string
+          nacionalidad: string | null
+          nacionalidad_id: string | null
+          nombre: string
+          notas: string | null
+          placa_vehiculo: string | null
+          telefono: string
+          tiene_mascota: boolean
+        }
+        Insert: {
+          apellido?: string | null
+          created_at?: string
+          direccion?: string | null
+          documento: string
+          documento_foto?: string | null
+          email: string
+          firma?: string | null
+          foto_selfie?: string | null
+          hotel_id: string
+          id?: string
+          nacionalidad?: string | null
+          nacionalidad_id?: string | null
+          nombre: string
+          notas?: string | null
+          placa_vehiculo?: string | null
+          telefono: string
+          tiene_mascota?: boolean
+        }
+        Update: {
+          apellido?: string | null
+          created_at?: string
+          direccion?: string | null
+          documento?: string
+          documento_foto?: string | null
+          email?: string
+          firma?: string | null
+          foto_selfie?: string | null
+          hotel_id?: string
+          id?: string
+          nacionalidad?: string | null
+          nacionalidad_id?: string | null
+          nombre?: string
+          notas?: string | null
+          placa_vehiculo?: string | null
+          telefono?: string
+          tiene_mascota?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "huespedes_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "huespedes_nacionalidad_id_fkey"
+            columns: ["nacionalidad_id"]
+            referencedRelation: "nacionalidades"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      huespedes_secundarios: {
+        Row: {
+          created_at: string
+          documento: string
+          documento_foto: string | null
+          hotel_id: string
+          huesped_id: string
+          id: string
+          nombre: string
+        }
+        Insert: {
+          created_at?: string
+          documento: string
+          documento_foto?: string | null
+          hotel_id: string
+          huesped_id: string
+          id?: string
+          nombre: string
+        }
+        Update: {
+          created_at?: string
+          documento?: string
+          documento_foto?: string | null
+          hotel_id?: string
+          huesped_id?: string
+          id?: string
+          nombre?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "huespedes_secundarios_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "huespedes_secundarios_huesped_id_fkey"
+            columns: ["huesped_id"]
+            referencedRelation: "huespedes"
             referencedColumns: ["id"]
           },
         ]
@@ -6291,6 +6757,58 @@ export type Database = {
           },
         ]
       }
+      mantenimientos_dotacion: {
+        Row: {
+          created_at: string
+          descripcion: string
+          estado_equipo: string | null
+          fecha: string
+          foto: string | null
+          fotos: Json | null
+          hotel_id: string
+          id: string
+          tipo_dotacion_id: string
+          tipo_evento: string
+        }
+        Insert: {
+          created_at?: string
+          descripcion: string
+          estado_equipo?: string | null
+          fecha?: string
+          foto?: string | null
+          fotos?: Json | null
+          hotel_id: string
+          id?: string
+          tipo_dotacion_id: string
+          tipo_evento?: string
+        }
+        Update: {
+          created_at?: string
+          descripcion?: string
+          estado_equipo?: string | null
+          fecha?: string
+          foto?: string | null
+          fotos?: Json | null
+          hotel_id?: string
+          id?: string
+          tipo_dotacion_id?: string
+          tipo_evento?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mantenimientos_dotacion_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mantenimientos_dotacion_tipo_dotacion_id_fkey"
+            columns: ["tipo_dotacion_id"]
+            referencedRelation: "tipos_dotacion"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       memo_types: {
         Row: {
           body_template: string | null
@@ -6422,6 +6940,52 @@ export type Database = {
           },
         ]
       }
+      menus: {
+        Row: {
+          activo: boolean
+          codigo: string
+          created_at: string
+          descripcion: string | null
+          icono: string | null
+          id: string
+          nombre: string
+          orden: number
+          padre_id: string | null
+          ruta: string | null
+        }
+        Insert: {
+          activo?: boolean
+          codigo: string
+          created_at?: string
+          descripcion?: string | null
+          icono?: string | null
+          id?: string
+          nombre: string
+          orden?: number
+          padre_id?: string | null
+          ruta?: string | null
+        }
+        Update: {
+          activo?: boolean
+          codigo?: string
+          created_at?: string
+          descripcion?: string | null
+          icono?: string | null
+          id?: string
+          nombre?: string
+          orden?: number
+          padre_id?: string | null
+          ruta?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "menus_padre_id_fkey"
+            columns: ["padre_id"]
+            referencedRelation: "menus"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       monthly_shift_entries: {
         Row: {
           created_at: string
@@ -6529,6 +7093,27 @@ export type Database = {
           },
         ]
       }
+      nacionalidades: {
+        Row: {
+          codigo: string
+          created_at: string
+          id: string
+          nombre: string
+        }
+        Insert: {
+          codigo: string
+          created_at?: string
+          id?: string
+          nombre: string
+        }
+        Update: {
+          codigo?: string
+          created_at?: string
+          id?: string
+          nombre?: string
+        }
+        Relationships: []
+      }
       neighborhoods: {
         Row: {
           city_id: string
@@ -6565,6 +7150,162 @@ export type Database = {
             foreignKeyName: "neighborhoods_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      operador_habitaciones: {
+        Row: {
+          habitacion_id: string
+          hotel_id: string
+          id: string
+          operador_id: string
+        }
+        Insert: {
+          habitacion_id: string
+          hotel_id: string
+          id?: string
+          operador_id: string
+        }
+        Update: {
+          habitacion_id?: string
+          hotel_id?: string
+          id?: string
+          operador_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "operador_habitaciones_habitacion_id_fkey"
+            columns: ["habitacion_id"]
+            referencedRelation: "habitaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "operador_habitaciones_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "operador_habitaciones_operador_id_fkey"
+            columns: ["operador_id"]
+            referencedRelation: "operadores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      operadores: {
+        Row: {
+          activo: boolean
+          apoderado_documento: string | null
+          apoderado_email: string | null
+          apoderado_nombre: string | null
+          apoderado_telefono: string | null
+          created_at: string
+          hotel_id: string
+          id: string
+          poder_documento: string | null
+          poder_referencia: string | null
+          propietario_id: string | null
+          rol_id: string | null
+          tipo_operador: string
+          usuario_id: string
+        }
+        Insert: {
+          activo?: boolean
+          apoderado_documento?: string | null
+          apoderado_email?: string | null
+          apoderado_nombre?: string | null
+          apoderado_telefono?: string | null
+          created_at?: string
+          hotel_id: string
+          id?: string
+          poder_documento?: string | null
+          poder_referencia?: string | null
+          propietario_id?: string | null
+          rol_id?: string | null
+          tipo_operador?: string
+          usuario_id: string
+        }
+        Update: {
+          activo?: boolean
+          apoderado_documento?: string | null
+          apoderado_email?: string | null
+          apoderado_nombre?: string | null
+          apoderado_telefono?: string | null
+          created_at?: string
+          hotel_id?: string
+          id?: string
+          poder_documento?: string | null
+          poder_referencia?: string | null
+          propietario_id?: string | null
+          rol_id?: string | null
+          tipo_operador?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "operadores_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "operadores_propietario_id_fkey"
+            columns: ["propietario_id"]
+            referencedRelation: "propietarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "operadores_rol_id_fkey"
+            columns: ["rol_id"]
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pagos: {
+        Row: {
+          created_at: string
+          fecha_pago: string
+          hotel_id: string
+          id: string
+          metodo: string
+          monto: number
+          referencia: string | null
+          reserva_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          fecha_pago?: string
+          hotel_id: string
+          id?: string
+          metodo?: string
+          monto?: number
+          referencia?: string | null
+          reserva_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          fecha_pago?: string
+          hotel_id?: string
+          id?: string
+          metodo?: string
+          monto?: number
+          referencia?: string | null
+          reserva_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagos_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pagos_reserva_id_fkey"
+            columns: ["reserva_id"]
+            referencedRelation: "reservas"
             referencedColumns: ["id"]
           },
         ]
@@ -7412,6 +8153,92 @@ export type Database = {
           },
         ]
       }
+      propietario_habitaciones: {
+        Row: {
+          habitacion_id: string
+          hotel_id: string
+          id: string
+          propietario_id: string
+        }
+        Insert: {
+          habitacion_id: string
+          hotel_id: string
+          id?: string
+          propietario_id: string
+        }
+        Update: {
+          habitacion_id?: string
+          hotel_id?: string
+          id?: string
+          propietario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "propietario_habitaciones_habitacion_id_fkey"
+            columns: ["habitacion_id"]
+            referencedRelation: "habitaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "propietario_habitaciones_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "propietario_habitaciones_propietario_id_fkey"
+            columns: ["propietario_id"]
+            referencedRelation: "propietarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      propietarios: {
+        Row: {
+          apellido: string | null
+          created_at: string
+          direccion: string | null
+          documento: string | null
+          email: string | null
+          hotel_id: string
+          id: string
+          nombre: string
+          notas: string | null
+          telefono: string | null
+        }
+        Insert: {
+          apellido?: string | null
+          created_at?: string
+          direccion?: string | null
+          documento?: string | null
+          email?: string | null
+          hotel_id: string
+          id?: string
+          nombre: string
+          notas?: string | null
+          telefono?: string | null
+        }
+        Update: {
+          apellido?: string | null
+          created_at?: string
+          direccion?: string | null
+          documento?: string | null
+          email?: string | null
+          hotel_id?: string
+          id?: string
+          nombre?: string
+          notas?: string | null
+          telefono?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "propietarios_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quote_addons: {
         Row: {
           addon_id: string
@@ -7579,6 +8406,122 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      reservas: {
+        Row: {
+          created_at: string
+          estado: string
+          fecha_entrada: string
+          fecha_salida: string
+          habitacion_id: string | null
+          hotel_id: string
+          huesped_id: string | null
+          id: string
+          monto_total: number
+          notas: string | null
+        }
+        Insert: {
+          created_at?: string
+          estado?: string
+          fecha_entrada: string
+          fecha_salida: string
+          habitacion_id?: string | null
+          hotel_id: string
+          huesped_id?: string | null
+          id?: string
+          monto_total?: number
+          notas?: string | null
+        }
+        Update: {
+          created_at?: string
+          estado?: string
+          fecha_entrada?: string
+          fecha_salida?: string
+          habitacion_id?: string | null
+          hotel_id?: string
+          huesped_id?: string | null
+          id?: string
+          monto_total?: number
+          notas?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reservas_habitacion_id_fkey"
+            columns: ["habitacion_id"]
+            referencedRelation: "habitaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reservas_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reservas_huesped_id_fkey"
+            columns: ["huesped_id"]
+            referencedRelation: "huespedes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      role_menus: {
+        Row: {
+          id: string
+          menu_id: string
+          rol_id: string
+        }
+        Insert: {
+          id?: string
+          menu_id: string
+          rol_id: string
+        }
+        Update: {
+          id?: string
+          menu_id?: string
+          rol_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_menus_menu_id_fkey"
+            columns: ["menu_id"]
+            referencedRelation: "menus"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_menus_rol_id_fkey"
+            columns: ["rol_id"]
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roles: {
+        Row: {
+          activo: boolean
+          created_at: string
+          descripcion: string | null
+          es_superadmin: boolean
+          id: string
+          nombre: string
+        }
+        Insert: {
+          activo?: boolean
+          created_at?: string
+          descripcion?: string | null
+          es_superadmin?: boolean
+          id?: string
+          nombre: string
+        }
+        Update: {
+          activo?: boolean
+          created_at?: string
+          descripcion?: string | null
+          es_superadmin?: boolean
+          id?: string
+          nombre?: string
+        }
+        Relationships: []
       }
       schedule_entries: {
         Row: {
@@ -7933,6 +8876,64 @@ export type Database = {
           },
         ]
       }
+      tipos_dotacion: {
+        Row: {
+          asignacion: string
+          created_at: string
+          descripcion: string | null
+          estado: string
+          foto_inicial: string | null
+          habitacion_id: string | null
+          hotel_id: string
+          id: string
+          nombre: string
+          notas: string | null
+          stock: number
+          zona_comun: string | null
+        }
+        Insert: {
+          asignacion?: string
+          created_at?: string
+          descripcion?: string | null
+          estado?: string
+          foto_inicial?: string | null
+          habitacion_id?: string | null
+          hotel_id: string
+          id?: string
+          nombre: string
+          notas?: string | null
+          stock?: number
+          zona_comun?: string | null
+        }
+        Update: {
+          asignacion?: string
+          created_at?: string
+          descripcion?: string | null
+          estado?: string
+          foto_inicial?: string | null
+          habitacion_id?: string | null
+          hotel_id?: string
+          id?: string
+          nombre?: string
+          notas?: string | null
+          stock?: number
+          zona_comun?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tipos_dotacion_habitacion_id_fkey"
+            columns: ["habitacion_id"]
+            referencedRelation: "habitaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tipos_dotacion_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       uniform_deliveries: {
         Row: {
           company_id: string
@@ -8051,6 +9052,52 @@ export type Database = {
             foreignKeyName: "uniform_issue_types_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usuarios: {
+        Row: {
+          activo: boolean
+          created_at: string
+          email: string
+          hotel_id: string | null
+          id: string
+          nombre_completo: string
+          rol_id: string | null
+          telefono: string | null
+        }
+        Insert: {
+          activo?: boolean
+          created_at?: string
+          email: string
+          hotel_id?: string | null
+          id: string
+          nombre_completo: string
+          rol_id?: string | null
+          telefono?: string | null
+        }
+        Update: {
+          activo?: boolean
+          created_at?: string
+          email?: string
+          hotel_id?: string | null
+          id?: string
+          nombre_completo?: string
+          rol_id?: string | null
+          telefono?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usuarios_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usuarios_rol_id_fkey"
+            columns: ["rol_id"]
+            referencedRelation: "roles"
             referencedColumns: ["id"]
           },
         ]
@@ -8298,6 +9345,14 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      hotel_is_superadmin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      hotel_user_hotel_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       is_staff: {
         Args: { _user_id: string }
