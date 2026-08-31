@@ -28,7 +28,7 @@ import { Label } from "@/components/ui/label";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
-import { generateEmployeeFullRecordPdf, generateMemoCommitmentPdf } from "@/lib/pdf";
+import { generateEmployeeFullRecordPdf, generateMemoCommitmentPdf, generatePayrollAccountLetterPdf } from "@/lib/pdf";
 import {
   ArrowLeft,
   Loader2,
@@ -45,6 +45,7 @@ import {
   Upload,
   Trash2,
   FileText,
+  Landmark,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -121,6 +122,7 @@ const EmployeeRecord = () => {
   const [docName, setDocName] = useState("");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [generatingLetter, setGeneratingLetter] = useState(false);
 
   const canManageContracts = profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false;
   const canEditEmployee = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
@@ -322,6 +324,78 @@ const EmployeeRecord = () => {
     load();
   };
 
+  const handleGeneratePayrollLetter = async () => {
+    if (!employee) return;
+    setGeneratingLetter(true);
+    try {
+      // Find the payroll account.
+      const { data: accountsRes } = await supabase
+        .from("company_bank_accounts")
+        .select("*")
+        .eq("is_payroll_account", true)
+        .maybeSingle();
+      const payrollAccount = accountsRes as { bank_name: string; account_number: string; account_type: string } | null;
+      if (!payrollAccount) {
+        toast.error("No hay cuenta de nómina configurada", {
+          description: "Configura una cuenta con la bandera 'Cuenta para apertura de nómina' en Tablas maestras › Mi empresa.",
+        });
+        setGeneratingLetter(false);
+        return;
+      }
+
+      // Get contract type name (latest contract of the employee).
+      let contractTypeName: string | null = null;
+      const { data: empContractRes } = await supabase
+        .from("employee_contracts")
+        .select("contract_type_id")
+        .eq("employee_id", employee.id)
+        .order("start_date", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (empContractRes?.contract_type_id) {
+        const { data: ctRes } = await supabase
+          .from("contract_types")
+          .select("name")
+          .eq("id", empContractRes.contract_type_id)
+          .maybeSingle();
+        contractTypeName = ctRes?.name ?? null;
+      }
+
+      const jobPositionName = employee.job_position_id
+        ? jobPositionsMap.get(employee.job_position_id) ?? null
+        : null;
+
+      // Generate the PDF.
+      await generatePayrollAccountLetterPdf({
+        employee,
+        contractType: contractTypeName,
+        jobPositionName,
+        bankName: payrollAccount.bank_name,
+        accountNumber: payrollAccount.account_number,
+        accountType: payrollAccount.account_type,
+        company: companyProfile,
+      });
+
+      // Register the document in the employee's hoja de vida.
+      const docType = documentTypes.find((t) => t.name.toLowerCase().includes("apertura") || t.name.toLowerCase().includes("nómina") || t.name.toLowerCase().includes("nomina"));
+      await supabase.from("employee_documents").insert({
+        employee_id: employee.id,
+        document_type_id: docType?.id ?? null,
+        name: "Carta de apertura de cuenta de nómina",
+        file_url: "carta-apertura-nomina-generada",
+        content_type: "application/pdf",
+        uploaded_by: profile?.id ?? null,
+      });
+
+      toast.success("Carta de apertura de nómina generada");
+      load();
+    } catch (err) {
+      toast.error("No se pudo generar la carta", { description: String(err) });
+    } finally {
+      setGeneratingLetter(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -356,6 +430,10 @@ const EmployeeRecord = () => {
               Editar datos
             </Button>
           )}
+          <Button size="sm" variant="outline" onClick={handleGeneratePayrollLetter} disabled={generatingLetter}>
+            {generatingLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : <Landmark className="h-4 w-4" />}
+            Carta apertura de nómina
+          </Button>
         </div>
       </div>
 

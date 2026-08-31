@@ -4642,6 +4642,7 @@ export type Database = {
           company_id: string
           created_at: string
           id: string
+          is_payroll_account: boolean
           qr_data: string | null
         }
         Insert: {
@@ -4651,6 +4652,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           id?: string
+          is_payroll_account?: boolean
           qr_data?: string | null
         }
         Update: {
@@ -4660,6 +4662,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           id?: string
+          is_payroll_account?: boolean
           qr_data?: string | null
         }
         Relationships: [

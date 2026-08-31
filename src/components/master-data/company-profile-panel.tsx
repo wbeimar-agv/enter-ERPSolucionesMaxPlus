@@ -167,6 +167,7 @@ export function CompanyProfilePanel({
   const [accountType, setAccountType] = useState("ahorros");
   const [accountNumber, setAccountNumber] = useState("");
   const [qrData, setQrData] = useState("");
+  const [isPayrollAccount, setIsPayrollAccount] = useState(false);
   const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
   const [deleteAccountTarget, setDeleteAccountTarget] = useState<CompanyBankAccount | null>(null);
 
@@ -257,6 +258,7 @@ export function CompanyProfilePanel({
       account_type: accountType,
       account_number: accountNumber,
       qr_data: qrData || null,
+      is_payroll_account: isPayrollAccount,
     });
     if (error) {
       toast.error("No se pudo agregar la cuenta", { description: error.message });
@@ -267,6 +269,7 @@ export function CompanyProfilePanel({
     setAccountType("ahorros");
     setAccountNumber("");
     setQrData("");
+    setIsPayrollAccount(false);
     setAccountFormOpen(false);
     fetchAll();
   };
@@ -472,6 +475,7 @@ export function CompanyProfilePanel({
                   <TableHead>Banco</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Número</TableHead>
+                  <TableHead className="text-center">Nómina</TableHead>
                   <TableHead>QR</TableHead>
                   {(canManage || canDelete) && <TableHead className="w-16" />}
                 </TableRow>
@@ -480,9 +484,12 @@ export function CompanyProfilePanel({
                 {accounts.map((acc) => (
                   <TableRow key={acc.id}>
                     <TableCell className="font-medium">{acc.bank_name}</TableCell>
-                    <TableCell className="capitalize text-sm text-muted-foreground">{acc.account_type}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{acc.account_number}</TableCell>
-                    <TableCell>
+                <TableCell className="capitalize text-sm text-muted-foreground">{acc.account_type}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{acc.account_number}</TableCell>
+                <TableCell className="text-center">
+                  <Checkbox checked={!!acc.is_payroll_account} disabled />
+                </TableCell>
+                <TableCell>
                       {qrPreviews[acc.id] ? (
                         <a href={qrPreviews[acc.id]} download={`qr-${acc.bank_name}.png`}>
                           <img src={qrPreviews[acc.id]} alt="QR" className="h-14 w-14" />
@@ -550,6 +557,17 @@ export function CompanyProfilePanel({
                 onChange={(e) => setQrData(e.target.value)}
               />
             </div>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={isPayrollAccount}
+                onCheckedChange={(chk) => setIsPayrollAccount(!!chk)}
+              />
+              Cuenta para apertura de nómina
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Si marcas esta opción, la cuenta se usará para generar la carta de apertura de cuenta
+              de nómina del empleado, que se guarda automáticamente en su hoja de vida.
+            </p>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAccountFormOpen(false)}>
                 Cancelar

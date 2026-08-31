@@ -1,0 +1,5 @@
+-- Bandera: cuenta bancaria para apertura de nómina.
+-- Si esta activa, se usa para generar la carta de apertura de cuenta de nómina
+-- que se guarda como documento en la hoja de vida del empleado.
+alter table public.company_bank_accounts
+  add column if not exists is_payroll_account boolean not null default false;

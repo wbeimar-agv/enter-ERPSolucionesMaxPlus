@@ -3313,3 +3313,92 @@ export async function generateDeliveryActPdf(input: DeliveryActPdfInput): Promis
   return doc;
 }
 
+// ============================================================
+// Carta de apertura de cuenta de nómina
+// ============================================================
+
+export interface PayrollAccountLetterInput {
+  employee: Pick<Employee, "full_name" | "document_id" | "hire_date" | "base_salary" | "job_position_id">;
+  contractType: string | null;
+  jobPositionName: string | null;
+  bankName: string;
+  accountNumber: string;
+  accountType: string;
+  company?: CompanyProfile | null;
+}
+
+/** Genera la carta de apertura de cuenta de nómina para el empleado y la descarga como PDF. */
+export async function generatePayrollAccountLetterPdf(input: PayrollAccountLetterInput) {
+  const { employee, contractType, jobPositionName, bankName, accountNumber, accountType, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Carta de Apertura de Cuenta de Nómina", employee.full_name, colors, company, logo);
+
+  y += 8;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  doc.setFontSize(11);
+  doc.setTextColor(...colors.brand);
+  doc.setFont("helvetica", "bold");
+  doc.text("Carta de Apertura de Cuenta de Nómina", pageWidth / 2, y, { align: "center" });
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  y += 8;
+
+  doc.setFontSize(9);
+  doc.setTextColor(110, 110, 110);
+  const today = new Date().toLocaleDateString("es-CO");
+  doc.text(`Fecha: ${today}`, pageWidth - 14, y, { align: "right" });
+  y += 8;
+
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  const intro = `Por medio de la presente, ${company?.legal_name ?? "la empresa"} solicita la apertura de cuenta de nómina a favor del siguiente empleado, con los datos que se detallan a continuación:`;
+  const introLines = doc.splitTextToSize(intro, pageWidth - 28);
+  doc.text(introLines, 14, y);
+  y += introLines.length * 5 + 6;
+
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Nombre del Empleado", employee.full_name],
+      ["Tipo y Número de identificación", `CC ${employee.document_id}`],
+      ["Fecha de ingreso a la empresa", employee.hire_date ?? "—"],
+      ["Sueldo básico", employee.base_salary != null ? `$ ${employee.base_salary.toLocaleString("es-CO")} COP` : "—"],
+      ["Tipo de contrato", contractType ?? "—"],
+      ["Cargo", jobPositionName ?? "—"],
+      ["Banco", bankName],
+      ["Número de cuenta", accountNumber],
+      ["Tipo de cuenta", accountType],
+    ],
+    colors
+  );
+
+  y += 10;
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  const cert = "Se certifica que la información suministrada en este documento es veraz y confiable.";
+  const certLines = doc.splitTextToSize(cert, pageWidth - 28);
+  doc.text(certLines, 14, y);
+  y += certLines.length * 5 + 10;
+
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text("Cordialmente,", 14, y);
+  y += 12;
+
+  doc.setDrawColor(200, 200, 200);
+  doc.line(14, y, 94, y);
+  doc.setFontSize(8);
+  doc.setTextColor(110, 110, 110);
+  doc.text(company?.legal_rep_name ?? "Representante Legal", 14, y + 4);
+  doc.text(company?.legal_name ?? "", 14, y + 8);
+  if (company?.nit) {
+    doc.text(`NIT: ${company.nit}`, 14, y + 12);
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `carta-apertura-nomina-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
