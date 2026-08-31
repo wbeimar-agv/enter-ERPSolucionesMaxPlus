@@ -54,7 +54,7 @@ import {
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
-import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon } from "lucide-react";
+import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon, Pencil } from "lucide-react";
 
 /** Storage object keys must be ASCII-safe: strip accents/diacritics and any other unsafe chars. */
 function sanitizeStorageKey(value: string): string {
@@ -169,6 +169,7 @@ export function CompanyProfilePanel({
   const [accountNumber, setAccountNumber] = useState("");
   const [qrData, setQrData] = useState("");
   const [isPayrollAccount, setIsPayrollAccount] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<CompanyBankAccount | null>(null);
   const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
   const [deleteAccountTarget, setDeleteAccountTarget] = useState<CompanyBankAccount | null>(null);
 
@@ -252,25 +253,49 @@ export function CompanyProfilePanel({
     fetchAll();
   };
 
-  const handleAddAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const { error } = await supabase.from("company_bank_accounts").insert({
-      bank_name: bankName,
-      account_type: accountType,
-      account_number: accountNumber,
-      qr_data: qrData || null,
-      is_payroll_account: isPayrollAccount,
-    });
-    if (error) {
-      toast.error("No se pudo agregar la cuenta", { description: error.message });
-      return;
-    }
-    toast.success("Cuenta bancaria agregada");
+  const openCreateAccount = () => {
+    setEditingAccount(null);
     setBankName("");
     setAccountType("ahorros");
     setAccountNumber("");
     setQrData("");
     setIsPayrollAccount(false);
+    setAccountFormOpen(true);
+  };
+
+  const openEditAccount = (acc: CompanyBankAccount) => {
+    setEditingAccount(acc);
+    setBankName(acc.bank_name ?? "");
+    setAccountType(acc.account_type ?? "ahorros");
+    setAccountNumber(acc.account_number ?? "");
+    setQrData(acc.qr_data ?? "");
+    setIsPayrollAccount(!!acc.is_payroll_account);
+    setAccountFormOpen(true);
+  };
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      bank_name: bankName,
+      account_type: accountType,
+      account_number: accountNumber,
+      qr_data: qrData || null,
+      is_payroll_account: isPayrollAccount,
+    };
+    const { error } = editingAccount
+      ? await supabase.from("company_bank_accounts").update(payload).eq("id", editingAccount.id)
+      : await supabase.from("company_bank_accounts").insert(payload);
+    if (error) {
+      toast.error("No se pudo guardar la cuenta", { description: error.message });
+      return;
+    }
+    toast.success(editingAccount ? "Cuenta bancaria actualizada" : "Cuenta bancaria agregada");
+    setBankName("");
+    setAccountType("ahorros");
+    setAccountNumber("");
+    setQrData("");
+    setIsPayrollAccount(false);
+    setEditingAccount(null);
     setAccountFormOpen(false);
     fetchAll();
   };
@@ -460,7 +485,7 @@ export function CompanyProfilePanel({
             <CardDescription>Registra al menos 3 cuentas con su código QR de pago.</CardDescription>
           </div>
           {canCreate && (
-            <Button size="sm" onClick={() => setAccountFormOpen(true)}>
+            <Button size="sm" onClick={openCreateAccount}>
               <Plus className="h-4 w-4" />
               Agregar cuenta
             </Button>
@@ -501,16 +526,30 @@ export function CompanyProfilePanel({
                         <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                    {canDelete && (
+                    {(canManage || canDelete) && (
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:text-destructive"
-                          onClick={() => setDeleteAccountTarget(acc)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        <div className="flex gap-1">
+                          {canManage && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => openEditAccount(acc)}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                          {canDelete && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => setDeleteAccountTarget(acc)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>
@@ -524,12 +563,12 @@ export function CompanyProfilePanel({
       <Dialog open={accountFormOpen} onOpenChange={setAccountFormOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Nueva cuenta bancaria</DialogTitle>
+            <DialogTitle>{editingAccount ? "Editar cuenta bancaria" : "Nueva cuenta bancaria"}</DialogTitle>
             <DialogDescription>
               El QR se genera automáticamente a partir del texto o enlace de pago que ingreses.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAddAccount} className="space-y-4">
+          <form onSubmit={handleSaveAccount} className="space-y-4">
             <div className="space-y-2">
               <Label>Banco</Label>
               <Input required value={bankName} onChange={(e) => setBankName(e.target.value)} />
