@@ -1,0 +1,4 @@
+-- Campo para la cuenta de nómina específica (diferente del número de cuenta del banco).
+-- Se usa en la carta de apertura de nómina cuando la cuenta está marcada como matriz.
+alter table public.company_bank_accounts
+  add column if not exists payroll_account_number text;

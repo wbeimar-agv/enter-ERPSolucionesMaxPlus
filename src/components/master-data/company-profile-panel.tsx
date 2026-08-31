@@ -167,6 +167,7 @@ export function CompanyProfilePanel({
   const [bankName, setBankName] = useState("");
   const [accountType, setAccountType] = useState("ahorros");
   const [accountNumber, setAccountNumber] = useState("");
+  const [payrollAccountNumber, setPayrollAccountNumber] = useState("");
   const [qrData, setQrData] = useState("");
   const [isPayrollAccount, setIsPayrollAccount] = useState(false);
   const [editingAccount, setEditingAccount] = useState<CompanyBankAccount | null>(null);
@@ -258,6 +259,7 @@ export function CompanyProfilePanel({
     setBankName("");
     setAccountType("ahorros");
     setAccountNumber("");
+    setPayrollAccountNumber("");
     setQrData("");
     setIsPayrollAccount(false);
     setAccountFormOpen(true);
@@ -268,6 +270,7 @@ export function CompanyProfilePanel({
     setBankName(acc.bank_name ?? "");
     setAccountType(acc.account_type ?? "ahorros");
     setAccountNumber(acc.account_number ?? "");
+    setPayrollAccountNumber(acc.payroll_account_number ?? "");
     setQrData(acc.qr_data ?? "");
     setIsPayrollAccount(!!acc.is_payroll_account);
     setAccountFormOpen(true);
@@ -279,6 +282,7 @@ export function CompanyProfilePanel({
       bank_name: bankName,
       account_type: accountType,
       account_number: accountNumber,
+      payroll_account_number: payrollAccountNumber || null,
       qr_data: qrData || null,
       is_payroll_account: isPayrollAccount,
     };
@@ -293,6 +297,7 @@ export function CompanyProfilePanel({
     setBankName("");
     setAccountType("ahorros");
     setAccountNumber("");
+    setPayrollAccountNumber("");
     setQrData("");
     setIsPayrollAccount(false);
     setEditingAccount(null);
@@ -588,6 +593,17 @@ export function CompanyProfilePanel({
             <div className="space-y-2">
               <Label>Número de cuenta</Label>
               <Input required value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Cuenta de nómina</Label>
+              <Input
+                placeholder="Número de cuenta de nómina para la carta de apertura"
+                value={payrollAccountNumber}
+                onChange={(e) => setPayrollAccountNumber(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Se usa en la carta de apertura de nómina cuando la cuenta está marcada como matriz de nómina.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Enlace o datos de pago para el QR (opcional)</Label>

@@ -4643,6 +4643,7 @@ export type Database = {
           created_at: string
           id: string
           is_payroll_account: boolean
+          payroll_account_number: string | null
           qr_data: string | null
         }
         Insert: {
@@ -4653,6 +4654,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_payroll_account?: boolean
+          payroll_account_number?: string | null
           qr_data?: string | null
         }
         Update: {
@@ -4663,6 +4665,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_payroll_account?: boolean
+          payroll_account_number?: string | null
           qr_data?: string | null
         }
         Relationships: [
@@ -9347,6 +9350,10 @@ export type Database = {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      hotel_is_admin: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       hotel_is_superadmin: {

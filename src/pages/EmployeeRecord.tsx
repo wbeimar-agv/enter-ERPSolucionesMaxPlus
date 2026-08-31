@@ -334,7 +334,7 @@ const EmployeeRecord = () => {
         .select("*")
         .eq("is_payroll_account", true)
         .maybeSingle();
-      const payrollAccount = accountsRes as { bank_name: string; account_number: string; account_type: string } | null;
+      const payrollAccount = accountsRes as { bank_name: string; account_number: string; account_type: string; payroll_account_number: string | null } | null;
       if (!payrollAccount) {
         toast.error("No hay cuenta matriz de nómina configurada", {
           description: "Configura una cuenta con la bandera 'Cuenta matriz de nómina' en Tablas maestras › Mi empresa.",
@@ -372,6 +372,7 @@ const EmployeeRecord = () => {
         jobPositionName,
         bankName: payrollAccount.bank_name,
         accountNumber: payrollAccount.account_number,
+        payrollAccountNumber: payrollAccount.payroll_account_number,
         accountType: payrollAccount.account_type,
         company: companyProfile,
       });

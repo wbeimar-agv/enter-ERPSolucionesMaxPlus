@@ -3323,13 +3323,14 @@ export interface PayrollAccountLetterInput {
   jobPositionName: string | null;
   bankName: string;
   accountNumber: string;
+  payrollAccountNumber: string | null;
   accountType: string;
   company?: CompanyProfile | null;
 }
 
 /** Genera la carta de apertura de cuenta de nómina para el empleado y la descarga como PDF. */
 export async function generatePayrollAccountLetterPdf(input: PayrollAccountLetterInput) {
-  const { employee, contractType, jobPositionName, bankName, accountNumber, accountType, company } = input;
+  const { employee, contractType, jobPositionName, bankName, accountNumber, payrollAccountNumber, accountType, company } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -3369,7 +3370,7 @@ export async function generatePayrollAccountLetterPdf(input: PayrollAccountLette
       ["Tipo de contrato", contractType ?? "—"],
       ["Cargo", jobPositionName ?? "—"],
       ["Banco", bankName],
-      ["Número de cuenta", accountNumber],
+      ["Número de cuenta", payrollAccountNumber || accountNumber],
       ["Tipo de cuenta", accountType],
     ],
     colors
