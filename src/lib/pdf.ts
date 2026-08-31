@@ -3362,7 +3362,7 @@ export async function generatePayrollAccountLetterPdf(input: PayrollAccountLette
 
   doc.setFontSize(10);
   doc.setTextColor(20, 20, 20);
-  const intro = `Por medio de la presente, ${company?.legal_name ?? "la empresa"} con NIT ${company?.nit ?? "—"} con cuenta Número de cuenta Matriz: ${payrollAccountNumber || accountNumber} solicita la apertura de cuenta de nómina a favor del siguiente empleado, con los datos que se detallan a continuación:`;
+   const intro = `Por medio de la presente, ${company?.legal_name ?? "la empresa"} con NIT ${company?.nit ?? "—"} con cuenta Número de cuenta Matriz: ${payrollAccountNumber ?? "—"} solicita la apertura de cuenta de nómina a favor del siguiente empleado, con los datos que se detallan a continuación:`;
   const introLines = doc.splitTextToSize(intro, pageWidth - 28);
   doc.text(introLines, 14, y);
   y += introLines.length * 5 + 6;
@@ -3378,7 +3378,7 @@ export async function generatePayrollAccountLetterPdf(input: PayrollAccountLette
       ["Tipo de contrato", contractType ?? "—"],
       ["Cargo", jobPositionName ?? "—"],
       ["Banco", bankName],
-      ["Número de cuenta", payrollAccountNumber || accountNumber],
+      ["Número de cuenta", payrollAccountNumber ?? "—"],
       ["Tipo de cuenta", accountType],
     ],
     colors
