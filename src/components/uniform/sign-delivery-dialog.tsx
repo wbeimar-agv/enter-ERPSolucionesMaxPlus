@@ -22,11 +22,13 @@ import {
 } from "@/components/ui/dialog";
 import { SignaturePad } from "@/components/shared/signature-pad";
 import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
-import { Loader2, PenLine, Camera, X, Plus, Upload } from "lucide-react";
-import type { GarmentSize, InventoryItem, UniformDelivery } from "@/lib/types";
+import { Loader2, PenLine, X, Plus, Upload } from "lucide-react";
+import type { GarmentSize, InventoryItem, InventoryItemType, UniformDelivery } from "@/lib/types";
 
 interface DeliveryItemDraft {
   key: string;
+  type_id: string;
+  size_id: string;
   inventory_item_id: string;
   quantity: string;
 }
@@ -56,8 +58,8 @@ export function SignDeliveryDialog({
   const [submitting, setSubmitting] = useState(false);
 
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [inventoryTypes, setInventoryTypes] = useState<InventoryItemType[]>([]);
   const [sizes, setSizes] = useState<GarmentSize[]>([]);
-  const [selectedSizeId, setSelectedSizeId] = useState("");
   const [deliveryItems, setDeliveryItems] = useState<DeliveryItemDraft[]>([]);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -69,7 +71,6 @@ export function SignDeliveryDialog({
 
   useEffect(() => {
     if (!open) return;
-    setSelectedSizeId("");
     setDeliveryItems([]);
     setPhotoFile(null);
     setPhotoPreview(null);
@@ -77,27 +78,51 @@ export function SignDeliveryDialog({
     setDeliveredDate(new Date().toISOString().slice(0, 10));
     Promise.all([
       supabase.from("inventory_items").select("*").eq("status", "activo").order("name"),
+      supabase.from("inventory_item_types").select("*").eq("status", "activo").order("name"),
       supabase.from("garment_sizes").select("*").eq("status", "activo").order("name"),
-    ]).then(([itemsRes, sizesRes]) => {
+    ]).then(([itemsRes, typesRes, sizesRes]) => {
       setInventoryItems(itemsRes.data ?? []);
+      setInventoryTypes(typesRes.data ?? []);
       setSizes(sizesRes.data ?? []);
     });
   }, [open]);
 
-  const filteredItems = selectedSizeId
-    ? inventoryItems.filter((i) => i.size_id === selectedSizeId || !i.size_id)
-    : inventoryItems;
-
   const itemsMap = new Map(inventoryItems.map((i) => [i.id, i]));
 
   const addDeliveryItem = () =>
-    setDeliveryItems((prev) => [...prev, { key: nextKey(), inventory_item_id: "", quantity: "1" }]);
+    setDeliveryItems((prev) => [...prev, { key: nextKey(), type_id: "", size_id: "", inventory_item_id: "", quantity: "1" }]);
 
   const updateDeliveryItem = (key: string, patch: Partial<DeliveryItemDraft>) =>
     setDeliveryItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...patch } : it)));
 
   const removeDeliveryItem = (key: string) =>
     setDeliveryItems((prev) => prev.filter((it) => it.key !== key));
+
+  // Cascading filter: type → size → available items.
+  const getFilteredItems = (draft: DeliveryItemDraft): InventoryItem[] => {
+    let items = inventoryItems;
+    if (draft.type_id) items = items.filter((i) => i.type_id === draft.type_id);
+    if (draft.size_id) items = items.filter((i) => i.size_id === draft.size_id || !i.size_id);
+    return items;
+  };
+
+  const handleTypeChange = (key: string, typeId: string) => {
+    // Reset size and item when type changes; auto-select item if only one match.
+    const draft = deliveryItems.find((it) => it.key === key);
+    if (!draft) return;
+    const filtered = getFilteredItems({ ...draft, type_id: typeId, size_id: "" });
+    const autoItemId = filtered.length === 1 ? filtered[0].id : "";
+    updateDeliveryItem(key, { type_id: typeId, size_id: "", inventory_item_id: autoItemId });
+  };
+
+  const handleSizeChange = (key: string, sizeId: string) => {
+    // Reset item when size changes; auto-select if only one match.
+    const draft = deliveryItems.find((it) => it.key === key);
+    if (!draft) return;
+    const filtered = getFilteredItems({ ...draft, size_id: sizeId });
+    const autoItemId = filtered.length === 1 ? filtered[0].id : "";
+    updateDeliveryItem(key, { size_id: sizeId, inventory_item_id: autoItemId });
+  };
 
   const handlePhoto = (file: File) => {
     setPhotoFile(file);
@@ -111,7 +136,6 @@ export function SignDeliveryDialog({
       return;
     }
 
-    // Validate stock for each delivery item.
     const validItems = deliveryItems.filter((it) => it.inventory_item_id);
     for (const it of validItems) {
       const item = itemsMap.get(it.inventory_item_id);
@@ -142,7 +166,6 @@ export function SignDeliveryDialog({
       photoUrl = publicUrlData.publicUrl;
     }
 
-    // Build items description for the delivery record.
     const itemsDescription = validItems.length > 0
       ? validItems.map((it) => {
           const item = itemsMap.get(it.inventory_item_id);
@@ -214,7 +237,7 @@ export function SignDeliveryDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Multiple inventory items */}
+          {/* Multiple inventory items with cascading type → size → item → quantity */}
           <div className="space-y-2 rounded-lg border border-module-border bg-module-soft p-3">
             <div className="flex items-center justify-between">
               <Label>Elementos de inventario (opcional)</Label>
@@ -223,63 +246,100 @@ export function SignDeliveryDialog({
                 Agregar
               </Button>
             </div>
-            <div className="space-y-1">
-              <Select value={selectedSizeId || NONE} onValueChange={(v) => setSelectedSizeId(v === NONE ? "" : v)}>
-                <SelectTrigger className="h-8 text-sm">
-                  <SelectValue placeholder="Filtrar por talla" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Cualquier talla</SelectItem>
-                  {sizes.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
             {deliveryItems.length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 Agrega los elementos entregados para descontarlos del inventario automáticamente.
+                Selecciona primero el tipo, luego la talla y la cantidad.
               </p>
             ) : (
               <div className="space-y-2">
                 {deliveryItems.map((it) => {
+                  const filtered = getFilteredItems(it);
                   const item = itemsMap.get(it.inventory_item_id);
                   return (
-                    <div key={it.key} className="flex items-center gap-2 rounded-md border border-border bg-background p-2">
-                      <Select
-                        value={it.inventory_item_id || NONE}
-                        onValueChange={(v) => updateDeliveryItem(it.key, { inventory_item_id: v === NONE ? "" : v })}
-                      >
-                        <SelectTrigger className="h-8 flex-1 text-sm">
-                          <SelectValue placeholder="Selecciona ítem" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>Sin definir</SelectItem>
-                          {filteredItems.map((i) => (
-                            <SelectItem key={i.id} value={i.id}>
-                              {i.name} (stock: {i.stock_quantity})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Input
-                        type="number"
-                        min="1"
-                        max={item?.stock_quantity}
-                        value={it.quantity}
-                        onChange={(e) => updateDeliveryItem(it.key, { quantity: e.target.value })}
-                        className="h-8 w-20 text-sm"
-                      />
-                      {item && (
-                        <Badge variant={item.stock_quantity >= (Number(it.quantity) || 1) ? "success" : "destructive"} className="shrink-0 text-xs">
-                          {item.stock_quantity}
-                        </Badge>
+                    <div key={it.key} className="space-y-2 rounded-md border border-border bg-background p-2">
+                      {/* Row 1: Type + Size */}
+                      <div className="flex items-center gap-2">
+                        <Select
+                          value={it.type_id || NONE}
+                          onValueChange={(v) => handleTypeChange(it.key, v === NONE ? "" : v)}
+                        >
+                          <SelectTrigger className="h-8 flex-1 text-sm">
+                            <SelectValue placeholder="1. Tipo de inventario" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NONE}>Sin definir</SelectItem>
+                            {inventoryTypes.map((t) => (
+                              <SelectItem key={t.id} value={t.id}>
+                                {t.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Select
+                          value={it.size_id || NONE}
+                          onValueChange={(v) => handleSizeChange(it.key, v === NONE ? "" : v)}
+                          disabled={!it.type_id}
+                        >
+                          <SelectTrigger className="h-8 flex-1 text-sm">
+                            <SelectValue placeholder="2. Talla" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NONE}>Cualquier talla</SelectItem>
+                            {sizes.map((s) => (
+                              <SelectItem key={s.id} value={s.id}>
+                                {s.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      {/* Row 2: Item (auto-selected or manual) + Quantity + Stock + Remove */}
+                      <div className="flex items-center gap-2">
+                        {filtered.length === 1 ? (
+                          <div className="flex h-8 flex-1 items-center rounded-md border border-input bg-muted px-3 text-sm font-medium">
+                            {filtered[0].name}
+                          </div>
+                        ) : (
+                          <Select
+                            value={it.inventory_item_id || NONE}
+                            onValueChange={(v) => updateDeliveryItem(it.key, { inventory_item_id: v === NONE ? "" : v })}
+                            disabled={!it.type_id}
+                          >
+                            <SelectTrigger className="h-8 flex-1 text-sm">
+                              <SelectValue placeholder={it.type_id ? "3. Selecciona ítem" : "Selecciona tipo primero"} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>Sin definir</SelectItem>
+                              {filtered.map((i) => (
+                                <SelectItem key={i.id} value={i.id}>
+                                  {i.name} (stock: {i.stock_quantity})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                        <Input
+                          type="number"
+                          min="1"
+                          max={item?.stock_quantity}
+                          value={it.quantity}
+                          onChange={(e) => updateDeliveryItem(it.key, { quantity: e.target.value })}
+                          className="h-8 w-20 text-sm"
+                          placeholder="Cant."
+                        />
+                        {item && (
+                          <Badge variant={item.stock_quantity >= (Number(it.quantity) || 1) ? "success" : "destructive"} className="shrink-0 text-xs">
+                            {item.stock_quantity}
+                          </Badge>
+                        )}
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => removeDeliveryItem(it.key)}>
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      {it.type_id && filtered.length === 0 && (
+                        <p className="text-xs text-destructive">No hay ítems en stock para este tipo y talla.</p>
                       )}
-                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => removeDeliveryItem(it.key)}>
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
                     </div>
                   );
                 })}
