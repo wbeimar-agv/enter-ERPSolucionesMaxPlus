@@ -3386,7 +3386,24 @@ export async function generatePayrollAccountLetterPdf(input: PayrollAccountLette
   doc.setFontSize(10);
   doc.setTextColor(20, 20, 20);
   doc.text("Cordialmente,", 14, y);
-  y += 12;
+  y += 6;
+
+  // Cargar la firma del representante legal automáticamente si está configurada.
+  const repSignature = company?.legal_rep_signature_url
+    ? await loadImageAsDataUrl(company.legal_rep_signature_url)
+    : null;
+  if (repSignature) {
+    const sigW = 60;
+    const sigH = 22;
+    try {
+      doc.addImage(repSignature, imageFormatFromDataUrl(repSignature), 14, y, sigW, sigH);
+    } catch {
+      // ignore malformed signature
+    }
+    y += sigH + 2;
+  } else {
+    y += 10;
+  }
 
   doc.setDrawColor(200, 200, 200);
   doc.line(14, y, 94, y);

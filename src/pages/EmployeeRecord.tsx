@@ -336,8 +336,8 @@ const EmployeeRecord = () => {
         .maybeSingle();
       const payrollAccount = accountsRes as { bank_name: string; account_number: string; account_type: string } | null;
       if (!payrollAccount) {
-        toast.error("No hay cuenta de nómina configurada", {
-          description: "Configura una cuenta con la bandera 'Cuenta para apertura de nómina' en Tablas maestras › Mi empresa.",
+        toast.error("No hay cuenta matriz de nómina configurada", {
+          description: "Configura una cuenta con la bandera 'Cuenta matriz de nómina' en Tablas maestras › Mi empresa.",
         });
         setGeneratingLetter(false);
         return;

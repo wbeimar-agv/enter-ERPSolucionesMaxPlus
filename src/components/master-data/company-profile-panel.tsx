@@ -501,7 +501,7 @@ export function CompanyProfilePanel({
                   <TableHead>Banco</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Número</TableHead>
-                  <TableHead className="text-center">Nómina</TableHead>
+                  <TableHead className="text-center">Matriz nómina</TableHead>
                   <TableHead>QR</TableHead>
                   {(canManage || canDelete) && <TableHead className="w-16" />}
                 </TableRow>
@@ -602,11 +602,12 @@ export function CompanyProfilePanel({
                 checked={isPayrollAccount}
                 onCheckedChange={(chk) => setIsPayrollAccount(!!chk)}
               />
-              Cuenta para apertura de nómina
+              Cuenta matriz de nómina
             </label>
             <p className="text-xs text-muted-foreground">
-              Si marcas esta opción, la cuenta se usará para generar la carta de apertura de cuenta
-              de nómina del empleado, que se guarda automáticamente en su hoja de vida.
+              Si marcas esta opción, la cuenta se usará como cuenta matriz para generar la carta
+              de apertura de cuenta de nómina del empleado, con la firma automática del representante
+              legal. Se guarda en la hoja de vida del empleado.
             </p>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAccountFormOpen(false)}>
