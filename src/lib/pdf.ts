@@ -3346,6 +3346,14 @@ export async function generatePayrollAccountLetterPdf(input: PayrollAccountLette
   doc.setFont("helvetica", "normal");
   y += 8;
 
+  doc.setFontSize(10);
+  doc.text(`Señores`, 14, y);
+  y += 5;
+  doc.setFont("helvetica", "bold");
+  doc.text(bankName, 14, y);
+  doc.setFont("helvetica", "normal");
+  y += 6;
+
   doc.setFontSize(9);
   doc.setTextColor(110, 110, 110);
   const today = new Date().toLocaleDateString("es-CO");
