@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -20,8 +21,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignaturePad } from "@/components/shared/signature-pad";
-import { Loader2, PenLine, Camera, X } from "lucide-react";
+import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
+import { Loader2, PenLine, Camera, X, Plus, Upload } from "lucide-react";
 import type { GarmentSize, InventoryItem, UniformDelivery } from "@/lib/types";
+
+interface DeliveryItemDraft {
+  key: string;
+  inventory_item_id: string;
+  quantity: string;
+}
 
 interface SignDeliveryDialogProps {
   open: boolean;
@@ -32,6 +40,8 @@ interface SignDeliveryDialogProps {
 }
 
 const NONE = "none";
+let itemKeySeq = 0;
+const nextKey = () => `ditem-${Date.now()}-${itemKeySeq++}`;
 
 export function SignDeliveryDialog({
   open,
@@ -47,9 +57,8 @@ export function SignDeliveryDialog({
 
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [sizes, setSizes] = useState<GarmentSize[]>([]);
-  const [selectedItemId, setSelectedItemId] = useState("");
   const [selectedSizeId, setSelectedSizeId] = useState("");
-  const [quantity, setQuantity] = useState("1");
+  const [deliveryItems, setDeliveryItems] = useState<DeliveryItemDraft[]>([]);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -60,9 +69,8 @@ export function SignDeliveryDialog({
 
   useEffect(() => {
     if (!open) return;
-    setSelectedItemId("");
     setSelectedSizeId("");
-    setQuantity("1");
+    setDeliveryItems([]);
     setPhotoFile(null);
     setPhotoPreview(null);
     setSignature(null);
@@ -79,11 +87,19 @@ export function SignDeliveryDialog({
   const filteredItems = selectedSizeId
     ? inventoryItems.filter((i) => i.size_id === selectedSizeId || !i.size_id)
     : inventoryItems;
-  const selectedItem = inventoryItems.find((i) => i.id === selectedItemId);
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const itemsMap = new Map(inventoryItems.map((i) => [i.id, i]));
+
+  const addDeliveryItem = () =>
+    setDeliveryItems((prev) => [...prev, { key: nextKey(), inventory_item_id: "", quantity: "1" }]);
+
+  const updateDeliveryItem = (key: string, patch: Partial<DeliveryItemDraft>) =>
+    setDeliveryItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...patch } : it)));
+
+  const removeDeliveryItem = (key: string) =>
+    setDeliveryItems((prev) => prev.filter((it) => it.key !== key));
+
+  const handlePhoto = (file: File) => {
     setPhotoFile(file);
     setPhotoPreview(URL.createObjectURL(file));
   };
@@ -94,12 +110,20 @@ export function SignDeliveryDialog({
       toast.error("Debes dibujar tu firma antes de continuar");
       return;
     }
-    if (selectedItem && Number(quantity) > selectedItem.stock_quantity) {
-      toast.error("Stock insuficiente", {
-        description: `Disponible: ${selectedItem.stock_quantity}, solicitado: ${quantity}`,
-      });
-      return;
+
+    // Validate stock for each delivery item.
+    const validItems = deliveryItems.filter((it) => it.inventory_item_id);
+    for (const it of validItems) {
+      const item = itemsMap.get(it.inventory_item_id);
+      const qty = Number(it.quantity) || 1;
+      if (item && qty > item.stock_quantity) {
+        toast.error("Stock insuficiente", {
+          description: `${item.name}: disponible ${item.stock_quantity}, solicitado ${qty}`,
+        });
+        return;
+      }
     }
+
     setSubmitting(true);
 
     let photoUrl: string | null = null;
@@ -118,6 +142,16 @@ export function SignDeliveryDialog({
       photoUrl = publicUrlData.publicUrl;
     }
 
+    // Build items description for the delivery record.
+    const itemsDescription = validItems.length > 0
+      ? validItems.map((it) => {
+          const item = itemsMap.get(it.inventory_item_id);
+          return `${item?.name ?? "Ítem"} x${it.quantity}`;
+        }).join(", ")
+      : null;
+
+    const firstItem = validItems[0];
+
     const { error } = await supabase
       .from("uniform_deliveries")
       .update({
@@ -126,24 +160,50 @@ export function SignDeliveryDialog({
         signature_data: signature,
         signed_by_name: signedByName,
         signed_at: new Date().toISOString(),
-        inventory_item_id: selectedItemId || null,
-        quantity: Number(quantity) || 1,
+        inventory_item_id: firstItem?.inventory_item_id ?? null,
+        quantity: firstItem ? Number(firstItem.quantity) || 1 : null,
+        items_description: itemsDescription,
         photo_url: photoUrl,
       })
       .eq("id", delivery.id);
-    setSubmitting(false);
+
     if (error) {
+      setSubmitting(false);
       toast.error("No se pudo registrar la firma", { description: error.message });
       return;
     }
-    toast.success("Recibido de dotación firmado");
+
+    // Subtract stock for each delivery item.
+    const stockFailures: string[] = [];
+    await Promise.all(
+      validItems.map(async (it) => {
+        const qty = Number(it.quantity) || 1;
+        const { error: rpcError } = await supabase.rpc("adjust_inventory_stock", {
+          p_item_id: it.inventory_item_id,
+          p_delta: -qty,
+        });
+        if (rpcError) {
+          const item = itemsMap.get(it.inventory_item_id);
+          stockFailures.push(item?.name ?? "elemento");
+        }
+      })
+    );
+
+    setSubmitting(false);
+    if (stockFailures.length > 0) {
+      toast.warning("Recibo firmado pero no se pudo descontar el stock de algunos elementos", {
+        description: stockFailures.join(", "),
+      });
+    } else {
+      toast.success("Recibido de dotación firmado y stock actualizado");
+    }
     onOpenChange(false);
     onSigned();
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto border-module-border">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto border-module-border">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <PenLine className="h-4 w-4 text-module" />
@@ -154,12 +214,19 @@ export function SignDeliveryDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Multiple inventory items */}
           <div className="space-y-2 rounded-lg border border-module-border bg-module-soft p-3">
-            <Label>Elemento de inventario (opcional)</Label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex items-center justify-between">
+              <Label>Elementos de inventario (opcional)</Label>
+              <Button type="button" size="sm" variant="outline" onClick={addDeliveryItem}>
+                <Plus className="h-3.5 w-3.5" />
+                Agregar
+              </Button>
+            </div>
+            <div className="space-y-1">
               <Select value={selectedSizeId || NONE} onValueChange={(v) => setSelectedSizeId(v === NONE ? "" : v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Talla" />
+                <SelectTrigger className="h-8 text-sm">
+                  <SelectValue placeholder="Filtrar por talla" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Cualquier talla</SelectItem>
@@ -170,57 +237,64 @@ export function SignDeliveryDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={selectedItemId || NONE} onValueChange={(v) => setSelectedItemId(v === NONE ? "" : v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Ítem" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Sin descontar inventario</SelectItem>
-                  {filteredItems.map((i) => (
-                    <SelectItem key={i.id} value={i.id}>
-                      {i.name} (stock: {i.stock_quantity})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
-            {selectedItemId && (
-              <div className="space-y-1">
-                <Label htmlFor="delivery-quantity" className="text-xs">
-                  Cantidad a descontar
-                </Label>
-                <Input
-                  id="delivery-quantity"
-                  type="number"
-                  min="1"
-                  max={selectedItem?.stock_quantity}
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  className="h-8"
-                />
+            {deliveryItems.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Agrega los elementos entregados para descontarlos del inventario automáticamente.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {deliveryItems.map((it) => {
+                  const item = itemsMap.get(it.inventory_item_id);
+                  return (
+                    <div key={it.key} className="flex items-center gap-2 rounded-md border border-border bg-background p-2">
+                      <Select
+                        value={it.inventory_item_id || NONE}
+                        onValueChange={(v) => updateDeliveryItem(it.key, { inventory_item_id: v === NONE ? "" : v })}
+                      >
+                        <SelectTrigger className="h-8 flex-1 text-sm">
+                          <SelectValue placeholder="Selecciona ítem" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>Sin definir</SelectItem>
+                          {filteredItems.map((i) => (
+                            <SelectItem key={i.id} value={i.id}>
+                              {i.name} (stock: {i.stock_quantity})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        type="number"
+                        min="1"
+                        max={item?.stock_quantity}
+                        value={it.quantity}
+                        onChange={(e) => updateDeliveryItem(it.key, { quantity: e.target.value })}
+                        className="h-8 w-20 text-sm"
+                      />
+                      {item && (
+                        <Badge variant={item.stock_quantity >= (Number(it.quantity) || 1) ? "success" : "destructive"} className="shrink-0 text-xs">
+                          {item.stock_quantity}
+                        </Badge>
+                      )}
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => removeDeliveryItem(it.key)}>
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="signed-by-name">Nombre de quien firma</Label>
-            <Input
-              id="signed-by-name"
-              required
-              value={signedByName}
-              onChange={(e) => setSignedByName(e.target.value)}
-            />
+            <Input id="signed-by-name" required value={signedByName} onChange={(e) => setSignedByName(e.target.value)} />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="delivered-date">Fecha de entrega</Label>
-            <Input
-              id="delivered-date"
-              type="date"
-              required
-              value={deliveredDate}
-              onChange={(e) => setDeliveredDate(e.target.value)}
-            />
+            <Input id="delivered-date" type="date" required value={deliveredDate} onChange={(e) => setDeliveredDate(e.target.value)} />
           </div>
 
           <div className="space-y-2">
@@ -230,27 +304,21 @@ export function SignDeliveryDialog({
                 <img src={photoPreview} alt="Foto de la entrega" className="h-32 rounded-lg border border-module-border object-cover" />
                 <button
                   type="button"
-                  onClick={() => {
-                    setPhotoFile(null);
-                    setPhotoPreview(null);
-                  }}
+                  onClick={() => { setPhotoFile(null); setPhotoPreview(null); }}
                   className="absolute -right-2 -top-2 rounded-full bg-destructive p-1 text-destructive-foreground"
                 >
                   <X className="h-3 w-3" />
                 </button>
               </div>
             ) : (
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-module-border p-3 text-sm text-muted-foreground hover:bg-module-soft">
-                <Camera className="h-4 w-4 text-module" />
-                Tomar o subir foto
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={handlePhotoChange}
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <CameraCaptureButton onCapture={handlePhoto} label="Tomar foto" />
+                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-module-border p-3 text-sm text-muted-foreground hover:bg-module-soft">
+                  <Upload className="h-4 w-4 text-module" />
+                  Subir archivo
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handlePhoto(f); }} />
+                </label>
+              </div>
             )}
           </div>
 

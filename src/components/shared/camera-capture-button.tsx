@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Camera, Loader2 } from "lucide-react";
+import { Camera, Loader2, SwitchCamera } from "lucide-react";
 
 interface CameraCaptureButtonProps {
   /** Receives the captured frame as a File (JPEG), ready to drop into existing upload flows. */
@@ -21,6 +21,8 @@ interface CameraCaptureButtonProps {
  * Opens the device camera (getUserMedia) inside a dialog, lets the user frame and capture a
  * single still frame, and returns it as a JPEG File. Sits next to the existing file selector
  * in approval/signature flows so the contraparte can be photographed live without leaving the app.
+ *
+ * Includes a camera flip toggle (front/back) for mobile and tablet devices.
  */
 export function CameraCaptureButton({
   onCapture,
@@ -30,6 +32,7 @@ export function CameraCaptureButton({
   const [open, setOpen] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -42,13 +45,8 @@ export function CameraCaptureButton({
     setStreaming(false);
   }, []);
 
-  useEffect(() => {
-    if (!open) {
-      stopStream();
-      setError(null);
-      return;
-    }
-    let active = true;
+  const startStream = useCallback((mode: "user" | "environment") => {
+    stopStream();
     setError(null);
     setStreaming(false);
 
@@ -58,18 +56,12 @@ export function CameraCaptureButton({
     }
 
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" } })
+      .getUserMedia({ video: { facingMode: mode } })
       .then((stream) => {
-        if (!active) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {
-            // autoplay can be blocked; the user can press play manually if needed
-          });
+          videoRef.current.play().catch(() => {});
         }
         setStreaming(true);
       })
@@ -83,12 +75,26 @@ export function CameraCaptureButton({
           setError("No se pudo acceder a la cámara del dispositivo.");
         }
       });
+  }, [stopStream]);
 
+  useEffect(() => {
+    if (!open) {
+      stopStream();
+      setError(null);
+      return;
+    }
+    startStream(facingMode);
     return () => {
-      active = false;
       stopStream();
     };
-  }, [open, stopStream]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const handleFlip = () => {
+    const next = facingMode === "environment" ? "user" : "environment";
+    setFacingMode(next);
+    startStream(next);
+  };
 
   const handleCapture = () => {
     const video = videoRef.current;
@@ -100,6 +106,11 @@ export function CameraCaptureButton({
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    // Mirror the image if using front camera for natural preview.
+    if (facingMode === "user") {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, 0, 0, width, height);
     canvas.toBlob(
       (blob) => {
@@ -141,7 +152,13 @@ export function CameraCaptureButton({
               <p className="text-sm text-destructive">{error}</p>
             ) : (
               <div className="relative overflow-hidden rounded-md border border-border bg-black">
-                <video ref={videoRef} className="h-auto w-full" playsInline muted />
+                <video
+                  ref={videoRef}
+                  className="h-auto w-full"
+                  playsInline
+                  muted
+                  style={{ transform: facingMode === "user" ? "scaleX(-1)" : "none" }}
+                />
                 {!streaming && (
                   <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -152,14 +169,20 @@ export function CameraCaptureButton({
             )}
             <canvas ref={canvasRef} className="hidden" />
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Cancelar
+          <DialogFooter className="flex-row justify-between sm:flex-row sm:justify-between">
+            <Button type="button" variant="outline" size="sm" onClick={handleFlip} disabled={!!error}>
+              <SwitchCamera className="h-4 w-4" />
+              Girar cámara
             </Button>
-            <Button type="button" disabled={!!error || !streaming} onClick={handleCapture}>
-              <Camera className="h-4 w-4" />
-              Capturar
-            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="button" disabled={!!error || !streaming} onClick={handleCapture}>
+                <Camera className="h-4 w-4" />
+                Capturar
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Camera, Loader2, RotateCcw } from "lucide-react";
+import { Camera, Loader2, RotateCcw, SwitchCamera } from "lucide-react";
 
 interface CameraCaptureDialogProps {
   open: boolean;
@@ -34,6 +34,7 @@ export function CameraCaptureDialog({
   const [starting, setStarting] = useState(false);
   const [snapshot, setSnapshot] = useState<string | null>(null);
   const [supported, setSupported] = useState(true);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
 
   const stopStream = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -41,9 +42,10 @@ export function CameraCaptureDialog({
     setStreaming(false);
   };
 
-  const startCamera = async () => {
+  const startCamera = async (mode: "user" | "environment" = facingMode) => {
     setStarting(true);
     setSnapshot(null);
+    stopStream();
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         setSupported(false);
@@ -51,7 +53,7 @@ export function CameraCaptureDialog({
         return;
       }
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: { facingMode: { ideal: mode } },
         audio: false,
       });
       streamRef.current = stream;
@@ -67,6 +69,12 @@ export function CameraCaptureDialog({
     } finally {
       setStarting(false);
     }
+  };
+
+  const handleFlip = () => {
+    const next = facingMode === "environment" ? "user" : "environment";
+    setFacingMode(next);
+    startCamera(next);
   };
 
   useEffect(() => {
@@ -90,6 +98,10 @@ export function CameraCaptureDialog({
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    if (facingMode === "user") {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, 0, 0, w, h);
     setSnapshot(canvas.toDataURL("image/png"));
     stopStream();
@@ -120,6 +132,7 @@ export function CameraCaptureDialog({
                 playsInline
                 muted
                 className="h-full w-full object-contain"
+                style={{ transform: facingMode === "user" ? "scaleX(-1)" : "none" }}
               />
             )}
           </div>
@@ -151,10 +164,16 @@ export function CameraCaptureDialog({
               </Button>
             </>
           ) : (
-            <Button type="button" onClick={capture} disabled={!streaming || starting}>
-              {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
-              Capturar
-            </Button>
+            <div className="flex w-full items-center justify-between gap-2">
+              <Button type="button" variant="outline" onClick={handleFlip} disabled={starting || !supported}>
+                <SwitchCamera className="h-4 w-4" />
+                Girar cámara
+              </Button>
+              <Button type="button" onClick={capture} disabled={!streaming || starting}>
+                {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+                Capturar
+              </Button>
+            </div>
           )}
         </DialogFooter>
       </DialogContent>
