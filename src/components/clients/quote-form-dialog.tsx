@@ -17,6 +17,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -24,7 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, X } from "lucide-react";
+import { Loader2, Plus, X, Search, Check, ChevronsUpDown } from "lucide-react";
 import {
   DAYS_OF_WEEK,
   type AddonDuration,
@@ -392,18 +405,48 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
               <Label>Cliente</Label>
-              <Select value={form.watch("client_id")} onValueChange={(v) => form.setValue("client_id", v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecciona el cliente" />
-                </SelectTrigger>
-                <SelectContent>
-                  {clients.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    className="w-full justify-between font-normal"
+                  >
+                    {selectedClient
+                      ? <span className="truncate">{selectedClient.name}</span>
+                      : <span className="text-muted-foreground">Buscar cliente por nombre, NIT o contacto…</span>}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Escribe para buscar…" />
+                    <CommandList>
+                      <CommandEmpty>No se encontró ningún cliente.</CommandEmpty>
+                      <CommandGroup>
+                        {clients.map((c) => (
+                          <CommandItem
+                            key={c.id}
+                            value={`${c.name} ${c.nit ?? ""} ${c.contact_name ?? ""} ${c.contact_email ?? ""}`}
+                            onSelect={() => form.setValue("client_id", c.id)}
+                          >
+                            <Check
+                              className={`mr-2 h-4 w-4 ${form.watch("client_id") === c.id ? "opacity-100" : "opacity-0"}`}
+                            />
+                            <div className="flex min-w-0 flex-col">
+                              <span className="truncate">{c.name}</span>
+                              {c.nit && (
+                                <span className="text-xs text-muted-foreground">NIT: {c.nit}</span>
+                              )}
+                            </div>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
               {form.formState.errors.client_id && (
                 <p className="text-xs text-destructive">{form.formState.errors.client_id.message}</p>
               )}
