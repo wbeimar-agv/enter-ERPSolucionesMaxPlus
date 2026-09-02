@@ -1,0 +1,10 @@
+-- Políticas de storage para el bucket de adjuntos SGSST (subida/lectura/eliminación).
+create policy sgsst_attachments_read on storage.objects
+  for select using (bucket_id = 'sgsst-attachments');
+create policy sgsst_attachments_insert on storage.objects
+  for insert with check (bucket_id = 'sgsst-attachments');
+create policy sgsst_attachments_update on storage.objects
+  for update using (bucket_id = 'sgsst-attachments')
+  with check (bucket_id = 'sgsst-attachments');
+create policy sgsst_attachments_delete on storage.objects
+  for delete using (bucket_id = 'sgsst-attachments');
