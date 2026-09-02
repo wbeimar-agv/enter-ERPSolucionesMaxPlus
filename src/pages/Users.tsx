@@ -48,7 +48,7 @@ import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 const NO_PROFILE_VALUE = "none";
 
 const Users = () => {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, refreshProfile } = useAuth();
   const [profiles, setProfiles] = useState<ProfileWithAccess[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [accessProfiles, setAccessProfiles] = useState<AccessProfile[]>([]);
@@ -93,7 +93,8 @@ const Users = () => {
       toast.error("No se pudo actualizar el rol", { description: error.message });
     } else {
       toast.success("Rol actualizado");
-      fetchData();
+      await fetchData();
+      if (profileId === currentUser?.id) await refreshProfile();
     }
   };
 
@@ -104,7 +105,10 @@ const Users = () => {
       toast.error("No se pudo actualizar el perfil de acceso", { description: error.message });
     } else {
       toast.success("Perfil de acceso actualizado");
-      fetchData();
+      await fetchData();
+      // El perfil asignado toma prioridad sobre el rol: si el cambio es sobre la propia
+      // cuenta, recargamos el perfil de la sesión para que el acceso se reevalúe al instante.
+      if (profileId === currentUser?.id) await refreshProfile();
     }
   };
 
@@ -148,6 +152,11 @@ const Users = () => {
         <h1 className="font-display text-2xl font-semibold text-foreground">Usuarios y accesos</h1>
         <p className="text-sm text-muted-foreground">
           Gestiona quién puede ingresar al sistema, sus roles y perfiles de acceso.
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Al asignar un <strong className="text-foreground">perfil de acceso</strong> este toma prioridad sobre el
+          rol: el usuario solo ingresa a los módulos y submódulos del perfil, aun si su rol tiene todos los accesos.
+          Configura los perfiles en la pestaña <strong className="text-foreground">Perfiles</strong>.
         </p>
       </div>
 
