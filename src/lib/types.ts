@@ -99,6 +99,31 @@ export type ClientLoyaltyEvent = Tables<"client_loyalty_events">;
 export type LoyaltyEventType = ClientLoyaltyEvent["event_type"];
 export type ClientSurveyResponse = Tables<"client_survey_responses">;
 
+export type SgsstSurvey = Tables<"sgsst_surveys">;
+export type SgsstAudience = Database["public"]["Enums"]["sgsst_audience"];
+export type SgsstSurveyStatus = Database["public"]["Enums"]["sgsst_survey_status"];
+export type SgsstQuestionType = Database["public"]["Enums"]["sgsst_question_type"];
+export type SgsstSurveyQuestion = Tables<"sgsst_survey_questions">;
+export type SgsstSurveyOption = Tables<"sgsst_survey_options">;
+export type SgsstSurveyRespondent = Tables<"sgsst_survey_respondents">;
+export type SgsstSurveyAnswer = Tables<"sgsst_survey_answers">;
+
+export const SGSST_AUDIENCE_LABELS: Record<SgsstAudience, string> = {
+  empleado: "Empleados",
+  cliente: "Clientes",
+};
+export const SGSST_STATUS_LABELS: Record<SgsstSurveyStatus, string> = {
+  borrador: "Borrador",
+  abierta: "Abierta",
+  cerrada: "Cerrada",
+};
+export const SGSST_QUESTION_TYPE_LABELS: Record<SgsstQuestionType, string> = {
+  opcion_unica: "Opción única",
+  opcion_multiple: "Opción múltiple",
+  abierta: "Respuesta abierta",
+};
+export const CAN_MANAGE_SGSST: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+
 export type LogbookType = Tables<"logbook_types">;
 export type LogbookEntry = Tables<"logbook_entries">;
 export type LogbookEntryMaterial = Tables<"logbook_entry_materials">;

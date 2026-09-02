@@ -13,6 +13,7 @@ import QuoteDetail from "./pages/QuoteDetail";
 import PublicQuoteSign from "./pages/PublicQuoteSign";
 import PublicEmployeeContractSign from "./pages/PublicEmployeeContractSign";
 import PublicClientContractSign from "./pages/PublicClientContractSign";
+import PublicSGSTSurveyAnswer from "./pages/PublicSGSTSurveyAnswer";
 import Loyalty from "./pages/Loyalty";
 import LoyaltyPlanDetail from "./pages/LoyaltyPlanDetail";
 import PublicSurveyAnswer from "./pages/PublicSurveyAnswer";
@@ -35,6 +36,8 @@ import WorkPlans from "./pages/WorkPlans";
 import Users from "./pages/Users";
 import AuditLog from "./pages/AuditLog";
 import NotFound from "./pages/NotFound";
+import SGSST from "./pages/SGSST";
+import SGSSTSurveyDetail from "./pages/SGSSTSurveyDetail";
 
 export const routers = [
   {
@@ -61,6 +64,11 @@ export const routers = [
     path: "/encuesta/:token",
     name: "public-survey-answer",
     element: <PublicSurveyAnswer />,
+  },
+  {
+    path: "/encuesta-sgsst/:token",
+    name: "public-sgsst-survey-answer",
+    element: <PublicSGSTSurveyAnswer />,
   },
   {
     path: "/",
@@ -159,6 +167,32 @@ export const routers = [
             submoduleKey="bitacora"
           >
             <Logbook />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "sgsst",
+        name: "sgsst",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}
+            moduleKey="operacion"
+            submoduleKey="sgsst"
+          >
+            <SGSST />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "sgsst/:id",
+        name: "sgsst-detail",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}
+            moduleKey="operacion"
+            submoduleKey="sgsst"
+          >
+            <SGSSTSurveyDetail />
           </RoleGuard>
         ),
       },

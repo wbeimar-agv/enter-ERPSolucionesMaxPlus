@@ -29,6 +29,7 @@ import {
   UserPlus,
   ScanLine,
   NotebookPen,
+  HardHat,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -229,6 +230,14 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Bitácora",
         icon: NotebookPen,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        key: "sgsst",
+        to: "/sgsst",
+        label: "SGSST",
+        icon: HardHat,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
       },
     ],
   },

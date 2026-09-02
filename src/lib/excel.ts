@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import type { CompanyProfile, Employee, PayrollRunLine } from "@/lib/types";
+import type { CompanyProfile, Employee, PayrollRunLine, SgsstSurveyQuestion, SgsstSurveyOption, SgsstSurveyAnswer } from "@/lib/types";
 
 export interface ExcelColumn {
   header: string;
@@ -214,8 +214,7 @@ export async function exportPayrollRunExcel(
   await exportToExcel(
     `Liquidación ${monthLabel} ${year}${titleSuffix}`,
     [
-      { header: "Empleado", key: "empleado", width: 28 },
-      { header: "Documento", key: "documento", width: 16 },
+      { header: "Empleado", key: "empleado", width: 28 },      { header: "Documento", key: "documento", width: 16 },
       { header: "Salario base", key: "salario_base", width: 16 },
       { header: "Aux. transporte", key: "auxilio_transporte", width: 16 },
       { header: "Horas ordinarias", key: "horas_ordinarias", width: 14 },
@@ -243,6 +242,81 @@ export async function exportPayrollRunExcel(
     ],
     rows,
     `liquidacion-${year}-${String(month).padStart(2, "0")}`,
+    company
+  );
+}
+
+/** Exporta un reporte de resultados de una encuesta SGSST (una fila por opción/respuesta). */
+export async function exportSgsstSurveyExcel(
+  survey: { title: string; audience?: string | null },
+  questions: SgsstSurveyQuestion[],
+  optionsByQuestion: Record<string, SgsstSurveyOption[]>,
+  answers: SgsstSurveyAnswer[],
+  respondentCount: number,
+  company?: CompanyProfile | null
+) {
+  const typeLabel: Record<string, string> = {
+    opcion_unica: "Opción única",
+    opcion_multiple: "Opción múltiple",
+    abierta: "Respuesta abierta",
+  };
+  const rows: Record<string, unknown>[] = [];
+  rows.push({
+    pregunta: `Encuesta: ${survey.title}`,
+    tipo: `Audiencia: ${survey.audience === "empleado" ? "Empleados" : survey.audience === "cliente" ? "Clientes" : "—"}`,
+    opcion: `Destinatarios respondidos: ${respondentCount}`,
+    valor: "",
+    respuestas: "",
+    porcentaje: "",
+  });
+  for (const q of questions) {
+    const opts = optionsByQuestion[q.id] ?? [];
+    if (q.question_type === "abierta") {
+      const texts = answers
+        .filter((a) => a.question_id === q.id && a.answer_text)
+        .map((a) => a.answer_text as string);
+      rows.push({
+        pregunta: q.question_text,
+        tipo: typeLabel[q.question_type] ?? q.question_type,
+        opcion: `${texts.length} respuesta(s) abierta(s)`,
+        valor: "",
+        respuestas: texts.length,
+        porcentaje: "",
+      });
+      texts.forEach((t, i) =>
+        rows.push({ pregunta: "", tipo: "", opcion: `R${i + 1}. ${t}`, valor: "", respuestas: "", porcentaje: "" })
+      );
+    } else {
+      const total = answers.filter((a) => a.question_id === q.id).length;
+      opts.forEach((opt) => {
+        const count = answers.filter((a) => a.question_id === q.id && a.option_id === opt.id).length;
+        const pct = total ? Math.round((count / total) * 100) : 0;
+        rows.push({
+          pregunta: q.question_text,
+          tipo: typeLabel[q.question_type] ?? q.question_type,
+          opcion: opt.option_label,
+          valor: opt.option_value ?? "",
+          respuestas: count,
+          porcentaje: `${pct}%`,
+        });
+      });
+      if (opts.length === 0) {
+        rows.push({ pregunta: q.question_text, tipo: typeLabel[q.question_type] ?? q.question_type, opcion: "Sin opciones", valor: "", respuestas: "", porcentaje: "" });
+      }
+    }
+  }
+  await exportToExcel(
+    `Reporte encuesta SGSST`,
+    [
+      { header: "Pregunta", key: "pregunta", width: 42 },
+      { header: "Tipo", key: "tipo", width: 18 },
+      { header: "Opción / Respuesta", key: "opcion", width: 34 },
+      { header: "Valor", key: "valor", width: 12 },
+      { header: "Respuestas", key: "respuestas", width: 12 },
+      { header: "Porcentaje", key: "porcentaje", width: 12 },
+    ],
+    rows,
+    `reporte-encuesta-sgsst`,
     company
   );
 }

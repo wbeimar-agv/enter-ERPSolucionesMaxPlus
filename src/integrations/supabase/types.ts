@@ -8890,6 +8890,287 @@ export type Database = {
           },
         ]
       }
+      sgsst_survey_answers: {
+        Row: {
+          answer_text: string | null
+          company_id: string
+          created_at: string
+          id: string
+          option_id: string | null
+          option_value: number | null
+          question_id: string
+          respondent_id: string
+          survey_id: string
+        }
+        Insert: {
+          answer_text?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          option_id?: string | null
+          option_value?: number | null
+          question_id: string
+          respondent_id: string
+          survey_id: string
+        }
+        Update: {
+          answer_text?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          option_id?: string | null
+          option_value?: number | null
+          question_id?: string
+          respondent_id?: string
+          survey_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sgsst_survey_answers_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_answers_option_id_fkey"
+            columns: ["option_id"]
+            referencedRelation: "sgsst_survey_options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_answers_question_id_fkey"
+            columns: ["question_id"]
+            referencedRelation: "sgsst_survey_questions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_answers_respondent_id_fkey"
+            columns: ["respondent_id"]
+            referencedRelation: "sgsst_survey_respondents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_answers_survey_id_fkey"
+            columns: ["survey_id"]
+            referencedRelation: "sgsst_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sgsst_survey_options: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          option_label: string
+          option_value: number | null
+          question_id: string
+          sort_order: number
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          option_label: string
+          option_value?: number | null
+          question_id: string
+          sort_order?: number
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          option_label?: string
+          option_value?: number | null
+          question_id?: string
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sgsst_survey_options_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_options_question_id_fkey"
+            columns: ["question_id"]
+            referencedRelation: "sgsst_survey_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sgsst_survey_questions: {
+        Row: {
+          attachment_name: string | null
+          attachment_url: string | null
+          company_id: string
+          created_at: string
+          id: string
+          question_text: string
+          question_type: Database["public"]["Enums"]["sgsst_question_type"]
+          required: boolean
+          sort_order: number
+          survey_id: string
+        }
+        Insert: {
+          attachment_name?: string | null
+          attachment_url?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          question_text: string
+          question_type?: Database["public"]["Enums"]["sgsst_question_type"]
+          required?: boolean
+          sort_order?: number
+          survey_id: string
+        }
+        Update: {
+          attachment_name?: string | null
+          attachment_url?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          question_text?: string
+          question_type?: Database["public"]["Enums"]["sgsst_question_type"]
+          required?: boolean
+          sort_order?: number
+          survey_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sgsst_survey_questions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_questions_survey_id_fkey"
+            columns: ["survey_id"]
+            referencedRelation: "sgsst_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sgsst_survey_respondents: {
+        Row: {
+          audience: Database["public"]["Enums"]["sgsst_audience"]
+          client_id: string | null
+          company_id: string
+          created_at: string
+          employee_id: string | null
+          id: string
+          identifier: string
+          link_disabled: boolean
+          public_token: string
+          respondent_name: string
+          submitted_at: string | null
+          survey_id: string
+        }
+        Insert: {
+          audience?: Database["public"]["Enums"]["sgsst_audience"]
+          client_id?: string | null
+          company_id: string
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          identifier: string
+          link_disabled?: boolean
+          public_token: string
+          respondent_name: string
+          submitted_at?: string | null
+          survey_id: string
+        }
+        Update: {
+          audience?: Database["public"]["Enums"]["sgsst_audience"]
+          client_id?: string | null
+          company_id?: string
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          identifier?: string
+          link_disabled?: boolean
+          public_token?: string
+          respondent_name?: string
+          submitted_at?: string | null
+          survey_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sgsst_survey_respondents_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_respondents_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_respondents_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_survey_respondents_survey_id_fkey"
+            columns: ["survey_id"]
+            referencedRelation: "sgsst_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sgsst_surveys: {
+        Row: {
+          audience: Database["public"]["Enums"]["sgsst_audience"]
+          company_id: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          status: Database["public"]["Enums"]["sgsst_survey_status"]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          audience?: Database["public"]["Enums"]["sgsst_audience"]
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          status?: Database["public"]["Enums"]["sgsst_survey_status"]
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          audience?: Database["public"]["Enums"]["sgsst_audience"]
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          status?: Database["public"]["Enums"]["sgsst_survey_status"]
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sgsst_surveys_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sgsst_surveys_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_schedule_template_entries: {
         Row: {
           created_at: string
@@ -9656,6 +9937,9 @@ export type Database = {
         | "vacaciones"
         | "tardanza"
         | "horas_extra"
+      sgsst_audience: "empleado" | "cliente"
+      sgsst_question_type: "opcion_unica" | "opcion_multiple" | "abierta"
+      sgsst_survey_status: "borrador" | "abierta" | "cerrada"
       wage_unit: "cop" | "percent" | "hora"
     }
     CompositeTypes: {
@@ -10969,6 +11253,9 @@ export const Constants = {
         "tardanza",
         "horas_extra",
       ],
+      sgsst_audience: ["empleado", "cliente"],
+      sgsst_question_type: ["opcion_unica", "opcion_multiple", "abierta"],
+      sgsst_survey_status: ["borrador", "abierta", "cerrada"],
       wage_unit: ["cop", "percent", "hora"],
     },
   },

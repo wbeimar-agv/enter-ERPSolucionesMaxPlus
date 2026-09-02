@@ -1,0 +1,120 @@
+-- Módulo SGSST: motor de encuestas para empleados y clientes.
+
+do $$ begin
+  if not exists (select 1 from pg_type where typname = 'sgsst_audience') then
+    create type public.sgsst_audience as enum ('empleado', 'cliente');
+  end if;
+  if not exists (select 1 from pg_type where typname = 'sgsst_survey_status') then
+    create type public.sgsst_survey_status as enum ('borrador', 'abierta', 'cerrada');
+  end if;
+  if not exists (select 1 from pg_type where typname = 'sgsst_question_type') then
+    create type public.sgsst_question_type as enum ('opcion_unica', 'opcion_multiple', 'abierta');
+  end if;
+end $$;
+
+-- Bucket público para adjuntos (imágenes/documentos) de las preguntas.
+insert into storage.buckets (id, name, public) values ('sgsst-attachments', 'sgsst-attachments', true) on conflict (id) do nothing;
+
+-- 1. Encuestas
+create table if not exists public.sgsst_surveys (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  title text not null,
+  description text,
+  audience public.sgsst_audience not null default 'empleado',
+  status public.sgsst_survey_status not null default 'borrador',
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 2. Preguntas
+create table if not exists public.sgsst_survey_questions (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  survey_id uuid not null references public.sgsst_surveys(id) on delete cascade,
+  question_text text not null,
+  question_type public.sgsst_question_type not null default 'opcion_unica',
+  attachment_url text,
+  attachment_name text,
+  sort_order int not null default 0,
+  required boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- 3. Opciones de respuesta
+create table if not exists public.sgsst_survey_options (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  question_id uuid not null references public.sgsst_survey_questions(id) on delete cascade,
+  option_label text not null,
+  option_value numeric(14,2),
+  sort_order int not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- 4. Destinatarios (un registro por persona invitada, con enlace único)
+create table if not exists public.sgsst_survey_respondents (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  survey_id uuid not null references public.sgsst_surveys(id) on delete cascade,
+  audience public.sgsst_audience not null default 'empleado',
+  employee_id uuid references public.employees(id) on delete set null,
+  client_id uuid references public.clients(id) on delete set null,
+  identifier text not null,
+  respondent_name text not null,
+  public_token text unique not null,
+  link_disabled boolean not null default false,
+  submitted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- 5. Respuestas
+create table if not exists public.sgsst_survey_answers (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  respondent_id uuid not null references public.sgsst_survey_respondents(id) on delete cascade,
+  survey_id uuid not null references public.sgsst_surveys(id) on delete cascade,
+  question_id uuid not null references public.sgsst_survey_questions(id) on delete cascade,
+  option_id uuid references public.sgsst_survey_options(id) on delete set null,
+  answer_text text,
+  option_value numeric(14,2),
+  created_at timestamptz not null default now()
+);
+
+-- Triggers de company_id
+create trigger trg_set_company_id before insert or update on public.sgsst_surveys for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.sgsst_survey_questions for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.sgsst_survey_options for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.sgsst_survey_respondents for each row execute function public.set_company_id();
+create trigger trg_set_company_id before insert or update on public.sgsst_survey_answers for each row execute function public.set_company_id();
+
+-- RLS
+alter table public.sgsst_surveys enable row level security;
+alter table public.sgsst_survey_questions enable row level security;
+alter table public.sgsst_survey_options enable row level security;
+alter table public.sgsst_survey_respondents enable row level security;
+alter table public.sgsst_survey_answers enable row level security;
+
+create policy sgsst_surveys_select on public.sgsst_surveys for select using (company_id = get_current_company_id(auth.uid()));
+create policy sgsst_surveys_insert on public.sgsst_surveys for insert with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_surveys_update on public.sgsst_surveys for update using ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))) with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_surveys_delete on public.sgsst_surveys for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'));
+
+create policy sgsst_survey_questions_select on public.sgsst_survey_questions for select using (company_id = get_current_company_id(auth.uid()));
+create policy sgsst_survey_questions_insert on public.sgsst_survey_questions for insert with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_survey_questions_update on public.sgsst_survey_questions for update using ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))) with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_survey_questions_delete on public.sgsst_survey_questions for delete using ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+
+create policy sgsst_survey_options_select on public.sgsst_survey_options for select using (company_id = get_current_company_id(auth.uid()));
+create policy sgsst_survey_options_insert on public.sgsst_survey_options for insert with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_survey_options_update on public.sgsst_survey_options for update using ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))) with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_survey_options_delete on public.sgsst_survey_options for delete using ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+
+create policy sgsst_survey_respondents_select on public.sgsst_survey_respondents for select using (company_id = get_current_company_id(auth.uid()));
+create policy sgsst_survey_respondents_insert on public.sgsst_survey_respondents for insert with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_survey_respondents_update on public.sgsst_survey_respondents for update using ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh'))) with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin') or has_role(auth.uid(),'director_operativo') or has_role(auth.uid(),'coordinador_rrhh')));
+create policy sgsst_survey_respondents_delete on public.sgsst_survey_respondents for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'));
+
+create policy sgsst_survey_answers_select on public.sgsst_survey_answers for select using (company_id = get_current_company_id(auth.uid()));
+create policy sgsst_survey_answers_delete on public.sgsst_survey_answers for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'));

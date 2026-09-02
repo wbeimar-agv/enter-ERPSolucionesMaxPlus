@@ -42,6 +42,11 @@ import {
   type ItemCondition,
   DELIVERY_MODE_LABELS,
   ITEM_CONDITION_LABELS,
+  type SgsstSurvey,
+  type SgsstSurveyQuestion,
+  type SgsstSurveyOption,
+  type SgsstSurveyAnswer,
+  SGSST_QUESTION_TYPE_LABELS,
 } from "@/lib/types";
 
 type RGB = [number, number, number];
@@ -3426,5 +3431,103 @@ export async function generatePayrollAccountLetterPdf(input: PayrollAccountLette
 
   addFooter(doc, company);
   saveDoc(doc, `carta-apertura-nomina-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+interface SgsstReportQuestion {
+  id: string;
+  question_text: string;
+  question_type: string;
+}
+interface SgsstReportOption {
+  id: string;
+  option_label: string;
+  option_value: number | null;
+}
+interface SgsstReportAnswer {
+  question_id: string;
+  option_id: string | null;
+  answer_text: string | null;
+}
+
+/** Builds and downloads a results report (PDF) for an SGSST survey. */
+export async function generateSgsstSurveyReportPdf(
+  survey: { title: string; description?: string | null; audience?: string | null },
+  questions: SgsstReportQuestion[],
+  optionsByQuestion: Record<string, SgsstReportOption[]>,
+  answers: SgsstReportAnswer[],
+  respondentCount: number,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Reporte de encuesta SGSST", survey.title, colors, company, logo);
+
+  y = drawMatrix(doc, y + 2, [
+    ["Encuesta", survey.title],
+    [
+      "Audiencia",
+      survey.audience === "empleado"
+        ? "Empleados"
+        : survey.audience === "cliente"
+          ? "Clientes"
+          : "—",
+    ],
+    ["Destinatarios respondidos", String(respondentCount)],
+    ["Preguntas", String(questions.length)],
+  ], colors);
+
+  if (survey.description) {
+    y = ensureSpace(doc, y, 15);
+    y = addSectionTitle(doc, "Descripción", y, colors);
+    y = drawWrappedText(doc, y, survey.description, colors);
+    y += 6;
+  }
+
+  for (const q of questions) {
+    y = ensureSpace(doc, y, 34);
+    y = addSectionTitle(doc, q.question_text, y, colors);
+    const typeLabel = SGSST_QUESTION_TYPE_LABELS[q.question_type as keyof typeof SGSST_QUESTION_TYPE_LABELS] ?? q.question_type;
+    const opts = optionsByQuestion[q.id] ?? [];
+
+    if (q.question_type === "abierta") {
+      const texts = answers
+        .filter((a) => a.question_id === q.id && a.answer_text)
+        .map((a) => a.answer_text as string);
+      autoTable(doc, {
+        startY: y,
+        head: [[`Tipo: ${typeLabel} · ${texts.length} respuesta(s)`]],
+        body: texts.map((t, i) => [`R${i + 1}. ${t}`]),
+        theme: "grid",
+        styles: { fontSize: 9, cellPadding: 2.5, lineColor: [225, 225, 225], lineWidth: 0.2 },
+        headStyles: { fillColor: colors.soft, textColor: 60 },
+      });
+    } else {
+      const total = answers.filter((a) => a.question_id === q.id).length;
+      const body = opts.map((opt) => {
+        const count = answers.filter((a) => a.question_id === q.id && a.option_id === opt.id).length;
+        const pct = total ? Math.round((count / total) * 100) : 0;
+        return [
+          opt.option_label,
+          opt.option_value != null ? String(opt.option_value) : "—",
+          String(count),
+          `${pct}%`,
+        ];
+      });
+      autoTable(doc, {
+        startY: y,
+        head: [[`Tipo: ${typeLabel} · ${total} respuesta(s)`, "Valor", "#", "%"]],
+        body: body.length ? body : [["Sin opciones configuradas", "", "", ""]],
+        theme: "grid",
+        headStyles: { fillColor: colors.brand, textColor: 255 },
+        alternateRowStyles: { fillColor: colors.zebra },
+        styles: { fontSize: 8, cellPadding: 2.5, lineColor: [225, 225, 225], lineWidth: 0.2 },
+      });
+    }
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `reporte-encuesta-sgsst-${survey.title.replace(/\s+/g, "_")}.pdf`);
 }
 
