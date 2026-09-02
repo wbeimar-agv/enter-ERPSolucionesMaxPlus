@@ -85,7 +85,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
   const [contractLoading, setContractLoading] = useState(false);
 
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
-  const canManageAssignments = profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false;
+  const canManageAssignments = (!!profile?.access_profile) || (profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false);
 
   const hasAnyEntry = useMemo(
     () => Object.values(matrix).some((row) => row.days_of_week.length > 0 || row.start_time || row.end_time),

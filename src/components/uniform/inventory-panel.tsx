@@ -81,7 +81,7 @@ export function InventoryPanel() {
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_INVENTORY.includes(profile.role) : false;
+  const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_INVENTORY.includes(profile.role) : false);
 
   const categoriesMap = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
   const typesMap = useMemo(() => new Map(types.map((t) => [t.id, t.name])), [types]);

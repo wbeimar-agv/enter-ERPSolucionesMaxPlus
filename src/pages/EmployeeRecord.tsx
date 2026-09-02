@@ -124,9 +124,9 @@ const EmployeeRecord = () => {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [generatingLetter, setGeneratingLetter] = useState(false);
 
-  const canManageContracts = profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false;
-  const canEditEmployee = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false;
-  const canManageMemos = profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false;
+  const canManageContracts = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false);
+  const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
+  const canManageMemos = (!!profile?.access_profile) || (profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false);
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const epsMap = useMemo(() => new Map(epsOptions.map((o) => [o.id, o.name])), [epsOptions]);

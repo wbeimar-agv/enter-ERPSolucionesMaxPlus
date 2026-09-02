@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { can } from "@/lib/access";
+import { can, roleAllows } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -97,8 +97,8 @@ const Clients = () => {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleteContractTarget, setDeleteContractTarget] = useState<ClientContract | null>(null);
 
-  const canCreate = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) && can(profile, "negocios", "clientes", "create") : false;
-  const canEdit = profile ? CAN_MANAGE_CLIENTS.includes(profile.role) && can(profile, "negocios", "clientes", "update") : false;
+  const canCreate = profile ? roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "create") : false;
+  const canEdit = profile ? roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "update") : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "negocios", "clientes", "delete") : false;
   const citiesMap = useMemo(() => new Map(cities.map((c) => [c.id, c])), [cities]);
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);

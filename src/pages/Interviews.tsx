@@ -69,7 +69,7 @@ const Interviews = () => {
   const [deleteTarget, setDeleteTarget] = useState<Interview | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false;
+  const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_INTERVIEWS.includes(profile.role) : false);
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const interviewersMap = useMemo(() => new Map(interviewers.map((p) => [p.id, p.full_name])), [interviewers]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);

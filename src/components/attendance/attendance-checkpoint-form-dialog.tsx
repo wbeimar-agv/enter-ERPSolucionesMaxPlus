@@ -59,7 +59,7 @@ type CheckpointRow = AttendanceCheckpoint & {
 export function AttendanceCheckpointFormDialog() {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
-  const canManage = profile ? CAN_MANAGE_ATTENDANCE_CHECKPOINTS.includes(profile.role) : false;
+  const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_ATTENDANCE_CHECKPOINTS.includes(profile.role) : false);
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
 
   const [rows, setRows] = useState<CheckpointRow[]>([]);

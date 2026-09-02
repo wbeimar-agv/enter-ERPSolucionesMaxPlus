@@ -55,7 +55,7 @@ export function MemoTypesPanel() {
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MemoType | null>(null);
 
-  const canManage = profile ? CAN_MANAGE_MEMO_TYPES.includes(profile.role) : false;
+  const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_MEMO_TYPES.includes(profile.role) : false);
 
   const fetchTypes = async () => {
     setLoading(true);

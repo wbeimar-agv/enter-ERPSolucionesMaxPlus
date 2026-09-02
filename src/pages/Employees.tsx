@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { can } from "@/lib/access";
+import { can, roleAllows } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -103,8 +103,8 @@ const Employees = () => {
   const [importInterviewOpen, setImportInterviewOpen] = useState(false);
   const [selectedInterview, setSelectedInterview] = useState<Interview | null>(null);
 
-  const canCreate = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) && can(profile, "personal", "empleados", "create") : false;
-  const canEdit = profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) && can(profile, "personal", "empleados", "update") : false;
+  const canCreate = profile ? roleAllows(profile, CAN_MANAGE_EMPLOYEES) && can(profile, "personal", "empleados", "create") : false;
+  const canEdit = profile ? roleAllows(profile, CAN_MANAGE_EMPLOYEES) && can(profile, "personal", "empleados", "update") : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "empleados", "delete") : false;
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);

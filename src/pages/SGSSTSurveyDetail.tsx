@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { can } from "@/lib/access";
+import { can, roleAllows } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -28,7 +28,7 @@ const SGSSTSurveyDetail = () => {
   const [survey, setSurvey] = useState<SgsstSurvey | null>(null);
   const [editOpen, setEditOpen] = useState(false);
 
-  const canManage = !!profile && CAN_MANAGE_SGSST.includes(profile.role) && can(profile, "operacion", "sgsst", "create");
+  const canManage = !!profile && roleAllows(profile, CAN_MANAGE_SGSST) && can(profile, "operacion", "sgsst", "create");
 
   const load = async () => {
     if (!id) return;

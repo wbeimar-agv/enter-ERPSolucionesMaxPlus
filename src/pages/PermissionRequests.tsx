@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { can } from "@/lib/access";
+import { can, roleAllows } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -74,7 +74,7 @@ const PermissionRequests = () => {
   const [deleteTarget, setDeleteTarget] = useState<PermissionRequest | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const canReview = profile ? CAN_REVIEW_PAYROLL.includes(profile.role) && can(profile, "operacion", "permisos", "update") : false;
+  const canReview = profile ? roleAllows(profile, CAN_REVIEW_PAYROLL) && can(profile, "operacion", "permisos", "update") : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "operacion", "permisos", "delete") : false;
   const canCreate = can(profile, "operacion", "permisos", "create");
   const isEmployee = profile?.role === "empleado";

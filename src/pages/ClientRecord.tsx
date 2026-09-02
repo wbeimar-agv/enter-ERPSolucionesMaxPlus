@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
-import { can } from "@/lib/access";
+import { can, roleAllows } from "@/lib/access";
 import { generateDeliveryActPdf } from "@/lib/pdf";
 import { DeliveryActFormDialog } from "@/components/clients/delivery-act-form-dialog";
 import { Button } from "@/components/ui/button";
@@ -74,8 +74,8 @@ const ClientRecord = () => {
   const [formContractId, setFormContractId] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
 
-  const canCreate = !!profile && CAN_MANAGE_CLIENTS.includes(profile.role) && can(profile, "negocios", "clientes", "create");
-  const canEdit = !!profile && CAN_MANAGE_CLIENTS.includes(profile.role) && can(profile, "negocios", "clientes", "update");
+  const canCreate = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "create");
+  const canEdit = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "update");
 
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
   const contractServicesByContract = useMemo(() => {

@@ -141,7 +141,7 @@ const ShiftSchedule = () => {
   const [applyTemplateId, setApplyTemplateId] = useState<string>("");
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
 
-  const canManage = profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false;
+  const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false);
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
 
   const holidays = useMemo(() => getColombianHolidaySet(year), [year]);

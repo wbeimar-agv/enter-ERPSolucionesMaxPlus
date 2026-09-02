@@ -186,6 +186,23 @@ export function can(
   return sub[action] !== false;
 }
 
+/**
+ * ¿El usuario está autorizado por una lista de roles `roles`?
+ * - Sin perfil de acceso asignado: el rol del usuario debe estar en la lista (techo del rol).
+ * - Con perfil de acceso asignado: el perfil es autoritativo y toma prioridad sobre el rol,
+ *   así que se omite el techo del rol (true). La acción concreta (crear/editar/eliminar) la
+ *   decide `can()` según lo que el perfil tenga seleccionado. RLS sigue siendo el techo final
+ *   en la base de datos.
+ */
+export function roleAllows(
+  profile: ProfileWithAccess | null | undefined,
+  roles: readonly AppRole[]
+): boolean {
+  if (!profile) return false;
+  if (profile.access_profile) return true;
+  return roles.includes(profile.role);
+}
+
 export interface MasterCrudFlags {
   canCreate: boolean;
   canEdit: boolean;
@@ -205,11 +222,15 @@ export function masterCrudFlags(
   manageRoles: readonly AppRole[],
   deleteRoles?: readonly AppRole[]
 ): MasterCrudFlags {
+  const hasProfile = !!profile?.access_profile;
   const roleManage = profile ? manageRoles.includes(profile.role) : false;
   const roleDelete = profile ? (deleteRoles ?? manageRoles).includes(profile.role) : false;
+  // Con perfil asignado, el perfil es autoritativo para crear/editar (prioridad sobre el rol).
+  const manageAllowed = hasProfile || roleManage;
   return {
-    canCreate: roleManage && can(profile, moduleKey, submoduleKey, "create"),
-    canEdit: roleManage && can(profile, moduleKey, submoduleKey, "update"),
+    canCreate: manageAllowed && can(profile, moduleKey, submoduleKey, "create"),
+    canEdit: manageAllowed && can(profile, moduleKey, submoduleKey, "update"),
+    // Eliminar sigue condicionado al rol (típicamente admin), igual que RLS en la base de datos.
     canDelete: roleDelete && can(profile, moduleKey, submoduleKey, "delete"),
   };
 }

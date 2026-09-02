@@ -40,7 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA, type AppRole, type ModuleKey } from "@/lib/types";
-import { can } from "@/lib/access";
+import { can, roleAllows } from "@/lib/access";
 import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
@@ -141,7 +141,7 @@ export function MasterCatalogPanel({
   const [deleteTarget, setDeleteTarget] = useState<CatalogRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  const roleCanManage = profile ? (allowedRoles ?? CAN_MANAGE_MASTER_DATA).includes(profile.role) : false;
+  const roleCanManage = roleAllows(profile, allowedRoles ?? CAN_MANAGE_MASTER_DATA);
   const roleCanDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   // Perfil: capa restrictiva (intersección con el rol).
   const canCreate = roleCanManage && can(profile, moduleKey, submoduleKey, "create");

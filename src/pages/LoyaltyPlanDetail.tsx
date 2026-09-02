@@ -76,7 +76,7 @@ const LoyaltyPlanDetail = () => {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_LOYALTY.includes(profile.role) : false;
+  const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_LOYALTY.includes(profile.role) : false);
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const profilesMap = useMemo(() => new Map(profiles.map((p) => [p.id, p.full_name])), [profiles]);
   const questionsMap = useMemo(() => new Map(questions.map((q) => [q.id, q.question_text])), [questions]);

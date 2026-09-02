@@ -47,7 +47,7 @@ const EmployeeContracts = () => {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
-  const canManage = profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false;
+  const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false);
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
 
