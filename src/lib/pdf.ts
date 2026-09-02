@@ -3437,6 +3437,8 @@ interface SgsstReportQuestion {
   id: string;
   question_text: string;
   question_type: string;
+  attachment_url: string | null;
+  attachment_name: string | null;
 }
 interface SgsstReportOption {
   id: string;
@@ -3489,6 +3491,31 @@ export async function generateSgsstSurveyReportPdf(
     y = addSectionTitle(doc, q.question_text, y, colors);
     const typeLabel = SGSST_QUESTION_TYPE_LABELS[q.question_type as keyof typeof SGSST_QUESTION_TYPE_LABELS] ?? q.question_type;
     const opts = optionsByQuestion[q.id] ?? [];
+
+    // Adjunto de la pregunta (imagen embebida; documento referenciado como texto).
+    if (q.attachment_url) {
+      if (/\.(png|jpe?g|gif|webp)$/i.test(q.attachment_url)) {
+        try {
+          const imgData = await loadImageAsDataUrl(q.attachment_url);
+          if (imgData) {
+            const maxW = 110;
+            const maxH = 55;
+            y = ensureSpace(doc, y, maxH + 4);
+            doc.addImage(imgData, imageFormatFromDataUrl(imgData), 14, y, maxW, maxH, undefined, "FAST");
+            y += maxH + 4;
+          }
+        } catch {
+          // ignore malformed attachment image
+        }
+      } else {
+        y = ensureSpace(doc, y, 8);
+        doc.setFontSize(8);
+        doc.setTextColor(80, 80, 80);
+        doc.text(`Adjunto: ${q.attachment_name || "documento"}`, 14, y);
+        doc.setTextColor(20, 20, 20);
+        y += 6;
+      }
+    }
 
     if (q.question_type === "abierta") {
       const texts = answers

@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, Download, FileDown, BarChart3 } from "lucide-react";
+import { Loader2, Download, FileDown, BarChart3, FileText } from "lucide-react";
 import { exportSgsstSurveyExcel } from "@/lib/excel";
 import { generateSgsstSurveyReportPdf } from "@/lib/pdf";
 import {
@@ -146,6 +146,27 @@ export function SurveyResultsTab({ survey }: SurveyResultsTabProps) {
                 </div>
               </CardHeader>
               <CardContent>
+                {q.attachment_url && (
+                  <div className="mb-3">
+                    {q.attachment_url.match(/\.(png|jpe?g|gif|webp)$/i) ? (
+                      <img
+                        src={q.attachment_url}
+                        alt="adjunto"
+                        className="max-h-40 rounded-md border border-border object-contain"
+                      />
+                    ) : (
+                      <a
+                        href={q.attachment_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                      >
+                        <FileText className="h-4 w-4" />
+                        {q.attachment_name || "Ver documento adjunto"}
+                      </a>
+                    )}
+                  </div>
+                )}
                 {q.question_type === "abierta" ? (
                   qAnswers.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Sin respuestas.</p>

@@ -246,7 +246,8 @@ export async function exportPayrollRunExcel(
   );
 }
 
-/** Exporta un reporte de resultados de una encuesta SGSST (una fila por opción/respuesta). */
+/** Exporta un reporte de resultados de una encuesta SGSST (una fila por opción/respuesta),
+ *  con la imagen adjunta de cada pregunta embebida en una columna "Imagen". */
 export async function exportSgsstSurveyExcel(
   survey: { title: string; audience?: string | null },
   questions: SgsstSurveyQuestion[],
@@ -260,63 +261,171 @@ export async function exportSgsstSurveyExcel(
     opcion_multiple: "Opción múltiple",
     abierta: "Respuesta abierta",
   };
-  const rows: Record<string, unknown>[] = [];
-  rows.push({
+  const isImage = (url: string) => /\.(png|jpe?g|gif|webp)$/i.test(url);
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Personal en Misión";
+  workbook.created = new Date();
+  const useBrand = !!company?.logo_url;
+  const sheet = workbook.addWorksheet("Resultados encuesta", {
+    views: [{ state: "frozen", ySplit: useBrand ? 4 : 1 }],
+  });
+  const columns = [
+    { header: "Pregunta", key: "pregunta", width: 42 },
+    { header: "Tipo", key: "tipo", width: 18 },
+    { header: "Opción / Respuesta", key: "opcion", width: 34 },
+    { header: "Valor", key: "valor", width: 12 },
+    { header: "Respuestas", key: "respuestas", width: 12 },
+    { header: "Porcentaje", key: "porcentaje", width: 12 },
+    { header: "Imagen", key: "imagen", width: 20 },
+  ];
+  sheet.columns = columns.map((c) => ({ key: c.key, width: c.width, ...(useBrand ? {} : { header: c.header }) }));
+
+  const styleHeaderRow = (rowNum: number) => {
+    const headerRow = sheet.getRow(rowNum);
+    columns.forEach((c, idx) => {
+      const cell = headerRow.getCell(idx + 1);
+      cell.value = c.header;
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BRAND_ARGB } };
+      cell.alignment = { vertical: "middle", horizontal: "left" };
+      cell.border = {
+        top: { style: "thin", color: { argb: BORDER_ARGB } },
+        bottom: { style: "thin", color: { argb: BORDER_ARGB } },
+      };
+    });
+    headerRow.height = 20;
+  };
+
+  if (useBrand && company) {
+    const lastCol = columns.length;
+    if (lastCol >= 2) {
+      sheet.mergeCells(1, 2, 1, lastCol);
+      sheet.mergeCells(2, 2, 2, lastCol);
+    }
+    const nameCell = sheet.getCell(1, 2);
+    nameCell.value = company.legal_name ?? "Resultados encuesta";
+    nameCell.font = { bold: true, size: 14, color: { argb: BRAND_ARGB } };
+    nameCell.alignment = { vertical: "middle", horizontal: "left" };
+    sheet.getRow(1).height = 22;
+    const subParts = [company.nit ? `NIT ${company.nit}` : null, "Reporte encuesta SGSST"].filter(Boolean);
+    const subCell = sheet.getCell(2, 2);
+    subCell.value = subParts.join("  ·  ");
+    subCell.font = { size: 9, color: { argb: SUBTEXT_ARGB } };
+    subCell.alignment = { vertical: "middle", horizontal: "left" };
+    sheet.getRow(2).height = 16;
+    sheet.getRow(3).height = 6;
+    styleHeaderRow(4);
+    const logoImg = company.logo_url ? await loadImageForExcel(company.logo_url) : null;
+    if (logoImg) {
+      const imageId = workbook.addImage({ base64: logoImg.base64, extension: logoImg.extension });
+      sheet.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 110, height: 52 } });
+    }
+  } else {
+    styleHeaderRow(1);
+  }
+
+  let zebra = false;
+  const addRow = (obj: Record<string, unknown>) => {
+    const r = sheet.addRow(obj);
+    if (zebra) {
+      r.eachCell((cell) => {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ZEBRA_ARGB } };
+      });
+    }
+    r.eachCell((cell) => {
+      cell.border = { bottom: { style: "hair", color: { argb: ROWBORDER_ARGB } } };
+    });
+    zebra = !zebra;
+    return r;
+  };
+
+  addRow({
     pregunta: `Encuesta: ${survey.title}`,
     tipo: `Audiencia: ${survey.audience === "empleado" ? "Empleados" : survey.audience === "cliente" ? "Clientes" : "—"}`,
     opcion: `Destinatarios respondidos: ${respondentCount}`,
     valor: "",
     respuestas: "",
     porcentaje: "",
+    imagen: "",
   });
+
   for (const q of questions) {
     const opts = optionsByQuestion[q.id] ?? [];
+    let firstRow: { number: number } | null = null;
+
     if (q.question_type === "abierta") {
       const texts = answers
         .filter((a) => a.question_id === q.id && a.answer_text)
         .map((a) => a.answer_text as string);
-      rows.push({
+      firstRow = addRow({
         pregunta: q.question_text,
         tipo: typeLabel[q.question_type] ?? q.question_type,
         opcion: `${texts.length} respuesta(s) abierta(s)`,
         valor: "",
         respuestas: texts.length,
         porcentaje: "",
+        imagen: "",
       });
       texts.forEach((t, i) =>
-        rows.push({ pregunta: "", tipo: "", opcion: `R${i + 1}. ${t}`, valor: "", respuestas: "", porcentaje: "" })
+        addRow({ pregunta: "", tipo: "", opcion: `R${i + 1}. ${t}`, valor: "", respuestas: "", porcentaje: "", imagen: "" })
       );
     } else {
       const total = answers.filter((a) => a.question_id === q.id).length;
-      opts.forEach((opt) => {
-        const count = answers.filter((a) => a.question_id === q.id && a.option_id === opt.id).length;
-        const pct = total ? Math.round((count / total) * 100) : 0;
-        rows.push({
+      if (opts.length === 0) {
+        firstRow = addRow({
           pregunta: q.question_text,
           tipo: typeLabel[q.question_type] ?? q.question_type,
-          opcion: opt.option_label,
-          valor: opt.option_value ?? "",
-          respuestas: count,
-          porcentaje: `${pct}%`,
+          opcion: "Sin opciones",
+          valor: "",
+          respuestas: "",
+          porcentaje: "",
+          imagen: "",
         });
-      });
-      if (opts.length === 0) {
-        rows.push({ pregunta: q.question_text, tipo: typeLabel[q.question_type] ?? q.question_type, opcion: "Sin opciones", valor: "", respuestas: "", porcentaje: "" });
+      } else {
+        opts.forEach((opt, i) => {
+          const count = answers.filter((a) => a.question_id === q.id && a.option_id === opt.id).length;
+          const pct = total ? Math.round((count / total) * 100) : 0;
+          const r = addRow({
+            pregunta: i === 0 ? q.question_text : "",
+            tipo: i === 0 ? (typeLabel[q.question_type] ?? q.question_type) : "",
+            opcion: opt.option_label,
+            valor: opt.option_value ?? "",
+            respuestas: count,
+            porcentaje: `${pct}%`,
+            imagen: "",
+          });
+          if (i === 0) firstRow = r;
+        });
+      }
+    }
+
+    // Embebe el adjunto de la pregunta en la columna "Imagen" (G) sobre su primera fila.
+    if (q.attachment_url && firstRow) {
+      const anchorRow = firstRow.number - 1; // 0-based
+      if (isImage(q.attachment_url)) {
+        const img = await loadImageForExcel(q.attachment_url);
+        if (img) {
+          const imageId = workbook.addImage({ base64: img.base64, extension: img.extension });
+          sheet.addImage(imageId, { tl: { col: 6, row: anchorRow }, ext: { width: 90, height: 55 } });
+          sheet.getRow(firstRow.number).height = 60;
+        }
+      } else {
+        const cell = sheet.getCell(firstRow.number, 7);
+        cell.value = { text: q.attachment_name || "Ver documento", hyperlink: q.attachment_url } as unknown as string;
+        cell.font = { color: { argb: "FF1F6FEB" }, underline: true };
       }
     }
   }
-  await exportToExcel(
-    `Reporte encuesta SGSST`,
-    [
-      { header: "Pregunta", key: "pregunta", width: 42 },
-      { header: "Tipo", key: "tipo", width: 18 },
-      { header: "Opción / Respuesta", key: "opcion", width: 34 },
-      { header: "Valor", key: "valor", width: 12 },
-      { header: "Respuestas", key: "respuestas", width: 12 },
-      { header: "Porcentaje", key: "porcentaje", width: 12 },
-    ],
-    rows,
-    `reporte-encuesta-sgsst`,
-    company
-  );
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "reporte-encuesta-sgsst.xlsx";
+  link.click();
+  URL.revokeObjectURL(url);
 }
