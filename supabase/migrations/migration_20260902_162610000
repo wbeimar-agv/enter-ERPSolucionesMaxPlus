@@ -1,0 +1,4 @@
+-- Firma digital remota de contratos de cliente mediante enlace público.
+alter table public.client_contracts
+  add column if not exists public_token text unique,
+  add column if not exists link_disabled boolean not null default false;

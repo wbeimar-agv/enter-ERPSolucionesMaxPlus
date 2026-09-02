@@ -28,7 +28,8 @@ import {
 } from "@/components/ui/dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
 import { amountToWordsCOP } from "@/lib/number-to-words";
-import { Loader2, Plus, PenLine, CheckCircle2, X, FileText } from "lucide-react";
+import { copyToClipboard } from "@/lib/utils";
+import { Loader2, Plus, PenLine, CheckCircle2, X, FileText, Link2, Copy } from "lucide-react";
 import {
   DAYS_OF_WEEK,
   type Client,
@@ -93,6 +94,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const [currentContract, setCurrentContract] = useState<ClientContract | null | undefined>(contract);
   const [legalRepDepartmentName, setLegalRepDepartmentName] = useState("");
   const [legalRepCityName, setLegalRepCityName] = useState("");
+  const [linkGenerating, setLinkGenerating] = useState(false);
   const isEdit = !!contract;
 
   const costingMap = useMemo(
@@ -490,6 +492,30 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
 
   const isSigned = !!currentContract?.company_rep_signature_data || !!currentContract?.counterpart_signature_data;
 
+  const handleGenerateLink = async () => {
+    if (!currentContract?.id) return;
+    setLinkGenerating(true);
+    let token = currentContract.public_token;
+    if (!token) {
+      token = crypto.randomUUID();
+      const { error } = await supabase
+        .from("client_contracts")
+        .update({ public_token: token })
+        .eq("id", currentContract.id);
+      if (error) {
+        setLinkGenerating(false);
+        toast.error("No se pudo generar el enlace", { description: error.message });
+        return;
+      }
+      setCurrentContract({ ...currentContract, public_token: token });
+    }
+    const url = `${window.location.origin}/firma-cliente/${token}`;
+    const ok = await copyToClipboard(url);
+    setLinkGenerating(false);
+    if (ok) toast.success("Enlace copiado", { description: url });
+    else toast.error("No se pudo copiar", { description: url });
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
@@ -794,21 +820,42 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
           </div>
 
           {currentContract && (
-            <div className="flex items-center justify-between rounded-lg border border-border p-3">
-              <div className="flex items-center gap-2 text-sm">
-                <PenLine className="h-4 w-4 text-muted-foreground" />
-                <span>Firmas del contrato</span>
-                {isSigned && (
-                  <Badge variant="success">
-                    <CheckCircle2 className="mr-1 h-3 w-3" />
-                    Firmado
-                  </Badge>
-                )}
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm">
+                  <PenLine className="h-4 w-4 text-muted-foreground" />
+                  <span>Firmas del contrato</span>
+                  {isSigned && (
+                    <Badge variant="success">
+                      <CheckCircle2 className="mr-1 h-3 w-3" />
+                      Firmado
+                    </Badge>
+                  )}
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={() => setSignDialogOpen(true)}>
+                  <PenLine className="h-3.5 w-3.5" />
+                  {isSigned ? "Ver / actualizar firmas" : "Firmar contrato"}
+                </Button>
               </div>
-              <Button type="button" size="sm" variant="outline" onClick={() => setSignDialogOpen(true)}>
-                <PenLine className="h-3.5 w-3.5" />
-                {isSigned ? "Ver / actualizar firmas" : "Firmar contrato"}
-              </Button>
+              <div className="flex items-center justify-between border-t border-border/60 pt-2">
+                <div className="flex items-center gap-2 text-sm">
+                  <Link2 className="h-4 w-4 text-muted-foreground" />
+                  <span>Enlace de firma remota del cliente</span>
+                  {currentContract.link_disabled && (
+                    <Badge variant="secondary">Ya firmado</Badge>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={linkGenerating || currentContract.link_disabled}
+                  onClick={handleGenerateLink}
+                >
+                  {linkGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Copy className="h-3.5 w-3.5" />}
+                  {currentContract.public_token ? "Copiar enlace" : "Generar enlace"}
+                </Button>
+              </div>
             </div>
           )}
 
