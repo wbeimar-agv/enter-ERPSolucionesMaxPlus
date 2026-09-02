@@ -1,88 +1,87 @@
-# Acta de entrega de valores agregados + inventario para clientes
+# Módulo SGSST — Motor de encuestas (empleados y clientes)
 
 ## Contexto
-El sistema gestiona dotación/inventario para **empleados**, pero los **valores agregados** de los contratos de clientes (`contract_addon_options`, enlazados a contratos vía `contract_addons`) no producen entregas rastreables. Se necesita:
+Se necesita un nuevo módulo **SGSST** (Sistema de Gestión de Seguridad y Salud en el Trabajo) dentro de **Operación**, con un motor de encuestas parametrizable dirigido a empleados y/o clientes. El motor debe permitir: configurar preguntas (opción múltiple, única o abierta, cada opción con un valor), adjuntar imagen o documento a cada pregunta, seleccionar destinatarios (todos o algunos empleados/clientes), generar un enlace único por destinatario que se valida con el número de documento (empleado) o NIT (cliente), almacenar las respuestas y generar un reporte de resultados por encuesta.
 
-1. Marcar **categorías de inventario** como "aplica a contratos de clientes" y **asociarlas a valores agregados**, para poder entregar ítems de inventario a los clientes cuando su contrato incluye ese valor agregado.
-2. Generar **actas de recibo** de los valores agregados entregados, con: fotos (varias) de los elementos y su condición, **modo de entrega** (préstamo / comodato / definitivo), **foto de aceptación del cliente** y **firma del usuario del sistema que entrega**.
-3. Generar el acta en **PDF** con la cabecera/estilo del sistema, con un **enlace para enviar al cliente**, y que el acta forme parte de la **hoja de vida del cliente**.
-4. **Devolución** como **complemento** que se adhiere al acta original (acta hija de tipo devolución).
-5. Creación del acta: **auto-borrador al guardar un contrato** que incluya valores agregados vinculados a inventario **+ creación manual** desde la hoja de vida del cliente.
-6. Al cargar **nuevo inventario**, poder subir una **foto del recibo** del stock.
+Decisiones confirmadas con el usuario:
+- **Distribución de enlaces:** generar enlace único por destinatario + botón "Copiar enlace" (el admin lo envía por su canal). No se implementa envío automático por email.
+- **Tipos de pregunta:** opción múltiple, opción única y abierta (las dos primeras con valor por opción).
 
-## Modelo de datos (una migración nueva)
-Patrón de `migration_20260731_141621000` (uniform_issue_types): `company_id` con `default public.get_current_company_id(auth.uid())` + `references public.companies(id) on delete cascade`, trigger `trg_set_company_id` (`public.set_company_id()`), `enable row level security`, políticas por compañía y rol (`public.has_role(auth.uid(),'admin'|'coordinador_rrhh'|'supervisor')`), trigger de auditoría `trg_audit_log` (`public.log_audit_event()`).
+## Modelo de datos (migración vía `supabase_migration`)
 
-1. `inventory_categories` += `applies_to_client_contracts boolean not null default false`.
-2. `inventory_items` += `receipt_photo_url text` (foto del recibo de stock).
-3. `contract_addon_options` += `inventory_category_id uuid references public.inventory_categories(id) on delete set null`.
-4. Enums nuevos (create type, idempotentes):
-   - `delivery_act_kind`('entrega','devolucion')
-   - `delivery_mode`('prestamo','comodato','definitivo')
-   - `delivery_act_status`('borrador','entregado','devuelto','anulado')
-   - `item_condition`('bueno','regular','danado')
-5. `client_delivery_acts` (id, company_id, act_number, **kind** default 'entrega', **parent_acta_id** uuid self-FK on delete cascade, client_id FK not null, contract_id FK on delete set null, delivery_date date, delivery_mode, delivered_by_user_id uuid (auth.uid(), sin FK cruzada), delivered_by_name text, delivery_user_signature_url text, client_rep_name text, client_rep_document text, client_acceptance_photo_url text, notes text, status default 'borrador', pdf_url text, created_at, updated_at) + triggers (set_company_id, updated_at con `moddatetime` o función, audit) + RLS. El `parent_acta_id` + `kind='devolucion'` materializa el **complemento de devolución** que se adhiere al acta original.
-6. `client_delivery_act_items` (id, act_id FK on delete cascade, company_id, inventory_item_id FK on delete set null, description, quantity numeric default 1, condition `item_condition`, photo_url, created_at) + triggers + RLS.
-7. Storage buckets **públicos** (lectura pública; escritura/edición/borrado por autenticados), mismo patrón que `company-assets`:
-   - `delivery-acts` (PDF generado, fotos de elementos, firmas, foto de aceptación).
-   - `inventory-receipts` (foto del recibo de stock).
+Enums nuevos:
+- `sgsst_audience`: `'empleado' | 'cliente'`
+- `sgsst_survey_status`: `'borrador' | 'abierta' | 'cerrada'`
+- `sgsst_question_type`: `'opcion_unica' | 'opcion_multiple' | 'abierta'`
 
-## PDF — `src/lib/pdf.ts`
-Nuevo `buildDeliveryActDoc(act, client, contract, items, companyProfile, logoDataUrl)` que **reutiliza** `addHeader`, `addFooter`, `drawMatrix`, `addSectionTitle`, `drawContractSignatures`, `ensureSpace`, `imageFormatFromDataUrl`, `hexToRgb`, `DEFAULT_BRAND_COLOR`, tipo `DocColors`. Dibuja: cabecera corporativa, título ("Acta de entrega de valores agregados" / "Acta de devolución"), matriz (cliente, contrato, modo, fecha, quien entrega), tabla de ítems (descripción, cantidad, condición, miniatura de foto embebida vía `supabase.storage.from('delivery-acts').download(path)`→blob→dataURL→`addImage`), sección de firmas (firma del usuario + foto de aceptación del cliente), observaciones. Devuelve el `jsPDF`.
+Tablas (todas con `company_id`, trigger `set_company_id` y RLS con `company_id = public.get_current_company_id(auth.uid())`, igual que `client_contracts`/`interview_questions`):
+1. **sgsst_surveys** — `id, company_id, title, description, audience(sgsst_audience), status(sgsst_survey_status), created_by(profiles), created_at, updated_at`
+2. **sgsst_survey_questions** — `id, company_id, survey_id (fk→surveys cascade), question_text, question_type, attachment_url, attachment_name, sort_order, required(bool default false), created_at`
+3. **sgsst_survey_options** — `id, company_id, question_id (fk→questions cascade), option_label, option_value(numeric), sort_order, created_at`
+4. **sgsst_survey_respondents** — `id, company_id, survey_id (fk→surveys cascade), audience, employee_id(fk nullable), client_id(fk nullable), identifier(text — documento o NIT snapshot), respondent_name(text), public_token(text unique), link_disabled(bool default false), submitted_at(timestamptz nullable), created_at`
+5. **sgsst_survey_answers** — `id, company_id, respondent_id(fk→respondents cascade), survey_id, question_id, option_id(nullable), answer_text(nullable), option_value(numeric nullable), created_at`
+   - Una fila por opción seleccionada (múltiple → N filas; única → 1 fila; abierta → 1 fila con `answer_text`).
 
-El **componente** hace: `doc.output('blob')` → sube a `delivery-acts` → `getPublicUrl` → guarda `pdf_url` en el acta; y `doc.save()` para descarga directa.
+Bucket público `sgsst-attachments` para adjuntos de preguntas: `insert into storage.buckets (id,name,public) values ('sgsst-attachments','sgsst-attachments',true) on conflict do nothing;` (mismo patrón que `migration_20260821_232558000`).
 
-## Tipos — `src/lib/types.ts`
-`export type ClientDeliveryAct = Tables<"client_delivery_acts">;`, `export type ClientDeliveryActItem = Tables<"client_delivery_act_items">;` + mapas de labels: `DELIVERY_ACT_KIND_LABELS`, `DELIVERY_MODE_LABELS`, `DELIVERY_ACT_STATUS_LABELS`, `ITEM_CONDITION_LABELS`. (El `src/integrations/supabase/types.ts` se regenera solo tras aplicar la migración; no editarlo a mano.)
+## Backend functions (service role, patrón `get-public-quote`/`sign-public-quote`)
+1. **get-public-sgsst-survey** `{ token, identifier }` — busca respondent por `public_token`; 404 si no existe; si `link_disabled` → `{ alreadyAnswered:true, surveyTitle, respondentName, submittedAt }`; valida `identifier` (trim, case-insensitive) vs `respondent.identifier` → error si no coincide; devuelve `{ survey, respondentName, questions, optionsByQuestion }` (preguntas activas ordenadas, opciones ordenadas).
+2. **submit-public-sgsst-survey** `{ token, identifier, answers }` — valida token+identifier, rechaza si `link_disabled`; arma filas de respuesta (snapshot `option_value` desde las opciones), inserta en `sgsst_survey_answers`, pone `link_disabled=true` y `submitted_at=now`; devuelve `{ success:true }`.
 
-## Componentes UI
+## Acceso / navegación / rutas
+- `src/lib/access.ts` → añadir `{ key:"sgsst", label:"SGSST" }` a submódulos de `operacion` en `ACCESS_TREE`.
+- `src/components/layout/app-layout.tsx` → grupo `operacion`: añadir link `{ key:"sgsst", to:"/sgsst", label:"SGSST", icon: HardHat, roles:["admin","director_operativo","coordinador_rrhh","supervisor"] }`.
+- `src/router.tsx` → rutas hijas de app: `/sgsst` (lista) y `/sgsst/:id` (detalle) con `RoleGuard allow={["admin","director_operativo","coordinador_rrhh","supervisor"]} moduleKey="operacion" submoduleKey="sgsst"`; ruta pública `/encuesta-sgsst/:token` → `PublicSGSTSurveyAnswer`.
+- `src/lib/types.ts` → tipos (`SgsstSurvey`, `SgsstSurveyQuestion`, `SgsstSurveyOption`, `SgsstSurveyRespondent`, `SgsstSurveyAnswer`), `CAN_MANAGE_SGSST = ["admin","director_operativo","coordinador_rrhh"]`, labels de enums.
 
-### `src/components/master-data/inventory-categories-panel.tsx` (NUEVO)
-Lista CRUD de categorías con columnas: nombre, **checkbox "aplica contratos de clientes"**, estado. Reemplaza `MasterCatalogPanel` para `inventory_categories` en `MasterData.tsx` (sub-pestaña Inventario → Categoría) y en `inventory-panel.tsx` (diálogo Categoría). Usa `masterCrudFlags` (`tablas_maestras` / `inventario`) para respetar el perfil (mismo patrón que `shift-types-panel`).
+## UI de administración
+- **`src/pages/SGSST.tsx`** (lista) — tabla de encuestas (título, público, estado, #preguntas, #respondidos/total), botón "Nueva encuesta" → `SurveyFormDialog`; click en fila → `/sgsst/:id`; filtros por estado/público.
+- **`src/components/sgsst/survey-form-dialog.tsx`** — crear/editar encuesta (título, descripción, audience, status).
+- **`src/pages/SGSSTSurveyDetail.tsx`** (detalle) — `Tabs` con 3 pestañas:
+  - **Preguntas** → `survey-question-editor.tsx`: lista de preguntas; cada una con texto, tipo (Select), obligatoria (Checkbox), adjunto (upload a `sgsst-attachments` con previsualización/eliminar) y editor de opciones (label + valor numérico, añadir/eliminar). Botón "Añadir pregunta". Guardado por pregunta (upsert) + eliminar.
+  - **Destinatarios** → `survey-respondents-tab.tsx`: selector según `survey.audience` (empleados o clientes) con buscador, multi-select y botón "Seleccionar todos". Botón "Generar enlaces" → crea un `sgsst_survey_respondents` por seleccionado (snapshot `identifier` = `employee.document_id` / `client.nit`, `respondent_name` = nombre, `public_token` = uuid). Tabla de destinatarios: nombre, identificación, estado (pendiente/respondido), botón "Copiar enlace" (`${origin}/encuesta-sgsst/${token}`) y badge "Respondido" si `link_disabled`.
+  - **Resultados** → `survey-results-tab.tsx`: tarjetas por pregunta con tabla (opción, valor, #respuestas, %), total respondidos/invitados, y botones "Exportar Excel" y "Generar PDF".
+- **`src/pages/PublicSGSTSurveyAnswer.tsx`** (pública) — paso 1: título/descripción + input de identificación (label "Número de documento" si empleado, "NIT" si cliente) → "Continuar"; paso 2: preguntas con adjunto visible, `RadioGroup` (única), `Checkbox` group (múltiple), `Textarea` (abierta) → "Enviar respuestas"; estados de ya-respondido/error. Reusa `RadioGroup`, `Checkbox`, `Textarea`, `Card`.
 
-### `src/components/master-data/addon-options-panel.tsx`
-Añade un `Select` de **categoría de inventario** (filtra categorías con `applies_to_client_contracts=true`), guarda `inventory_category_id` en el payload. Muestra el nombre de la categoría en la tabla.
+## Reportes
+- **Excel** (`src/lib/excel.ts`): añadir `exportSgsstSurveyExcel(survey, questions, optionsByQuestion, answers, respondents, company)` — hoja "Resumen" (Pregunta, Opción, Valor, Respuestas, %) y hoja "Detalle" (respondent × pregunta). Reusa `exportToExcel` o arma workbook directo con `ExcelJS`.
+- **PDF** (`src/lib/pdf.ts`): añadir `generateSgsstSurveyReportPdf(...)` con `addHeader` + `autoTable` por pregunta (opción, valor, cuenta, %). Reusa helpers existentes.
 
-### `src/components/uniform/inventory-panel.tsx`
-En el formulario de ítem, campo para **subir foto del recibo** a `inventory-receipts` + miniatura + "ver actual". Reutiliza el patrón de `uploadAsset` de `company-profile-panel.tsx` (supabase.storage.upload + getPublicUrl). Muestra la miniatura en la fila de la tabla si existe.
-
-### `src/components/clients/delivery-act-form-dialog.tsx` (NUEVO)
-Formulario del acta. Props: `open`, `onOpenChange`, `clientId`, `contractId?`, `editingAct?`, `mode` ('entrega'|'devolucion'), `parentActaId?`.
-- Selección de cliente/contrato (preseleccionados si viene de la hoja de vida). Multiselección de **valores agregados** del contrato (vía `contract_addons` + `contract_addon_options`). Al elegir, **precarga ítems** de `inventory_items` cuyas categorías estén vinculadas a los valores agregados seleccionados (editable: agregar/quitar, cantidad, condición, foto por ítem).
-- Modo de entrega (préstamo/comodato/definitivo), **quien entrega** (auto = `profile.full_name` + `user.id`, editable), **firma** (subir imagen), datos del representante del cliente, **foto de aceptación del cliente** (subir), observaciones.
-- Botones: **Guardar borrador** / **Guardar y generar PDF** (genera PDF, sube, guarda `pdf_url`, pasa status a 'entregado' si se genera; en devolución, pasa el acta original a 'devuelto').
-
-### `src/pages/ClientRecord.tsx`
-Nueva pestaña **"Actas de entrega"** (junto a Sedes/Cotizaciones/Contratos). Lista actas del cliente (`client_delivery_acts` + `client_delivery_act_items`); agrupa devoluciones bajo su acta origen (`parent_acta_id`). Acciones por acta: **Ver PDF** (abre `pdf_url`), **Descargar**, **Editar** (si `status='borrador'`), **Registrar devolución** (abre `DeliveryActFormDialog` modo devolución con `parentActaId`), **Generar/Regenerar PDF**. Botón **"Nuevo acta"** (creación manual, opción A). Respeta permisos con `can(profile,'negocios','clientes','create'|'update')`.
-
-### `src/components/clients/contract-form-dialog.tsx`
-Tras guardar el contrato (y sincronizar `contract_addons`), leer los `contract_addon_options` de los addons guardados que tengan `inventory_category_id`; si el contrato no tiene ya un acta borrador de entrega, **crear automáticamente una acta borrador** (`kind='entrega'`, `status='borrador'`, `contract_id`, `client_id`) con los ítems de `inventory_items` de esas categorías precargados en `client_delivery_act_items` (sin foto/condición). (Opción C: auto-borrador.) Leer el archivo al implementar para enganchar el post-guardado sin romper el flujo existente.
-
-### `src/pages/MasterData.tsx`
-Reemplazar la instancia de `MasterCatalogPanel` (table=`inventory_categories`) por `<InventoryCategoriesPanel moduleKey="tablas_maestras" submoduleKey="inventario" />`.
-
-## Archivos a tocar
-- `supabase/migrations/migration_<timestamp>` (nueva; aplicar con `supabase_migration`).
-- `src/lib/types.ts`, `src/lib/pdf.ts`.
-- `src/components/master-data/inventory-categories-panel.tsx` (nuevo), `src/components/master-data/addon-options-panel.tsx`, `src/components/uniform/inventory-panel.tsx`, `src/components/clients/delivery-act-form-dialog.tsx` (nuevo), `src/pages/ClientRecord.tsx`, `src/components/clients/contract-form-dialog.tsx`, `src/pages/MasterData.tsx`.
+## Archivos a crear/modificar
+- Migración (1 script vía `supabase_migration`).
+- `supabase/functions/get-public-sgsst-survey/index.ts`, `supabase/functions/submit-public-sgsst-survey/index.ts` (+ deploy).
+- `src/lib/types.ts`, `src/lib/access.ts`, `src/components/layout/app-layout.tsx`, `src/router.tsx`.
+- `src/pages/SGSST.tsx`, `src/pages/SGSSTSurveyDetail.tsx`, `src/pages/PublicSGSTSurveyAnswer.tsx`.
+- `src/components/sgsst/survey-form-dialog.tsx`, `survey-question-editor.tsx`, `survey-respondents-tab.tsx`, `survey-results-tab.tsx`.
+- `src/lib/excel.ts`, `src/lib/pdf.ts` (funciones de reporte).
 
 ## Implementation checklist
-- [ ] Migración crea `applies_to_client_contracts` en `inventory_categories`, `receipt_photo_url` en `inventory_items`, `inventory_category_id` en `contract_addon_options`, los 4 enums, `client_delivery_acts`, `client_delivery_act_items`, los buckets `delivery-acts` e `inventory-receipts` con políticas, triggers `set_company_id`/audit/updated_at y RLS por compañía en las 2 tablas nuevas.
-- [ ] Tras aplicar la migración, `src/integrations/supabase/types.ts` regenera los tipos de las tablas/columnas nuevas (verificar que `client_delivery_acts`, `client_delivery_act_items` y los enums aparecen).
-- [ ] `src/lib/types.ts` exporta `ClientDeliveryAct`, `ClientDeliveryActItem` y los 4 mapas de labels.
-- [ ] `src/lib/pdf.ts` expone `buildDeliveryActDoc(...)` que reutiliza `addHeader`/`addFooter`/`drawMatrix`/`drawContractSignatures` y embebe fotos de ítems y de aceptación.
-- [ ] `InventoryCategoriesPanel` reemplaza a `MasterCatalogPanel` para `inventory_categories` en `MasterData.tsx` y en `inventory-panel.tsx`; persiste y muestra `applies_to_client_contracts`.
-- [ ] `AddonOptionsPanel` guarda `inventory_category_id` y solo ofrece categorías con `applies_to_client_contracts=true`.
-- [ ] `inventory-panel.tsx` permite subir/mostrar foto del recibo del ítem (bucket `inventory-receipts`).
-- [ ] `DeliveryActFormDialog` crea/actualiza acta + ítems, precarga ítems desde los valores agregados vinculados, sube fotos/firma/aceptación a `delivery-acts`, y genera/sube/guarda `pdf_url`.
-- [ ] `ClientRecord.tsx` muestra la pestaña "Actas de entrega" con todas las acciones (ver/descargar PDF, editar borrador, registrar devolución, regenerar PDF, nuevo acta) y agrupa devoluciones bajo su acta origen.
-- [ ] `ContractFormDialog` crea un acta borrador de entrega con ítems precargados cuando el contrato tiene valores agregados vinculados a inventario y no existe ya un borrador para ese contrato.
-- [ ] Permisos por perfil respetados en botones de crear/editar/eliminar del acta y categoría (`can(...)` / `masterCrudFlags`).
-- [ ] `pnpm run build` pasa sin errores de TS/lint.
+- [ ] Migración: crear enums `sgsst_audience`, `sgsst_survey_status`, `sgsst_question_type`.
+- [ ] Migración: crear 5 tablas (`sgsst_surveys`, `sgsst_survey_questions`, `sgsst_survey_options`, `sgsst_survey_respondents`, `sgsst_survey_answers`) con `company_id`, trigger `set_company_id` y RLS company-scoped (select/insert/update/delete).
+- [ ] Migración: crear bucket público `sgsst-attachments`.
+- [ ] `src/lib/types.ts`: añadir tipos `SgsstSurvey*`, `CAN_MANAGE_SGSST`, labels de enums.
+- [ ] `src/lib/access.ts`: añadir submódulo `sgsst` a `operacion`.
+- [ ] `src/components/layout/app-layout.tsx`: añadir link SGSST al grupo operación.
+- [ ] `src/router.tsx`: rutas `/sgsst`, `/sgsst/:id` (con RoleGuard operacion/sgsst) y pública `/encuesta-sgsst/:token`.
+- [ ] Backend `get-public-sgsst-survey` (valida token+identificador, devuelve preguntas/opciones) + deploy.
+- [ ] Backend `submit-public-sgsst-survey` (inserta respuestas, deshabilita enlace) + deploy.
+- [ ] `src/components/sgsst/survey-form-dialog.tsx`: crear/editar encuesta (título, descripción, audiencia, estado).
+- [ ] `src/pages/SGSST.tsx`: lista de encuestas + filtros + "Nueva encuesta".
+- [ ] `src/components/sgsst/survey-question-editor.tsx`: preguntas (texto, tipo, obligatoria, adjunto) + opciones (label, valor).
+- [ ] `src/components/sgsst/survey-respondents-tab.tsx`: selector empleado/cliente (todos/algunos), generar enlaces, copiar enlace, estado.
+- [ ] `src/pages/SGSSTSurveyDetail.tsx`: detalle con Tabs (Preguntas, Destinatarios, Resultados).
+- [ ] `src/pages/PublicSGSTSurveyAnswer.tsx`: gate por documento/NIT → preguntas → submit → confirmación.
+- [ ] `src/lib/excel.ts`: `exportSgsstSurveyExcel` (hoja resumen + detalle).
+- [ ] `src/lib/pdf.ts`: `generateSgsstSurveyReportPdf`.
+- [ ] `src/components/sgsst/survey-results-tab.tsx`: conteos/% por pregunta + botones Excel/PDF.
 
 ## Verification checklist
-- **Positiva**: crear una categoría con "aplica contratos" activada; asociarla a un valor agregado; crear un ítem de inventario en esa categoría con foto de recibo; crear un contrato de cliente con ese valor agregado → se crea un acta borrador con el ítem precargado; desde la hoja de vida del cliente completar fotos/condición/firma/aceptación y "Guardar y generar PDF" → se abre/guarda un PDF con cabecera corporativa, tabla de ítems con miniaturas, firmas y foto de aceptación; el `pdf_url` es accesible sin sesión (enlace para el cliente); el acta aparece en la pestaña "Actas de entrega" del cliente.
-- **Devolución (complemento)**: desde un acta de entrega entregada, "Registrar devolución" → se crea un acta hija `kind='devolucion'` con su PDF; el acta original pasa a `status='devuelto'`; en la hoja de vida la devolución aparece adherida al acta original.
-- **Negativa/por defecto**: una categoría sin "aplica contratos" no aparece en el Select del valor agregado; un contrato sin valores agregados vinculados a inventario no crea acta borrador; un usuario sin permiso de edición no ve "Nuevo acta"/"Editar"/"Registrar devolución"; un acta no borrador no permite "Editar".
-- **Límite**: acta con 0 ítems (sólo valores agregados sin categoría vinculada) se guarda y genera PDF sin ítems; varias fotos por acta embebidas en el PDF en distintas páginas; `delivery-acts` y `inventory-receipts` sólo aceptan escritura de usuarios autenticados (lectura pública).
-- **Build**: `pnpm run build` verde tras la migración aplicada y los tipos regenerados.
+- [ ] `pnpm exec tsc --noEmit` y `pnpm lint` sin errores.
+- [ ] `pnpm run build` exitoso.
+- [ ] `supabase_get_table_schema` confirma RLS habilitado y políticas presentes en las 5 tablas.
+- [ ] Flujo admin: crear encuesta (audiencia empleado), añadir 2 preguntas (una múltiple con 3 opciones+valores, una abierta) con un adjunto, seleccionar 2 empleados, generar enlaces, copiar uno.
+- [ ] Flujo público: abrir enlace, ingresar documento correcto → ver preguntas y adjunto; responder → confirmación; reabrir enlace → "ya respondida".
+- [ ] Validación: documento/NIT incorrecto → error; enlace inexistente → 404.
+- [ ] Resultados: tras responder, la pestaña Resultados muestra conteos/% y exporta Excel y PDF.
+- [ ] Misma verificación con audiencia cliente (validación por NIT).
+- [ ] Permisos: `supervisor` ve la lista; solo `admin`/`director_operativo`/`coordinador_rrhh` pueden crear/editar.
