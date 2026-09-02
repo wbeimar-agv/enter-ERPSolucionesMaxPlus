@@ -9854,6 +9854,10 @@ export type Database = {
         Args: { p_delta: number; p_item_id: string }
         Returns: number
       }
+      can_manage_sgsst: {
+        Args: { _user_id: string }
+        Returns: boolean
+      }
       generate_contract_number: {
         Args: { p_company_id: string; p_prefix: string }
         Returns: string
@@ -9895,6 +9899,15 @@ export type Database = {
       }
       is_staff: {
         Args: { _user_id: string }
+        Returns: boolean
+      }
+      profile_allows: {
+        Args: {
+          _action: string
+          _module: string
+          _submodule: string
+          _user_id: string
+        }
         Returns: boolean
       }
     }

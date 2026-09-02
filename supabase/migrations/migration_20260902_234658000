@@ -1,0 +1,106 @@
+-- Permite que un usuario con perfil de acceso asignado gestione el módulo SGSST
+-- (operacion.sgst) cuando su perfil lo concede. La RLS anterior solo autorizaba a
+-- admin/director_operativo/coordinador_rrhh, pero la capa de perfiles de acceso
+-- habilita a usuarios con cualquier rol. El frontend usa can(create) como llave
+-- maestra de gestión, por lo que la RLS refleja ese mismo criterio.
+
+create or replace function public.profile_allows(
+  _user_id uuid,
+  _module text,
+  _submodule text,
+  _action text
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with p as (
+    select ap.modules as modules
+    from public.profiles prof
+    left join public.access_profiles ap on ap.id = prof.access_profile_id
+    where prof.id = _user_id
+  )
+  select coalesce((
+    case
+      when p.modules is null then false
+      else
+        case
+          when p.modules -> _module is null then true
+          when (p.modules -> _module) = 'true'::jsonb then true
+          when (p.modules -> _module) = 'false'::jsonb then false
+          else
+            case
+              when p.modules -> _module -> _submodule is null then true
+              when (p.modules -> _module -> _submodule) = 'true'::jsonb then true
+              when (p.modules -> _module -> _submodule) = 'false'::jsonb then false
+              else coalesce(((p.modules -> _module -> _submodule ->> _action)::boolean), true)
+            end
+        end
+    end
+  ), false)
+  from p
+$$;
+
+create or replace function public.can_manage_sgsst(_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    public.has_role(_user_id, 'admin')
+    or public.has_role(_user_id, 'director_operativo')
+    or public.has_role(_user_id, 'coordinador_rrhh')
+    or public.profile_allows(_user_id, 'operacion', 'sgsst', 'create')
+$$;
+
+drop policy if exists sgsst_surveys_insert on public.sgsst_surveys;
+drop policy if exists sgsst_surveys_update on public.sgsst_surveys;
+drop policy if exists sgsst_surveys_delete on public.sgsst_surveys;
+create policy sgsst_surveys_insert on public.sgsst_surveys for insert with check (
+  (company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid())
+);
+create policy sgsst_surveys_update on public.sgsst_surveys for update
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()))
+  with check ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
+create policy sgsst_surveys_delete on public.sgsst_surveys for delete
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
+
+drop policy if exists sgsst_survey_questions_insert on public.sgsst_survey_questions;
+drop policy if exists sgsst_survey_questions_update on public.sgsst_survey_questions;
+drop policy if exists sgsst_survey_questions_delete on public.sgsst_survey_questions;
+create policy sgsst_survey_questions_insert on public.sgsst_survey_questions for insert with check (
+  (company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid())
+);
+create policy sgsst_survey_questions_update on public.sgsst_survey_questions for update
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()))
+  with check ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
+create policy sgsst_survey_questions_delete on public.sgsst_survey_questions for delete
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
+
+drop policy if exists sgsst_survey_options_insert on public.sgsst_survey_options;
+drop policy if exists sgsst_survey_options_update on public.sgsst_survey_options;
+drop policy if exists sgsst_survey_options_delete on public.sgsst_survey_options;
+create policy sgsst_survey_options_insert on public.sgsst_survey_options for insert with check (
+  (company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid())
+);
+create policy sgsst_survey_options_update on public.sgsst_survey_options for update
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()))
+  with check ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
+create policy sgsst_survey_options_delete on public.sgsst_survey_options for delete
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
+
+drop policy if exists sgsst_survey_respondents_insert on public.sgsst_survey_respondents;
+drop policy if exists sgsst_survey_respondents_update on public.sgsst_survey_respondents;
+drop policy if exists sgsst_survey_respondents_delete on public.sgsst_survey_respondents;
+create policy sgsst_survey_respondents_insert on public.sgsst_survey_respondents for insert with check (
+  (company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid())
+);
+create policy sgsst_survey_respondents_update on public.sgsst_survey_respondents for update
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()))
+  with check ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
+create policy sgsst_survey_respondents_delete on public.sgsst_survey_respondents for delete
+  using ((company_id = public.get_current_company_id(auth.uid())) and public.can_manage_sgsst(auth.uid()));
