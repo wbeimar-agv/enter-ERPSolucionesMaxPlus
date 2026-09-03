@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { exportSgsstRespondentsExcel } from "@/lib/excel";
+import { generateSgsstRespondentsPdf } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,9 +17,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, Search, Users, CheckCheck, Link2, Copy, CheckCircle2, Share2, RefreshCw } from "lucide-react";
+import { Loader2, Search, Users, CheckCheck, Link2, Copy, CheckCircle2, Share2, RefreshCw, Download, FileDown } from "lucide-react";
 import {
   SGSST_AUDIENCE_LABELS,
+  type SgsstRespondentReportRow,
   type SgsstSurvey,
   type SgsstSurveyRespondent,
 } from "@/lib/types";
@@ -33,6 +37,7 @@ interface SurveyRespondentsTabProps {
 }
 
 export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTabProps) {
+  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [people, setPeople] = useState<Person[]>([]);
   const [respondents, setRespondents] = useState<SgsstSurveyRespondent[]>([]);
@@ -42,6 +47,7 @@ export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTab
   const [shareEnabled, setShareEnabled] = useState(!!survey.share_enabled);
   const [shareToken, setShareToken] = useState<string | null>(survey.share_token ?? null);
   const [shareSaving, setShareSaving] = useState(false);
+  const [reportBusy, setReportBusy] = useState<"pdf" | "excel" | null>(null);
 
   useEffect(() => {
     setShareEnabled(!!survey.share_enabled);
@@ -88,6 +94,63 @@ export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTab
     const ok = await copyToClipboard(shareUrl);
     if (ok) toast.success("Enlace compartido copiado");
     else toast.error("No se pudo copiar", { description: shareUrl });
+  };
+
+  // Construye las filas del reporte de destinatarios, resolviendo la foto del
+  // empleado (o cliente) desde la tabla correspondiente.
+  const buildReportRows = async (): Promise<SgsstRespondentReportRow[]> => {
+    const ids = respondents
+      .map((r) => r.employee_id ?? r.client_id)
+      .filter((id): id is string => !!id);
+    let photoByPerson: Record<string, string> = {};
+    if (ids.length > 0) {
+      const query =
+        survey.audience === "cliente"
+          ? supabase.from("clients").select("id, photo_url").in("id", ids)
+          : supabase.from("employees").select("id, photo_url").in("id", ids);
+      const { data } = await query;
+      photoByPerson = Object.fromEntries(
+        (data ?? [])
+          .filter((r) => (r as { photo_url?: string | null }).photo_url)
+          .map((r) => [r.id as string, (r as { photo_url: string }).photo_url])
+      );
+    }
+    return respondents.map((r) => {
+      const personId = r.employee_id ?? r.client_id;
+      return {
+        name: r.respondent_name,
+        identifier: r.identifier ?? "",
+        submittedAt: r.submitted_at ?? null,
+        answered: !!r.link_disabled,
+        photoUrl: (personId ? photoByPerson[personId] : null) ?? null,
+      };
+    });
+  };
+
+  const handleExportPdf = async () => {
+    if (respondents.length === 0) return;
+    setReportBusy("pdf");
+    try {
+      const rows = await buildReportRows();
+      await generateSgsstRespondentsPdf(survey, rows, companyProfile);
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", { description: String(err) });
+    } finally {
+      setReportBusy(null);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (respondents.length === 0) return;
+    setReportBusy("excel");
+    try {
+      const rows = await buildReportRows();
+      await exportSgsstRespondentsExcel(survey, rows, companyProfile);
+    } catch (err) {
+      toast.error("No se pudo exportar el Excel", { description: String(err) });
+    } finally {
+      setReportBusy(null);
+    }
   };
 
   const load = async () => {
@@ -307,40 +370,52 @@ export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTab
             Aún no se han generado enlaces. Selecciona destinatarios y pulsa "Generar enlaces".
           </p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Destinatario</TableHead>
-                <TableHead>Identificación</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead className="w-40" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {respondents.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell className="font-medium">{r.respondent_name}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{r.identifier || "—"}</TableCell>
-                  <TableCell>
-                    {r.link_disabled ? (
-                      <Badge variant="success">
-                        <CheckCircle2 className="mr-1 h-3 w-3" />
-                        Respondido
-                      </Badge>
-                    ) : (
-                      <Badge variant="warning">Pendiente</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Button type="button" size="sm" variant="outline" onClick={() => copyLink(r)}>
-                      <Copy className="h-3.5 w-3.5" />
-                      Copiar enlace
-                    </Button>
-                  </TableCell>
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Destinatario</TableHead>
+                  <TableHead>Identificación</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="w-40" />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {respondents.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="font-medium">{r.respondent_name}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{r.identifier || "—"}</TableCell>
+                    <TableCell>
+                      {r.link_disabled ? (
+                        <Badge variant="success">
+                          <CheckCircle2 className="mr-1 h-3 w-3" />
+                          Respondido
+                        </Badge>
+                      ) : (
+                        <Badge variant="warning">Pendiente</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Button type="button" size="sm" variant="outline" onClick={() => copyLink(r)}>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copiar enlace
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
+              <Button type="button" size="sm" variant="outline" onClick={handleExportExcel} disabled={reportBusy !== null}>
+                {reportBusy === "excel" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                Exportar Excel
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={handleExportPdf} disabled={reportBusy !== null}>
+                {reportBusy === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                Generar PDF
+              </Button>
+            </div>
+          </>
         )}
       </div>
     </div>

@@ -46,6 +46,7 @@ import {
   type SgsstSurveyQuestion,
   type SgsstSurveyOption,
   type SgsstSurveyAnswer,
+  type SgsstRespondentReportRow,
   SGSST_QUESTION_TYPE_LABELS,
 } from "@/lib/types";
 
@@ -3556,5 +3557,78 @@ export async function generateSgsstSurveyReportPdf(
 
   addFooter(doc, company);
   saveDoc(doc, `reporte-encuesta-sgsst-${survey.title.replace(/\s+/g, "_")}.pdf`);
+}
+
+/** Reporte de destinatarios de una encuesta SGSST: nombre, identificación, estado,
+ *  fecha de respuesta y la foto del empleado/cliente embebida en la primera columna.
+ *  Ordenado por fecha de respuesta (respondidos primero); los pendientes al final. */
+export async function generateSgsstRespondentsPdf(
+  survey: { title: string; audience?: string | null },
+  rows: SgsstRespondentReportRow[],
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Reporte de destinatarios SGSST", survey.title, colors, company, logo);
+
+  const answeredCount = rows.filter((r) => r.answered).length;
+  const pendingCount = rows.length - answeredCount;
+  const audienceLabel =
+    survey.audience === "empleado" ? "Empleados" : survey.audience === "cliente" ? "Clientes" : "—";
+
+  y = drawMatrix(doc, y + 2, [
+    ["Encuesta", survey.title],
+    ["Audiencia", audienceLabel],
+    ["Respondidos", String(answeredCount)],
+    ["Pendientes", String(pendingCount)],
+  ], colors);
+
+  const answered = rows.filter((r) => r.answered);
+  const pending = rows.filter((r) => !r.answered);
+  const sorted = [
+    ...answered.sort((a, b) => (a.submittedAt ?? "").localeCompare(b.submittedAt ?? "")),
+    ...pending,
+  ];
+
+  // Pre-carga las fotos como data URLs para dibujarlas dentro de las celdas.
+  const photos: (string | null)[] = await Promise.all(
+    sorted.map((r) => (r.photoUrl ? loadImageAsDataUrl(r.photoUrl) : Promise.resolve(null)))
+  );
+
+  y = ensureSpace(doc, y + 2, 30);
+  autoTable(doc, {
+    startY: y,
+    head: [["Foto", "Destinatario", "Identificación", "Estado", "Fecha de respuesta"]],
+    body: sorted.map((r) => [
+      "",
+      r.name,
+      r.identifier || "—",
+      r.answered ? "Respondido" : "Pendiente",
+      r.submittedAt ? new Date(r.submittedAt).toLocaleString("es-CO") : "—",
+    ]),
+    theme: "grid",
+    styles: { fontSize: 8, cellPadding: 2, minCellHeight: 46, lineColor: [225, 225, 225], lineWidth: 0.2 },
+    headStyles: { fillColor: colors.brand, textColor: 255, halign: "left" },
+    alternateRowStyles: { fillColor: colors.zebra },
+    columnStyles: { 0: { cellWidth: 34 }, 1: { cellWidth: 70 } },
+    didDrawCell: (data) => {
+      if (data.section !== "body" || data.column.index !== 0) return;
+      const imgData = photos[data.row.index];
+      if (!imgData) return;
+      const imgW = 24;
+      const imgH = 30;
+      const x = data.cell.x + (data.cell.width - imgW) / 2;
+      const cellY = data.cell.y + (data.cell.height - imgH) / 2;
+      try {
+        doc.addImage(imgData, imageFormatFromDataUrl(imgData), x, cellY, imgW, imgH, undefined, "FAST");
+      } catch {
+        // ignore malformed photo
+      }
+    },
+  });
+
+  addFooter(doc, company);
+  saveDoc(doc, `reporte-destinatarios-sgsst-${survey.title.replace(/\s+/g, "_")}.pdf`);
 }
 

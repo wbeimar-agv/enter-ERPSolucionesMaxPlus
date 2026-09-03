@@ -108,6 +108,15 @@ export type SgsstSurveyOption = Tables<"sgsst_survey_options">;
 export type SgsstSurveyRespondent = Tables<"sgsst_survey_respondents">;
 export type SgsstSurveyAnswer = Tables<"sgsst_survey_answers">;
 
+/** Fila normalizada para el reporte de destinatarios de una encuesta SGSST. */
+export interface SgsstRespondentReportRow {
+  name: string;
+  identifier: string;
+  submittedAt: string | null;
+  answered: boolean;
+  photoUrl: string | null;
+}
+
 export const SGSST_AUDIENCE_LABELS: Record<SgsstAudience, string> = {
   empleado: "Empleados",
   cliente: "Clientes",

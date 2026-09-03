@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import type { CompanyProfile, Employee, PayrollRunLine, SgsstSurveyQuestion, SgsstSurveyOption, SgsstSurveyAnswer } from "@/lib/types";
+import type { CompanyProfile, Employee, PayrollRunLine, SgsstSurveyQuestion, SgsstSurveyOption, SgsstSurveyAnswer, SgsstRespondentReportRow } from "@/lib/types";
 
 export interface ExcelColumn {
   header: string;
@@ -426,6 +426,137 @@ export async function exportSgsstSurveyExcel(
   const link = document.createElement("a");
   link.href = url;
   link.download = "reporte-encuesta-sgsst.xlsx";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Reporte de destinatarios de una encuesta SGSST: nombre, identificación, estado,
+ *  fecha de respuesta y la foto del empleado/cliente embebida en la columna "Foto".
+ *  Ordenado por fecha de respuesta (respondidos primero); los pendientes al final. */
+export async function exportSgsstRespondentsExcel(
+  survey: { title: string; audience?: string | null },
+  rows: SgsstRespondentReportRow[],
+  company?: CompanyProfile | null
+) {
+  const answered = rows.filter((r) => r.answered);
+  const pending = rows.filter((r) => !r.answered);
+  const sorted = [
+    ...answered.sort((a, b) => (a.submittedAt ?? "").localeCompare(b.submittedAt ?? "")),
+    ...pending,
+  ];
+
+  const audienceLabel =
+    survey.audience === "empleado" ? "Empleados" : survey.audience === "cliente" ? "Clientes" : "—";
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Personal en Misión";
+  workbook.created = new Date();
+  const useBrand = !!company?.logo_url;
+  const sheet = workbook.addWorksheet("Destinatarios encuesta", {
+    views: [{ state: "frozen", ySplit: useBrand ? 4 : 1 }],
+  });
+  const columns = [
+    { header: "Foto", key: "foto", width: 14 },
+    { header: "Destinatario", key: "destinatario", width: 34 },
+    { header: "Identificación", key: "identificacion", width: 18 },
+    { header: "Estado", key: "estado", width: 16 },
+    { header: "Fecha de respuesta", key: "fecha", width: 24 },
+  ];
+  sheet.columns = columns.map((c) => ({ key: c.key, width: c.width, ...(useBrand ? {} : { header: c.header }) }));
+
+  const styleHeaderRow = (rowNum: number) => {
+    const headerRow = sheet.getRow(rowNum);
+    columns.forEach((c, idx) => {
+      const cell = headerRow.getCell(idx + 1);
+      cell.value = c.header;
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BRAND_ARGB } };
+      cell.alignment = { vertical: "middle", horizontal: "left" };
+      cell.border = {
+        top: { style: "thin", color: { argb: BORDER_ARGB } },
+        bottom: { style: "thin", color: { argb: BORDER_ARGB } },
+      };
+    });
+    headerRow.height = 20;
+  };
+
+  if (useBrand && company) {
+    const lastCol = columns.length;
+    if (lastCol >= 2) {
+      sheet.mergeCells(1, 2, 1, lastCol);
+      sheet.mergeCells(2, 2, 2, lastCol);
+    }
+    const nameCell = sheet.getCell(1, 2);
+    nameCell.value = company.legal_name ?? "Destinatarios encuesta SGSST";
+    nameCell.font = { bold: true, size: 14, color: { argb: BRAND_ARGB } };
+    nameCell.alignment = { vertical: "middle", horizontal: "left" };
+    sheet.getRow(1).height = 22;
+    const subParts = [
+      company.nit ? `NIT ${company.nit}` : null,
+      `Encuesta: ${survey.title}`,
+      `Audiencia: ${audienceLabel}`,
+      `Respondidos: ${answered.length}`,
+      `Pendientes: ${pending.length}`,
+    ].filter(Boolean);
+    const subCell = sheet.getCell(2, 2);
+    subCell.value = subParts.join("  ·  ");
+    subCell.font = { size: 9, color: { argb: SUBTEXT_ARGB } };
+    subCell.alignment = { vertical: "middle", horizontal: "left" };
+    sheet.getRow(2).height = 16;
+    sheet.getRow(3).height = 6;
+    styleHeaderRow(4);
+    const logoImg = company.logo_url ? await loadImageForExcel(company.logo_url) : null;
+    if (logoImg) {
+      const imageId = workbook.addImage({ base64: logoImg.base64, extension: logoImg.extension });
+      sheet.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 110, height: 52 } });
+    }
+  } else {
+    styleHeaderRow(1);
+  }
+
+  let zebra = false;
+  for (const r of sorted) {
+    const excelRow = sheet.addRow({
+      foto: "",
+      destinatario: r.name,
+      identificacion: r.identifier || "—",
+      estado: r.answered ? "Respondido" : "Pendiente",
+      fecha: r.submittedAt ? new Date(r.submittedAt).toLocaleString("es-CO") : "—",
+    });
+    if (zebra) {
+      excelRow.eachCell((cell) => {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ZEBRA_ARGB } };
+      });
+    }
+    excelRow.eachCell((cell) => {
+      cell.border = { bottom: { style: "hair", color: { argb: ROWBORDER_ARGB } } };
+      cell.alignment = { vertical: "middle", horizontal: "left" };
+    });
+    zebra = !zebra;
+
+    if (r.photoUrl) {
+      const img = await loadImageForExcel(r.photoUrl);
+      if (img) {
+        const imageId = workbook.addImage({ base64: img.base64, extension: img.extension });
+        sheet.addImage(imageId, {
+          tl: { col: 0, row: excelRow.number - 1 },
+          ext: { width: 70, height: 52 },
+        });
+        sheet.getRow(excelRow.number).height = 54;
+      }
+    } else {
+      sheet.getRow(excelRow.number).height = 22;
+    }
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `reporte-destinatarios-sgsst-${survey.title.replace(/\s+/g, "_")}.xlsx`;
   link.click();
   URL.revokeObjectURL(url);
 }
