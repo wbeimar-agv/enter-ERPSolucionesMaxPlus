@@ -66,6 +66,7 @@ interface ServiceLine {
   key: string;
   service_type_id: string;
   staff_count: string;
+  unit_rate: string;
   shift_start_time: string;
   shift_end_time: string;
   days_of_week: string[];
@@ -173,6 +174,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
           key: row.id,
           service_type_id: row.service_type_id,
           staff_count: String(row.staff_count),
+          unit_rate: row.unit_rate != null ? String(row.unit_rate) : "",
           shift_start_time: row.shift_start_time ?? "",
           shift_end_time: row.shift_end_time ?? "",
           days_of_week: row.days_of_week ?? [],
@@ -211,6 +213,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
         key: crypto.randomUUID(),
         service_type_id: "",
         staff_count: "1",
+        unit_rate: "",
         shift_start_time: "",
         shift_end_time: "",
         days_of_week: [],
@@ -241,13 +244,21 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
     setServiceLines((prev) => prev.filter((line) => line.key !== key));
   };
 
+  // Tarifa efectiva de una línea: si el usuario digitó un valor manual, ese manda;
+  // si la dejó vacía, cae al valor de la tabla maestra de tarifas (service_costing).
+  const lineRate = (line: ServiceLine) =>
+    line.unit_rate !== "" && line.unit_rate != null
+      ? Number(line.unit_rate) || 0
+      : costingMap.get(line.service_type_id) ?? 0;
+
   const serviceLinesTotal = useMemo(
     () =>
       serviceLines.reduce((total, line) => {
-        const rate = costingMap.get(line.service_type_id) ?? 0;
+        const rate = lineRate(line);
         const count = Number(line.staff_count) || 0;
         return total + rate * count;
       }, 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [serviceLines, costingMap]
   );
 
@@ -350,7 +361,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
           quote_id: savedQuote.id,
           service_type_id: line.service_type_id,
           staff_count: Number(line.staff_count) || 0,
-          unit_rate: costingMap.get(line.service_type_id) ?? 0,
+          unit_rate: lineRate(line),
           shift_start_time: line.shift_start_time || null,
           shift_end_time: line.shift_end_time || null,
           days_of_week: line.days_of_week,
@@ -487,7 +498,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
             ) : (
               <div className="space-y-2">
                 {serviceLines.map((line) => {
-                  const rate = costingMap.get(line.service_type_id) ?? 0;
+                  const rate = lineRate(line);
                   const count = Number(line.staff_count) || 0;
                   return (
                     <div key={line.key} className="space-y-2 rounded-md bg-muted/40 p-2">
@@ -496,9 +507,13 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                           <Label className="text-xs text-muted-foreground">Tipo de servicio</Label>
                           <Select
                             value={line.service_type_id || NONE}
-                            onValueChange={(v) =>
-                              updateServiceLine(line.key, { service_type_id: v === NONE ? "" : v })
-                            }
+                            onValueChange={(v) => {
+                              const id = v === NONE ? "" : v;
+                              updateServiceLine(line.key, {
+                                service_type_id: id,
+                                unit_rate: id ? String(costingMap.get(id) ?? "") : "",
+                              });
+                            }}
                           >
                             <SelectTrigger className="h-8 text-sm">
                               <SelectValue placeholder="Selecciona el servicio" />
@@ -523,11 +538,17 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                             onChange={(e) => updateServiceLine(line.key, { staff_count: e.target.value })}
                           />
                         </div>
-                        <div className="w-32 space-y-1">
+                        <div className="w-36 space-y-1">
                           <Label className="text-xs text-muted-foreground">Tarifa unitaria</Label>
-                          <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm text-muted-foreground">
-                            $ {rate.toLocaleString("es-CO")}
-                          </div>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="any"
+                            className="h-8 text-sm"
+                            placeholder="Manual"
+                            value={line.unit_rate}
+                            onChange={(e) => updateServiceLine(line.key, { unit_rate: e.target.value })}
+                          />
                         </div>
                         <div className="w-32 space-y-1">
                           <Label className="text-xs text-muted-foreground">Subtotal</Label>
