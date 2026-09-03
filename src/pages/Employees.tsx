@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { can, roleAllows } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -88,6 +89,10 @@ const Employees = () => {
   const [search, setSearch] = useState("");
   const [jobPositionFilter, setJobPositionFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [hireFrom, setHireFrom] = useState("");
+  const [hireTo, setHireTo] = useState("");
+  const [termFrom, setTermFrom] = useState("");
+  const [termTo, setTermTo] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
@@ -149,9 +154,18 @@ const Employees = () => {
         emp.document_id.toLowerCase().includes(search.toLowerCase());
       const matchesJobPosition = jobPositionFilter === "all" || emp.job_position_id === jobPositionFilter;
       const matchesStatus = statusFilter === "all" || emp.status === statusFilter;
-      return matchesSearch && matchesJobPosition && matchesStatus;
+      const inRange = (value: string | null, from: string, to: string) => {
+        if (!from && !to) return true;
+        if (!value) return false;
+        if (from && value < from) return false;
+        if (to && value > to) return false;
+        return true;
+      };
+      const matchesHire = inRange(emp.hire_date ?? null, hireFrom, hireTo);
+      const matchesTerm = inRange(emp.termination_date ?? null, termFrom, termTo);
+      return matchesSearch && matchesJobPosition && matchesStatus && matchesHire && matchesTerm;
     });
-  }, [employees, search, jobPositionFilter, statusFilter]);
+  }, [employees, search, jobPositionFilter, statusFilter, hireFrom, hireTo, termFrom, termTo]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -393,6 +407,41 @@ const Employees = () => {
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:items-end sm:flex-wrap">
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Fecha de ingreso (desde)</Label>
+              <Input type="date" value={hireFrom} onChange={(e) => setHireFrom(e.target.value)} className="h-9 sm:w-44" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Fecha de ingreso (hasta)</Label>
+              <Input type="date" value={hireTo} onChange={(e) => setHireTo(e.target.value)} className="h-9 sm:w-44" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Fecha de retiro (desde)</Label>
+              <Input type="date" value={termFrom} onChange={(e) => setTermFrom(e.target.value)} className="h-9 sm:w-44" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Fecha de retiro (hasta)</Label>
+              <Input type="date" value={termTo} onChange={(e) => setTermTo(e.target.value)} className="h-9 sm:w-44" />
+            </div>
+            {(hireFrom || hireTo || termFrom || termTo) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9"
+                onClick={() => {
+                  setHireFrom("");
+                  setHireTo("");
+                  setTermFrom("");
+                  setTermTo("");
+                }}
+              >
+                Limpiar fechas
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>

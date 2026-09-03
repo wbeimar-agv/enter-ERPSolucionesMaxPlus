@@ -1,0 +1,3 @@
+-- Fecha de retiro del empleado (para filtrar y reportar personal retirado).
+alter table public.employees
+  add column if not exists termination_date date;

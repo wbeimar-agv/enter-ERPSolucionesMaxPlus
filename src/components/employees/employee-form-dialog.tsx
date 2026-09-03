@@ -50,6 +50,7 @@ const schema = z.object({
   job_position_id: z.string().min(1, "Selecciona el cargo"),
   service_type_id: z.string().optional(),
   hire_date: z.string().optional(),
+  termination_date: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
   eps_id: z.string().optional(),
   pension_fund_id: z.string().optional(),
@@ -148,6 +149,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       job_position_id: employee?.job_position_id ?? prefillFromInterview?.job_position_id ?? "",
       service_type_id: employee?.service_type_id ?? "",
       hire_date: employee?.hire_date ?? "",
+      termination_date: employee?.termination_date ?? "",
       status: employee?.status ?? "activo",
       eps_id: employee?.eps_id ?? "",
       pension_fund_id: employee?.pension_fund_id ?? "",
@@ -266,6 +268,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       service_type_id: serviceTypeIdToSave,
       area_id: selectedPosition?.area_id ?? null,
       hire_date: values.hire_date || null,
+      termination_date: values.termination_date || null,
       status: values.status,
       eps_id: values.eps_id || null,
       pension_fund_id: values.pension_fund_id || null,
@@ -392,6 +395,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
             <div className="space-y-2">
               <Label htmlFor="hire_date">Fecha de ingreso</Label>
               <Input id="hire_date" type="date" {...form.register("hire_date")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="termination_date">Fecha de retiro</Label>
+              <Input id="termination_date" type="date" {...form.register("termination_date")} />
+              <p className="text-xs text-muted-foreground">Déjalo vacío si el empleado está activo.</p>
             </div>
             {linkedServiceTypeIds.length >= 2 && (
               <div className="space-y-2">

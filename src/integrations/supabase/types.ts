@@ -5359,6 +5359,7 @@ export type Database = {
           severance_fund_id: string | null
           special_dates_bonus: number | null
           status: Database["public"]["Enums"]["employee_status"]
+          termination_date: string | null
           updated_at: string
           wellness_fund_id: string | null
         }
@@ -5389,6 +5390,7 @@ export type Database = {
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
+          termination_date?: string | null
           updated_at?: string
           wellness_fund_id?: string | null
         }
@@ -5419,6 +5421,7 @@ export type Database = {
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
+          termination_date?: string | null
           updated_at?: string
           wellness_fund_id?: string | null
         }
