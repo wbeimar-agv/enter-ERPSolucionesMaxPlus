@@ -117,6 +117,18 @@ export interface SgsstRespondentReportRow {
   photoUrl: string | null;
 }
 
+/** Resumen de la respuesta de un empleado a una encuesta SGSST, para la hoja de vida. */
+export interface SgsstEmployeeSurveyAnswerSummary {
+  question: string;
+  response: string;
+}
+export interface SgsstEmployeeSurveySummary {
+  title: string;
+  audienceLabel: string;
+  submittedAt: string | null;
+  answers: SgsstEmployeeSurveyAnswerSummary[];
+}
+
 export const SGSST_AUDIENCE_LABELS: Record<SgsstAudience, string> = {
   empleado: "Empleados",
   cliente: "Clientes",

@@ -77,6 +77,7 @@ import {
   type SeveranceFund,
    type EmployeeDocument,
    type EmployeeDocumentType,
+   type SgsstEmployeeSurveySummary,
    type UniformDelivery,
    type UniformIssueType,
    type WellnessFund,
@@ -86,6 +87,81 @@ const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?
 
 const initialsOf = (name: string) =>
   name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
+
+/** Construye el resumen agrupado de las encuestas SGSST respondidas por el
+ *  empleado (una entrada por encuesta, con cada pregunta y su respuesta). */
+async function buildEmployeeSgsstSurveys(employeeId: string): Promise<SgsstEmployeeSurveySummary[]> {
+  const { data: respondents } = await supabase
+    .from("sgsst_survey_respondents")
+    .select("id, survey_id, submitted_at")
+    .eq("employee_id", employeeId)
+    .eq("link_disabled", true);
+
+  const answered = (respondents ?? []) as { id: string; survey_id: string; submitted_at: string | null }[];
+  if (answered.length === 0) return [];
+
+  const surveyIds = [...new Set(answered.map((r) => r.survey_id))];
+  const respondentIds = answered.map((r) => r.id);
+
+  const [surveysRes, answersRes, questionsRes] = await Promise.all([
+    supabase.from("sgsst_surveys").select("id, title, audience").in("id", surveyIds),
+    supabase
+      .from("sgsst_survey_answers")
+      .select("respondent_id, question_id, option_id, answer_text")
+      .in("respondent_id", respondentIds),
+    supabase
+      .from("sgsst_survey_questions")
+      .select("id, survey_id, question_text")
+      .in("survey_id", surveyIds)
+      .order("sort_order"),
+  ]);
+
+  const questionIds = [...new Set((questionsRes.data ?? []).map((q) => q.id))];
+  const optionsRes =
+    questionIds.length > 0
+      ? await supabase.from("sgsst_survey_options").select("id, option_label").in("id", questionIds)
+      : { data: [] as { id: string; option_label: string }[] };
+  const optionLabel = new Map((optionsRes.data ?? []).map((o) => [o.id, o.option_label]));
+
+  const surveyById = new Map((surveysRes.data ?? []).map((s) => [s.id, s] as const));
+  const questionsBySurvey = new Map<string, { id: string; question_text: string }[]>();
+  for (const q of (questionsRes.data ?? []) as { id: string; survey_id: string; question_text: string }[]) {
+    const arr = questionsBySurvey.get(q.survey_id) ?? [];
+    arr.push({ id: q.id, question_text: q.question_text });
+    questionsBySurvey.set(q.survey_id, arr);
+  }
+
+  const audienceLabel = (a?: string | null) =>
+    a === "empleado" ? "Empleados" : a === "cliente" ? "Clientes" : "—";
+
+  return answered.map((r) => {
+    const survey = surveyById.get(r.survey_id);
+    const questions = questionsBySurvey.get(r.survey_id) ?? [];
+    const myAnswers = ((answersRes.data ?? []) as {
+      respondent_id: string;
+      question_id: string;
+      option_id: string | null;
+      answer_text: string | null;
+    }[]).filter((a) => a.respondent_id === r.id);
+
+    const answers = questions.map((q) => {
+      const opts = myAnswers.filter((a) => a.question_id === q.id);
+      const labels = opts
+        .map((a) => (a.option_id ? optionLabel.get(a.option_id) ?? null : null))
+        .filter((v): v is string => Boolean(v));
+      const texts = opts.map((a) => a.answer_text).filter((v): v is string => Boolean(v && v.trim()));
+      const response = [...labels, ...texts].join(", ");
+      return { question: q.question_text, response: response || "Sin responder" };
+    });
+
+    return {
+      title: survey?.title ?? "Encuesta",
+      audienceLabel: audienceLabel(survey?.audience),
+      submittedAt: r.submitted_at,
+      answers,
+    };
+  });
+}
 
 const EmployeeRecord = () => {
   const { id } = useParams<{ id: string }>();
@@ -223,6 +299,7 @@ const EmployeeRecord = () => {
     if (!employee) return;
     setGeneratingPdf(true);
     try {
+      const sgsstSurveys = await buildEmployeeSgsstSurveys(employee.id);
       await generateEmployeeFullRecordPdf({
         employee,
         assignments,
@@ -245,6 +322,7 @@ const EmployeeRecord = () => {
           typeName: documentTypesMap.get(d.document_type_id ?? "") ?? null,
           uploadedAt: d.uploaded_at,
         })),
+        sgsstSurveys,
         company: companyProfile,
       });
     } finally {

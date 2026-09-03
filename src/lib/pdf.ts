@@ -47,6 +47,7 @@ import {
   type SgsstSurveyOption,
   type SgsstSurveyAnswer,
   type SgsstRespondentReportRow,
+  type SgsstEmployeeSurveySummary,
   SGSST_QUESTION_TYPE_LABELS,
 } from "@/lib/types";
 
@@ -840,6 +841,7 @@ export interface EmployeeFullRecordInput {
   jobPositionsMap?: Map<string, string>;
   commitmentsByMemo?: Map<string, MemoCommitment>;
   documents?: { name: string; typeName: string | null; uploadedAt: string | null }[];
+  sgsstSurveys?: SgsstEmployeeSurveySummary[];
   company?: CompanyProfile | null;
 }
 
@@ -867,6 +869,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
     jobPositionsMap,
     commitmentsByMemo,
     documents = [],
+    sgsstSurveys = [],
     company,
   } = input;
 
@@ -1251,6 +1254,40 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
       alternateRowStyles: { fillColor: colors.zebra },
       styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
     });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+  }
+
+  // ---------- Encuestas SGSST respondidas ----------
+  if (sgsstSurveys.length > 0) {
+    y = ensureSpace(doc, y + 4, 30);
+    y = addSectionTitle(doc, `Encuestas SGSST respondidas (${sgsstSurveys.length})`, y, colors);
+    for (const s of sgsstSurveys) {
+      y = ensureSpace(doc, y, 34);
+      doc.setFontSize(10);
+      doc.setTextColor(...colors.brand);
+      doc.text(s.title, 14, y);
+      y += 5;
+      doc.setFontSize(8);
+      doc.setTextColor(110, 110, 110);
+      const metaParts = [
+        `Audiencia: ${s.audienceLabel}`,
+        s.submittedAt ? `Respondida: ${new Date(s.submittedAt).toLocaleString("es-CO")}` : "Respondida: sin fecha",
+      ];
+      doc.text(metaParts.join("   ·   "), 14, y);
+      doc.setTextColor(20, 20, 20);
+      y += 4;
+      autoTable(doc, {
+        startY: y,
+        head: [["Pregunta", "Respuesta"]],
+        body: s.answers.map((a) => [a.question, a.response || "Sin responder"]),
+        theme: "grid",
+        headStyles: { fillColor: colors.soft, textColor: 60, halign: "left" },
+        alternateRowStyles: { fillColor: colors.zebra },
+        styles: { fontSize: 8, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
+        columnStyles: { 0: { cellWidth: 80 }, 1: { cellWidth: 96 } },
+      });
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+    }
   }
 }
 
