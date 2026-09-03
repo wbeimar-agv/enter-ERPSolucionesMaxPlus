@@ -66,6 +66,11 @@ export const routers = [
     element: <PublicSurveyAnswer />,
   },
   {
+    path: "/encuesta-sgsst/compartida/:shareToken",
+    name: "public-sgsst-survey-shared",
+    element: <PublicSGSTSurveyAnswer />,
+  },
+  {
     path: "/encuesta-sgsst/:token",
     name: "public-sgsst-survey-answer",
     element: <PublicSGSTSurveyAnswer />,

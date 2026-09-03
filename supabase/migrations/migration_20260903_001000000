@@ -1,0 +1,13 @@
+-- Enlace único compartido para encuestas SGSST.
+-- Permite generar un solo enlace por encuesta (por audiencia) que cualquier
+-- empleado/cliente puede abrir; valida su identidad con el documento/NIT contra
+-- la tabla correspondiente. Convive con el enlace individual por destinatario.
+alter table public.sgsst_surveys
+  add column if not exists share_enabled boolean not null default false,
+  add column if not exists share_token text;
+
+-- Índice único parcial: solo aplica cuando hay token, evita choques con NULL.
+drop index if exists sgsst_surveys_share_token_key;
+create unique index sgsst_surveys_share_token_key
+  on public.sgsst_surveys (share_token)
+  where share_token is not null;

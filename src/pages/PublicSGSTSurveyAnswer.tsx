@@ -51,9 +51,10 @@ interface AnswerPayload {
 }
 
 const PublicSGSTSurveyAnswer = () => {
-  const { token } = useParams<{ token: string }>();
+  const { token, shareToken } = useParams<{ token: string; shareToken: string }>();
+  const linkToken = shareToken ?? token;
   const [loading, setLoading] = useState(true);
-  const [gate, setGate] = useState<{ audience: "empleado" | "cliente"; title: string } | null>(null);
+  const [gate, setGate] = useState<{ audience: "empleado" | "cliente"; title: string; shared?: boolean } | null>(null);
   const [identifier, setIdentifier] = useState("");
   const [survey, setSurvey] = useState<SurveyData | null>(null);
   const [answers, setAnswers] = useState<Record<string, AnswerPayload[]>>({});
@@ -61,9 +62,10 @@ const PublicSGSTSurveyAnswer = () => {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    if (!token) return;
+    if (!linkToken) return;
+    const body = shareToken ? { shareToken } : { token: linkToken };
     supabase.functions
-      .invoke("get-public-sgsst-survey", { body: { token } })
+      .invoke("get-public-sgsst-survey", { body })
       .then(({ data: res, error: fnError }) => {
         const payload = res as SurveyData & { error?: string };
         if (fnError || payload?.error) {
@@ -78,21 +80,24 @@ const PublicSGSTSurveyAnswer = () => {
           return;
         }
         if (payload.needsIdentifier) {
-          setGate({ audience: payload.audience ?? "empleado", title: payload.surveyTitle ?? "Encuesta" });
+          setGate({ audience: payload.audience ?? "empleado", title: payload.surveyTitle ?? "Encuesta", shared: !!(payload as { shared?: boolean }).shared });
           setLoading(false);
           return;
         }
         setSurvey(payload);
         setLoading(false);
       });
-  }, [token]);
+  }, [linkToken, shareToken]);
 
   const handleContinue = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !identifier.trim()) return;
+    if (!linkToken || !identifier.trim()) return;
     setLoading(true);
+    const body = shareToken
+      ? { shareToken, identifier: identifier.trim() }
+      : { token: linkToken, identifier: identifier.trim() };
     const { data: res, error: fnError } = await supabase.functions.invoke("get-public-sgsst-survey", {
-      body: { token, identifier: identifier.trim() },
+      body,
     });
     const payload = res as SurveyData & { error?: string };
     if (fnError || payload?.error) {
@@ -124,7 +129,7 @@ const PublicSGSTSurveyAnswer = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !survey?.questions) return;
+    if (!linkToken || !survey?.questions) return;
     const rows: AnswerPayload[] = [];
     for (const q of survey.questions) {
       const a = answers[q.id] ?? [];
@@ -140,8 +145,11 @@ const PublicSGSTSurveyAnswer = () => {
     }
     setSubmitting(true);
     try {
+      const body = shareToken
+        ? { shareToken, identifier: identifier.trim(), answers: rows }
+        : { token: linkToken, identifier: identifier.trim(), answers: rows };
       const { data: res, error: fnError } = await supabase.functions.invoke("submit-public-sgsst-survey", {
-        body: { token, identifier: identifier.trim(), answers: rows },
+        body,
       });
       const payload = res as { error?: string; success?: boolean };
       if (fnError || payload?.error) {
@@ -205,7 +213,9 @@ const PublicSGSTSurveyAnswer = () => {
             <CardHeader>
               <CardTitle className="text-base">Validación de identidad</CardTitle>
               <CardDescription>
-                Ingresa tu {label.toLowerCase()} para confirmar que eres el destinatario de este enlace.
+                {gate.shared
+                  ? `Ingresa tu ${label.toLowerCase()} para validar tu identidad y responder la encuesta.`
+                  : `Ingresa tu ${label.toLowerCase()} para confirmar que eres el destinatario de este enlace.`}
               </CardDescription>
             </CardHeader>
             <CardContent>

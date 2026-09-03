@@ -9130,6 +9130,8 @@ export type Database = {
           created_by: string | null
           description: string | null
           id: string
+          share_enabled: boolean
+          share_token: string | null
           status: Database["public"]["Enums"]["sgsst_survey_status"]
           title: string
           updated_at: string
@@ -9141,6 +9143,8 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
+          share_enabled?: boolean
+          share_token?: string | null
           status?: Database["public"]["Enums"]["sgsst_survey_status"]
           title: string
           updated_at?: string
@@ -9152,6 +9156,8 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           id?: string
+          share_enabled?: boolean
+          share_token?: string | null
           status?: Database["public"]["Enums"]["sgsst_survey_status"]
           title?: string
           updated_at?: string

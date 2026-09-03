@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, Search, Users, CheckCheck, Link2, Copy, CheckCircle2 } from "lucide-react";
+import { Loader2, Search, Users, CheckCheck, Link2, Copy, CheckCircle2, Share2, RefreshCw } from "lucide-react";
 import {
   SGSST_AUDIENCE_LABELS,
   type SgsstSurvey,
@@ -39,6 +39,56 @@ export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTab
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [generating, setGenerating] = useState(false);
+  const [shareEnabled, setShareEnabled] = useState(!!survey.share_enabled);
+  const [shareToken, setShareToken] = useState<string | null>(survey.share_token ?? null);
+  const [shareSaving, setShareSaving] = useState(false);
+
+  useEffect(() => {
+    setShareEnabled(!!survey.share_enabled);
+    setShareToken(survey.share_token ?? null);
+  }, [survey.share_enabled, survey.share_token]);
+
+  const shareUrl = shareToken ? `${window.location.origin}/encuesta-sgsst/compartida/${shareToken}` : "";
+
+  const toggleShare = async () => {
+    setShareSaving(true);
+    const next = !shareEnabled;
+    const patch: { share_enabled: boolean; share_token?: string } = { share_enabled: next };
+    if (next && !shareToken) patch.share_token = crypto.randomUUID();
+    const { error } = await supabase.from("sgsst_surveys").update(patch).eq("id", survey.id);
+    setShareSaving(false);
+    if (error) {
+      toast.error("No se pudo actualizar el enlace compartido", { description: error.message });
+      return;
+    }
+    setShareEnabled(next);
+    if (patch.share_token) setShareToken(patch.share_token);
+    toast.success(next ? "Enlace compartido activado" : "Enlace compartido desactivado");
+  };
+
+  const regenerateShare = async () => {
+    setShareSaving(true);
+    const newToken = crypto.randomUUID();
+    const { error } = await supabase
+      .from("sgsst_surveys")
+      .update({ share_token: newToken, share_enabled: true })
+      .eq("id", survey.id);
+    setShareSaving(false);
+    if (error) {
+      toast.error("No se pudo regenerar el enlace", { description: error.message });
+      return;
+    }
+    setShareToken(newToken);
+    setShareEnabled(true);
+    toast.success("Enlace regenerado");
+  };
+
+  const copyShareLink = async () => {
+    if (!shareUrl) return;
+    const ok = await copyToClipboard(shareUrl);
+    if (ok) toast.success("Enlace compartido copiado");
+    else toast.error("No se pudo copiar", { description: shareUrl });
+  };
 
   const load = async () => {
     setLoading(true);
@@ -143,6 +193,45 @@ export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTab
 
   return (
     <div className="space-y-5">
+      <div className="rounded-lg border border-border p-4">
+        <div className="mb-3 flex items-center gap-2 text-sm">
+          <Share2 className="h-4 w-4 text-muted-foreground" />
+          <span className="font-medium">Enlace único compartido</span>
+          <Badge variant={shareEnabled ? "success" : "secondary"}>
+            {shareEnabled ? "Activo" : "Inactivo"}
+          </Badge>
+        </div>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Genera un solo enlace para todos los {SGSST_AUDIENCE_LABELS[survey.audience].toLowerCase()}.
+          Quien lo abra deberá ingresar su{" "}
+          {survey.audience === "cliente" ? "NIT" : "documento"} para validar su identidad y responder.
+        </p>
+        {shareEnabled && shareUrl ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Input readOnly value={shareUrl} className="flex-1 text-xs" />
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={copyShareLink}>
+                <Copy className="h-3.5 w-3.5" />
+                Copiar enlace
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={regenerateShare} disabled={shareSaving}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                Regenerar
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={toggleShare} disabled={shareSaving}>
+                Desactivar
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button type="button" size="sm" onClick={toggleShare} disabled={shareSaving || !canManage}>
+            {shareSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Share2 className="h-4 w-4" />
+            Activar enlace compartido
+          </Button>
+        )}
+      </div>
+
       <div className="rounded-lg border border-border p-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm">

@@ -1,0 +1,8 @@
+alter table public.sgsst_surveys
+  add column if not exists share_enabled boolean not null default false,
+  add column if not exists share_token text;
+
+drop index if exists sgsst_surveys_share_token_key;
+create unique index sgsst_surveys_share_token_key
+  on public.sgsst_surveys (share_token)
+  where share_token is not null;
