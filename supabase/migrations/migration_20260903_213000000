@@ -1,0 +1,15 @@
+-- Firma remota del recibido de dotación mediante enlace público, tal como la
+-- firma de contratos de empleado. El colaborador abre el enlace, dibuja/carga
+-- su firma y toma/carga una foto para protocolizar el recibido.
+alter table public.uniform_deliveries
+  add column if not exists public_token text unique,
+  add column if not exists link_disabled boolean not null default false;
+
+-- RLS: acceso público anónimo por token (select) para cargar la entrega en la página de firma.
+create policy uniform_deliveries_public_select on public.uniform_deliveries
+  for select using (public_token is not null);
+
+-- RLS: actualización anónima por token (firma del colaborador) mientras el enlace no esté deshabilitado.
+create policy uniform_deliveries_public_update on public.uniform_deliveries
+  for update using (public_token is not null and link_disabled = false)
+  with check (public_token is not null);

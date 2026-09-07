@@ -13,6 +13,7 @@ import QuoteDetail from "./pages/QuoteDetail";
 import PublicQuoteSign from "./pages/PublicQuoteSign";
 import PublicEmployeeContractSign from "./pages/PublicEmployeeContractSign";
 import PublicClientContractSign from "./pages/PublicClientContractSign";
+import PublicUniformDeliverySign from "./pages/PublicUniformDeliverySign";
 import PublicSGSTSurveyAnswer from "./pages/PublicSGSTSurveyAnswer";
 import Loyalty from "./pages/Loyalty";
 import LoyaltyPlanDetail from "./pages/LoyaltyPlanDetail";
@@ -59,6 +60,11 @@ export const routers = [
     path: "/firma-cliente/:token",
     name: "public-client-contract-sign",
     element: <PublicClientContractSign />,
+  },
+  {
+    path: "/firma-dotacion/:token",
+    name: "public-uniform-delivery-sign",
+    element: <PublicUniformDeliverySign />,
   },
   {
     path: "/encuesta/:token",

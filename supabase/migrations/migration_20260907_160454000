@@ -1,0 +1,10 @@
+alter table public.uniform_deliveries
+  add column if not exists public_token text unique,
+  add column if not exists link_disabled boolean not null default false;
+
+create policy uniform_deliveries_public_select on public.uniform_deliveries
+  for select using (public_token is not null);
+
+create policy uniform_deliveries_public_update on public.uniform_deliveries
+  for update using (public_token is not null and link_disabled = false)
+  with check (public_token is not null);

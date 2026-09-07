@@ -9440,8 +9440,10 @@ export type Database = {
           inventory_item_id: string | null
           issue_type_id: string | null
           items_description: string | null
+          link_disabled: boolean
           period_label: string
           photo_url: string | null
+          public_token: string | null
           quantity: number
           scheduled_date: string
           signature_data: string | null
@@ -9459,8 +9461,10 @@ export type Database = {
           inventory_item_id?: string | null
           issue_type_id?: string | null
           items_description?: string | null
+          link_disabled?: boolean
           period_label: string
           photo_url?: string | null
+          public_token?: string | null
           quantity?: number
           scheduled_date: string
           signature_data?: string | null
@@ -9478,8 +9482,10 @@ export type Database = {
           inventory_item_id?: string | null
           issue_type_id?: string | null
           items_description?: string | null
+          link_disabled?: boolean
           period_label?: string
           photo_url?: string | null
+          public_token?: string | null
           quantity?: number
           scheduled_date?: string
           signature_data?: string | null
@@ -10003,7 +10009,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_21: {
+      messages_2026_09_05: {
         Row: {
           event: string | null
           extension: string
@@ -10036,7 +10042,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_23: {
+      messages_2026_09_06: {
         Row: {
           event: string | null
           extension: string
@@ -10069,7 +10075,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_24: {
+      messages_2026_09_07: {
         Row: {
           event: string | null
           extension: string
@@ -10102,7 +10108,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_25: {
+      messages_2026_09_08: {
         Row: {
           event: string | null
           extension: string
@@ -10135,7 +10141,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_26: {
+      messages_2026_09_09: {
         Row: {
           event: string | null
           extension: string
@@ -10168,7 +10174,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_08_27: {
+      messages_2026_09_10: {
         Row: {
           event: string | null
           extension: string

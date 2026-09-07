@@ -55,7 +55,8 @@ import {
   type UniformIssueType,
 } from "@/lib/types";
 import { can, roleAllows } from "@/lib/access";
-import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search } from "lucide-react";
+import { copyToClipboard } from "@/lib/utils";
+import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2 } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 const NONE = "none";
@@ -203,6 +204,26 @@ const UniformDeliveries = () => {
     setDeleteTarget(null);
   };
 
+  const handleShareLink = async (d: UniformDelivery) => {
+    let token = d.public_token;
+    if (!token) {
+      token = crypto.randomUUID();
+      const { error } = await supabase
+        .from("uniform_deliveries")
+        .update({ public_token: token })
+        .eq("id", d.id);
+      if (error) {
+        toast.error("No se pudo generar el enlace", { description: error.message });
+        return;
+      }
+    }
+    const url = `${window.location.origin}/firma-dotacion/${token}`;
+    const ok = await copyToClipboard(url);
+    if (ok) toast.success("Enlace de firma copiado", { description: "Envíaselo al colaborador para que firme." });
+    else toast.error("No se pudo copiar el enlace", { description: url });
+    fetchData();
+  };
+
   const filterBar = !isEmployee && (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
       <div className="relative">
@@ -344,6 +365,17 @@ const UniformDeliveries = () => {
                         >
                           <PenLine className="h-3.5 w-3.5" />
                           Firmar recibido
+                        </Button>
+                      )}
+                      {d.status === "pendiente" && canManage && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="border-module-border text-module hover:bg-module-soft"
+                          onClick={() => handleShareLink(d)}
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          Enviar enlace
                         </Button>
                       )}
                       {d.status === "entregada" && (
