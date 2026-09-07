@@ -134,14 +134,16 @@ const ResumeBank = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="flex items-center gap-2 font-display text-2xl font-semibold text-foreground">
-            <FolderOpen className="h-6 w-6 text-primary" />
-            Banco de hojas de vida
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Aspirantes registrados con cargo aspirado, residencia y hoja de vida adjunta.
-          </p>
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <FolderOpen className="h-4 w-4" />
+          </div>
+          <div>
+            <h1 className="font-display text-2xl font-semibold text-foreground">Banco de hojas de vida</h1>
+            <p className="text-sm text-muted-foreground">
+              Aspirantes registrados con cargo aspirado, residencia y hoja de vida adjunta.
+            </p>
+          </div>
         </div>
         {canManage && (
           <Button onClick={() => { setEditing(null); setFormOpen(true); }}>
