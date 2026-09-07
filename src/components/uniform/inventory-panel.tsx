@@ -51,7 +51,8 @@ import {
   type InventoryItemType,
   type InventoryResponsible,
 } from "@/lib/types";
-import { Loader2, Plus, Pencil, Trash2, Tags, Boxes, Users, Shapes, AlertCircle } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Tags, Boxes, Users, Shapes, AlertCircle, Camera, X, Upload } from "lucide-react";
+import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
 
 const NONE = "none";
 
@@ -474,26 +475,37 @@ export function InventoryPanel() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="item-receipt">Foto del recibo de stock</Label>
-              <div className="flex items-center gap-3">
-                {receiptPhotoUrl && !receiptFile ? (
-                  <a
-                    href={receiptPhotoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-primary hover:underline"
+              <Label>Foto del recibo de stock</Label>
+              {(receiptPhotoUrl || receiptFile) ? (
+                <div className="relative w-fit">
+                  <img
+                    src={receiptFile ? URL.createObjectURL(receiptFile) : receiptPhotoUrl ?? ""}
+                    alt="Foto del recibo"
+                    className="h-32 rounded-lg border border-border object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => { setReceiptFile(null); setReceiptPhotoUrl(null); }}
+                    className="absolute -right-2 -top-2 rounded-full bg-destructive p-1 text-destructive-foreground"
                   >
-                    Ver recibo actual
-                  </a>
-                ) : null}
-                <Input
-                  id="item-receipt"
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              {receiptFile && <p className="text-xs text-muted-foreground">{receiptFile.name}</p>}
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <CameraCaptureButton onCapture={(f) => setReceiptFile(f)} label="Tomar foto" />
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-input p-3 text-sm text-muted-foreground hover:bg-accent">
+                    <Upload className="h-4 w-4" />
+                    Subir archivo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
