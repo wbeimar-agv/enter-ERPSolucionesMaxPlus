@@ -8642,6 +8642,94 @@ export type Database = {
           },
         ]
       }
+      resume_bank: {
+        Row: {
+          city_id: string | null
+          company_id: string
+          created_at: string
+          department_id: string | null
+          document_id: string | null
+          email: string | null
+          full_name: string
+          id: string
+          job_position_id: string | null
+          neighborhood_id: string | null
+          notes: string | null
+          phone: string | null
+          resume_name: string | null
+          resume_url: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+          updated_at: string
+        }
+        Insert: {
+          city_id?: string | null
+          company_id: string
+          created_at?: string
+          department_id?: string | null
+          document_id?: string | null
+          email?: string | null
+          full_name: string
+          id?: string
+          job_position_id?: string | null
+          neighborhood_id?: string | null
+          notes?: string | null
+          phone?: string | null
+          resume_name?: string | null
+          resume_url?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Update: {
+          city_id?: string | null
+          company_id?: string
+          created_at?: string
+          department_id?: string | null
+          document_id?: string | null
+          email?: string | null
+          full_name?: string
+          id?: string
+          job_position_id?: string | null
+          neighborhood_id?: string | null
+          notes?: string | null
+          phone?: string | null
+          resume_name?: string | null
+          resume_url?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "resume_bank_city_id_fkey"
+            columns: ["city_id"]
+            referencedRelation: "cities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "resume_bank_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "resume_bank_department_id_fkey"
+            columns: ["department_id"]
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "resume_bank_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "resume_bank_neighborhood_id_fkey"
+            columns: ["neighborhood_id"]
+            referencedRelation: "neighborhoods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       role_menus: {
         Row: {
           id: string

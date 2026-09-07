@@ -108,6 +108,8 @@ export type SgsstSurveyOption = Tables<"sgsst_survey_options">;
 export type SgsstSurveyRespondent = Tables<"sgsst_survey_respondents">;
 export type SgsstSurveyAnswer = Tables<"sgsst_survey_answers">;
 
+export type ResumeBankEntry = Tables<"resume_bank">;
+
 /** Fila normalizada para el reporte de destinatarios de una encuesta SGSST. */
 export interface SgsstRespondentReportRow {
   name: string;
@@ -144,6 +146,7 @@ export const SGSST_QUESTION_TYPE_LABELS: Record<SgsstQuestionType, string> = {
   abierta: "Respuesta abierta",
 };
 export const CAN_MANAGE_SGSST: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+export const CAN_MANAGE_RESUME_BANK: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 
 export type LogbookType = Tables<"logbook_types">;
 export type LogbookEntry = Tables<"logbook_entries">;

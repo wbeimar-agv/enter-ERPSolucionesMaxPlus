@@ -30,6 +30,7 @@ import {
   ScanLine,
   NotebookPen,
   HardHat,
+  FolderOpen,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -149,6 +150,14 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Empleados",
         icon: IdCard,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
+      {
+        type: "link",
+        key: "banco_hojas_vida",
+        to: "/empleados/hojas-de-vida",
+        label: "Banco de hojas de vida",
+        icon: FolderOpen,
+        roles: ["admin", "director_operativo", "coordinador_rrhh"],
       },
       {
         type: "link",

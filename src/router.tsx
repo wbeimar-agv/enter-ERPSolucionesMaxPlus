@@ -39,6 +39,7 @@ import AuditLog from "./pages/AuditLog";
 import NotFound from "./pages/NotFound";
 import SGSST from "./pages/SGSST";
 import SGSSTSurveyDetail from "./pages/SGSSTSurveyDetail";
+import ResumeBank from "./pages/ResumeBank";
 
 export const routers = [
   {
@@ -111,6 +112,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
             <EmployeeContracts />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "empleados/hojas-de-vida",
+        name: "resume-bank",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal" submoduleKey="banco_hojas_vida">
+            <ResumeBank />
           </RoleGuard>
         ),
       },
