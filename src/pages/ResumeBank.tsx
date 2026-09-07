@@ -139,7 +139,7 @@ const ResumeBank = () => {
             <FolderOpen className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="font-display text-2xl font-semibold text-foreground">Banco de hojas de vida</h1>
+            <h1 className="font-display text-2xl font-semibold text-foreground">Banco CV</h1>
             <p className="text-sm text-muted-foreground">
               Aspirantes registrados con cargo aspirado, residencia y hoja de vida adjunta.
             </p>

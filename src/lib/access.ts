@@ -43,7 +43,7 @@ export const ACCESS_TREE: ModuleNode[] = [
     submodules: [
       { key: "entrevistas", label: "Entrevistas" },
       { key: "empleados", label: "Empleados" },
-      { key: "banco_hojas_vida", label: "Banco de hojas de vida" },
+      { key: "banco_hojas_vida", label: "Banco CV" },
       { key: "contratos", label: "Contratos" },
       { key: "solicitudes_personal", label: "Solicitud de personal" },
       { key: "dotacion", label: "Dotación" },

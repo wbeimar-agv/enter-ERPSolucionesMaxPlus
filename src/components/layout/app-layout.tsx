@@ -155,7 +155,7 @@ const NAV_ENTRIES: NavEntry[] = [
         type: "link",
         key: "banco_hojas_vida",
         to: "/empleados/hojas-de-vida",
-        label: "Banco de hojas de vida",
+        label: "Banco CV",
         icon: FolderOpen,
         roles: ["admin", "director_operativo", "coordinador_rrhh"],
       },
