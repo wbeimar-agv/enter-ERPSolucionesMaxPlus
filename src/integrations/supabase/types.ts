@@ -6377,6 +6377,7 @@ export type Database = {
           category_id: string | null
           company_id: string
           created_at: string
+          gender: Database["public"]["Enums"]["inventory_gender"]
           id: string
           name: string
           status: Database["public"]["Enums"]["employee_status"]
@@ -6385,6 +6386,7 @@ export type Database = {
           category_id?: string | null
           company_id?: string
           created_at?: string
+          gender?: Database["public"]["Enums"]["inventory_gender"]
           id?: string
           name: string
           status?: Database["public"]["Enums"]["employee_status"]
@@ -6393,6 +6395,7 @@ export type Database = {
           category_id?: string | null
           company_id?: string
           created_at?: string
+          gender?: Database["public"]["Enums"]["inventory_gender"]
           id?: string
           name?: string
           status?: Database["public"]["Enums"]["employee_status"]
@@ -10037,6 +10040,7 @@ export type Database = {
         | "otro"
       employee_status: "activo" | "inactivo"
       interview_status: "en_progreso" | "completada"
+      inventory_gender: "mujer" | "hombre" | "nino" | "na"
       item_condition: "bueno" | "regular" | "danado"
       memo_status:
         | "borrador"
@@ -11351,6 +11355,7 @@ export const Constants = {
       ],
       employee_status: ["activo", "inactivo"],
       interview_status: ["en_progreso", "completada"],
+      inventory_gender: ["mujer", "hombre", "nino", "na"],
       item_condition: ["bueno", "regular", "danado"],
       memo_status: [
         "borrador",

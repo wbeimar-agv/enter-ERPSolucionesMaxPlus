@@ -1,0 +1,5 @@
+-- Añade el campo sexo a los tipos de inventario (mujer, hombre, niño, N/A).
+create type public.inventory_gender as enum ('mujer', 'hombre', 'nino', 'na');
+
+alter table public.inventory_item_types
+  add column if not exists gender public.inventory_gender not null default 'na';

@@ -51,6 +51,13 @@ import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
 const NONE = "none";
 
+const GENDER_LABELS: Record<string, string> = {
+  mujer: "Mujer",
+  hombre: "Hombre",
+  nino: "Niño",
+  na: "N/A",
+};
+
 interface InventoryItemTypesPanelProps {
   moduleKey?: ModuleKey;
   submoduleKey?: string;
@@ -69,6 +76,7 @@ export function InventoryItemTypesPanel({
   const [deleteTarget, setDeleteTarget] = useState<InventoryItemType | null>(null);
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [gender, setGender] = useState<"mujer" | "hombre" | "nino" | "na">("na");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -106,6 +114,7 @@ export function InventoryItemTypesPanel({
     setEditing(null);
     setName("");
     setCategoryId("");
+    setGender("na");
     setStatus("activo");
     setFormOpen(true);
   };
@@ -114,6 +123,7 @@ export function InventoryItemTypesPanel({
     setEditing(row);
     setName(row.name);
     setCategoryId(row.category_id ?? "");
+    setGender(row.gender ?? "na");
     setStatus(row.status);
     setFormOpen(true);
   };
@@ -121,7 +131,7 @@ export function InventoryItemTypesPanel({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, category_id: categoryId || null, status };
+    const payload = { name, category_id: categoryId || null, gender, status };
     const { error } = editing
       ? await supabase.from("inventory_item_types").update(payload).eq("id", editing.id)
       : await supabase.from("inventory_item_types").insert(payload);
@@ -177,6 +187,7 @@ export function InventoryItemTypesPanel({
             <TableRow>
               <TableHead>Nombre</TableHead>
               <TableHead>Categoría</TableHead>
+              <TableHead>Sexo</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -187,6 +198,9 @@ export function InventoryItemTypesPanel({
                 <TableCell className="font-medium">{row.name}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {categoriesMap.get(row.category_id ?? "") ?? "—"}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="secondary">{GENDER_LABELS[row.gender] ?? "N/A"}</Badge>
                 </TableCell>
                 <TableCell>
                   <Badge variant={row.status === "activo" ? "success" : "secondary"}>
@@ -244,6 +258,20 @@ export function InventoryItemTypesPanel({
                       {c.name}
                     </SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Sexo</Label>
+              <Select value={gender} onValueChange={(v) => setGender(v as typeof gender)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="mujer">Mujer</SelectItem>
+                  <SelectItem value="hombre">Hombre</SelectItem>
+                  <SelectItem value="nino">Niño</SelectItem>
+                  <SelectItem value="na">N/A</SelectItem>
                 </SelectContent>
               </Select>
             </div>
