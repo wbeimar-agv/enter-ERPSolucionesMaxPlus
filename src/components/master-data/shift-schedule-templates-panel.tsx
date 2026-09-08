@@ -44,6 +44,7 @@ import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_WAGE_RATES,
   DAYS_OF_WEEK,
+  type JobPosition,
   type ModuleKey,
   type ShiftScheduleTemplate,
   type ShiftType,
@@ -65,6 +66,7 @@ export function ShiftScheduleTemplatesPanel({
   const { profile } = useAuth();
   const [templates, setTemplates] = useState<ShiftScheduleTemplate[]>([]);
   const [shiftTypes, setShiftTypes] = useState<ShiftType[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [entryMap, setEntryMap] = useState<Record<string, Record<string, string>>>({});
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -73,6 +75,7 @@ export function ShiftScheduleTemplatesPanel({
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [jobPositionId, setJobPositionId] = useState<string>("");
   const [matrix, setMatrix] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -86,16 +89,18 @@ export function ShiftScheduleTemplatesPanel({
 
   const fetchData = async () => {
     setLoading(true);
-    const [tplRes, typesRes, entriesRes] = await Promise.all([
+    const [tplRes, typesRes, entriesRes, posRes] = await Promise.all([
       supabase.from("shift_schedule_templates").select("*").order("name"),
       supabase.from("shift_types").select("*").eq("status", "activo").order("name"),
       supabase.from("shift_schedule_template_entries").select("*"),
+      supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
     ]);
     if (tplRes.error) {
       toast.error("No se pudieron cargar las plantillas", { description: tplRes.error.message });
     }
     setTemplates(tplRes.data ?? []);
     setShiftTypes(typesRes.data ?? []);
+    setJobPositions(posRes.data ?? []);
     const map: Record<string, Record<string, string>> = {};
     for (const e of entriesRes.data ?? []) {
       if (!map[e.template_id]) map[e.template_id] = {};
@@ -113,6 +118,7 @@ export function ShiftScheduleTemplatesPanel({
     setEditing(null);
     setName("");
     setDescription("");
+    setJobPositionId("");
     setMatrix({});
     setFormOpen(true);
   };
@@ -121,6 +127,7 @@ export function ShiftScheduleTemplatesPanel({
     setEditing(tpl);
     setName(tpl.name);
     setDescription(tpl.description ?? "");
+    setJobPositionId(tpl.job_position_id ?? "");
     setMatrix(entryMap[tpl.id] ?? {});
     setFormOpen(true);
   };
@@ -128,7 +135,11 @@ export function ShiftScheduleTemplatesPanel({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, description: description || null };
+    const payload = {
+      name,
+      description: description || null,
+      job_position_id: jobPositionId || null,
+    };
     const { data: saved, error } = editing
       ? await supabase.from("shift_schedule_templates").update(payload).eq("id", editing.id).select().single()
       : await supabase.from("shift_schedule_templates").insert(payload).select().single();
@@ -170,6 +181,12 @@ export function ShiftScheduleTemplatesPanel({
     return st?.name ?? "—";
   };
 
+  const jobPositionName = (id?: string | null) => {
+    if (!id) return "Todos los cargos";
+    const pos = jobPositions.find((p) => p.id === id);
+    return pos?.name ?? "—";
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -196,6 +213,7 @@ export function ShiftScheduleTemplatesPanel({
           <TableHeader>
             <TableRow>
               <TableHead>Plantilla</TableHead>
+              <TableHead>Cargo</TableHead>
               <TableHead>Descripción</TableHead>
               <TableHead>Turnos</TableHead>
               <TableHead>Estado</TableHead>
@@ -208,6 +226,7 @@ export function ShiftScheduleTemplatesPanel({
               return (
                 <TableRow key={tpl.id}>
                   <TableCell className="font-medium">{tpl.name}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{jobPositionName(tpl.job_position_id)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{tpl.description ?? "—"}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {DAYS_OF_WEEK.map((d) => `${d.label}: ${shiftName(entries[d.value])}`).join(" · ")}
@@ -259,6 +278,25 @@ export function ShiftScheduleTemplatesPanel({
             <div className="space-y-2">
               <Label htmlFor="sst-desc">Descripción</Label>
               <Textarea id="sst-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="sst-cargo">Cargo (opcional)</Label>
+              <Select value={jobPositionId || NONE} onValueChange={(v) => setJobPositionId(v === NONE ? "" : v)}>
+                <SelectTrigger id="sst-cargo">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Todos los cargos</SelectItem>
+                  {jobPositions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Al aplicar la plantilla desde Turnos, solo se cargarán los empleados con este cargo.
+              </p>
             </div>
             <div className="space-y-2 rounded-lg border border-border p-3">
               <Label className="text-xs uppercase tracking-wide text-muted-foreground">Días de la semana</Label>

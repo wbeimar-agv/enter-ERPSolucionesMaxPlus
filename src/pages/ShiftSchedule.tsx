@@ -456,6 +456,16 @@ const ShiftSchedule = () => {
 
   const applyTemplateToAll = async () => {
     if (!canManage || !applyTemplateId) return;
+    const selectedTemplate = templates.find((t) => t.id === applyTemplateId);
+    const templatePositionId = selectedTemplate?.job_position_id ?? null;
+    // Si la plantilla tiene un cargo, solo se aplica a los empleados visibles con ese cargo.
+    const targetEmployees = templatePositionId
+      ? filteredEmployees.filter((e) => e.job_position_id === templatePositionId)
+      : filteredEmployees;
+    if (targetEmployees.length === 0) {
+      toast.error("No hay empleados visibles que coincidan con el cargo de la plantilla");
+      return;
+    }
     setSaving("template");
     // Carga las entradas de la plantilla seleccionada.
     const { data: tEntries } = await supabase
@@ -465,7 +475,7 @@ const ShiftSchedule = () => {
     const byDow: Record<string, string> = {};
     for (const e of tEntries ?? []) if (e.shift_type_id) byDow[e.day_of_week] = e.shift_type_id;
 
-    for (const emp of filteredEmployees) {
+    for (const emp of targetEmployees) {
       const scheduleId = await ensureSchedule(emp.id);
       if (!scheduleId) continue;
       const rows: { schedule_id: string; day: string; shift_type_id: string }[] = [];
@@ -486,7 +496,7 @@ const ShiftSchedule = () => {
     setSaving(null);
     setTemplateDialogOpen(false);
     setApplyTemplateId("");
-    toast.success("Plantilla aplicada a los empleados visibles");
+    toast.success(`Plantilla aplicada a ${targetEmployees.length} empleado(s)`);
   };
 
   const copyMonthToNext = async () => {
@@ -1027,17 +1037,27 @@ const ShiftSchedule = () => {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Aplicar plantilla de turnos</DialogTitle>
-            <DialogDescription>
-              Reemplaza la programación de los empleados visibles con la plantilla seleccionada,
-              respetando los días de la semana del mes.
-            </DialogDescription>
+          <DialogDescription>
+            Reemplaza la programación de los empleados visibles con la plantilla seleccionada,
+            respetando los días de la semana del mes. Si la plantilla tiene un cargo asignado,
+            solo se aplica a los empleados con ese cargo.
+          </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <Label>Plantilla</Label>
             <Select value={applyTemplateId} onValueChange={setApplyTemplateId}>
               <SelectTrigger><SelectValue placeholder="Selecciona una plantilla" /></SelectTrigger>
               <SelectContent>
-                {templates.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                {templates.map((t) => {
+                  const posName = t.job_position_id
+                    ? jobPositions.find((p) => p.id === t.job_position_id)?.name
+                    : null;
+                  return (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}{posName ? ` — ${posName}` : ""}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           </div>

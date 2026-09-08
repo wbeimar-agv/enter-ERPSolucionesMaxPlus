@@ -9314,6 +9314,7 @@ export type Database = {
           created_at: string
           description: string | null
           id: string
+          job_position_id: string | null
           name: string
           status: Database["public"]["Enums"]["employee_status"]
         }
@@ -9322,6 +9323,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          job_position_id?: string | null
           name: string
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -9330,6 +9332,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          job_position_id?: string | null
           name?: string
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -9338,6 +9341,12 @@ export type Database = {
             foreignKeyName: "shift_schedule_templates_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedule_templates_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
             referencedColumns: ["id"]
           },
         ]
@@ -10267,6 +10276,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_09_10: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_09_11: {
         Row: {
           event: string | null
           extension: string
