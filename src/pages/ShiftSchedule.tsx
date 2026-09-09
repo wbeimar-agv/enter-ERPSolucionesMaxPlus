@@ -878,8 +878,8 @@ const ShiftSchedule = () => {
               No hay empleados para los filtros seleccionados.
             </p>
           ) : (
-            <div className="max-h-[70vh] overflow-auto">
-              <Table className="border-collapse">
+            <div className="[&>div]:max-h-[70vh]">
+              <Table className="border-separate" style={{ borderSpacing: 0 }}>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="sticky left-0 top-0 z-20 min-w-[180px] bg-card">Empleado</TableHead>
