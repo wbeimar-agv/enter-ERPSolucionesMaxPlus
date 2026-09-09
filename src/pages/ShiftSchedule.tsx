@@ -99,6 +99,64 @@ function isoDay(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+/**
+ * Detecta el ciclo de repetición más corto en una secuencia de turnos.
+ * Si no hay un ciclo más corto, devuelve la longitud total (la secuencia
+ * completa se repite tal cual).
+ */
+function detectCycle(seq: (string | null)[]): number {
+  const n = seq.length;
+  if (n === 0) return 0;
+  for (let len = 1; len <= n; len++) {
+    let valid = true;
+    for (let i = 0; i < n; i++) {
+      if (seq[i] !== seq[i % len]) {
+        valid = false;
+        break;
+      }
+    }
+    if (valid) return len;
+  }
+  return n;
+}
+
+/**
+ * Construye las entradas del mes siguiente continuando la frecuencia/secuencia
+ * del mes actual. Detecta el ciclo repetitivo (ej. 4 turnos + 3 descansos) y
+ * lo prolonga sin cortes hacia el mes siguiente, respetando el punto donde
+ * terminó el mes actual.
+ *
+ * Ejemplo: si septiembre tiene 30 días con ciclo de 7 (4×TU + 3×DE), el día 30
+ * cae en posición 1 del ciclo. Octubre día 1 continúa en posición 2 (TU),
+ * día 3 pasa a DE, etc.
+ */
+function buildContinuationRows(
+  row: Record<string, string>,
+  curYear: number,
+  curMonth: number,
+  daysInCurMonth: number,
+  nextYear: number,
+  nextMonth: number,
+  daysInNextMonth: number,
+  scheduleId: string
+): { schedule_id: string; day: string; shift_type_id: string }[] {
+  const seq: (string | null)[] = [];
+  for (let d = 1; d <= daysInCurMonth; d++) {
+    seq.push(row[isoDay(curYear, curMonth, d)] ?? null);
+  }
+  const cycleLen = detectCycle(seq);
+  const cycle = seq.slice(0, cycleLen);
+  const rows: { schedule_id: string; day: string; shift_type_id: string }[] = [];
+  for (let d = 1; d <= daysInNextMonth; d++) {
+    const idx = (daysInCurMonth + d - 1) % cycleLen;
+    const stId = cycle[idx];
+    if (stId) {
+      rows.push({ schedule_id, day: isoDay(nextYear, nextMonth, d), shift_type_id: stId });
+    }
+  }
+  return rows;
+}
+
 const ShiftSchedule = () => {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
@@ -530,12 +588,9 @@ const ShiftSchedule = () => {
       }
       if (!nextScheduleId) continue;
       await supabase.from("monthly_shift_entries").delete().eq("schedule_id", nextScheduleId);
-      const rows: { schedule_id: string; day: string; shift_type_id: string }[] = [];
-      for (let d = 1; d <= Math.min(daysInMonth, nextDaysInMonth); d++) {
-        const dayIso = isoDay(year, month, d);
-        const stId = row[dayIso];
-        if (stId) rows.push({ schedule_id: nextScheduleId, day: isoDay(nextYear, nextMonth, d), shift_type_id: stId });
-      }
+      const rows = buildContinuationRows(
+        row, year, month, daysInMonth, nextYear, nextMonth, nextDaysInMonth, nextScheduleId
+      );
       if (rows.length > 0) await supabase.from("monthly_shift_entries").insert(rows);
     }
     setSaving(null);
@@ -591,6 +646,7 @@ const ShiftSchedule = () => {
     setSaving(`reuse|${emp.id}`);
     const nextMonth = month === 12 ? 1 : month + 1;
     const nextYear = month === 12 ? year + 1 : year;
+    const nextDaysInMonth = new Date(nextYear, nextMonth, 0).getDate();
     const { data: existing } = await supabase
       .from("monthly_shift_schedules")
       .select("id")
@@ -609,10 +665,9 @@ const ShiftSchedule = () => {
     }
     if (nextScheduleId) {
       await supabase.from("monthly_shift_entries").delete().eq("schedule_id", nextScheduleId);
-      const rows = Object.entries(row).map(([day, stId]) => {
-        const d = Number(day.slice(8, 10));
-        return { schedule_id: nextScheduleId!, day: isoDay(nextYear, nextMonth, d), shift_type_id: stId };
-      });
+      const rows = buildContinuationRows(
+        row, year, month, daysInMonth, nextYear, nextMonth, nextDaysInMonth, nextScheduleId
+      );
       if (rows.length > 0) await supabase.from("monthly_shift_entries").insert(rows);
     }
     setSaving(null);
