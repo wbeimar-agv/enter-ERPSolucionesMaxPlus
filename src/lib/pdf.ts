@@ -2290,6 +2290,48 @@ export async function generateWorkPlanPdf(
     doc.text(lines2, 14, y);
   }
 
+  // Sección de firma del representante legal.
+  y = ensureSpace(doc, y, 40);
+  y += 15;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const sigX = pageWidth / 2;
+
+  // Imagen de la firma si está configurada.
+  if (company?.legal_rep_signature_url) {
+    const sigImg = await loadImageAsDataUrl(company.legal_rep_signature_url);
+    if (sigImg) {
+      try {
+        doc.addImage(sigImg, imageFormatFromDataUrl(sigImg), sigX - 35, y - 12, 70, 20);
+      } catch {
+        // ignore malformed signature
+      }
+    }
+  }
+
+  // Línea de firma.
+  doc.setDrawColor(80, 80, 80);
+  doc.setLineWidth(0.4);
+  doc.line(sigX - 50, y, sigX + 50, y);
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  doc.text(company?.legal_rep_name ?? "_______________________", sigX, y + 5, { align: "center" });
+  doc.setFontSize(8);
+  doc.setTextColor(120, 120, 120);
+  doc.text("Representante legal", sigX, y + 10, { align: "center" });
+  if (company?.legal_name) {
+    doc.text(company.legal_name, sigX, y + 14, { align: "center" });
+  }
+  if (company?.nit) {
+    doc.text(`NIT: ${company.nit}`, sigX, y + 18, { align: "center" });
+  }
+  doc.text(
+    `Fecha: ${new Date().toLocaleDateString("es-CO")}`,
+    sigX,
+    y + 22,
+    { align: "center" }
+  );
+  doc.setTextColor(20, 20, 20);
+
   addFooter(doc, company);
   saveDoc(doc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
