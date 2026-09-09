@@ -83,6 +83,7 @@ import {
 } from "lucide-react";
 
 const DAY_OF_WEEK_CODE = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
+const DAY_OF_WEEK_ABBR = ["DO", "LU", "MA", "MI", "JU", "VI", "SA"];
 const NONE = "__none__";
 
 function shiftHours(st: ShiftType | undefined | null): number {
@@ -504,9 +505,12 @@ const ShiftSchedule = () => {
     setSaving("copy-month");
     const nextMonth = month === 12 ? 1 : month + 1;
     const nextYear = month === 12 ? year + 1 : year;
+    const nextDaysInMonth = new Date(nextYear, nextMonth, 0).getDate();
+    let copied = 0;
     for (const emp of filteredEmployees) {
       const row = entries[emp.id] ?? {};
       if (Object.keys(row).length === 0) continue;
+      copied++;
       // Asegura schedule del mes siguiente.
       const { data: existing } = await supabase
         .from("monthly_shift_schedules")
@@ -527,7 +531,7 @@ const ShiftSchedule = () => {
       if (!nextScheduleId) continue;
       await supabase.from("monthly_shift_entries").delete().eq("schedule_id", nextScheduleId);
       const rows: { schedule_id: string; day: string; shift_type_id: string }[] = [];
-      for (let d = 1; d <= daysInMonth; d++) {
+      for (let d = 1; d <= Math.min(daysInMonth, nextDaysInMonth); d++) {
         const dayIso = isoDay(year, month, d);
         const stId = row[dayIso];
         if (stId) rows.push({ schedule_id: nextScheduleId, day: isoDay(nextYear, nextMonth, d), shift_type_id: stId });
@@ -535,7 +539,11 @@ const ShiftSchedule = () => {
       if (rows.length > 0) await supabase.from("monthly_shift_entries").insert(rows);
     }
     setSaving(null);
-    toast.success("Programación copiada al mes siguiente");
+    if (copied === 0) {
+      toast.error("No hay empleados con turnos asignados para copiar");
+    } else {
+      toast.success(`Programación copiada al mes siguiente (${copied} empleado(s))`);
+    }
   };
 
   const copyWeekToNext = async () => {
@@ -815,29 +823,33 @@ const ShiftSchedule = () => {
               No hay empleados para los filtros seleccionados.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-h-[70vh] overflow-auto">
               <Table className="border-collapse">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="sticky left-0 z-10 min-w-[180px] bg-card">Empleado</TableHead>
-                    <TableHead className="min-w-[140px]">Cliente</TableHead>
+                    <TableHead className="sticky left-0 top-0 z-20 min-w-[180px] bg-card">Empleado</TableHead>
+                    <TableHead className="sticky top-0 z-10 min-w-[140px] bg-card">Cliente</TableHead>
                     {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
                       const dayIso = isoDay(year, month, d);
-                      const isSun = new Date(dayIso + "T00:00:00").getDay() === 0;
+                      const dow = new Date(dayIso + "T00:00:00").getDay();
+                      const isSun = dow === 0;
                       const isHol = holidays.has(dayIso);
                       return (
                         <TableHead
                           key={d}
-                          className={`h-8 w-10 text-center text-xs ${
+                          className={`sticky top-0 z-10 h-10 w-10 bg-card text-center text-xs ${
                             isHol ? "text-warning" : isSun ? "text-destructive" : ""
                           }`}
                         >
-                          {d}
+                          <div className="flex flex-col items-center leading-tight">
+                            <span className="text-[10px] font-semibold opacity-70">{DAY_OF_WEEK_ABBR[dow]}</span>
+                            <span>{d}</span>
+                          </div>
                         </TableHead>
                       );
                     })}
-                    <TableHead className="text-center">Total h</TableHead>
-                    {(canManage || canDelete) && <TableHead className="w-10" />}
+                    <TableHead className="sticky top-0 z-10 bg-card text-center">Total h</TableHead>
+                    {(canManage || canDelete) && <TableHead className="sticky top-0 z-10 w-10 bg-card" />}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
