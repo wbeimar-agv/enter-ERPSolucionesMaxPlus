@@ -151,7 +151,7 @@ function buildContinuationRows(
     const idx = (daysInCurMonth + d - 1) % cycleLen;
     const stId = cycle[idx];
     if (stId) {
-      rows.push({ schedule_id, day: isoDay(nextYear, nextMonth, d), shift_type_id: stId });
+      rows.push({ schedule_id: scheduleId, day: isoDay(nextYear, nextMonth, d), shift_type_id: stId });
     }
   }
   return rows;
