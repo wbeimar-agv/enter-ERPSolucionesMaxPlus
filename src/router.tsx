@@ -18,7 +18,6 @@ import PublicSGSTSurveyAnswer from "./pages/PublicSGSTSurveyAnswer";
 import Loyalty from "./pages/Loyalty";
 import LoyaltyPlanDetail from "./pages/LoyaltyPlanDetail";
 import PublicSurveyAnswer from "./pages/PublicSurveyAnswer";
-import Assignments from "./pages/Assignments";
 import Payroll from "./pages/Payroll";
 import ShiftSchedule from "./pages/ShiftSchedule";
 import Attendance from "./pages/Attendance";
@@ -250,19 +249,6 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios">
             <LoyaltyPlanDetail />
-          </RoleGuard>
-        ),
-      },
-      {
-        path: "programacion",
-        name: "assignments",
-        element: (
-          <RoleGuard
-            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
-            moduleKey="operacion"
-            submoduleKey="programacion"
-          >
-            <Assignments />
           </RoleGuard>
         ),
       },

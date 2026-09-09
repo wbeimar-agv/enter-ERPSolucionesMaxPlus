@@ -54,7 +54,6 @@ export const ACCESS_TREE: ModuleNode[] = [
     key: "operacion",
     label: "Operación",
     submodules: [
-      { key: "programacion", label: "Programación" },
       { key: "marcaciones", label: "Marcaciones" },
       { key: "permisos", label: "Permisos" },
       { key: "bitacora", label: "Bitácora" },

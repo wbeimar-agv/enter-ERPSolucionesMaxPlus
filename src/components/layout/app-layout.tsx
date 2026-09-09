@@ -5,7 +5,6 @@ import {
   Users,
   Briefcase,
   Building2,
-  CalendarClock,
   CalendarRange,
   ClipboardList,
   CalendarCheck,
@@ -200,14 +199,6 @@ const NAV_ENTRIES: NavEntry[] = [
     label: "Operación",
     icon: Activity,
     children: [
-      {
-        type: "link",
-        key: "programacion",
-        to: "/programacion",
-        label: "Programación",
-        icon: CalendarClock,
-        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
-      },
       {
         type: "link",
         key: "marcaciones",

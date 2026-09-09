@@ -8,6 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -32,11 +39,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { WorkPlanEditorDialog } from "@/components/employees/work-plan-editor-dialog";
+import { ClientScheduleMatrix } from "@/components/assignments/client-schedule-matrix";
 import { generateWorkPlanPdf } from "@/lib/pdf";
-import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2 } from "lucide-react";
+import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2, List, Building2 } from "lucide-react";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_WORK_PLANS,
+  type Assignment,
   type Employee,
   type JobPosition,
   type WorkPlan,
@@ -51,6 +60,9 @@ const WorkPlans = () => {
   const [workPlans, setWorkPlans] = useState<WorkPlan[]>([]);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [employeeClientIds, setEmployeeClientIds] = useState<Record<string, string>>({});
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [viewMode, setViewMode] = useState<"lista" | "calendario">("lista");
+  const [matrixClientId, setMatrixClientId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [editorEmployee, setEditorEmployee] = useState<Employee | null>(null);
@@ -83,7 +95,7 @@ const WorkPlans = () => {
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("work_plans").select("*"),
       supabase.from("clients").select("id, name").eq("status", "activo").order("name"),
-      supabase.from("assignments").select("employee_id, client_id").eq("status", "activa").order("created_at", { ascending: false }),
+      supabase.from("assignments").select("*").eq("status", "activa").order("created_at", { ascending: false }),
     ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
@@ -92,6 +104,7 @@ const WorkPlans = () => {
     setPositions(positionsRes.data ?? []);
     setWorkPlans(workPlansRes.data ?? []);
     setClients(clientsRes.data ?? []);
+    setAssignments(assignRes.data ?? []);
     // Mapa empId → client_id (toma la asignación más reciente).
     const assignMap: Record<string, string> = {};
     for (const a of assignRes.data ?? []) {
@@ -113,6 +126,11 @@ const WorkPlans = () => {
       if (clientA !== clientB) return clientA.localeCompare(clientB, "es");
       return a.full_name.localeCompare(b.full_name, "es");
     });
+
+  const clientMatrixAssignments = useMemo(
+    () => assignments.filter((a) => a.client_id === matrixClientId && a.status === "activa"),
+    [assignments, matrixClientId]
+  );
 
   const openEditor = (employee: Employee) => {
     setEditorEmployee(employee);
@@ -181,13 +199,65 @@ const WorkPlans = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground">Plan de trabajo</h1>
-        <p className="text-sm text-muted-foreground">
-          Cronograma de actividades y recomendaciones específicas de cada empleado, autocargado desde el cargo.
-        </p>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-foreground">Plan de trabajo</h1>
+          <p className="text-sm text-muted-foreground">
+            Cronograma de actividades y recomendaciones específicas de cada empleado, autocargado desde el cargo.
+          </p>
+        </div>
+        <div className="flex rounded-md border border-border p-0.5">
+          <Button
+            size="sm"
+            variant={viewMode === "lista" ? "default" : "ghost"}
+            onClick={() => setViewMode("lista")}
+          >
+            <List className="h-4 w-4" />
+            Lista
+          </Button>
+          <Button
+            size="sm"
+            variant={viewMode === "calendario" ? "default" : "ghost"}
+            onClick={() => {
+              setViewMode("calendario");
+              if (!matrixClientId && clients.length > 0) setMatrixClientId(clients[0].id);
+            }}
+          >
+            <Building2 className="h-4 w-4" />
+            Por cliente
+          </Button>
+        </div>
       </div>
 
+      {viewMode === "calendario" ? (
+        <Card>
+          <CardContent className="space-y-4 p-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-base font-medium">Programación por cliente</p>
+                <p className="text-sm text-muted-foreground">Matriz semanal de las asignaciones del cliente seleccionado.</p>
+              </div>
+              <Select value={matrixClientId} onValueChange={setMatrixClientId}>
+                <SelectTrigger className="w-full sm:w-64">
+                  <SelectValue placeholder="Selecciona un cliente" />
+                </SelectTrigger>
+                <SelectContent>
+                  {clients.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {matrixClientId ? (
+              <ClientScheduleMatrix assignments={clientMatrixAssignments} employees={employees} />
+            ) : (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                Selecciona un cliente para ver su programación semanal.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
       <Card>
         <CardContent className="space-y-4 p-6">
           <div className="relative">
@@ -289,6 +359,7 @@ const WorkPlans = () => {
           )}
         </CardContent>
       </Card>
+      )}
 
       <WorkPlanEditorDialog open={editorOpen} onOpenChange={setEditorOpen} employee={editorEmployee} onSaved={load} />
 

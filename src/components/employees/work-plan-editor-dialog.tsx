@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Save, Trash2, Printer, CalendarClock, Info, Plus } from "lucide-react";
+import { Loader2, Save, Trash2, Printer, Info, Plus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -39,7 +39,6 @@ import { WeeklyScheduleView } from "@/components/schedule/weekly-schedule-view";
 import { generateWorkPlanPdf } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
-  CAN_MANAGE_ASSIGNMENTS,
   DAYS_OF_WEEK,
   type Activity,
   type Client,
@@ -73,7 +72,6 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [generating, setGenerating] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [matrix, setMatrix] = useState<Record<string, ScheduleMatrixValue>>({});
@@ -90,7 +88,6 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
   const [creatingActivity, setCreatingActivity] = useState(false);
 
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
-  const canManageAssignments = (!!profile?.access_profile) || (profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false);
 
   const hasAnyEntry = useMemo(
     () => Object.values(matrix).some((row) => row.days_of_week.length > 0 || row.start_time || row.end_time),
@@ -345,73 +342,6 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
     onOpenChange(false);
   };
 
-  // Genera (o regenera) la programación en nómina a partir de las actividades guardadas del plan.
-  // Es idempotente: borra las asignaciones previas generadas por las actividades de este plan y
-  // vuelve a insertar las vigentes, sin duplicar ni dejar huérfanas.
-  const handleGeneratePayroll = async () => {
-    if (!workPlan || !clientId || !employee) return;
-    setGenerating(true);
-    const { data: planActivities, error: loadErr } = await supabase
-      .from("work_plan_activities")
-      .select("*")
-      .eq("work_plan_id", workPlan.id);
-    if (loadErr) {
-      setGenerating(false);
-      toast.error("No se pudieron leer las actividades del plan", { description: loadErr.message });
-      return;
-    }
-    const allRows = (planActivities ?? []) as WorkPlanActivity[];
-    const activeRows = allRows.filter(
-      (r) => (r.days_of_week?.length ?? 0) > 0 || r.start_time || r.end_time
-    );
-
-    // Borra las asignaciones generadas previamente desde cualquier actividad de este plan.
-    if (allRows.length > 0) {
-      await supabase
-        .from("assignments")
-        .delete()
-        .in(
-          "source_work_plan_activity_id",
-          allRows.map((r) => r.id)
-        );
-    }
-
-    if (activeRows.length === 0) {
-      setGenerating(false);
-      toast.success("Programación en nómina actualizada", {
-        description: "No hay actividades con días u horarios definidos para generar.",
-      });
-      return;
-    }
-
-    const startDate = new Date().toISOString().slice(0, 10);
-    const activityNameById = new Map(activities.map((a) => [a.id, a.name]));
-    const inserts = activeRows.map((r) => ({
-      employee_id: employee.id,
-      client_id: clientId,
-      service_type: "otro" as const,
-      shift_start_time: r.start_time || null,
-      shift_end_time: r.end_time || null,
-      days_of_week: r.days_of_week ?? [],
-      start_date: startDate,
-      status: "activa" as const,
-      notes: `Generado desde plan de trabajo — ${activityNameById.get(r.activity_id) ?? "Actividad"}`,
-      source_work_plan_activity_id: r.id,
-      created_by: profile?.id ?? null,
-    }));
-
-    const { error: insErr } = await supabase.from("assignments").insert(inserts);
-    setGenerating(false);
-    if (insErr) {
-      toast.error("No se pudo generar la programación en nómina", { description: insErr.message });
-      return;
-    }
-    toast.success("Programación en nómina generada", {
-      description: `${inserts.length} asignación(es) creadas para ${selectedClient?.name ?? "el cliente"}.`,
-    });
-    onSaved();
-  };
-
   const handlePrint = () => {
     if (!employee) return;
     const lines = activities
@@ -427,8 +357,6 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
       }));
     generateWorkPlanPdf(employee, jobPosition?.name ?? null, recommendations || null, lines, companyProfile);
   };
-
-  const canGenerate = !!workPlan && !!clientId && canManageAssignments;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -556,22 +484,6 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
                 onChange={(e) => setRecommendations(e.target.value)}
               />
             </div>
-
-            {canGenerate && (
-              <div className="flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-sm">
-                  <p className="font-medium text-foreground">Generar programación en nómina</p>
-                  <p className="text-muted-foreground">
-                    Crea o actualiza las asignaciones de este empleado con el cliente según las actividades
-                    guardadas del plan. Se puede repetir sin duplicar.
-                  </p>
-                </div>
-                <Button type="button" variant="outline" onClick={handleGeneratePayroll} disabled={generating}>
-                  {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarClock className="h-4 w-4" />}
-                  Generar programación
-                </Button>
-              </div>
-            )}
           </div>
         )}
 

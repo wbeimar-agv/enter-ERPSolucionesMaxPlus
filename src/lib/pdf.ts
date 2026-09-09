@@ -744,48 +744,6 @@ export async function generateDeliveryPdf(
   saveDoc(doc, `dotacion-${employee.full_name.replace(/\s+/g, "_")}-${delivery.period_label.replace(/\s+/g, "_")}.pdf`);
 }
 
-export async function generateAssignmentsPdf(
-  assignments: Assignment[],
-  employeesMap: Map<string, Employee>,
-  clientsMap: Map<string, Client>,
-  company?: CompanyProfile | null
-) {
-  const colors = resolveColors(company);
-  const doc = new jsPDF({ orientation: "landscape" });
-  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
-  const y = addHeader(
-    doc,
-    "Programación de Personal",
-    `Generado el ${new Date().toLocaleDateString("es-CO")}`,
-    colors,
-    company,
-    logo
-  );
-
-  autoTable(doc, {
-    startY: y,
-    head: [["Empleado", "Cliente", "Servicio", "Horario", "Días", "Vigencia", "Estado"]],
-    body: assignments.map((a) => [
-      employeesMap.get(a.employee_id)?.full_name ?? "—",
-      clientsMap.get(a.client_id)?.name ?? "—",
-      SPECIALTY_LABELS[a.service_type],
-      a.shift_start_time && a.shift_end_time
-        ? `${a.shift_start_time.slice(0, 5)} - ${a.shift_end_time.slice(0, 5)}`
-        : "—",
-      a.days_of_week.length ? a.days_of_week.map(dayLabel).join(", ") : "—",
-      `${a.start_date} → ${a.end_date ?? "indefinido"}`,
-      a.status,
-    ]),
-    theme: "grid",
-    headStyles: { fillColor: colors.brand, textColor: 255 },
-    alternateRowStyles: { fillColor: colors.zebra },
-    styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2 },
-  });
-
-  addFooter(doc, company);
-  saveDoc(doc, `programacion-${new Date().toISOString().slice(0, 10)}.pdf`);
-}
-
 export async function generatePayrollPdf(
   events: PayrollEvent[],
   employeesMap: Map<string, Employee>,
@@ -2336,8 +2294,115 @@ export async function generateWorkPlanPdf(
   saveDoc(doc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
 
-// ============================================================
-// Módulo de Turnos y Liquidación de Nómina
+interface WorkPlansByClientPdfInput {
+  workPlans: {
+    id: string;
+    employee_id: string;
+    client_id: string | null;
+    recommendations: string | null;
+  }[];
+  workPlanActivities: {
+    work_plan_id: string;
+    activity_id: string;
+    days_of_week: string[];
+    start_time: string | null;
+    end_time: string | null;
+  }[];
+  activityNames: Record<string, string>;
+  employeeNames: Record<string, string>;
+  clientNames: Record<string, string>;
+  company?: CompanyProfile | null;
+}
+
+/** Reporte de planes de trabajo agrupados por cliente, con firma del representante legal. */
+export async function generateWorkPlansByClientPdf(input: WorkPlansByClientPdfInput) {
+  const { workPlans, workPlanActivities, activityNames, employeeNames, clientNames, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Planes de trabajo por cliente", `Generado el ${new Date().toLocaleDateString("es-CO")}`, colors, company, logo);
+
+  const byClient = new Map<string, typeof workPlans>();
+  const noClient: typeof workPlans = [];
+  for (const wp of workPlans) {
+    if (wp.client_id) {
+      if (!byClient.has(wp.client_id)) byClient.set(wp.client_id, []);
+      byClient.get(wp.client_id)!.push(wp);
+    } else {
+      noClient.push(wp);
+    }
+  }
+
+  const activitiesByPlan = new Map<string, typeof workPlanActivities>();
+  for (const a of workPlanActivities) {
+    if (!activitiesByPlan.has(a.work_plan_id)) activitiesByPlan.set(a.work_plan_id, []);
+    activitiesByPlan.get(a.work_plan_id)!.push(a);
+  }
+
+  const renderClientSection = (clientId: string | null, plans: typeof workPlans) => {
+    const clientName = clientId ? clientNames[clientId] ?? "Sin cliente" : "Sin cliente asignado";
+    y = ensureSpace(doc, y, 20);
+    y = addSectionTitle(doc, clientName, y, colors);
+    const body: string[][] = [];
+    for (const wp of plans) {
+      const empName = employeeNames[wp.employee_id] ?? "—";
+      const acts = activitiesByPlan.get(wp.id) ?? [];
+      const actLines = acts
+        .map((a) => {
+          const name = activityNames[a.activity_id] ?? "Actividad";
+          const days = (a.days_of_week ?? []).join(", ");
+          const time = [a.start_time?.slice(0, 5), a.end_time?.slice(0, 5)].filter(Boolean).join(" - ");
+          return `${name}${days ? ` (${days})` : ""}${time ? ` ${time}` : ""}`;
+        })
+        .join("; ");
+      body.push([empName, actLines || "Sin actividades"]);
+    }
+    autoTable(doc, {
+      startY: y,
+      head: [["Empleado", "Actividades"]],
+      body,
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, textColor: 255, fontSize: 8 },
+      bodyStyles: { fontSize: 8 },
+      columnStyles: { 0: { cellWidth: 50 }, 1: { cellWidth: "auto" } },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+  };
+
+  for (const [clientId, plans] of byClient) {
+    renderClientSection(clientId, plans);
+  }
+  if (noClient.length > 0) {
+    renderClientSection(null, noClient);
+  }
+
+  y = ensureSpace(doc, y, 40);
+  y += 15;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const sigX = pageWidth / 2;
+  if (company?.legal_rep_signature_url) {
+    const sigImg = await loadImageAsDataUrl(company.legal_rep_signature_url);
+    if (sigImg) {
+      try { doc.addImage(sigImg, imageFormatFromDataUrl(sigImg), sigX - 35, y - 12, 70, 20); } catch { /* */ }
+    }
+  }
+  doc.setDrawColor(80, 80, 80);
+  doc.setLineWidth(0.4);
+  doc.line(sigX - 50, y, sigX + 50, y);
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  doc.text(company?.legal_rep_name ?? "_______________________", sigX, y + 5, { align: "center" });
+  doc.setFontSize(8);
+  doc.setTextColor(120, 120, 120);
+  doc.text("Representante legal", sigX, y + 10, { align: "center" });
+  if (company?.legal_name) doc.text(company.legal_name, sigX, y + 14, { align: "center" });
+  if (company?.nit) doc.text(`NIT: ${company.nit}`, sigX, y + 18, { align: "center" });
+  doc.text(`Fecha: ${new Date().toLocaleDateString("es-CO")}`, sigX, y + 22, { align: "center" });
+  doc.setTextColor(20, 20, 20);
+
+  addFooter(doc, company);
+  saveDoc(doc, `planes-de-trabajo-por-cliente-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
 // ============================================================
 
 const moneyPdf = (n: number) => `$ ${Number(n || 0).toLocaleString("es-CO")}`;

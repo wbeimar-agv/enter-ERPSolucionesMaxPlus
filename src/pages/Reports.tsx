@@ -36,6 +36,7 @@ import {
   generateAllDeliveriesPdf,
   generatePayrollRunSummaryPdf,
   generateAllPayslipsPdf,
+  generateWorkPlansByClientPdf,
 } from "@/lib/pdf";
 import { consolidatePayrollLines } from "@/lib/payroll-consolidation";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -818,6 +819,41 @@ const Reports = () => {
     }
   };
 
+  const exportWorkPlansByClient = async () => {
+    setNomLoading("workplans");
+    try {
+      const [plansRes, planActsRes, activitiesRes, clientsRes, employeesRes] = await Promise.all([
+        supabase.from("work_plans").select("id, employee_id, client_id, recommendations"),
+        supabase.from("work_plan_activities").select("work_plan_id, activity_id, days_of_week, start_time, end_time"),
+        supabase.from("activities").select("id, name"),
+        supabase.from("clients").select("id, name"),
+        supabase.from("employees").select("id, full_name"),
+      ]);
+      if (plansRes.data && plansRes.data.length > 0) {
+        const activityNames: Record<string, string> = {};
+        for (const a of activitiesRes.data ?? []) activityNames[a.id] = a.name;
+        const employeeNames: Record<string, string> = {};
+        for (const e of employeesRes.data ?? []) employeeNames[e.id] = e.full_name;
+        const clientNames: Record<string, string> = {};
+        for (const c of clientsRes.data ?? []) clientNames[c.id] = c.name;
+        await generateWorkPlansByClientPdf({
+          workPlans: plansRes.data,
+          workPlanActivities: planActsRes.data ?? [],
+          activityNames,
+          employeeNames,
+          clientNames,
+          company: companyProfile,
+        });
+      } else {
+        toast.error("No hay planes de trabajo registrados");
+      }
+    } catch (err) {
+      toast.error("No se pudo generar el reporte", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setNomLoading(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -1282,6 +1318,10 @@ const Reports = () => {
                     <Button variant="outline" className="justify-start" onClick={handlePrintAllPayslipsReport} disabled={nomLoading === "payslips"}>
                       {nomLoading === "payslips" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
                       Desprendibles del mes
+                    </Button>
+                    <Button variant="outline" className="justify-start" onClick={exportWorkPlansByClient} disabled={nomLoading === "workplans"}>
+                      {nomLoading === "workplans" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                      Plan de trabajo por cliente
                     </Button>
                   </div>
                 </CardContent>
