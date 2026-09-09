@@ -50,6 +50,7 @@ const WorkPlans = () => {
   const [positions, setPositions] = useState<JobPosition[]>([]);
   const [workPlans, setWorkPlans] = useState<WorkPlan[]>([]);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+  const [employeeClientIds, setEmployeeClientIds] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [editorEmployee, setEditorEmployee] = useState<Employee | null>(null);
@@ -68,13 +69,21 @@ const WorkPlans = () => {
     [workPlans]
   );
 
+  /** Cliente efectivo del empleado: plan de trabajo si existe, si no, asignación activa. */
+  const getEffectiveClientId = (empId: string): string | null => {
+    const plan = workPlansByEmployee.get(empId);
+    if (plan?.client_id) return plan.client_id;
+    return employeeClientIds[empId] ?? null;
+  };
+
   const load = async () => {
     setLoading(true);
-    const [employeesRes, positionsRes, workPlansRes, clientsRes] = await Promise.all([
+    const [employeesRes, positionsRes, workPlansRes, clientsRes, assignRes] = await Promise.all([
       supabase.from("employees").select("*").eq("status", "activo").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("work_plans").select("*"),
       supabase.from("clients").select("id, name").eq("status", "activo").order("name"),
+      supabase.from("assignments").select("employee_id, client_id").eq("status", "activa").order("created_at", { ascending: false }),
     ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
@@ -83,6 +92,12 @@ const WorkPlans = () => {
     setPositions(positionsRes.data ?? []);
     setWorkPlans(workPlansRes.data ?? []);
     setClients(clientsRes.data ?? []);
+    // Mapa empId → client_id (toma la asignación más reciente).
+    const assignMap: Record<string, string> = {};
+    for (const a of assignRes.data ?? []) {
+      if (a.client_id && !assignMap[a.employee_id]) assignMap[a.employee_id] = a.client_id;
+    }
+    setEmployeeClientIds(assignMap);
     setLoading(false);
   };
 
@@ -93,10 +108,8 @@ const WorkPlans = () => {
   const filteredEmployees = employees
     .filter((e) => e.full_name.toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => {
-      const planA = workPlansByEmployee.get(a.id);
-      const planB = workPlansByEmployee.get(b.id);
-      const clientA = (planA?.client_id ? clientsMap.get(planA.client_id) ?? "zzz" : "zzz").toLowerCase();
-      const clientB = (planB?.client_id ? clientsMap.get(planB.client_id) ?? "zzz" : "zzz").toLowerCase();
+      const clientA = (getEffectiveClientId(a.id) ? clientsMap.get(getEffectiveClientId(a.id)!) ?? "zzz" : "zzz").toLowerCase();
+      const clientB = (getEffectiveClientId(b.id) ? clientsMap.get(getEffectiveClientId(b.id)!) ?? "zzz" : "zzz").toLowerCase();
       if (clientA !== clientB) return clientA.localeCompare(clientB, "es");
       return a.full_name.localeCompare(b.full_name, "es");
     });
@@ -211,7 +224,10 @@ const WorkPlans = () => {
                     <TableRow key={employee.id}>
                       <TableCell className="font-medium">{employee.full_name}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {plan?.client_id ? clientsMap.get(plan.client_id) ?? "—" : "—"}
+                        {(() => {
+                          const cid = getEffectiveClientId(employee.id);
+                          return cid ? clientsMap.get(cid) ?? "—" : "—";
+                        })()}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {employee.job_position_id ? positionsMap.get(employee.job_position_id) ?? "—" : "—"}
