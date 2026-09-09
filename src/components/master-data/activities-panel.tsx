@@ -99,7 +99,7 @@ export function ActivitiesPanel({
   const fetchAll = async () => {
     setLoading(true);
     const [activitiesRes, positionsRes] = await Promise.all([
-      supabase.from("activities").select("*").order("name"),
+      supabase.from("activities").select("*").is("client_id", null).order("name"),
       supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
     ]);
     if (activitiesRes.error) {

@@ -202,14 +202,6 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       {
         type: "link",
-        key: "plan_trabajo",
-        to: "/empleados/planes-trabajo",
-        label: "Plan de trabajo",
-        icon: CalendarCheck,
-        roles: ["admin", "coordinador_rrhh", "supervisor"],
-      },
-      {
-        type: "link",
         key: "programacion",
         to: "/programacion",
         label: "Programación",
@@ -264,6 +256,14 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Turnos",
         icon: CalendarRange,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        key: "plan_trabajo",
+        to: "/nomina/plan-trabajo",
+        label: "Plan de trabajo",
+        icon: CalendarCheck,
+        roles: ["admin", "coordinador_rrhh", "supervisor"],
       },
       {
         type: "link",

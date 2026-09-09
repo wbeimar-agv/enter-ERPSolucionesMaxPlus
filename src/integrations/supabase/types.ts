@@ -3399,6 +3399,7 @@ export type Database = {
       }
       activities: {
         Row: {
+          client_id: string | null
           company_id: string
           created_at: string
           description: string | null
@@ -3409,6 +3410,7 @@ export type Database = {
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          client_id?: string | null
           company_id?: string
           created_at?: string
           description?: string | null
@@ -3419,6 +3421,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          client_id?: string | null
           company_id?: string
           created_at?: string
           description?: string | null
@@ -3429,6 +3432,12 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
+          {
+            foreignKeyName: "activities_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "activities_company_id_fkey"
             columns: ["company_id"]
@@ -10110,39 +10119,6 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_09_05: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       messages_2026_09_06: {
         Row: {
           event: string | null
@@ -10309,6 +10285,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_09_11: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_09_12: {
         Row: {
           event: string | null
           extension: string

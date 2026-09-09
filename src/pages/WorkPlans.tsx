@@ -49,6 +49,7 @@ const WorkPlans = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [positions, setPositions] = useState<JobPosition[]>([]);
   const [workPlans, setWorkPlans] = useState<WorkPlan[]>([]);
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [editorEmployee, setEditorEmployee] = useState<Employee | null>(null);
@@ -61,6 +62,7 @@ const WorkPlans = () => {
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
 
   const positionsMap = useMemo(() => new Map(positions.map((p) => [p.id, p.name])), [positions]);
+  const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
   const workPlansByEmployee = useMemo(
     () => new Map(workPlans.map((wp) => [wp.employee_id, wp])),
     [workPlans]
@@ -68,10 +70,11 @@ const WorkPlans = () => {
 
   const load = async () => {
     setLoading(true);
-    const [employeesRes, positionsRes, workPlansRes] = await Promise.all([
+    const [employeesRes, positionsRes, workPlansRes, clientsRes] = await Promise.all([
       supabase.from("employees").select("*").eq("status", "activo").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("work_plans").select("*"),
+      supabase.from("clients").select("id, name").eq("status", "activo").order("name"),
     ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
@@ -79,6 +82,7 @@ const WorkPlans = () => {
     setEmployees(employeesRes.data ?? []);
     setPositions(positionsRes.data ?? []);
     setWorkPlans(workPlansRes.data ?? []);
+    setClients(clientsRes.data ?? []);
     setLoading(false);
   };
 
@@ -86,7 +90,16 @@ const WorkPlans = () => {
     load();
   }, []);
 
-  const filteredEmployees = employees.filter((e) => e.full_name.toLowerCase().includes(search.toLowerCase()));
+  const filteredEmployees = employees
+    .filter((e) => e.full_name.toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => {
+      const planA = workPlansByEmployee.get(a.id);
+      const planB = workPlansByEmployee.get(b.id);
+      const clientA = (planA?.client_id ? clientsMap.get(planA.client_id) ?? "zzz" : "zzz").toLowerCase();
+      const clientB = (planB?.client_id ? clientsMap.get(planB.client_id) ?? "zzz" : "zzz").toLowerCase();
+      if (clientA !== clientB) return clientA.localeCompare(clientB, "es");
+      return a.full_name.localeCompare(b.full_name, "es");
+    });
 
   const openEditor = (employee: Employee) => {
     setEditorEmployee(employee);
@@ -185,6 +198,7 @@ const WorkPlans = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead>Empleado</TableHead>
+                  <TableHead>Cliente</TableHead>
                   <TableHead>Cargo</TableHead>
                   <TableHead>Plan de trabajo</TableHead>
                   {canManage && <TableHead className="w-10" />}
@@ -196,6 +210,9 @@ const WorkPlans = () => {
                   return (
                     <TableRow key={employee.id}>
                       <TableCell className="font-medium">{employee.full_name}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {plan?.client_id ? clientsMap.get(plan.client_id) ?? "—" : "—"}
+                      </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {employee.job_position_id ? positionsMap.get(employee.job_position_id) ?? "—" : "—"}
                       </TableCell>

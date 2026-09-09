@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -14,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Save, Trash2, Printer, CalendarClock, Info } from "lucide-react";
+import { Loader2, Save, Trash2, Printer, CalendarClock, Info, Plus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -83,6 +84,10 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
   const [clientId, setClientId] = useState<string>("");
   const [contractInfo, setContractInfo] = useState<ContractInfo | null>(null);
   const [contractLoading, setContractLoading] = useState(false);
+  const [newActivityOpen, setNewActivityOpen] = useState(false);
+  const [newActivityName, setNewActivityName] = useState("");
+  const [newActivityDesc, setNewActivityDesc] = useState("");
+  const [creatingActivity, setCreatingActivity] = useState(false);
 
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const canManageAssignments = (!!profile?.access_profile) || (profile ? CAN_MANAGE_ASSIGNMENTS.includes(profile.role) : false);
@@ -158,11 +163,42 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
           };
         }
         setMatrix(nextMatrix);
+        // Autocargar el cliente desde la asignación activa del empleado (la misma
+        // que se asigna desde la tabla de Turnos en Nómina).
+        const { data: activeAssignments } = await supabase
+          .from("assignments")
+          .select("client_id")
+          .eq("employee_id", employee.id)
+          .eq("status", "activa")
+          .order("created_at", { ascending: false })
+          .limit(1);
+        if (activeAssignments && activeAssignments.length > 0 && activeAssignments[0].client_id) {
+          setClientId(activeAssignments[0].client_id);
+        }
       }
       setLoading(false);
     };
     load();
   }, [open, employee]);
+
+  // Recarga actividades al cambiar el cliente: incluye las estándar (client_id IS NULL)
+  // más las específicas del cliente seleccionado.
+  useEffect(() => {
+    if (!open || !employee?.job_position_id) return;
+    let query = supabase
+      .from("activities")
+      .select("*")
+      .eq("job_position_id", employee.job_position_id)
+      .eq("status", "activo");
+    if (clientId) {
+      query = query.or(`client_id.is.null,client_id.eq.${clientId}`);
+    } else {
+      query = query.is("client_id", null);
+    }
+    query.order("name").then(({ data }) => {
+      setActivities(data ?? []);
+    });
+  }, [clientId, open, employee?.job_position_id]);
 
   // Carga informativa de lo que exige el contrato del cliente para el empleado: se usa
   // el service_type_id elegido para el empleado (un cargo puede tener varios) y se busca
@@ -264,6 +300,34 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
     toast.success(workPlan ? "Plan de trabajo actualizado" : "Plan de trabajo creado");
     onSaved();
     onOpenChange(false);
+  };
+
+  const handleCreateActivity = async () => {
+    if (!employee?.job_position_id || !newActivityName.trim() || !clientId) return;
+    setCreatingActivity(true);
+    const { data: newActivity, error } = await supabase
+      .from("activities")
+      .insert({
+        name: newActivityName.trim(),
+        description: newActivityDesc.trim() || null,
+        job_position_id: employee.job_position_id,
+        client_id: clientId,
+        status: "activo",
+      })
+      .select()
+      .single();
+    setCreatingActivity(false);
+    if (error || !newActivity) {
+      toast.error("No se pudo crear la actividad", { description: error?.message });
+      return;
+    }
+    setActivities((prev) => [...prev, newActivity].sort((a, b) => a.name.localeCompare(b.name)));
+    setNewActivityName("");
+    setNewActivityDesc("");
+    setNewActivityOpen(false);
+    toast.success("Actividad específica creada", {
+      description: "Se agregó al plan sin modificar la plantilla estándar.",
+    });
   };
 
   const handleDeletePlan = async () => {
@@ -450,6 +514,20 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
               </div>
             )}
 
+            {clientId && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setNewActivityOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Nueva actividad específica
+                </Button>
+              </div>
+            )}
+
             <Tabs defaultValue="editar">
               <TabsList>
                 <TabsTrigger value="editar">Editar</TabsTrigger>
@@ -549,6 +627,48 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={newActivityOpen} onOpenChange={setNewActivityOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nueva actividad específica</DialogTitle>
+            <DialogDescription>
+              Se crea como actividad específica de{" "}
+              <span className="font-medium text-foreground">{selectedClient?.name}</span>{" "}
+              sin modificar la plantilla estándar del cargo.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="new-act-name">Nombre</Label>
+              <Input
+                id="new-act-name"
+                value={newActivityName}
+                onChange={(e) => setNewActivityName(e.target.value)}
+                placeholder="Ej. Limpieza de ventanas especiales"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="new-act-desc">Descripción (opcional)</Label>
+              <Textarea
+                id="new-act-desc"
+                rows={2}
+                value={newActivityDesc}
+                onChange={(e) => setNewActivityDesc(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setNewActivityOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleCreateActivity} disabled={creatingActivity || !newActivityName.trim()}>
+              {creatingActivity && <Loader2 className="h-4 w-4 animate-spin" />}
+              Crear actividad
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }
