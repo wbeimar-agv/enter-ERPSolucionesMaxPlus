@@ -495,6 +495,14 @@ const ShiftSchedule = () => {
       ...prev,
       [empId]: clientName || "",
     }));
+    // Sincronizar el client_id del plan de trabajo del empleado.
+    supabase
+      .from("work_plans")
+      .update({ client_id: newClientId || null })
+      .eq("employee_id", empId)
+      .then(({ error: wpErr }) => {
+        if (wpErr) console.error("No se pudo sincronizar el plan de trabajo:", wpErr.message);
+      });
     setSaving(null);
     toast.success("Cliente actualizado");
   };
