@@ -1,118 +1,113 @@
-# Plan: Plan de trabajo en Nómina con carga automática de cliente y actividades específicas
+# Plan: Adaptar calendario de Programación a Plan de trabajo, reportes por cliente y eliminar Programación
 
 ## Context
 
-El usuario necesita que el módulo "Plan de trabajo" se mueva de Operación a Nómina (justo debajo de Turnos), que el cliente se autocargue desde la asignación hecha en la tabla de Turnos, y que se puedan agregar actividades específicas por cliente sin modificar la plantilla estándar (schedule_entries).
-
-Actualmente:
-- "Plan de trabajo" está en Operación (`/empleados/planes-trabajo`, `moduleKey="operacion"`)
-- El WorkPlanEditorDialog ya autocarga el cronograma desde `schedule_entries` cuando no hay plan, pero no autocarga el cliente
-- Las actividades se filtran solo por `job_position_id`; no hay forma de distinguir estándar vs específica de cliente
-- La tabla `activities` no tiene `client_id`
+El módulo Programación (Assignments) ya no se necesita: su funcionalidad de calendarización por cliente se mueve a Plan de trabajo. Se agrega un reporte de planes de trabajo agrupados por cliente, y se elimina el botón "Generar programación de nómina" del editor de planes.
 
 ## Implementación
 
-### 1. Migración: agregar `client_id` a `activities`
-
-```sql
-alter table activities add column if not exists client_id uuid references clients(id) on delete set null;
-comment on column activities.client_id is 'NULL = actividad estándar del cargo. No-NULL = actividad específica de un cliente.';
-```
-
-### 2. Mover "Plan de trabajo" a Nómina (debajo de Turnos)
-
-**`src/lib/access.ts`** (línea ~57 y ~65):
-- Quitar `{ key: "plan_trabajo", label: "Plan de trabajo" }` del módulo `operacion`
-- Añadir `{ key: "plan_trabajo", label: "Plan de trabajo" }` al módulo `nomina`, después de `turnos`
-
-**`src/components/layout/app-layout.tsx`** (línea ~205 y ~263):
-- Quitar el enlace `plan_trabajo` del grupo `operacion`
-- Añadirlo al grupo `nomina`, justo después de `turnos`, con `to: "/nomina/plan-trabajo"`
-
-**`src/router.tsx`** (línea ~137):
-- Cambiar `path: "empleados/planes-trabajo"` → `path: "nomina/plan-trabajo"`
-- Cambiar `moduleKey="operacion"` → `moduleKey="nomina"` en el RoleGuard
-
-### 3. Autocargar cliente desde la asignación de Turnos
-
-**`src/components/employees/work-plan-editor-dialog.tsx`** — en el `useEffect` de carga (línea ~89):
-- Cuando no hay plan existente, consultar `assignments` donde `employee_id = employee.id` y `status = 'activa'`, ordenar por `created_at desc`, tomar la primera
-- Auto-poblar `clientId` con el `client_id` de esa asignación
-- Esto usa los mismos datos que la selección de cliente en ShiftSchedule (`handleClientChange`)
-
-### 4. Permitir agregar actividades específicas de cliente
+### 1. Eliminar "Generar programación de nómina" del WorkPlanEditorDialog
 
 **`src/components/employees/work-plan-editor-dialog.tsx`**:
-- Modificar la carga de actividades: además de las estándar (`client_id IS NULL`), cargar también las específicas del cliente seleccionado (`client_id = clientId`)
-  ```ts
-  supabase.from("activities")
-    .select("*")
-    .eq("job_position_id", employee.job_position_id)
-    .eq("status", "activo")
-    .or(`client_id.is.null,client_id.eq.${clientId}`)
-    .order("name")
-  ```
-- Recargar actividades cuando cambie el `clientId` seleccionado
-- Añadir botón "Nueva actividad" (visible solo si hay `clientId` seleccionado) que abre un diálogo simple (nombre + descripción) y crea la actividad en `activities` con `job_position_id` del empleado y `client_id` seleccionado
-- La nueva actividad NO se agrega a `schedule_entries` (la plantilla estándar queda intacta)
-- La nueva actividad aparece en la matriz y se puede configurar con días/horas
+- Eliminar: `handleGeneratePayroll` function (líneas ~351-413)
+- Eliminar: `generating` state, `canManageAssignments` variable, `canGenerate` variable
+- Eliminar: el bloque UI del "Generar programación en nómina" (líneas ~560-575)
+- Limpiar imports: quitar `CalendarClock` de lucide-react, quitar `CAN_MANAGE_ASSIGNMENTS` de types
+- Limpiar imports: quitar `ClientContractService` si ya no se usa
 
-### 5. Filtrar ActivitiesPanel para mostrar solo actividades estándar
-
-**`src/components/master-data/activities-panel.tsx`** (línea ~99):
-- Añadir `.is("client_id", null)` al query de actividades para que las específicas de cliente no aparezcan en tablas maestras
-
-### 6. Mostrar cliente en la lista de WorkPlans
+### 2. Agregar vista de calendario por cliente a WorkPlans
 
 **`src/pages/WorkPlans.tsx`**:
-- Cargar clientes: `supabase.from("clients").select("id, name").eq("status", "activo")`
-- Añadir columna "Cliente" en la tabla que muestre el nombre del cliente del work plan (`plan.client_id`)
-- Ordenar por nombre de cliente, luego por nombre de empleado
+- Importar `ClientScheduleMatrix` de `@/components/assignments/client-schedule-matrix`
+- Importar `Assignment` type
+- Agregar estado: `assignments`, `viewMode` ("lista" | "calendario"), `matrixClientId`
+- En `load()`, cargar también `assignments` activas
+- Agregar toggle de vista (lista / calendario) en el header
+- En vista calendario: mostrar selector de cliente + `ClientScheduleMatrix`
+
+### 3. Agregar reporte "Plan de trabajo por cliente" en Reports
+
+**`src/lib/pdf.ts`**:
+- Nueva función `generateWorkPlansByClientPdf`:
+  - Recibe: lista de work plans con sus actividades, clientes, empleados, companyProfile
+  - Genera PDF agrupado por cliente: para cada cliente, lista sus empleados con sus actividades (días, horarios)
+  - Incluye firma del representante legal (mismo patrón que generateWorkPlanPdf)
+
+**`src/pages/Reports.tsx`**:
+- En el tab "Nómina", agregar botón "Plan de trabajo por cliente"
+- Handler: carga work_plans + work_plan_activities + activities + clients, llama `generateWorkPlansByClientPdf`
+
+### 4. Eliminar módulo Programación
+
+**`src/router.tsx`**:
+- Eliminar la ruta `path: "programacion"` y su RoleGuard/Assignments
+- Eliminar el import de Assignments
+
+**`src/components/layout/app-layout.tsx`**:
+- Eliminar el nav link `programacion` del grupo `operacion`
+- Eliminar imports de iconos no usados (`CalendarClock` si solo lo usa programacion)
+
+**`src/lib/access.ts`**:
+- Eliminar `{ key: "programacion", label: "Programación" }` del módulo `operacion`
+
+**Eliminar archivos** (no referenciados en ningún otro lugar):
+- `src/pages/Assignments.tsx`
+- `src/components/assignments/assignment-form-dialog.tsx`
+- `src/components/assignments/month-calendar.tsx`
+
+**Mantener**:
+- `src/components/assignments/client-schedule-matrix.tsx` — reutilizado en WorkPlans
+- `generateAssignmentsPdf` en pdf.ts — eliminar si no se referencia en ningún lado tras borrar Assignments
+
+**`src/lib/types.ts`**:
+- Actualizar `AUDIT_TABLE_LABELS`: mover `schedule_entries` de "Tablas maestras" a "Nómina" si aplica; `assignments` queda en Nómina
 
 ## Files to modify
 
-1. `src/integrations/supabase/types.ts` — regenerado automáticamente por la migración
-2. `src/lib/access.ts` — mover plan_trabajo a nomina
-3. `src/components/layout/app-layout.tsx` — mover nav link a nomina
-4. `src/router.tsx` — cambiar ruta y moduleKey
-5. `src/components/employees/work-plan-editor-dialog.tsx` — autocargar cliente + actividades específicas + botón nueva actividad
-6. `src/components/master-data/activities-panel.tsx` — filtrar client_id IS NULL
-7. `src/pages/WorkPlans.tsx` — columna cliente
+1. `src/components/employees/work-plan-editor-dialog.tsx` — eliminar generar programación
+2. `src/pages/WorkPlans.tsx` — agregar vista calendario por cliente
+3. `src/lib/pdf.ts` — nueva función `generateWorkPlansByClientPdf`; eliminar `generateAssignmentsPdf` si no se usa
+4. `src/pages/Reports.tsx` — agregar botón de reporte por cliente
+5. `src/router.tsx` — eliminar ruta programacion
+6. `src/components/layout/app-layout.tsx` — eliminar nav link programacion
+7. `src/lib/access.ts` — eliminar submodule programacion
 
-## Verification
+## Files to delete
 
-- `pnpm run build` compila sin errores
-- `pnpm run lint` sin errores nuevos
-- En la navegación, "Plan de trabajo" aparece bajo Nómina, justo debajo de Turnos
-- Al abrir el editor de plan de trabajo para un empleado con cliente asignado en Turnos, el cliente se autocarga
-- El botón "Nueva actividad" aparece solo cuando hay cliente seleccionado
-- Crear una actividad específica no la agrega a schedule_entries
-- El ActivitiesPanel en tablas maestras no muestra actividades con client_id
+- `src/pages/Assignments.tsx`
+- `src/components/assignments/assignment-form-dialog.tsx`
+- `src/components/assignments/month-calendar.tsx`
 
 ## Implementation checklist
 
-- [ ] Migración: `alter table activities add column client_id uuid references clients(id) on delete set null`
-- [ ] `src/lib/access.ts`: mover `plan_trabajo` de `operacion` a `nomina` (después de `turnos`)
-- [ ] `src/components/layout/app-layout.tsx`: mover nav link `plan_trabajo` a grupo `nomina`, cambiar `to` a `/nomina/plan-trabajo`
-- [ ] `src/router.tsx`: cambiar path a `nomina/plan-trabajo`, cambiar `moduleKey` a `"nomina"`
-- [ ] `src/components/employees/work-plan-editor-dialog.tsx`: autocargar `clientId` desde `assignments` activas del empleado
-- [ ] `src/components/employees/work-plan-editor-dialog.tsx`: cargar actividades estándar + específicas del cliente seleccionado
-- [ ] `src/components/employees/work-plan-editor-dialog.tsx`: recargar actividades al cambiar `clientId`
-- [ ] `src/components/employees/work-plan-editor-dialog.tsx`: añadir botón "Nueva actividad" con diálogo de nombre+descripción
-- [ ] `src/components/master-data/activities-panel.tsx`: filtrar `.is("client_id", null)` en query
-- [ ] `src/pages/WorkPlans.tsx`: añadir columna "Cliente" y ordenar por cliente
+- [ ] `work-plan-editor-dialog.tsx`: eliminar `handleGeneratePayroll`, `generating`, `canGenerate`, `canManageAssignments`, bloque UI de generar programación, e imports no usados
+- [ ] `WorkPlans.tsx`: agregar imports `ClientScheduleMatrix`, `Assignment` type, `Building2`/`List` icons
+- [ ] `WorkPlans.tsx`: agregar estados `assignments`, `viewMode`, `matrixClientId`
+- [ ] `WorkPlans.tsx`: en `load()` cargar assignments activas
+- [ ] `WorkPlans.tsx`: agregar toggle de vista lista/calendario en el header
+- [ ] `WorkPlans.tsx`: en vista calendario, mostrar selector de cliente + `ClientScheduleMatrix`
+- [ ] `pdf.ts`: crear `generateWorkPlansByClientPdf` con agrupación por cliente y firma del representante legal
+- [ ] `Reports.tsx`: agregar botón "Plan de trabajo por cliente" en tab Nómina
+- [ ] `Reports.tsx`: implementar handler que carga datos y llama `generateWorkPlansByClientPdf`
+- [ ] `router.tsx`: eliminar ruta `programacion` y import de Assignments
+- [ ] `app-layout.tsx`: eliminar nav link `programacion` del grupo operacion
+- [ ] `access.ts`: eliminar submodule `programacion` de operacion
+- [ ] Eliminar `src/pages/Assignments.tsx`
+- [ ] Eliminar `src/components/assignments/assignment-form-dialog.tsx`
+- [ ] Eliminar `src/components/assignments/month-calendar.tsx`
+- [ ] `pdf.ts`: eliminar `generateAssignmentsPdf` si no se referencia tras borrar Assignments
 - [ ] `pnpm run build` pasa sin errores
 - [ ] `pnpm run lint` sin errores nuevos
 
 ## Verification checklist
 
-- [ ] Navegación: "Plan de trabajo" visible bajo Nómina, debajo de Turnos
-- [ ] Navegación: "Plan de trabajo" ya NO visible bajo Operación
-- [ ] Ruta `/nomina/plan-trabajo` carga la página WorkPlans
-- [ ] Al abrir editor de plan para empleado con asignación activa, `clientId` se autocarga
-- [ ] Al cambiar cliente en el editor, las actividades se recargan (estándar + específicas)
-- [ ] Botón "Nueva actividad" visible solo cuando hay cliente seleccionado
-- [ ] Actividad creada desde el editor tiene `client_id` y no aparece en schedule_entries
-- [ ] ActivitiesPanel en tablas maestras no muestra actividades con client_id
-- [ ] WorkPlans: columna "Cliente" muestra el nombre del cliente
-- [ ] WorkPlans: empleados ordenados por nombre de cliente
+- [ ] WorkPlanEditorDialog: no aparece el botón "Generar programación en nómina"
+- [ ] WorkPlans: botón de toggle lista/calendario visible
+- [ ] WorkPlans: vista calendario muestra selector de cliente y la matriz semanal
+- [ ] WorkPlans: al cambiar cliente, la matriz se actualiza
+- [ ] Reports: botón "Plan de trabajo por cliente" visible en tab Nómina
+- [ ] Reports: al descargar, el PDF agrupa empleados por cliente con sus actividades
+- [ ] Reports: el PDF incluye firma del representante legal
+- [ ] Navegación: "Programación" ya NO aparece bajo Operación
+- [ ] Ruta `/programacion` ya no existe (404 o redirect)
+- [ ] Build pasa sin errores de imports rotos
