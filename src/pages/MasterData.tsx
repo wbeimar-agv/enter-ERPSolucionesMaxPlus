@@ -177,7 +177,6 @@ const MasterData = () => {
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="lista-cargos">Cargos</TabsTrigger>
                   <TabsTrigger value="areas">Áreas</TabsTrigger>
-                  <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
                   <TabsTrigger value="permisos">Permisos</TabsTrigger>
                   <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
                   <TabsTrigger value="entidades-bancarias">Entidades bancarias</TabsTrigger>
@@ -195,20 +194,6 @@ const MasterData = () => {
                     hasCode={false}
                     allowedRoles={CAN_MANAGE_JOB_POSITIONS}
                   />
-                </TabsContent>
-                <TabsContent value="plan-trabajo" className="pt-4">
-                  <Tabs defaultValue="actividades">
-                    <TabsList className="flex-wrap">
-                      <TabsTrigger value="actividades">Actividades</TabsTrigger>
-                      <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="actividades" className="pt-4">
-                      <ActivitiesPanel />
-                    </TabsContent>
-                    <TabsContent value="cronograma" className="pt-4">
-                      <SchedulePanel />
-                    </TabsContent>
-                  </Tabs>
                 </TabsContent>
                 <TabsContent value="permisos" className="pt-4">
                   <PermissionTypesPanel />
@@ -331,6 +316,7 @@ const MasterData = () => {
                   <TabsTrigger value="tipos-novedad">Tipos de novedad</TabsTrigger>
                   <TabsTrigger value="tipos-turno">Tipos de turno</TabsTrigger>
                   <TabsTrigger value="plantillas-turno">Plantillas de turno</TabsTrigger>
+                  <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
                   <TabsTrigger value="dias-especiales">Días especiales</TabsTrigger>
                 </TabsList>
                 <TabsContent value="tarifas" className="pt-4">
@@ -347,6 +333,20 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="plantillas-turno" className="pt-4">
                   <ShiftScheduleTemplatesPanel />
+                </TabsContent>
+                <TabsContent value="plan-trabajo" className="pt-4">
+                  <Tabs defaultValue="actividades">
+                    <TabsList className="flex-wrap">
+                      <TabsTrigger value="actividades">Actividades</TabsTrigger>
+                      <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="actividades" className="pt-4">
+                      <ActivitiesPanel submoduleKey="nomina" />
+                    </TabsContent>
+                    <TabsContent value="cronograma" className="pt-4">
+                      <SchedulePanel submoduleKey="nomina" />
+                    </TabsContent>
+                  </Tabs>
                 </TabsContent>
                 <TabsContent value="dias-especiales" className="pt-4">
                   <SpecialDatesPanel />
