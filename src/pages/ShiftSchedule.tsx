@@ -192,6 +192,7 @@ const ShiftSchedule = () => {
   const [clientId, setClientId] = useState<string>("");
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [employeeClientNames, setEmployeeClientNames] = useState<Record<string, string>>({});
+  const [employeeAssignment, setEmployeeAssignment] = useState<Record<string, { id: string; clientId: string } | null>>({});
   const [employeeId, setEmployeeId] = useState<string>("");
   const [search, setSearch] = useState("");
 
@@ -303,19 +304,27 @@ const ShiftSchedule = () => {
   useEffect(() => {
     supabase
       .from("assignments")
-      .select("employee_id, client_id, clients(name)")
+      .select("id, employee_id, client_id, clients(name)")
       .eq("status", "activa")
+      .order("created_at", { ascending: false })
       .then(({ data }) => {
-        const map: Record<string, Set<string>> = {};
+        const nameMap: Record<string, Set<string>> = {};
+        const assignMap: Record<string, { id: string; clientId: string } | null> = {};
         for (const a of data ?? []) {
           const clientName = (a as unknown as { clients: { name: string } | null }).clients?.name;
-          if (!clientName) continue;
-          if (!map[a.employee_id]) map[a.employee_id] = new Set();
-          map[a.employee_id].add(clientName);
+          if (clientName) {
+            if (!nameMap[a.employee_id]) nameMap[a.employee_id] = new Set();
+            nameMap[a.employee_id].add(clientName);
+          }
+          // Toma la primera (más reciente) asignación como asignación principal.
+          if (!assignMap[a.employee_id]) {
+            assignMap[a.employee_id] = { id: a.id, clientId: a.client_id };
+          }
         }
         const flat: Record<string, string> = {};
-        for (const [empId, names] of Object.entries(map)) flat[empId] = Array.from(names).join(", ");
+        for (const [empId, names] of Object.entries(nameMap)) flat[empId] = Array.from(names).join(", ");
         setEmployeeClientNames(flat);
+        setEmployeeAssignment(assignMap);
       });
   }, []);
 
@@ -423,19 +432,72 @@ const ShiftSchedule = () => {
   };
 
   const filteredEmployees = useMemo(() => {
-    return employees.filter((e) => {
-      if (areaId && e.area_id !== areaId) return false;
-      if (positionId && e.job_position_id !== positionId) return false;
-      if (employeeId && e.id !== employeeId) return false;
-      if (clientEmployeeIds && !clientEmployeeIds.has(e.id)) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        if (!e.full_name.toLowerCase().includes(q) && !e.document_id.toLowerCase().includes(q))
-          return false;
+    return employees
+      .filter((e) => {
+        if (areaId && e.area_id !== areaId) return false;
+        if (positionId && e.job_position_id !== positionId) return false;
+        if (employeeId && e.id !== employeeId) return false;
+        if (clientEmployeeIds && !clientEmployeeIds.has(e.id)) return false;
+        if (search) {
+          const q = search.toLowerCase();
+          if (!e.full_name.toLowerCase().includes(q) && !e.document_id.toLowerCase().includes(q))
+            return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const clientA = (employeeClientNames[a.id] ?? "zzz").toLowerCase();
+        const clientB = (employeeClientNames[b.id] ?? "zzz").toLowerCase();
+        if (clientA !== clientB) return clientA.localeCompare(clientB, "es");
+        return a.full_name.localeCompare(b.full_name, "es");
+      });
+  }, [employees, areaId, positionId, employeeId, clientEmployeeIds, search, employeeClientNames]);
+
+  const handleClientChange = async (empId: string, newClientId: string) => {
+    const current = employeeAssignment[empId];
+    const clientName = newClientId
+      ? clients.find((c) => c.id === newClientId)?.name ?? ""
+      : "";
+    setSaving(`client|${empId}`);
+    if (current) {
+      // Actualizar la asignación existente con el nuevo cliente.
+      const { error } = await supabase
+        .from("assignments")
+        .update({ client_id: newClientId || null })
+        .eq("id", current.id);
+      if (error) {
+        toast.error("No se pudo actualizar el cliente", { description: error.message });
+        setSaving(null);
+        return;
       }
-      return true;
-    });
-  }, [employees, areaId, positionId, employeeId, clientEmployeeIds, search]);
+    } else if (newClientId) {
+      // Crear una nueva asignación.
+      const { error } = await supabase.from("assignments").insert({
+        employee_id: empId,
+        client_id: newClientId,
+        start_date: isoDay(year, month, 1),
+        status: "activa",
+        service_type: "aseo",
+        created_by: profile?.id ?? null,
+      });
+      if (error) {
+        toast.error("No se pudo asignar el cliente", { description: error.message });
+        setSaving(null);
+        return;
+      }
+    }
+    // Actualizar estado local.
+    setEmployeeAssignment((prev) => ({
+      ...prev,
+      [empId]: newClientId ? { id: current?.id ?? "", clientId: newClientId } : null,
+    }));
+    setEmployeeClientNames((prev) => ({
+      ...prev,
+      [empId]: clientName || "",
+    }));
+    setSaving(null);
+    toast.success("Cliente actualizado");
+  };
 
   const ensureSchedule = async (empId: string): Promise<string | null> => {
     if (scheduleByEmp[empId]) return scheduleByEmp[empId];
@@ -913,10 +975,40 @@ const ShiftSchedule = () => {
                     return (
                       <TableRow key={emp.id}>
                         <TableCell className="sticky left-0 z-10 bg-card font-medium">
-                          {emp.full_name}
+                          <div className="flex flex-col leading-tight">
+                            <span>{emp.full_name}</span>
+                            {employeeClientNames[emp.id] && (
+                              <span className="text-[10px] font-normal text-muted-foreground">
+                                {employeeClientNames[emp.id]}
+                              </span>
+                            )}
+                          </div>
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {employeeClientNames[emp.id] ?? "—"}
+                        <TableCell className="p-1">
+                          {canManage ? (
+                            <Select
+                              value={employeeAssignment[emp.id]?.clientId ?? NONE}
+                              onValueChange={(v) => handleClientChange(emp.id, v === NONE ? "" : v)}
+                            >
+                              <SelectTrigger className="h-8 min-w-[120px] text-xs">
+                                {saving === `client|${emp.id}` ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <SelectValue placeholder="Sin cliente" />
+                                )}
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value={NONE}>Sin cliente</SelectItem>
+                                {clients.map((c) => (
+                                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">
+                              {employeeClientNames[emp.id] ?? "—"}
+                            </span>
+                          )}
                         </TableCell>
                         {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
                           const dayIso = isoDay(year, month, d);
