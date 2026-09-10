@@ -84,7 +84,8 @@ export function InductionQuestionsPanel() {
   const groupsMap = new Map(groups.map((g) => [g.group_name, g]));
 
   const openCreate = () => {
-    setEditing(null); setInductionTypeId(filterTypeId); setGroupName("General");
+    setEditing(null); setInductionTypeId(filterTypeId);
+    setGroupName(groups.length > 0 ? groups[0].group_name : "General");
     setQuestionText(""); setSortOrder(0); setStatus("activo"); setFormOpen(true);
   };
   const openEdit = (q: InductionQuestion) => {
@@ -226,9 +227,20 @@ export function InductionQuestionsPanel() {
               </Select>
             </div>
             <div className="space-y-2"><Label htmlFor="iq-group">Grupo / sección</Label>
-              <Input id="iq-group" value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Ej. Seguridad, Higiene, General" />
-              {groups.length > 0 && (
-                <p className="text-xs text-muted-foreground">Grupos existentes: {groups.map((g) => g.group_name).join(", ")}</p>
+              {groups.length > 0 ? (
+                <Select value={groupName} onValueChange={setGroupName}>
+                  <SelectTrigger id="iq-group"><SelectValue placeholder="Selecciona un grupo" /></SelectTrigger>
+                  <SelectContent>
+                    {groups.map((g) => (
+                      <SelectItem key={g.id} value={g.group_name}>{g.group_name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input id="iq-group" value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Crea grupos primero con el botón Grupos" />
+              )}
+              {groups.length > 0 && groups.find((g) => g.group_name === groupName)?.description && (
+                <p className="text-xs text-muted-foreground">{groups.find((g) => g.group_name === groupName)?.description}</p>
               )}
             </div>
             <div className="space-y-2"><Label htmlFor="iq-question">Pregunta</Label><Textarea id="iq-question" rows={3} required value={questionText} onChange={(e) => setQuestionText(e.target.value)} /></div>
