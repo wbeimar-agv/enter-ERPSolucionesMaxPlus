@@ -1,0 +1,19 @@
+create table induction_groups (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id) on delete cascade,
+  induction_type_id uuid not null references induction_types(id) on delete cascade,
+  group_name text not null,
+  description text,
+  sort_order int not null default 0,
+  status text not null default 'activo' check (status in ('activo','inactivo')),
+  created_at timestamptz not null default now(),
+  unique(induction_type_id, group_name)
+);
+alter table induction_groups enable row level security;
+create policy induction_groups_select on induction_groups for select using (company_id = get_current_company_id(auth.uid()));
+create policy induction_groups_insert on induction_groups for insert with check (company_id = get_current_company_id(auth.uid()) and (has_role(auth.uid(), 'admin'::app_role) or has_role(auth.uid(), 'coordinador_rrhh'::app_role) or has_role(auth.uid(), 'director_operativo'::app_role)));
+create policy induction_groups_update on induction_groups for update using (company_id = get_current_company_id(auth.uid()) and (has_role(auth.uid(), 'admin'::app_role) or has_role(auth.uid(), 'coordinador_rrhh'::app_role) or has_role(auth.uid(), 'director_operativo'::app_role)));
+create policy induction_groups_delete on induction_groups for delete using (company_id = get_current_company_id(auth.uid()) and has_role(auth.uid(), 'admin'::app_role));
+
+DROP TRIGGER IF EXISTS induction_groups_set_company ON induction_groups;
+CREATE TRIGGER induction_groups_set_company BEFORE INSERT ON induction_groups FOR EACH ROW EXECUTE FUNCTION set_company_id();

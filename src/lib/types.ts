@@ -109,6 +109,7 @@ export type SgsstSurveyRespondent = Tables<"sgsst_survey_respondents">;
 export type SgsstSurveyAnswer = Tables<"sgsst_survey_answers">;
 
 export type InductionType = Tables<"induction_types">;
+export type InductionGroup = Tables<"induction_groups">;
 export type InductionQuestion = Tables<"induction_questions">;
 export type InductionSession = Tables<"induction_sessions">;
 export type InductionAnswer = Tables<"induction_answers">;

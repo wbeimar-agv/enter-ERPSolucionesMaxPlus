@@ -6012,6 +6012,52 @@ export type Database = {
           },
         ]
       }
+      induction_groups: {
+        Row: {
+          company_id: string
+          created_at: string
+          description: string | null
+          group_name: string
+          id: string
+          induction_type_id: string
+          sort_order: number
+          status: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          description?: string | null
+          group_name: string
+          id?: string
+          induction_type_id: string
+          sort_order?: number
+          status?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          group_name?: string
+          id?: string
+          induction_type_id?: string
+          sort_order?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "induction_groups_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "induction_groups_induction_type_id_fkey"
+            columns: ["induction_type_id"]
+            referencedRelation: "induction_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       induction_questions: {
         Row: {
           company_id: string

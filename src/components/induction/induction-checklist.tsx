@@ -7,6 +7,7 @@ import {
   INDUCTION_ANSWER_LABELS,
   type Employee,
   type InductionAnswerValue,
+  type InductionGroup,
   type InductionQuestion,
   type InductionType,
 } from "@/lib/types";
@@ -29,6 +30,7 @@ const ANSWER_OPTIONS: { value: InductionAnswerValue; icon: typeof Check; color: 
 export function InductionChecklist({ session, employee, inductionType, onComplete }: InductionChecklistProps) {
   const { companyProfile } = useCompanyProfile();
   const [questions, setQuestions] = useState<InductionQuestion[]>([]);
+  const [groups, setGroups] = useState<InductionGroup[]>([]);
   const [answers, setAnswers] = useState<Record<string, InductionAnswerValue | undefined>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -36,13 +38,17 @@ export function InductionChecklist({ session, employee, inductionType, onComplet
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [qRes, aRes] = await Promise.all([
+      const [qRes, aRes, gRes] = await Promise.all([
         supabase.from("induction_questions").select("*")
           .eq("induction_type_id", session.induction_type_id).eq("status", "activo")
           .order("group_name").order("sort_order"),
         supabase.from("induction_answers").select("question_id, answer").eq("session_id", session.id),
+        supabase.from("induction_groups").select("*")
+          .eq("induction_type_id", session.induction_type_id).eq("status", "activo")
+          .order("sort_order"),
       ]);
       setQuestions(qRes.data ?? []);
+      setGroups(gRes.data ?? []);
       const aMap: Record<string, InductionAnswerValue | undefined> = {};
       for (const a of aRes.data ?? []) aMap[a.question_id] = a.answer as InductionAnswerValue;
       setAnswers(aMap);
@@ -57,6 +63,8 @@ export function InductionChecklist({ session, employee, inductionType, onComplet
     acc[g].push(q);
     return acc;
   }, {});
+
+  const groupsMap = new Map(groups.map((g) => [g.group_name, g]));
 
   const handleAnswer = async (questionId: string, answer: InductionAnswerValue) => {
     const newAnswer = answers[questionId] === answer ? undefined : answer;
@@ -104,11 +112,14 @@ export function InductionChecklist({ session, employee, inductionType, onComplet
         </CardContent>
       </Card>
 
-      {Object.entries(grouped).map(([groupName, qs]) => (
+      {Object.entries(grouped).map(([groupName, qs]) => {
+        const groupDesc = groupsMap.get(groupName)?.description;
+        return (
         <Card key={groupName}>
           <CardContent className="p-4">
-            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{groupName}</h3>
-            <div className="space-y-1">
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{groupName}</h3>
+            {groupDesc && <p className="mb-3 text-sm text-muted-foreground">{groupDesc}</p>}
+            <div className="mt-2 space-y-1">
               {qs.map((q, idx) => (
                 <div key={q.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/50 p-2 hover:bg-muted/30">
                   <span className="flex-1 text-sm"><span className="mr-2 text-muted-foreground">{idx + 1}.</span>{q.question_text}</span>
@@ -131,7 +142,8 @@ export function InductionChecklist({ session, employee, inductionType, onComplet
             </div>
           </CardContent>
         </Card>
-      ))}
+        );
+      })}
 
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">{answeredCount} de {questions.length} preguntas respondidas</p>
