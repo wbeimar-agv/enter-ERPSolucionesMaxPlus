@@ -38,6 +38,7 @@ import AuditLog from "./pages/AuditLog";
 import NotFound from "./pages/NotFound";
 import SGSST from "./pages/SGSST";
 import SGSSTSurveyDetail from "./pages/SGSSTSurveyDetail";
+import Induction from "./pages/Induction";
 import ResumeBank from "./pages/ResumeBank";
 
 export const routers = [
@@ -191,28 +192,41 @@ export const routers = [
         ),
       },
       {
-        path: "sgsst",
+        path: "sgsst/encuestas",
         name: "sgsst",
         element: (
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}
-            moduleKey="operacion"
-            submoduleKey="sgsst"
+            moduleKey="sgsst"
+            submoduleKey="encuestas"
           >
             <SGSST />
           </RoleGuard>
         ),
       },
       {
-        path: "sgsst/:id",
+        path: "sgsst/encuestas/:id",
         name: "sgsst-detail",
         element: (
           <RoleGuard
             allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}
-            moduleKey="operacion"
-            submoduleKey="sgsst"
+            moduleKey="sgsst"
+            submoduleKey="encuestas"
           >
             <SGSSTSurveyDetail />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "sgsst/induccion",
+        name: "induction",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}
+            moduleKey="sgsst"
+            submoduleKey="induccion"
+          >
+            <Induction />
           </RoleGuard>
         ),
       },

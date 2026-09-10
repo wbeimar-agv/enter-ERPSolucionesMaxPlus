@@ -25,6 +25,8 @@ import { ServiceTypesPanel } from "@/components/master-data/service-types-panel"
 import { AddonOptionsPanel } from "@/components/master-data/addon-options-panel";
 import { ActivitiesPanel } from "@/components/master-data/activities-panel";
 import { SchedulePanel } from "@/components/master-data/schedule-panel";
+import { InductionTypesPanel } from "@/components/master-data/induction-types-panel";
+import { InductionQuestionsPanel } from "@/components/master-data/induction-questions-panel";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_INVENTORY,
@@ -54,6 +56,7 @@ const MasterData = () => {
               <TabsTrigger value="inventario">Inventario</TabsTrigger>
               <TabsTrigger value="nomina">Nómina</TabsTrigger>
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
+              <TabsTrigger value="sgsst">SGSST</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
 
@@ -365,6 +368,21 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="banco-preguntas" className="pt-4">
                   <InterviewQuestionsPanel />
+                </TabsContent>
+              </Tabs>
+            </TabsContent>
+
+            <TabsContent value="sgsst" className="pt-4">
+              <Tabs defaultValue="tipos-induccion">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="tipos-induccion">Tipos de inducción</TabsTrigger>
+                  <TabsTrigger value="preguntas-induccion">Preguntas de inducción</TabsTrigger>
+                </TabsList>
+                <TabsContent value="tipos-induccion" className="pt-4">
+                  <InductionTypesPanel />
+                </TabsContent>
+                <TabsContent value="preguntas-induccion" className="pt-4">
+                  <InductionQuestionsPanel />
                 </TabsContent>
               </Tabs>
             </TabsContent>

@@ -108,6 +108,21 @@ export type SgsstSurveyOption = Tables<"sgsst_survey_options">;
 export type SgsstSurveyRespondent = Tables<"sgsst_survey_respondents">;
 export type SgsstSurveyAnswer = Tables<"sgsst_survey_answers">;
 
+export type InductionType = Tables<"induction_types">;
+export type InductionQuestion = Tables<"induction_questions">;
+export type InductionSession = Tables<"induction_sessions">;
+export type InductionAnswer = Tables<"induction_answers">;
+export type InductionAnswerValue = "si" | "no" | "check" | "na";
+
+export const CAN_MANAGE_INDUCTION: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
+
+export const INDUCTION_ANSWER_LABELS: Record<InductionAnswerValue, string> = {
+  si: "Sí",
+  no: "No",
+  check: "Conforme",
+  na: "N/A",
+};
+
 export type ResumeBankEntry = Tables<"resume_bank">;
 
 /** Fila normalizada para el reporte de destinatarios de una encuesta SGSST. */
