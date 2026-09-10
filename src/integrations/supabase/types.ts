@@ -5966,6 +5966,181 @@ export type Database = {
           },
         ]
       }
+      induction_answers: {
+        Row: {
+          answer: string | null
+          company_id: string
+          created_at: string
+          id: string
+          question_id: string
+          session_id: string
+        }
+        Insert: {
+          answer?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          question_id: string
+          session_id: string
+        }
+        Update: {
+          answer?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          question_id?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "induction_answers_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "induction_answers_question_id_fkey"
+            columns: ["question_id"]
+            referencedRelation: "induction_questions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "induction_answers_session_id_fkey"
+            columns: ["session_id"]
+            referencedRelation: "induction_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      induction_questions: {
+        Row: {
+          company_id: string
+          created_at: string
+          group_name: string
+          id: string
+          induction_type_id: string
+          question_text: string
+          sort_order: number
+          status: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          group_name?: string
+          id?: string
+          induction_type_id: string
+          question_text: string
+          sort_order?: number
+          status?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          group_name?: string
+          id?: string
+          induction_type_id?: string
+          question_text?: string
+          sort_order?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "induction_questions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "induction_questions_induction_type_id_fkey"
+            columns: ["induction_type_id"]
+            referencedRelation: "induction_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      induction_sessions: {
+        Row: {
+          company_id: string
+          completed_at: string | null
+          employee_id: string
+          id: string
+          induction_type_id: string
+          started_at: string
+          status: string
+        }
+        Insert: {
+          company_id: string
+          completed_at?: string | null
+          employee_id: string
+          id?: string
+          induction_type_id: string
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          company_id?: string
+          completed_at?: string | null
+          employee_id?: string
+          id?: string
+          induction_type_id?: string
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "induction_sessions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "induction_sessions_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "induction_sessions_induction_type_id_fkey"
+            columns: ["induction_type_id"]
+            referencedRelation: "induction_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      induction_types: {
+        Row: {
+          company_id: string
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          status: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          status?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "induction_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       interview_answers: {
         Row: {
           answer_text: string | null
@@ -8599,6 +8774,7 @@ export type Database = {
       reservas: {
         Row: {
           created_at: string
+          created_by: string | null
           estado: string
           fecha_entrada: string
           fecha_salida: string
@@ -8611,6 +8787,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          created_by?: string | null
           estado?: string
           fecha_entrada: string
           fecha_salida: string
@@ -8623,6 +8800,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          created_by?: string | null
           estado?: string
           fecha_entrada?: string
           fecha_salida?: string
@@ -9415,6 +9593,55 @@ export type Database = {
           },
         ]
       }
+      solicitudes_eliminacion_reserva: {
+        Row: {
+          created_at: string
+          estado: string
+          hotel_id: string
+          id: string
+          operador_id: string | null
+          reserva_id: string
+          responded_at: string | null
+          solicitante_id: string | null
+          token: string
+        }
+        Insert: {
+          created_at?: string
+          estado?: string
+          hotel_id: string
+          id?: string
+          operador_id?: string | null
+          reserva_id: string
+          responded_at?: string | null
+          solicitante_id?: string | null
+          token: string
+        }
+        Update: {
+          created_at?: string
+          estado?: string
+          hotel_id?: string
+          id?: string
+          operador_id?: string | null
+          reserva_id?: string
+          responded_at?: string | null
+          solicitante_id?: string | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "solicitudes_eliminacion_reserva_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "solicitudes_eliminacion_reserva_reserva_id_fkey"
+            columns: ["reserva_id"]
+            referencedRelation: "reservas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       special_dates: {
         Row: {
           company_id: string
@@ -10034,6 +10261,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      usuario_room_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      usuario_room_scoped: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
     }
     Enums: {
       app_role:
@@ -10087,39 +10322,6 @@ export type Database = {
   realtime: {
     Tables: {
       messages: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_09_06: {
         Row: {
           event: string | null
           extension: string
@@ -10318,6 +10520,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_09_12: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_09_13: {
         Row: {
           event: string | null
           extension: string

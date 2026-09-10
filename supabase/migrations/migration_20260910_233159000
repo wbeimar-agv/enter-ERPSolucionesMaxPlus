@@ -1,0 +1,5 @@
+DROP POLICY IF EXISTS induction_types_insert ON induction_types;
+CREATE POLICY induction_types_insert ON induction_types FOR INSERT WITH CHECK (
+  company_id = get_current_company_id(auth.uid())
+  AND (has_role(auth.uid(), 'admin'::app_role) OR has_role(auth.uid(), 'coordinador_rrhh'::app_role) OR has_role(auth.uid(), 'director_operativo'::app_role))
+);

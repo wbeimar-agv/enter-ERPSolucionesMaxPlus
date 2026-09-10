@@ -1,0 +1,5 @@
+DROP POLICY IF EXISTS induction_answers_update ON induction_answers;
+CREATE POLICY induction_answers_update ON induction_answers FOR UPDATE USING (
+  company_id = get_current_company_id(auth.uid())
+  AND (is_staff(auth.uid()) OR exists (select 1 from induction_sessions s where s.id = session_id and s.employee_id = get_current_employee_id(auth.uid())))
+);

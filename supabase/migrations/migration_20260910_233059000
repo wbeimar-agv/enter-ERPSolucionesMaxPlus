@@ -1,0 +1,20 @@
+CREATE OR REPLACE FUNCTION set_company_id() RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.company_id IS NULL THEN
+    NEW.company_id := get_current_company_id(auth.uid());
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS induction_types_set_company ON induction_types;
+CREATE TRIGGER induction_types_set_company BEFORE INSERT ON induction_types FOR EACH ROW EXECUTE FUNCTION set_company_id();
+
+DROP TRIGGER IF EXISTS induction_questions_set_company ON induction_questions;
+CREATE TRIGGER induction_questions_set_company BEFORE INSERT ON induction_questions FOR EACH ROW EXECUTE FUNCTION set_company_id();
+
+DROP TRIGGER IF EXISTS induction_sessions_set_company ON induction_sessions;
+CREATE TRIGGER induction_sessions_set_company BEFORE INSERT ON induction_sessions FOR EACH ROW EXECUTE FUNCTION set_company_id();
+
+DROP TRIGGER IF EXISTS induction_answers_set_company ON induction_answers;
+CREATE TRIGGER induction_answers_set_company BEFORE INSERT ON induction_answers FOR EACH ROW EXECUTE FUNCTION set_company_id();
