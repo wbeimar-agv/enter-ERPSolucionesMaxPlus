@@ -9,14 +9,27 @@ Analiza la imagen o PDF del RUT proporcionado y extrae los siguientes datos en f
   "nit": "número de NIT sin guiones ni dígito de verificación separado, o con guión si aparece",
   "name": "razón social o nombre completo de la empresa/persona",
   "address": "dirección principal declarada en el RUT",
-  "phone": "teléfono de contacto si aparece",
-  "email": "correo electrónico si aparece",
+  "contact_phone": "teléfono de contacto si aparece",
+  "contact_email": "correo electrónico si aparece",
   "legal_rep_name": "nombre del representante legal si aparece",
   "legal_rep_phone": "teléfono del representante legal si aparece",
   "business_type_description": "descripción de la actividad económica / código CIIU si aparece"
 }
 Si un campo no aparece en el documento, devuelve una cadena vacía "".
 Devuelve ÚNICAMENTE el JSON, sin texto adicional ni explicaciones.`;
+
+// Convert an ArrayBuffer to base64 in chunks to avoid exceeding the
+// maximum call-stack size when the document is large (RUT PDFs can be >100KB).
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunks: string[] = [];
+  const chunkSize = 0x8000; // 32 KiB
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    chunks.push(String.fromCharCode(...chunk));
+  }
+  return btoa(chunks.join(""));
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -44,7 +57,7 @@ Deno.serve(async (req) => {
     }
     const contentType = docResponse.headers.get("content-type") || "application/octet-stream";
     const arrayBuffer = await docResponse.arrayBuffer();
-    const base64Data = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
+    const base64Data = arrayBufferToBase64(arrayBuffer);
 
     // Build Gemini request
     const body = {
@@ -151,8 +164,17 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Normalize field names so older extractions (phone/email) still map to
+    // the prefillData shape expected by the client form (contact_phone/contact_email).
+    const { phone, email, ...rest } = extractedData;
+    const normalized = {
+      ...rest,
+      contact_phone: rest.contact_phone ?? phone ?? "",
+      contact_email: rest.contact_email ?? email ?? "",
+    };
+
     return new Response(
-      JSON.stringify(extractedData),
+      JSON.stringify(normalized),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error) {

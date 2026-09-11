@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/lib/backendConfig";
 import { useAuth } from "@/hooks/use-auth";
 import { can, roleAllows } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -321,16 +320,12 @@ const Clients = () => {
                   const { data: urlData } = supabase.storage
                     .from("documents")
                     .getPublicUrl(fileName);
-                  const res = await fetch(`${SUPABASE_URL}/functions/v1/extract-rut-data`, {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
-                    },
-                    body: JSON.stringify({ documentUrl: urlData.publicUrl }),
-                  });
-                  const extracted = await res.json();
-                  if (extracted.error) throw new Error(extracted.error);
+                  const { data: extracted, error: fnError } = await supabase.functions.invoke(
+                    "extract-rut-data",
+                    { body: { documentUrl: urlData.publicUrl } }
+                  );
+                  const errMsg = (extracted as { error?: string } | null)?.error ?? fnError?.message;
+                  if (errMsg) throw new Error(errMsg);
                   setPrefillData(extracted);
                   setEditingClient(null);
                   setFormOpen(true);
