@@ -50,8 +50,13 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Fetch the document and convert to base64
-    const docResponse = await fetch(documentUrl);
+    // Fetch the document and convert to base64 (with timeout)
+    const docResponse = await Promise.race([
+      fetch(documentUrl),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Tiempo de espera agotado al descargar el documento")), 30000)
+      ),
+    ]);
     if (!docResponse.ok) {
       throw new Error(`Failed to fetch document: ${docResponse.status}`);
     }
@@ -87,21 +92,29 @@ Deno.serve(async (req) => {
       },
     };
 
-    const geminiResponse = await fetch(
-      `https://api.enter.pro/code/api/ai/v1beta/models/google/gemini-3.6-flash:streamGenerateContent`,
-      {
-        method: "POST",
-        headers: {
-          "x-goog-api-key": AI_API_TOKEN,
-          "Content-Type": "application/json",
-          "X-Enter-Project-ID": "487d256dcf704d819753d3c0f91faa47",
-        },
-        body: JSON.stringify(body),
-      }
-    );
+    const geminiResponse = await Promise.race([
+      fetch(
+        `https://api.enter.pro/code/api/ai/v1beta/models/google/gemini-3.6-flash:streamGenerateContent`,
+        {
+          method: "POST",
+          headers: {
+            "x-goog-api-key": AI_API_TOKEN,
+            "Content-Type": "application/json",
+            "X-Enter-Project-ID": "487d256dcf704d819753d3c0f91faa47",
+          },
+          body: JSON.stringify(body),
+        }
+      ),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Tiempo de espera agotado al conectar con el servicio de IA")), 30000)
+      ),
+    ]);
 
     if (!geminiResponse.ok) {
-      const errorText = await geminiResponse.text();
+      const errorText = await Promise.race([
+        geminiResponse.text(),
+        new Promise<string>((resolve) => setTimeout(() => resolve(""), 10000)),
+      ]);
       let errorMessage = "AI service error";
       try {
         const errorData = JSON.parse(errorText);
@@ -119,35 +132,60 @@ Deno.serve(async (req) => {
       throw new Error(errorMessage);
     }
 
-    // Collect all text from streaming response
+    // Collect all text from streaming response.
+    // Break on finishReason (the stream may stay open after all data is sent)
+    // and apply a per-read timeout as a safety net.
     const reader = geminiResponse.body?.getReader();
+    if (!reader) throw new Error("No se recibió respuesta del servicio de IA");
+
     const decoder = new TextDecoder();
     let fullText = "";
     let buffer = "";
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || "";
-      
-      for (const line of lines) {
-        if (line.startsWith("data: ")) {
-          const jsonStr = line.slice(6).trim();
-          if (!jsonStr || jsonStr === "[DONE]") continue;
-          try {
-            const chunk = JSON.parse(jsonStr);
-            const parts = chunk.candidates?.[0]?.content?.parts;
-            if (parts) {
-              for (const part of parts) {
-                if (part.text) fullText += part.text;
+    try {
+      while (true) {
+        const { done, value } = await Promise.race([
+          reader.read(),
+          new Promise<{ done: true; value: undefined }>((resolve) =>
+            setTimeout(() => resolve({ done: true, value: undefined }), 90000)
+          ),
+        ]);
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        let shouldBreak = false;
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const jsonStr = line.slice(6).trim();
+            if (!jsonStr || jsonStr === "[DONE]") continue;
+            try {
+              const chunk = JSON.parse(jsonStr);
+              if (chunk.error) {
+                throw new Error(chunk.error.message || "AI service error");
               }
+              const candidate = chunk.candidates?.[0];
+              const parts = candidate?.content?.parts;
+              if (parts) {
+                for (const part of parts) {
+                  if (part.text) fullText += part.text;
+                }
+              }
+              if (candidate?.finishReason) {
+                shouldBreak = true;
+              }
+            } catch (e) {
+              // Re-throw business-logic errors; skip lines that aren't valid JSON
+              if (!(e instanceof SyntaxError)) throw e;
             }
-          } catch { /* skip non-JSON lines */ }
+          }
         }
+        if (shouldBreak) break;
       }
+    } finally {
+      await reader.cancel().catch(() => {});
     }
 
     // Parse the collected JSON text
