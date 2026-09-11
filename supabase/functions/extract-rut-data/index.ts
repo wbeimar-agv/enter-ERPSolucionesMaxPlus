@@ -31,6 +31,15 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(chunks.join(""));
 }
 
+// Create an AbortController that fires after `ms` milliseconds.
+// Passing its signal to fetch() actually cancels the underlying connection,
+// which Promise.race(setTimeout) does not.
+function withTimeout(ms: number): { signal: AbortSignal; clear: () => void } {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), ms);
+  return { signal: controller.signal, clear: () => clearTimeout(id) };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -46,17 +55,20 @@ Deno.serve(async (req) => {
     if (!documentUrl) {
       return new Response(
         JSON.stringify({ error: "documentUrl is required" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
-    // Fetch the document and convert to base64 (with timeout)
-    const docResponse = await Promise.race([
-      fetch(documentUrl),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Tiempo de espera agotado al descargar el documento")), 30000)
-      ),
-    ]);
+    // Fetch the document (30s hard timeout via AbortController)
+    const docTimer = withTimeout(30000);
+    let docResponse: Response;
+    try {
+      docResponse = await fetch(documentUrl, { signal: docTimer.signal });
+    } catch {
+      throw new Error("No se pudo descargar el documento");
+    } finally {
+      docTimer.clear();
+    }
     if (!docResponse.ok) {
       throw new Error(`Failed to fetch document: ${docResponse.status}`);
     }
@@ -92,8 +104,12 @@ Deno.serve(async (req) => {
       },
     };
 
-    const geminiResponse = await Promise.race([
-      fetch(
+    // Call Gemini (120s hard timeout — the signal cancels the connection,
+    // causing reader.read() to throw AbortError if the stream hangs)
+    const geminiTimer = withTimeout(120000);
+    let geminiResponse: Response;
+    try {
+      geminiResponse = await fetch(
         `https://api.enter.pro/code/api/ai/v1beta/models/google/gemini-3.6-flash:streamGenerateContent`,
         {
           method: "POST",
@@ -103,24 +119,21 @@ Deno.serve(async (req) => {
             "X-Enter-Project-ID": "487d256dcf704d819753d3c0f91faa47",
           },
           body: JSON.stringify(body),
-        }
-      ),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Tiempo de espera agotado al conectar con el servicio de IA")), 30000)
-      ),
-    ]);
+          signal: geminiTimer.signal,
+        },
+      );
+    } catch {
+      throw new Error("Tiempo de espera agotado al conectar con el servicio de IA");
+    }
 
     if (!geminiResponse.ok) {
-      const errorText = await Promise.race([
-        geminiResponse.text(),
-        new Promise<string>((resolve) => setTimeout(() => resolve(""), 10000)),
-      ]);
+      geminiTimer.clear();
+      const errorText = await geminiResponse.text();
       let errorMessage = "AI service error";
       try {
         const errorData = JSON.parse(errorText);
         errorMessage = errorData.error?.message || errorMessage;
       } catch {
-        // try SSE format
         const dataMatch = errorText.match(/data: (.+)/);
         if (dataMatch) {
           try {
@@ -132,9 +145,10 @@ Deno.serve(async (req) => {
       throw new Error(errorMessage);
     }
 
-    // Collect all text from streaming response.
-    // Break on finishReason (the stream may stay open after all data is sent)
-    // and apply a per-read timeout as a safety net.
+    // Collect text from the streaming response.
+    // Break on finishReason (Gemini may keep the connection open after all
+    // data is sent).  The abort signal will throw AbortError if the stream
+    // genuinely hangs, in which case we use whatever text was collected.
     const reader = geminiResponse.body?.getReader();
     if (!reader) throw new Error("No se recibió respuesta del servicio de IA");
 
@@ -144,12 +158,7 @@ Deno.serve(async (req) => {
 
     try {
       while (true) {
-        const { done, value } = await Promise.race([
-          reader.read(),
-          new Promise<{ done: true; value: undefined }>((resolve) =>
-            setTimeout(() => resolve({ done: true, value: undefined }), 90000)
-          ),
-        ]);
+        const { done, value } = await reader.read();
         if (done) break;
 
         buffer += decoder.decode(value, { stream: true });
@@ -184,7 +193,16 @@ Deno.serve(async (req) => {
         }
         if (shouldBreak) break;
       }
+    } catch (e) {
+      // If the abort signal fired (stream hung), use whatever text we collected
+      if (!(e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError"))) {
+        throw e;
+      }
+      if (!fullText) {
+        throw new Error("Tiempo de espera agotado al procesar la respuesta de IA");
+      }
     } finally {
+      geminiTimer.clear();
       await reader.cancel().catch(() => {});
     }
 
@@ -193,7 +211,6 @@ Deno.serve(async (req) => {
     try {
       extractedData = JSON.parse(fullText);
     } catch {
-      // Try to find JSON in the text
       const jsonMatch = fullText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         extractedData = JSON.parse(jsonMatch[0]);
@@ -213,12 +230,12 @@ Deno.serve(async (req) => {
 
     return new Response(
       JSON.stringify(normalized),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error) {
     return new Response(
       JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }
 });

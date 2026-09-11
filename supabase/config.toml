@@ -1,1 +1,4 @@
 project_id = "spb-t4nd56pbrb0bh9sr"
+
+[functions.extract-rut-data]
+verify_jwt = false
