@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/lib/backendConfig";
 import { useAuth } from "@/hooks/use-auth";
 import { can, roleAllows } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -33,6 +34,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
+import type { ClientFormDialogProps } from "@/components/clients/client-form-dialog";
 import { SiteFormDialog } from "@/components/clients/site-form-dialog";
 import { ContractFormDialog } from "@/components/clients/contract-form-dialog";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
@@ -68,6 +70,7 @@ import {
   FileClock,
   Download,
   Upload,
+  FileScan,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
@@ -91,6 +94,8 @@ const Clients = () => {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [prefillData, setPrefillData] = useState<ClientFormDialogProps["prefillData"]>(null);
+  const [rutLoading, setRutLoading] = useState(false);
   const [siteFormTarget, setSiteFormTarget] = useState<Client | null>(null);
   const [contractFormTarget, setContractFormTarget] = useState<Client | null>(null);
   const [editingContract, setEditingContract] = useState<ClientContract | null>(null);
@@ -296,6 +301,59 @@ const Clients = () => {
         </div>
         {canCreate && (
           <div className="flex gap-2">
+            <input
+              type="file"
+              id="rut-file-input"
+              className="hidden"
+              accept=".pdf,image/*"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                e.target.value = "";
+                setRutLoading(true);
+                try {
+                  const fileExt = file.name.split(".").pop();
+                  const fileName = `rut-${Date.now()}.${fileExt}`;
+                  const { data: uploadData, error: uploadErr } = await supabase.storage
+                    .from("documents")
+                    .upload(fileName, file, { upsert: true });
+                  if (uploadErr) throw uploadErr;
+                  const { data: urlData } = supabase.storage
+                    .from("documents")
+                    .getPublicUrl(fileName);
+                  const res = await fetch(`${SUPABASE_URL}/functions/v1/extract-rut-data`, {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+                    },
+                    body: JSON.stringify({ documentUrl: urlData.publicUrl }),
+                  });
+                  const extracted = await res.json();
+                  if (extracted.error) throw new Error(extracted.error);
+                  setPrefillData(extracted);
+                  setEditingClient(null);
+                  setFormOpen(true);
+                  toast.success("Datos del RUT cargados", {
+                    description: "Revisa y completa los campos antes de guardar.",
+                  });
+                } catch (err) {
+                  toast.error("No se pudo procesar el RUT", {
+                    description: err instanceof Error ? err.message : undefined,
+                  });
+                } finally {
+                  setRutLoading(false);
+                }
+              }}
+            />
+            <Button
+              variant="outline"
+              disabled={rutLoading}
+              onClick={() => document.getElementById("rut-file-input")?.click()}
+            >
+              {rutLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileScan className="h-4 w-4" />}
+              Cargar RUT
+            </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />
               Importar Excel
@@ -303,6 +361,7 @@ const Clients = () => {
             <Button
               onClick={() => {
                 setEditingClient(null);
+                setPrefillData(null);
                 setFormOpen(true);
               }}
             >
@@ -543,6 +602,7 @@ const Clients = () => {
         open={formOpen}
         onOpenChange={setFormOpen}
         client={editingClient}
+        prefillData={prefillData}
         onSaved={fetchData}
       />
 

@@ -54,12 +54,22 @@ interface ClientFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   client?: Client | null;
+  prefillData?: Partial<{
+    name: string;
+    nit: string;
+    address: string;
+    contact_name: string;
+    contact_phone: string;
+    contact_email: string;
+    legal_rep_name: string;
+    legal_rep_phone: string;
+  }> | null;
   onSaved: () => void;
 }
 
 const NONE = "none";
 
-export function ClientFormDialog({ open, onOpenChange, client, onSaved }: ClientFormDialogProps) {
+export function ClientFormDialog({ open, onOpenChange, client, prefillData, onSaved }: ClientFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const isEdit = !!client;
 
@@ -95,21 +105,21 @@ export function ClientFormDialog({ open, onOpenChange, client, onSaved }: Client
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     values: {
-      name: client?.name ?? "",
-      nit: client?.nit ?? "",
+      name: client?.name ?? prefillData?.name ?? "",
+      nit: client?.nit ?? prefillData?.nit ?? "",
       business_type_id: client?.business_type_id ?? "",
-      address: client?.address ?? "",
+      address: client?.address ?? prefillData?.address ?? "",
       location_url: client?.location_url ?? "",
       department_id: client?.department_id ?? "",
       city_id: client?.city_id ?? "",
       neighborhood_id: client?.neighborhood_id ?? "",
-      contact_name: client?.contact_name ?? "",
-      contact_phone: client?.contact_phone ?? "",
+      contact_name: client?.contact_name ?? prefillData?.contact_name ?? "",
+      contact_phone: client?.contact_phone ?? prefillData?.contact_phone ?? "",
       contact_mobile: client?.contact_mobile ?? "",
-      contact_email: client?.contact_email ?? "",
-      legal_rep_name: client?.legal_rep_name ?? "",
+      contact_email: client?.contact_email ?? prefillData?.contact_email ?? "",
+      legal_rep_name: client?.legal_rep_name ?? prefillData?.legal_rep_name ?? "",
       legal_rep_document_id: client?.legal_rep_document_id ?? "",
-      legal_rep_phone: client?.legal_rep_phone ?? "",
+      legal_rep_phone: client?.legal_rep_phone ?? prefillData?.legal_rep_phone ?? "",
       legal_rep_department_id: client?.legal_rep_department_id ?? "",
       legal_rep_city_id: client?.legal_rep_city_id ?? "",
       status: client?.status ?? "activo",
