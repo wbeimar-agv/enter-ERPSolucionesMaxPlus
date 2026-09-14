@@ -148,7 +148,7 @@ const SGSST = () => {
                   <TableRow
                     key={s.id}
                     className="cursor-pointer"
-                    onClick={() => navigate(`/sgsst/${s.id}`)}
+                    onClick={() => navigate(`/sgsst/encuestas/${s.id}`)}
                   >
                     <TableCell className="font-medium text-primary hover:underline">{s.title}</TableCell>
                     <TableCell>
@@ -171,7 +171,7 @@ const SGSST = () => {
       <SurveyFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}
-        onSaved={(newId) => navigate(`/sgsst/${newId}`)}
+        onSaved={(newId) => navigate(`/sgsst/encuestas/${newId}`)}
       />
     </div>
   );

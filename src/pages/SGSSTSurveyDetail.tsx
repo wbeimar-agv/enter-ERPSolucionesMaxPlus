@@ -67,7 +67,7 @@ const SGSSTSurveyDetail = () => {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/sgsst")}>
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => navigate("/sgsst/encuestas")}>
           <ArrowLeft className="h-4 w-4" />
           Volver a SGSST
         </Button>
