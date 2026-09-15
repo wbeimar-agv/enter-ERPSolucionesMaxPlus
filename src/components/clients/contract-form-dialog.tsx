@@ -62,6 +62,7 @@ interface ServiceLine {
   key: string;
   service_type_id: string;
   staff_count: string;
+  unit_rate: string;
   shift_start_time: string;
   shift_end_time: string;
   days_of_week: string[];
@@ -203,6 +204,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
               key: row.id,
               service_type_id: row.service_type_id,
               staff_count: String(row.staff_count),
+              unit_rate: String(row.unit_rate ?? costingMap.get(row.service_type_id) ?? 0),
               shift_start_time: row.shift_start_time ?? "",
               shift_end_time: row.shift_end_time ?? "",
               days_of_week: row.days_of_week ?? [],
@@ -256,6 +258,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
         key: crypto.randomUUID(),
         service_type_id: "",
         staff_count: "1",
+        unit_rate: "0",
         shift_start_time: "",
         shift_end_time: "",
         days_of_week: [],
@@ -271,7 +274,8 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   // rango de horario (unión de días, mínimo inicio / máximo fin) del cronograma maestro del cargo,
   // pero solo si la línea está vacía: nunca sobreescribe datos que el usuario ya haya capturado.
   const handleServiceTypeChange = async (key: string, serviceTypeId: string) => {
-    updateServiceLine(key, { service_type_id: serviceTypeId });
+    const proposedRate = serviceTypeId ? (costingMap.get(serviceTypeId) ?? 0) : 0;
+    updateServiceLine(key, { service_type_id: serviceTypeId, unit_rate: String(proposedRate) });
     if (!serviceTypeId) return;
     const serviceType = serviceTypes.find((s) => s.id === serviceTypeId);
     const jobPositionId = serviceType?.job_position_id;
@@ -357,7 +361,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const serviceLinesTotal = useMemo(
     () =>
       serviceLines.reduce((total, line) => {
-        const rate = costingMap.get(line.service_type_id) ?? 0;
+        const rate = line.unit_rate ? Number(line.unit_rate) : (costingMap.get(line.service_type_id) ?? 0);
         const count = Number(line.staff_count) || 0;
         return total + rate * count;
       }, 0),
@@ -470,7 +474,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
           contract_id: savedContract.id,
           service_type_id: line.service_type_id,
           staff_count: Number(line.staff_count) || 0,
-          unit_rate: costingMap.get(line.service_type_id) ?? 0,
+          unit_rate: line.unit_rate ? Number(line.unit_rate) : (costingMap.get(line.service_type_id) ?? 0),
           shift_start_time: scope.requires_shift_times ? line.shift_start_time || null : null,
           shift_end_time: scope.requires_shift_times ? line.shift_end_time || null : null,
           days_of_week: scope.requires_days_of_week ? line.days_of_week : [],
@@ -603,7 +607,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
             ) : (
               <div className="space-y-2">
                 {serviceLines.map((line) => {
-                  const rate = costingMap.get(line.service_type_id) ?? 0;
+                  const rate = line.unit_rate ? Number(line.unit_rate) : (costingMap.get(line.service_type_id) ?? 0);
                   const count = Number(line.staff_count) || 0;
                   const serviceType = line.service_type_id
                     ? serviceTypes.find((s) => s.id === line.service_type_id)
@@ -650,9 +654,13 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                         </div>
                         <div className="w-32 space-y-1">
                           <Label className="text-xs text-muted-foreground">Tarifa unitaria</Label>
-                          <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm text-muted-foreground">
-                            $ {rate.toLocaleString("es-CO")}
-                          </div>
+                          <Input
+                            type="number"
+                            min="0"
+                            className="h-8 text-sm"
+                            value={line.unit_rate}
+                            onChange={(e) => updateServiceLine(line.key, { unit_rate: e.target.value })}
+                          />
                         </div>
                         <div className="w-32 space-y-1">
                           <Label className="text-xs text-muted-foreground">Subtotal</Label>
