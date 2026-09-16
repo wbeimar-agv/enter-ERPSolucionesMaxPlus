@@ -35,6 +35,7 @@ export function SurveyResultsTab({ survey }: SurveyResultsTabProps) {
   const [optionsByQuestion, setOptionsByQuestion] = useState<Record<string, SgsstSurveyOption[]>>({});
   const [answers, setAnswers] = useState<SgsstSurveyAnswer[]>([]);
   const [respondentCount, setRespondentCount] = useState(0);
+  const [respondents, setRespondents] = useState<{ id: string; respondent_name: string; identifier: string; submitted_at: string | null }[]>([]);
   const [busy, setBusy] = useState<"excel" | "pdf" | null>(null);
 
   useEffect(() => {
@@ -43,12 +44,14 @@ export function SurveyResultsTab({ survey }: SurveyResultsTabProps) {
       const [qRes, aRes, rRes] = await Promise.all([
         supabase.from("sgsst_survey_questions").select("*").eq("survey_id", survey.id).order("sort_order"),
         supabase.from("sgsst_survey_answers").select("*").eq("survey_id", survey.id),
-        supabase.from("sgsst_survey_respondents").select("id, link_disabled").eq("survey_id", survey.id),
+        supabase.from("sgsst_survey_respondents").select("id, link_disabled, respondent_name, identifier, submitted_at").eq("survey_id", survey.id),
       ]);
       const qRows = (qRes.data ?? []) as SgsstSurveyQuestion[];
       setQuestions(qRows);
       setAnswers((aRes.data ?? []) as SgsstSurveyAnswer[]);
-      setRespondentCount((rRes.data ?? []).filter((r) => r.link_disabled).length);
+      const rRows = (rRes.data ?? []) as { id: string; link_disabled: boolean; respondent_name: string; identifier: string; submitted_at: string | null }[];
+      setRespondentCount(rRows.filter((r) => r.link_disabled).length);
+      setRespondents(rRows.map((r) => ({ id: r.id, respondent_name: r.respondent_name, identifier: r.identifier, submitted_at: r.submitted_at })));
       if (qRows.length > 0) {
         const oRes = await supabase
           .from("sgsst_survey_options")
@@ -68,7 +71,7 @@ export function SurveyResultsTab({ survey }: SurveyResultsTabProps) {
   const handleExcel = async () => {
     setBusy("excel");
     try {
-      await exportSgsstSurveyExcel(survey, questions, optionsByQuestion, answers, respondentCount, companyProfile);
+      await exportSgsstSurveyExcel(survey, questions, optionsByQuestion, answers, respondentCount, companyProfile, respondents);
     } catch (err) {
       toast.error("No se pudo exportar el Excel", { description: String(err) });
     } finally {

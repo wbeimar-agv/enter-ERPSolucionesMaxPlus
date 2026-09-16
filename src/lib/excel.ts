@@ -254,7 +254,8 @@ export async function exportSgsstSurveyExcel(
   optionsByQuestion: Record<string, SgsstSurveyOption[]>,
   answers: SgsstSurveyAnswer[],
   respondentCount: number,
-  company?: CompanyProfile | null
+  company?: CompanyProfile | null,
+  respondents?: { id: string; respondent_name: string; identifier: string; submitted_at: string | null }[]
 ) {
   const typeLabel: Record<string, string> = {
     opcion_unica: "Opción única",
@@ -415,6 +416,96 @@ export async function exportSgsstSurveyExcel(
         cell.value = { text: q.attachment_name || "Ver documento", hyperlink: q.attachment_url } as unknown as string;
         cell.font = { color: { argb: "FF1F6FEB" }, underline: true };
       }
+    }
+  }
+
+  // ===== Segunda hoja: Respuestas por empleado =====
+  if (respondents && respondents.length > 0 && questions.length > 0) {
+    const detailSheet = workbook.addWorksheet("Respuestas por empleado", {
+      views: [{ state: "frozen", ySplit: 1 }],
+    });
+
+    // Build option label map for quick lookup.
+    const optionLabelMap = new Map<string, string>();
+    for (const opts of Object.values(optionsByQuestion)) {
+      for (const opt of opts) {
+        optionLabelMap.set(opt.id, opt.option_label);
+      }
+    }
+
+    // Columns: Empleado | Identificación | Fecha respuesta | Q1 | Q2 | ...
+    const detailColumns = [
+      { header: "Empleado", key: "empleado", width: 32 },
+      { header: "Identificación", key: "identificacion", width: 18 },
+      { header: "Fecha respuesta", key: "fecha", width: 20 },
+      ...questions.map((q, i) => ({
+        header: `P${i + 1}. ${q.question_text.length > 40 ? q.question_text.slice(0, 37) + "..." : q.question_text}`,
+        key: `q_${q.id}`,
+        width: 30,
+      })),
+    ];
+    detailSheet.columns = detailColumns.map((c) => ({ key: c.key, width: c.width }));
+
+    // Style header row.
+    const detailHeaderRow = detailSheet.getRow(1);
+    detailColumns.forEach((c, idx) => {
+      const cell = detailHeaderRow.getCell(idx + 1);
+      cell.value = c.header;
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BRAND_ARGB } };
+      cell.alignment = { vertical: "middle", horizontal: "left", wrapText: true };
+      cell.border = {
+        top: { style: "thin", color: { argb: BORDER_ARGB } },
+        bottom: { style: "thin", color: { argb: BORDER_ARGB } },
+      };
+    });
+    detailHeaderRow.height = 36;
+
+    // Build answers map: respondent_id → question_id → response text.
+    const answersByRespondent = new Map<string, Map<string, string[]>>();
+    for (const a of answers) {
+      const qMap = answersByRespondent.get(a.respondent_id) ?? new Map<string, string[]>();
+      const list = qMap.get(a.question_id) ?? [];
+      if (a.option_id) {
+        list.push(optionLabelMap.get(a.option_id) ?? "—");
+      } else if (a.answer_text) {
+        list.push(a.answer_text);
+      }
+      qMap.set(a.question_id, list);
+      answersByRespondent.set(a.respondent_id, qMap);
+    }
+
+    // Sort respondents: answered first (by submitted_at desc), then unanswered.
+    const sortedRespondents = [...respondents].sort((a, b) => {
+      if (a.submitted_at && !b.submitted_at) return -1;
+      if (!a.submitted_at && b.submitted_at) return 1;
+      if (a.submitted_at && b.submitted_at) return b.submitted_at.localeCompare(a.submitted_at);
+      return a.respondent_name.localeCompare(b.respondent_name);
+    });
+
+    let detailZebra = false;
+    for (const r of sortedRespondents) {
+      const qMap = answersByRespondent.get(r.id);
+      const rowObj: Record<string, unknown> = {
+        empleado: r.respondent_name,
+        identificacion: r.identifier,
+        fecha: r.submitted_at ? new Date(r.submitted_at).toLocaleString("es-CO") : "Sin responder",
+      };
+      for (const q of questions) {
+        const responses = qMap?.get(q.id) ?? [];
+        rowObj[`q_${q.id}`] = responses.length > 0 ? responses.join("; ") : "—";
+      }
+      const row = detailSheet.addRow(rowObj);
+      if (detailZebra) {
+        row.eachCell((cell) => {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ZEBRA_ARGB } };
+        });
+      }
+      row.eachCell((cell) => {
+        cell.border = { bottom: { style: "hair", color: { argb: ROWBORDER_ARGB } } };
+        cell.alignment = { vertical: "top", wrapText: true };
+      });
+      detailZebra = !detailZebra;
     }
   }
 
