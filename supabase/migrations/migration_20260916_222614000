@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS uniform_delivery_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL DEFAULT get_current_company_id(auth.uid()),
+  delivery_id uuid NOT NULL REFERENCES uniform_deliveries(id) ON DELETE CASCADE,
+  inventory_item_id uuid NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+  quantity integer NOT NULL DEFAULT 1,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE uniform_delivery_items ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY uniform_delivery_items_select ON uniform_delivery_items
+  FOR SELECT USING (company_id = get_current_company_id(auth.uid()));
+CREATE POLICY uniform_delivery_items_insert ON uniform_delivery_items
+  FOR INSERT WITH CHECK (company_id = get_current_company_id(auth.uid()));
+CREATE POLICY uniform_delivery_items_update ON uniform_delivery_items
+  FOR UPDATE USING (company_id = get_current_company_id(auth.uid()));
+CREATE POLICY uniform_delivery_items_delete ON uniform_delivery_items
+  FOR DELETE USING (company_id = get_current_company_id(auth.uid()));
+
+CREATE POLICY uniform_delivery_items_public_select ON uniform_delivery_items
+  FOR SELECT USING (true);
+
+CREATE TRIGGER uniform_delivery_items_set_company
+  BEFORE INSERT ON uniform_delivery_items
+  FOR EACH ROW EXECUTE FUNCTION set_company_id();

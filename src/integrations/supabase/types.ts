@@ -5800,6 +5800,7 @@ export type Database = {
           estrellas: number
           id: string
           logo_url: string | null
+          moneda: string
           nit: string | null
           nombre: string
           razon_social: string | null
@@ -5821,6 +5822,7 @@ export type Database = {
           estrellas?: number
           id?: string
           logo_url?: string | null
+          moneda?: string
           nit?: string | null
           nombre: string
           razon_social?: string | null
@@ -5842,6 +5844,7 @@ export type Database = {
           estrellas?: number
           id?: string
           logo_url?: string | null
+          moneda?: string
           nit?: string | null
           nombre?: string
           razon_social?: string | null
@@ -9639,6 +9642,626 @@ export type Database = {
           },
         ]
       }
+      sm_bitacora_estados: {
+        Row: {
+          bitacora_id: string
+          comentario: string | null
+          created_at: string
+          created_by: string | null
+          estado: string
+          id: string
+        }
+        Insert: {
+          bitacora_id: string
+          comentario?: string | null
+          created_at?: string
+          created_by?: string | null
+          estado: string
+          id?: string
+        }
+        Update: {
+          bitacora_id?: string
+          comentario?: string | null
+          created_at?: string
+          created_by?: string | null
+          estado?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_bitacora_estados_bitacora_id_fkey"
+            columns: ["bitacora_id"]
+            referencedRelation: "sm_bitacoras"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_bitacora_fotos: {
+        Row: {
+          bitacora_estado_id: string
+          created_at: string
+          id: string
+          url: string
+        }
+        Insert: {
+          bitacora_estado_id: string
+          created_at?: string
+          id?: string
+          url: string
+        }
+        Update: {
+          bitacora_estado_id?: string
+          created_at?: string
+          id?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_bitacora_fotos_bitacora_estado_id_fkey"
+            columns: ["bitacora_estado_id"]
+            referencedRelation: "sm_bitacora_estados"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_bitacoras: {
+        Row: {
+          cliente_id: string | null
+          created_at: string
+          created_by: string | null
+          descripcion: string | null
+          empresa_id: string
+          estado_actual: string
+          id: string
+          numero: string | null
+          prioridad: string
+          titulo: string
+          ubicacion: string | null
+        }
+        Insert: {
+          cliente_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          descripcion?: string | null
+          empresa_id: string
+          estado_actual?: string
+          id?: string
+          numero?: string | null
+          prioridad?: string
+          titulo: string
+          ubicacion?: string | null
+        }
+        Update: {
+          cliente_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          descripcion?: string | null
+          empresa_id?: string
+          estado_actual?: string
+          id?: string
+          numero?: string | null
+          prioridad?: string
+          titulo?: string
+          ubicacion?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_bitacoras_cliente_id_fkey"
+            columns: ["cliente_id"]
+            referencedRelation: "sm_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sm_bitacoras_empresa_id_fkey"
+            columns: ["empresa_id"]
+            referencedRelation: "sm_empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_clientes: {
+        Row: {
+          ciudad: string | null
+          contacto: string | null
+          created_at: string
+          direccion: string | null
+          email: string | null
+          empresa_id: string
+          id: string
+          nit: string | null
+          nombre: string
+          notas: string | null
+          telefono: string | null
+          tipo_persona: string
+          user_id: string | null
+        }
+        Insert: {
+          ciudad?: string | null
+          contacto?: string | null
+          created_at?: string
+          direccion?: string | null
+          email?: string | null
+          empresa_id: string
+          id?: string
+          nit?: string | null
+          nombre: string
+          notas?: string | null
+          telefono?: string | null
+          tipo_persona?: string
+          user_id?: string | null
+        }
+        Update: {
+          ciudad?: string | null
+          contacto?: string | null
+          created_at?: string
+          direccion?: string | null
+          email?: string | null
+          empresa_id?: string
+          id?: string
+          nit?: string | null
+          nombre?: string
+          notas?: string | null
+          telefono?: string | null
+          tipo_persona?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_clientes_empresa_id_fkey"
+            columns: ["empresa_id"]
+            referencedRelation: "sm_empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_contadores: {
+        Row: {
+          empresa_id: string
+          tipo: string
+          valor: number
+        }
+        Insert: {
+          empresa_id: string
+          tipo: string
+          valor?: number
+        }
+        Update: {
+          empresa_id?: string
+          tipo?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_contadores_empresa_id_fkey"
+            columns: ["empresa_id"]
+            referencedRelation: "sm_empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_cotizacion_items: {
+        Row: {
+          alcance: string | null
+          cantidad: number
+          cotizacion_id: string
+          descripcion: string
+          descriptor: string | null
+          id: string
+          orden: number
+          servicio_id: string | null
+          subtotal: number
+          unidad: string
+          valor_unitario: number
+        }
+        Insert: {
+          alcance?: string | null
+          cantidad?: number
+          cotizacion_id: string
+          descripcion: string
+          descriptor?: string | null
+          id?: string
+          orden?: number
+          servicio_id?: string | null
+          subtotal?: number
+          unidad?: string
+          valor_unitario?: number
+        }
+        Update: {
+          alcance?: string | null
+          cantidad?: number
+          cotizacion_id?: string
+          descripcion?: string
+          descriptor?: string | null
+          id?: string
+          orden?: number
+          servicio_id?: string | null
+          subtotal?: number
+          unidad?: string
+          valor_unitario?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_cotizacion_items_cotizacion_id_fkey"
+            columns: ["cotizacion_id"]
+            referencedRelation: "sm_cotizaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sm_cotizacion_items_servicio_id_fkey"
+            columns: ["servicio_id"]
+            referencedRelation: "sm_servicios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_cotizaciones: {
+        Row: {
+          cliente_id: string | null
+          condiciones: string | null
+          created_at: string
+          created_by: string | null
+          descuento: number
+          empresa_id: string
+          estado: string
+          fecha: string
+          id: string
+          impuesto: number
+          numero: string | null
+          subtotal: number
+          total: number
+          updated_at: string
+          validez_dias: number
+        }
+        Insert: {
+          cliente_id?: string | null
+          condiciones?: string | null
+          created_at?: string
+          created_by?: string | null
+          descuento?: number
+          empresa_id: string
+          estado?: string
+          fecha?: string
+          id?: string
+          impuesto?: number
+          numero?: string | null
+          subtotal?: number
+          total?: number
+          updated_at?: string
+          validez_dias?: number
+        }
+        Update: {
+          cliente_id?: string | null
+          condiciones?: string | null
+          created_at?: string
+          created_by?: string | null
+          descuento?: number
+          empresa_id?: string
+          estado?: string
+          fecha?: string
+          id?: string
+          impuesto?: number
+          numero?: string | null
+          subtotal?: number
+          total?: number
+          updated_at?: string
+          validez_dias?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_cotizaciones_cliente_id_fkey"
+            columns: ["cliente_id"]
+            referencedRelation: "sm_clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sm_cotizaciones_empresa_id_fkey"
+            columns: ["empresa_id"]
+            referencedRelation: "sm_empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_empresas: {
+        Row: {
+          activa: boolean
+          ciudad: string | null
+          created_at: string
+          direccion: string | null
+          email: string | null
+          firma_url: string | null
+          id: string
+          impuesto_porcentaje: number
+          logo_url: string | null
+          moneda: string
+          nit: string | null
+          razon_social: string
+          representante: string | null
+          telefono: string | null
+        }
+        Insert: {
+          activa?: boolean
+          ciudad?: string | null
+          created_at?: string
+          direccion?: string | null
+          email?: string | null
+          firma_url?: string | null
+          id?: string
+          impuesto_porcentaje?: number
+          logo_url?: string | null
+          moneda?: string
+          nit?: string | null
+          razon_social: string
+          representante?: string | null
+          telefono?: string | null
+        }
+        Update: {
+          activa?: boolean
+          ciudad?: string | null
+          created_at?: string
+          direccion?: string | null
+          email?: string | null
+          firma_url?: string | null
+          id?: string
+          impuesto_porcentaje?: number
+          logo_url?: string | null
+          moneda?: string
+          nit?: string | null
+          razon_social?: string
+          representante?: string | null
+          telefono?: string | null
+        }
+        Relationships: []
+      }
+      sm_funcionalidades: {
+        Row: {
+          clave: string
+          descripcion: string | null
+          id: string
+          modulo: string
+          nombre: string
+        }
+        Insert: {
+          clave: string
+          descripcion?: string | null
+          id?: string
+          modulo: string
+          nombre: string
+        }
+        Update: {
+          clave?: string
+          descripcion?: string | null
+          id?: string
+          modulo?: string
+          nombre?: string
+        }
+        Relationships: []
+      }
+      sm_perfil_funcionalidades: {
+        Row: {
+          funcionalidad_id: string
+          perfil_id: string
+        }
+        Insert: {
+          funcionalidad_id: string
+          perfil_id: string
+        }
+        Update: {
+          funcionalidad_id?: string
+          perfil_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_perfil_funcionalidades_funcionalidad_id_fkey"
+            columns: ["funcionalidad_id"]
+            referencedRelation: "sm_funcionalidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sm_perfil_funcionalidades_perfil_id_fkey"
+            columns: ["perfil_id"]
+            referencedRelation: "sm_perfiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_perfiles: {
+        Row: {
+          created_at: string
+          descripcion: string | null
+          editable: boolean
+          empresa_id: string | null
+          es_cliente: boolean
+          id: string
+          nombre: string
+          rol_id: string
+        }
+        Insert: {
+          created_at?: string
+          descripcion?: string | null
+          editable?: boolean
+          empresa_id?: string | null
+          es_cliente?: boolean
+          id?: string
+          nombre: string
+          rol_id: string
+        }
+        Update: {
+          created_at?: string
+          descripcion?: string | null
+          editable?: boolean
+          empresa_id?: string | null
+          es_cliente?: boolean
+          id?: string
+          nombre?: string
+          rol_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_perfiles_empresa_id_fkey"
+            columns: ["empresa_id"]
+            referencedRelation: "sm_empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sm_perfiles_rol_id_fkey"
+            columns: ["rol_id"]
+            referencedRelation: "sm_roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_profiles: {
+        Row: {
+          activo: boolean
+          created_at: string
+          email: string | null
+          empresa_id: string | null
+          id: string
+          nombre: string | null
+          perfil_id: string | null
+          telefono: string | null
+        }
+        Insert: {
+          activo?: boolean
+          created_at?: string
+          email?: string | null
+          empresa_id?: string | null
+          id: string
+          nombre?: string | null
+          perfil_id?: string | null
+          telefono?: string | null
+        }
+        Update: {
+          activo?: boolean
+          created_at?: string
+          email?: string | null
+          empresa_id?: string | null
+          id?: string
+          nombre?: string | null
+          perfil_id?: string | null
+          telefono?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_profiles_empresa_id_fkey"
+            columns: ["empresa_id"]
+            referencedRelation: "sm_empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sm_profiles_perfil_id_fkey"
+            columns: ["perfil_id"]
+            referencedRelation: "sm_perfiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_roles: {
+        Row: {
+          codigo: string
+          descripcion: string | null
+          id: string
+          nombre: string
+        }
+        Insert: {
+          codigo: string
+          descripcion?: string | null
+          id?: string
+          nombre: string
+        }
+        Update: {
+          codigo?: string
+          descripcion?: string | null
+          id?: string
+          nombre?: string
+        }
+        Relationships: []
+      }
+      sm_servicios: {
+        Row: {
+          activo: boolean
+          alcance: string | null
+          categoria: string
+          created_at: string
+          descripcion: string | null
+          empresa_id: string
+          id: string
+          nombre: string
+          plazo_estimado_dias: number | null
+          tarifa: number
+          unidad: string
+        }
+        Insert: {
+          activo?: boolean
+          alcance?: string | null
+          categoria?: string
+          created_at?: string
+          descripcion?: string | null
+          empresa_id: string
+          id?: string
+          nombre: string
+          plazo_estimado_dias?: number | null
+          tarifa?: number
+          unidad?: string
+        }
+        Update: {
+          activo?: boolean
+          alcance?: string | null
+          categoria?: string
+          created_at?: string
+          descripcion?: string | null
+          empresa_id?: string
+          id?: string
+          nombre?: string
+          plazo_estimado_dias?: number | null
+          tarifa?: number
+          unidad?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sm_servicios_empresa_id_fkey"
+            columns: ["empresa_id"]
+            referencedRelation: "sm_empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sm_tokens_provision: {
+        Row: {
+          creado_por: string | null
+          created_at: string
+          estado: string
+          expira_en: string | null
+          id: string
+          tipo: string
+          token: string
+          usado_en: string | null
+          usado_por: string | null
+        }
+        Insert: {
+          creado_por?: string | null
+          created_at?: string
+          estado?: string
+          expira_en?: string | null
+          id?: string
+          tipo?: string
+          token: string
+          usado_en?: string | null
+          usado_por?: string | null
+        }
+        Update: {
+          creado_por?: string | null
+          created_at?: string
+          estado?: string
+          expira_en?: string | null
+          id?: string
+          tipo?: string
+          token?: string
+          usado_en?: string | null
+          usado_por?: string | null
+        }
+        Relationships: []
+      }
       solicitudes_eliminacion_reserva: {
         Row: {
           created_at: string
@@ -9904,6 +10527,46 @@ export type Database = {
             foreignKeyName: "uniform_deliveries_issue_type_id_fkey"
             columns: ["issue_type_id"]
             referencedRelation: "uniform_issue_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      uniform_delivery_items: {
+        Row: {
+          company_id: string
+          created_at: string
+          delivery_id: string
+          id: string
+          inventory_item_id: string
+          quantity: number
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          delivery_id: string
+          id?: string
+          inventory_item_id: string
+          quantity?: number
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          delivery_id?: string
+          id?: string
+          inventory_item_id?: string
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "uniform_delivery_items_delivery_id_fkey"
+            columns: ["delivery_id"]
+            referencedRelation: "uniform_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "uniform_delivery_items_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            referencedRelation: "inventory_items"
             referencedColumns: ["id"]
           },
         ]
@@ -10306,6 +10969,18 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      sm_es_propietario: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      sm_usuario_empresa: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      sm_usuario_rol: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       usuario_room_ids: {
         Args: Record<PropertyKey, never>

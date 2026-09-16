@@ -356,9 +356,9 @@ const UniformDeliveries = () => {
                       <Badge variant={d.status === "entregada" ? "success" : "warning"}>
                         {DELIVERY_STATUS_LABELS[d.status]}
                       </Badge>
-                      {d.inventory_item_id && (
+                      {d.items_description && (
                         <span className="text-xs text-muted-foreground">
-                          Ítem asignado x{d.quantity ?? 1}
+                          {d.items_description}
                         </span>
                       )}
                     </div>

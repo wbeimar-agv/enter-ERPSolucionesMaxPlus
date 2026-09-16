@@ -76,30 +76,53 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: updateError.message }, 400);
     }
 
-    // Subtract inventory stock if an inventory item is assigned.
-    if (delivery.inventory_item_id) {
-      const qty = delivery.quantity ?? 1;
-      // Read current stock, then subtract (service role bypasses RLS).
-      const { data: currentItem } = await admin
-        .from("inventory_items")
-        .select("stock_quantity")
-        .eq("id", delivery.inventory_item_id)
-        .maybeSingle();
+    // Subtract inventory stock for all items in the join table.
+    const { data: deliveryItems } = await admin
+      .from("uniform_delivery_items")
+      .select("id, inventory_item_id, quantity")
+      .eq("delivery_id", delivery.id);
 
-      const currentStock = (currentItem as { stock_quantity?: number } | null)?.stock_quantity ?? 0;
-      const newStock = Math.max(0, currentStock - qty);
+    const items = (deliveryItems ?? []) as { id: string; inventory_item_id: string; quantity: number }[];
 
-      const { error: stockError } = await admin
-        .from("inventory_items")
-        .update({ stock_quantity: newStock, updated_at: new Date().toISOString() })
-        .eq("id", delivery.inventory_item_id);
+    // Also check the legacy single-item fields for backward compatibility.
+    if (delivery.inventory_item_id && items.length === 0) {
+      items.push({
+        id: "legacy",
+        inventory_item_id: delivery.inventory_item_id,
+        quantity: delivery.quantity ?? 1,
+      });
+    }
 
-      if (stockError) {
-        return jsonResponse({
-          success: true,
-          warning: "El recibido se firmó pero no se pudo descontar el inventario",
-        });
-      }
+    const stockWarnings: string[] = [];
+
+    await Promise.all(
+      items.map(async (it) => {
+        const { data: currentItem } = await admin
+          .from("inventory_items")
+          .select("stock_quantity, name")
+          .eq("id", it.inventory_item_id)
+          .maybeSingle();
+
+        const currentStock = (currentItem as { stock_quantity?: number; name?: string } | null)?.stock_quantity ?? 0;
+        const itemName = (currentItem as { name?: string } | null)?.name ?? "elemento";
+        const newStock = Math.max(0, currentStock - it.quantity);
+
+        const { error: stockError } = await admin
+          .from("inventory_items")
+          .update({ stock_quantity: newStock, updated_at: new Date().toISOString() })
+          .eq("id", it.inventory_item_id);
+
+        if (stockError) {
+          stockWarnings.push(itemName);
+        }
+      })
+    );
+
+    if (stockWarnings.length > 0) {
+      return jsonResponse({
+        success: true,
+        warning: `El recibido se firmó pero no se pudo descontar el stock de: ${stockWarnings.join(", ")}`,
+      });
     }
 
     return jsonResponse({ success: true });
