@@ -3776,3 +3776,168 @@ export async function generateSgsstRespondentsPdf(
   saveDoc(doc, `reporte-destinatarios-sgsst-${survey.title.replace(/\s+/g, "_")}.pdf`);
 }
 
+// ============================================================
+// Carta de Presentación del Empleado
+// ============================================================
+
+export interface EmployeePresentationLetterInput {
+  employee: Pick<Employee, "full_name" | "document_id" | "phone" | "email" | "hire_date" | "photo_url" | "job_position_id" | "area_id">;
+  client: Pick<Client, "name" | "nit" | "address" | "contact_name" | "contact_phone" | "photo_url">;
+  jobPositionName: string | null;
+  areaName: string | null;
+  serviceTypeLabel: string;
+  assignment: Pick<Assignment, "shift_start_time" | "shift_end_time" | "days_of_week" | "end_date" | "notes">;
+  startDate: string;
+  scope: "reemplazo_temporal" | "personal_permanente";
+  company?: CompanyProfile | null;
+}
+
+/** Genera la carta de presentación del empleado dirigida al cliente y la descarga como PDF. */
+export async function generateEmployeePresentationLetterPdf(input: EmployeePresentationLetterInput) {
+  const { employee, client, jobPositionName, areaName, serviceTypeLabel, assignment, startDate, scope, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  let y = addHeader(doc, "Carta de Presentación", employee.full_name, colors, company, logo);
+
+  y += 8;
+  doc.setFontSize(11);
+  doc.setTextColor(...colors.brand);
+  doc.setFont("helvetica", "bold");
+  doc.text("Carta de Presentación de Personal", pageWidth / 2, y, { align: "center" });
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  y += 6;
+
+  // Fecha
+  doc.setFontSize(9);
+  doc.setTextColor(110, 110, 110);
+  doc.text(`Fecha: ${new Date().toLocaleDateString("es-CO")}`, pageWidth - 14, y, { align: "right" });
+  y += 8;
+
+  // Destinatario
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text("Señores:", 14, y);
+  y += 5;
+  doc.setFont("helvetica", "bold");
+  doc.text(client.name, 14, y);
+  doc.setFont("helvetica", "normal");
+  if (client.nit) {
+    y += 5;
+    doc.text(`NIT: ${client.nit}`, 14, y);
+  }
+  y += 8;
+
+  // Cargar fotos
+  const employeePhoto = employee.photo_url ? await loadImageAsDataUrl(employee.photo_url) : null;
+  const clientPhoto = client.photo_url ? await loadImageAsDataUrl(client.photo_url) : null;
+
+  if (employeePhoto || clientPhoto) {
+    const photoY = y;
+    const photoW = 35;
+    const photoH = 40;
+    if (employeePhoto) {
+      try {
+        doc.addImage(employeePhoto, imageFormatFromDataUrl(employeePhoto), 14, photoY, photoW, photoH);
+      } catch { /* ignore */ }
+      doc.setFontSize(8);
+      doc.setTextColor(110, 110, 110);
+      doc.text("Empleado", 14 + photoW / 2, photoY + photoH + 4, { align: "center" });
+    }
+    if (clientPhoto) {
+      try {
+        doc.addImage(clientPhoto, imageFormatFromDataUrl(clientPhoto), pageWidth - 14 - photoW, photoY, photoW, photoH);
+      } catch { /* ignore */ }
+      doc.setFontSize(8);
+      doc.text("Cliente", pageWidth - 14 - photoW / 2, photoY + photoH + 4, { align: "center" });
+    }
+    y = photoY + photoH + 10;
+    doc.setFontSize(10);
+    doc.setTextColor(20, 20, 20);
+  }
+
+  // Texto de presentación
+  const scopeLabel = scope === "reemplazo_temporal" ? "reemplazo temporal" : "personal asignado de carácter permanente";
+  const intro = `Por medio de la presente, ${company?.legal_name ?? "la empresa"}${company?.nit ? ` con NIT ${company.nit}` : ""}, se permite presentar al señor(a) ${employee.full_name}, identificado(a) con cédula de ciudadanía No. ${employee.document_id}, quien desempeñará el cargo de ${jobPositionName ?? "el asignado"} en las instalaciones de ${client.name}.\n\nEs un gusto para nuestra empresa presentar a este profesional, quien cuenta con el perfil y la experiencia necesarios para desarrollar las funciones inherentes al cargo asignado, bajo modalidad de ${scopeLabel}.`;
+  const introLines = doc.splitTextToSize(intro, pageWidth - 28);
+  doc.setFontSize(10);
+  doc.text(introLines, 14, y);
+  y += introLines.length * 5 + 8;
+
+  // Matriz de datos
+  const daysLabel = (assignment.days_of_week ?? []).map((d) => DAYS_OF_WEEK.find((dw) => dw.value === d)?.label ?? d).join(", ");
+  y = drawMatrix(
+    doc,
+    y,
+    [
+      ["Nombre del empleado", employee.full_name],
+      ["Cédula", employee.document_id],
+      ["Cargo", jobPositionName ?? "—"],
+      ["Área", areaName ?? "—"],
+      ["Especialidad / Servicio", serviceTypeLabel],
+      ["Teléfono", employee.phone ?? "—"],
+      ["Correo", employee.email ?? "—"],
+      ["Fecha de inicio de labores", startDate],
+      ["Cliente", client.name],
+      ["NIT del cliente", client.nit ?? "—"],
+      ["Dirección del cliente", client.address ?? "—"],
+      ["Contacto del cliente", client.contact_name ?? "—"],
+      ["Horario", assignment.shift_start_time && assignment.shift_end_time ? `${assignment.shift_start_time.slice(0, 5)} - ${assignment.shift_end_time.slice(0, 5)}` : "—"],
+      ["Días", daysLabel || "—"],
+      ["Alcance", scope === "reemplazo_temporal" ? "Reemplazo temporal" : "Personal asignado permanente"],
+      ["Vigencia", scope === "reemplazo_temporal" && assignment.end_date ? `${startDate} → ${assignment.end_date}` : `${startDate} → indefinido`],
+    ],
+    colors
+  );
+
+  y += 8;
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  const scopeText = scope === "reemplazo_temporal"
+    ? `El presente contrato tiene carácter de reemplazo temporal, vigente desde el ${startDate}${assignment.end_date ? ` hasta el ${assignment.end_date}` : ""}.`
+    : `El personal asignado tiene carácter permanente, con jornada laboral según el horario establecido (${assignment.shift_start_time && assignment.shift_end_time ? `${assignment.shift_start_time.slice(0, 5)} a ${assignment.shift_end_time.slice(0, 5)}` : "por definir"}).`;
+  const scopeLines = doc.splitTextToSize(scopeText, pageWidth - 28);
+  doc.text(scopeLines, 14, y);
+  y += scopeLines.length * 5 + 12;
+
+  if (assignment.notes) {
+    const notesLines = doc.splitTextToSize(`Observaciones: ${assignment.notes}`, pageWidth - 28);
+    doc.text(notesLines, 14, y);
+    y += notesLines.length * 5 + 8;
+  }
+
+  // Cierre
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text("Cordialmente,", 14, y);
+  y += 6;
+
+  // Firma del representante legal
+  const repSignature = company?.legal_rep_signature_url ? await loadImageAsDataUrl(company.legal_rep_signature_url) : null;
+  if (repSignature) {
+    const sigW = 60;
+    const sigH = 22;
+    try {
+      doc.addImage(repSignature, imageFormatFromDataUrl(repSignature), 14, y, sigW, sigH);
+    } catch { /* ignore */ }
+    y += sigH + 2;
+  } else {
+    y += 10;
+  }
+
+  doc.setDrawColor(200, 200, 200);
+  doc.line(14, y, 94, y);
+  doc.setFontSize(8);
+  doc.setTextColor(110, 110, 110);
+  doc.text(company?.legal_rep_name ?? "Representante Legal", 14, y + 4);
+  doc.text(company?.legal_name ?? "", 14, y + 8);
+  if (company?.nit) {
+    doc.text(`NIT: ${company.nit}`, 14, y + 12);
+  }
+
+  addFooter(doc, company);
+  saveDoc(doc, `carta-presentacion-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+

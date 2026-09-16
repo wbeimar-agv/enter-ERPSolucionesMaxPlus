@@ -27,6 +27,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
+import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
 import { generateEmployeeFullRecordPdf, generateMemoCommitmentPdf, generatePayrollAccountLetterPdf } from "@/lib/pdf";
 import {
@@ -46,6 +47,7 @@ import {
   Trash2,
   FileText,
   Landmark,
+  FileUser,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -199,6 +201,7 @@ const EmployeeRecord = () => {
   const [docFile, setDocFile] = useState<File | null>(null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [generatingLetter, setGeneratingLetter] = useState(false);
+  const [presentationLetterOpen, setPresentationLetterOpen] = useState(false);
 
   const canManageContracts = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false);
   const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
@@ -512,6 +515,10 @@ const EmployeeRecord = () => {
           <Button size="sm" variant="outline" onClick={handleGeneratePayrollLetter} disabled={generatingLetter}>
             {generatingLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : <Landmark className="h-4 w-4" />}
             Carta apertura de nómina
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setPresentationLetterOpen(true)}>
+            <FileUser className="h-4 w-4" />
+            Carta de presentación
           </Button>
         </div>
       </div>
@@ -991,6 +998,17 @@ const EmployeeRecord = () => {
         onOpenChange={setEditFormOpen}
         employee={employee}
         onSaved={load}
+      />
+
+      <EmployeePresentationLetterDialog
+        open={presentationLetterOpen}
+        onOpenChange={setPresentationLetterOpen}
+        employee={employee}
+        assignments={assignments}
+        clients={clients}
+        jobPositions={jobPositions}
+        areas={areas}
+        company={companyProfile}
       />
     </div>
   );
