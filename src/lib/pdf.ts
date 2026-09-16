@@ -3816,21 +3816,21 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
   doc.text(`Fecha: ${new Date().toLocaleDateString("es-CO")}`, pageWidth - 14, y, { align: "right" });
   y += 8;
 
-  // Destinatario
+  // Destinatario — centrado
   doc.setFontSize(10);
   doc.setTextColor(20, 20, 20);
-  doc.text("Señores:", 14, y);
+  doc.text("Señores:", pageWidth / 2, y, { align: "center" });
   y += 5;
   doc.setFont("helvetica", "bold");
-  doc.text(client.name, 14, y);
+  doc.text(client.name, pageWidth / 2, y, { align: "center" });
   doc.setFont("helvetica", "normal");
   if (client.nit) {
     y += 5;
-    doc.text(`NIT: ${client.nit}`, 14, y);
+    doc.text(`NIT: ${client.nit}`, pageWidth / 2, y, { align: "center" });
   }
   y += 8;
 
-  // Cargar fotos
+  // Cargar fotos — centradas en la página
   const employeePhoto = employee.photo_url ? await loadImageAsDataUrl(employee.photo_url) : null;
   const clientPhoto = client.photo_url ? await loadImageAsDataUrl(client.photo_url) : null;
 
@@ -3838,20 +3838,25 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
     const photoY = y;
     const photoW = 35;
     const photoH = 40;
+    const gap = 20;
+    const totalW = (employeePhoto ? photoW : 0) + (employeePhoto && clientPhoto ? gap : 0) + (clientPhoto ? photoW : 0);
+    const startX = (pageWidth - totalW) / 2;
+
     if (employeePhoto) {
       try {
-        doc.addImage(employeePhoto, imageFormatFromDataUrl(employeePhoto), 14, photoY, photoW, photoH);
+        doc.addImage(employeePhoto, imageFormatFromDataUrl(employeePhoto), startX, photoY, photoW, photoH);
       } catch { /* ignore */ }
       doc.setFontSize(8);
       doc.setTextColor(110, 110, 110);
-      doc.text("Empleado", 14 + photoW / 2, photoY + photoH + 4, { align: "center" });
+      doc.text("Empleado", startX + photoW / 2, photoY + photoH + 4, { align: "center" });
     }
     if (clientPhoto) {
+      const clientX = startX + (employeePhoto ? photoW + gap : 0);
       try {
-        doc.addImage(clientPhoto, imageFormatFromDataUrl(clientPhoto), pageWidth - 14 - photoW, photoY, photoW, photoH);
+        doc.addImage(clientPhoto, imageFormatFromDataUrl(clientPhoto), clientX, photoY, photoW, photoH);
       } catch { /* ignore */ }
       doc.setFontSize(8);
-      doc.text("Cliente", pageWidth - 14 - photoW / 2, photoY + photoH + 4, { align: "center" });
+      doc.text("Cliente", clientX + photoW / 2, photoY + photoH + 4, { align: "center" });
     }
     y = photoY + photoH + 10;
     doc.setFontSize(10);
@@ -3911,30 +3916,61 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
   // Cierre
   doc.setFontSize(10);
   doc.setTextColor(20, 20, 20);
-  doc.text("Cordialmente,", 14, y);
-  y += 6;
+  doc.text("Cordialmente,", pageWidth / 2, y, { align: "center" });
+  y += 8;
 
-  // Firma del representante legal
+  // Verificar salto de página antes de la firma
+  if (y > doc.internal.pageSize.getHeight() - 60) {
+    doc.addPage();
+    y = 30;
+  }
+
+  // Firma del representante legal — centrada en la página
   const repSignature = company?.legal_rep_signature_url ? await loadImageAsDataUrl(company.legal_rep_signature_url) : null;
+  const sigW = 70;
+  const sigH = 25;
+  const sigX = (pageWidth - sigW) / 2;
+
   if (repSignature) {
-    const sigW = 60;
-    const sigH = 22;
     try {
-      doc.addImage(repSignature, imageFormatFromDataUrl(repSignature), 14, y, sigW, sigH);
+      doc.addImage(repSignature, imageFormatFromDataUrl(repSignature), sigX, y, sigW, sigH);
     } catch { /* ignore */ }
     y += sigH + 2;
   } else {
-    y += 10;
+    y += 18;
   }
 
+  // Línea de firma centrada
+  const lineW = 100;
+  const lineX = (pageWidth - lineW) / 2;
   doc.setDrawColor(200, 200, 200);
-  doc.line(14, y, 94, y);
-  doc.setFontSize(8);
+  doc.line(lineX, y, lineX + lineW, y);
+  y += 5;
+
+  // Datos del representante legal — centrados
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "bold");
+  doc.text(company?.legal_rep_name ?? "Representante Legal", pageWidth / 2, y, { align: "center" });
+  y += 5;
+  doc.setFont("helvetica", "normal");
   doc.setTextColor(110, 110, 110);
-  doc.text(company?.legal_rep_name ?? "Representante Legal", 14, y + 4);
-  doc.text(company?.legal_name ?? "", 14, y + 8);
+  doc.text(company?.legal_name ?? "", pageWidth / 2, y, { align: "center" });
+  y += 5;
   if (company?.nit) {
-    doc.text(`NIT: ${company.nit}`, 14, y + 12);
+    doc.text(`NIT: ${company.nit}`, pageWidth / 2, y, { align: "center" });
+  }
+  if (company?.address) {
+    y += 5;
+    doc.text(company.address, pageWidth / 2, y, { align: "center" });
+  }
+  if (company?.office_phone) {
+    y += 5;
+    doc.text(`Tel: ${company.office_phone}`, pageWidth / 2, y, { align: "center" });
+  }
+  if (company?.email) {
+    y += 5;
+    doc.text(company.email, pageWidth / 2, y, { align: "center" });
   }
 
   addFooter(doc, company);
