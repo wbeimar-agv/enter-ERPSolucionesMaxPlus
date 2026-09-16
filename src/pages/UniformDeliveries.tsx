@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { SignDeliveryDialog } from "@/components/uniform/sign-delivery-dialog";
 import { ManualDeliveryDialog } from "@/components/uniform/manual-delivery-dialog";
+import { AssignInventoryItemDialog } from "@/components/uniform/assign-inventory-item-dialog";
 import { InventoryPanel } from "@/components/uniform/inventory-panel";
 import { generateDeliveryPdf } from "@/lib/pdf";
 import {
@@ -56,7 +57,7 @@ import {
 } from "@/lib/types";
 import { can, roleAllows } from "@/lib/access";
 import { copyToClipboard } from "@/lib/utils";
-import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2 } from "lucide-react";
+import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2, PackagePlus } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 const NONE = "none";
@@ -78,6 +79,7 @@ const UniformDeliveries = () => {
   const [jobPositionFilter, setJobPositionFilter] = useState<string>("");
   const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
   const [signTarget, setSignTarget] = useState<UniformDelivery | null>(null);
+  const [assignTarget, setAssignTarget] = useState<UniformDelivery | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UniformDelivery | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -350,12 +352,30 @@ const UniformDeliveries = () => {
                     )}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={d.status === "entregada" ? "success" : "warning"}>
-                      {DELIVERY_STATUS_LABELS[d.status]}
-                    </Badge>
+                    <div className="flex flex-col gap-1">
+                      <Badge variant={d.status === "entregada" ? "success" : "warning"}>
+                        {DELIVERY_STATUS_LABELS[d.status]}
+                      </Badge>
+                      {d.inventory_item_id && (
+                        <span className="text-xs text-muted-foreground">
+                          Ítem asignado x{d.quantity ?? 1}
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap gap-1">
+                      {d.status === "pendiente" && canManage && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 w-8 border-module-border text-module hover:bg-module-soft"
+                          title="Asignar ítem de inventario"
+                          onClick={() => setAssignTarget(d)}
+                        >
+                          <PackagePlus className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                       {d.status === "pendiente" && (isEmployee || canManage) && (
                         <Button
                           size="sm"
@@ -478,6 +498,13 @@ const UniformDeliveries = () => {
         onOpenChange={setManualOpen}
         employees={employees}
         issueTypes={issueTypes}
+        onSaved={fetchData}
+      />
+
+      <AssignInventoryItemDialog
+        open={!!assignTarget}
+        onOpenChange={(open) => !open && setAssignTarget(null)}
+        delivery={assignTarget}
         onSaved={fetchData}
       />
 

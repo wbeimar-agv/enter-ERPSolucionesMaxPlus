@@ -60,7 +60,8 @@ const PublicUniformDeliverySign = () => {
         .from("uniform_deliveries")
         .select(`
           id, period_label, scheduled_date, items_description,
-          signed_at, signed_by_name, link_disabled, employee_id
+          signed_at, signed_by_name, link_disabled, employee_id,
+          inventory_item_id, quantity
         `)
         .eq("public_token", token)
         .maybeSingle();
@@ -133,27 +134,26 @@ const PublicUniformDeliverySign = () => {
     setSubmitting(true);
     try {
       const photoB64 = await fileToBase64(photoFile);
-      const photoDataUrl = `data:image/jpeg;base64,${photoB64}`;
 
-      const { error: updateError } = await supabase
-        .from("uniform_deliveries")
-        .update({
-          status: "entregada",
-          delivered_date: new Date().toISOString().slice(0, 10),
+      const { data: res, error: fnError } = await supabase.functions.invoke("sign-uniform-delivery", {
+        body: {
+          token,
           signature_data: sigBase64,
           signed_by_name: signedByName.trim(),
-          signed_at: new Date().toISOString(),
-          photo_url: photoDataUrl,
-          link_disabled: true,
-        })
-        .eq("public_token", token);
-
-      if (updateError) {
-        toast.error("No se pudo registrar la firma", { description: updateError.message });
+          photo_base64: photoB64,
+        },
+      });
+      const payload = res as { error?: string; success?: boolean; warning?: string };
+      if (fnError || payload?.error) {
+        toast.error("No se pudo registrar la firma", { description: payload?.error ?? fnError?.message });
         return;
       }
       setSigned(true);
-      toast.success("Recibido de dotación firmado correctamente");
+      if (payload?.warning) {
+        toast.warning("Recibido firmado", { description: payload.warning });
+      } else {
+        toast.success("Recibido de dotación firmado correctamente");
+      }
     } finally {
       setSubmitting(false);
     }
