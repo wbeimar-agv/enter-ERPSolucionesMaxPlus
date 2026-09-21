@@ -344,7 +344,7 @@ export function ServiceCostingPanel({
       )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{editing ? "Editar costeo" : "Nuevo costeo"}</DialogTitle>
             <DialogDescription>
