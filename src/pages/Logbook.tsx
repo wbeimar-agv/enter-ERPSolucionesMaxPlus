@@ -77,6 +77,7 @@ import {
   Trash2,
   Send,
   NotebookPen,
+  Pencil,
 } from "lucide-react";
 
 type EntryWithRelations = LogbookEntry & {
@@ -111,6 +112,7 @@ const Logbook = () => {
   const [sendingReport, setSendingReport] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<EntryWithRelations | null>(null);
   const [resolveTarget, setResolveTarget] = useState<EntryWithRelations | null>(null);
   const [validateTarget, setValidateTarget] = useState<EntryWithRelations | null>(null);
   const [detailTarget, setDetailTarget] = useState<EntryWithRelations | null>(null);
@@ -210,6 +212,10 @@ const Logbook = () => {
     (currentJobPositionId != null &&
       !!typeOf(entry)?.requires_supervisor_validation &&
       typeOf(entry)?.supervisor_job_position_id === currentJobPositionId);
+  // Permite editar la bitácora al perfil interesado (responsable, reportante o
+  // staff) sin importar el estado, incluso si ya está validada.
+  const canEditEntry = (entry: EntryWithRelations) =>
+    isStaff || isResolver(entry) || entry.reported_by === profile?.id;
 
   const filtered = useMemo(() => {
     return entries.filter((e) => {
@@ -493,6 +499,12 @@ const Logbook = () => {
                           <FileDown className="h-4 w-4" />
                           Descargar PDF
                         </DropdownMenuItem>
+                        {canEditEntry(entry) && (
+                          <DropdownMenuItem onClick={() => setEditTarget(entry)}>
+                            <Pencil className="h-4 w-4" />
+                            Editar
+                          </DropdownMenuItem>
+                        )}
                         {entry.status === "pendiente" && isResolver(entry) && (
                           <DropdownMenuItem onClick={() => setResolveTarget(entry)}>
                             <CheckCircle2 className="h-4 w-4" />
@@ -531,11 +543,17 @@ const Logbook = () => {
       )}
 
       <LogbookEntryFormDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
+        open={createOpen || !!editTarget}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCreateOpen(false);
+            setEditTarget(null);
+          }
+        }}
         clients={clients}
         logbookTypes={logbookTypes}
         onCreated={fetchEntries}
+        editingEntry={editTarget}
       />
 
       <ResolveLogbookDialog

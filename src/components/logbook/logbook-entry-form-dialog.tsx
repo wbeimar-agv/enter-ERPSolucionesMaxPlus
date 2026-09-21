@@ -22,8 +22,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EvidenceCaptureField, type EvidenceValue } from "@/components/logbook/evidence-capture-field";
-import { Loader2, Plus } from "lucide-react";
-import type { Client, LogbookType } from "@/lib/types";
+import { Loader2, Plus, Pencil } from "lucide-react";
+import type { Client, LogbookEntry, LogbookType } from "@/lib/types";
 
 interface LogbookEntryFormDialogProps {
   open: boolean;
@@ -31,6 +31,7 @@ interface LogbookEntryFormDialogProps {
   clients: Client[];
   logbookTypes: LogbookType[];
   onCreated: () => void;
+  editingEntry?: LogbookEntry | null;
 }
 
 const NONE = "none";
@@ -41,6 +42,7 @@ export function LogbookEntryFormDialog({
   clients,
   logbookTypes,
   onCreated,
+  editingEntry,
 }: LogbookEntryFormDialogProps) {
   const { profile } = useAuth();
   const [clientId, setClientId] = useState("");
@@ -52,13 +54,20 @@ export function LogbookEntryFormDialog({
 
   useEffect(() => {
     if (open) {
-      setClientId("");
-      setLogbookTypeId("");
-      setTitle("");
-      setDescription("");
+      if (editingEntry) {
+        setClientId(editingEntry.client_id);
+        setLogbookTypeId(editingEntry.logbook_type_id);
+        setTitle(editingEntry.title);
+        setDescription(editingEntry.description ?? "");
+      } else {
+        setClientId("");
+        setLogbookTypeId("");
+        setTitle("");
+        setDescription("");
+      }
       setEvidence(null);
     }
-  }, [open]);
+  }, [open, editingEntry]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,14 +85,64 @@ export function LogbookEntryFormDialog({
     }
     setSubmitting(true);
 
-    // 1) Crear la bitácora (sin evidencia aún) para obtener el id.
+    const basePayload = {
+      client_id: clientId,
+      logbook_type_id: logbookTypeId,
+      title: title.trim(),
+      description: description.trim() || null,
+    };
+
+    if (editingEntry) {
+      // ── Edición ──
+      const { error: updateError } = await supabase
+        .from("logbook_entries")
+        .update(basePayload)
+        .eq("id", editingEntry.id);
+
+      if (updateError) {
+        setSubmitting(false);
+        toast.error("No se pudo actualizar la bitácora", { description: updateError.message });
+        return;
+      }
+
+      // Subir nueva evidencia "antes" si se capturó durante la edición.
+      if (evidence) {
+        const ext = evidence.file.name.split(".").pop() || (evidence.type === "video" ? "webm" : "jpg");
+        const filePath = `${editingEntry.id}-before-${Date.now()}.${ext}`;
+        const { error: uploadError } = await supabase.storage
+          .from("logbook-evidence")
+          .upload(filePath, evidence.file, { upsert: true });
+        if (uploadError) {
+          setSubmitting(false);
+          toast.error("La bitácora se actualizó pero no se pudo subir la evidencia", {
+            description: uploadError.message,
+          });
+          onOpenChange(false);
+          onCreated();
+          return;
+        }
+        const { data: publicUrlData } = supabase.storage.from("logbook-evidence").getPublicUrl(filePath);
+        await supabase
+          .from("logbook_entries")
+          .update({
+            evidence_before_url: publicUrlData.publicUrl,
+            evidence_before_type: evidence.type,
+          })
+          .eq("id", editingEntry.id);
+      }
+
+      setSubmitting(false);
+      toast.success("Bitácora actualizada");
+      onOpenChange(false);
+      onCreated();
+      return;
+    }
+
+    // ── Creación ──
     const { data: created, error: createError } = await supabase
       .from("logbook_entries")
       .insert({
-        client_id: clientId,
-        logbook_type_id: logbookTypeId,
-        title: title.trim(),
-        description: description.trim() || null,
+        ...basePayload,
         reported_by: profile?.id ?? null,
         status: "pendiente",
       })
@@ -96,7 +155,7 @@ export function LogbookEntryFormDialog({
       return;
     }
 
-    // 2) Subir la evidencia "antes" si se capturó, y actualizar la fila.
+    // Subir la evidencia "antes" si se capturó, y actualizar la fila.
     if (evidence) {
       const ext = evidence.file.name.split(".").pop() || (evidence.type === "video" ? "webm" : "jpg");
       const filePath = `${created.id}-before-${Date.now()}.${ext}`;
@@ -133,10 +192,14 @@ export function LogbookEntryFormDialog({
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto border-module-border">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Plus className="h-4 w-4 text-module" />
-            Nueva bitácora
+            {editingEntry ? <Pencil className="h-4 w-4 text-module" /> : <Plus className="h-4 w-4 text-module" />}
+            {editingEntry ? "Editar bitácora" : "Nueva bitácora"}
           </DialogTitle>
-          <DialogDescription>Registra una novedad o necesidad del cliente.</DialogDescription>
+          <DialogDescription>
+            {editingEntry
+              ? "Modifica los datos de la novedad. Disponible incluso si la bitácora ya está validada."
+              : "Registra una novedad o necesidad del cliente."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -195,14 +258,18 @@ export function LogbookEntryFormDialog({
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
-          <EvidenceCaptureField label="Evidencia (antes)" value={evidence} onChange={setEvidence} />
+          <EvidenceCaptureField
+            label={editingEntry ? "Nueva evidencia (antes) — opcional" : "Evidencia (antes)"}
+            value={evidence}
+            onChange={setEvidence}
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
             <Button type="submit" disabled={submitting}>
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              Registrar bitácora
+              {editingEntry ? "Guardar cambios" : "Registrar bitácora"}
             </Button>
           </DialogFooter>
         </form>
