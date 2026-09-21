@@ -6610,31 +6610,43 @@ export type Database = {
       }
       inventory_item_types: {
         Row: {
+          applies_to_operation: boolean
           category_id: string | null
           company_id: string
+          cost: number
           created_at: string
           gender: Database["public"]["Enums"]["inventory_gender"]
           id: string
           name: string
+          sale_price: number
           status: Database["public"]["Enums"]["employee_status"]
+          tax_rate: number
         }
         Insert: {
+          applies_to_operation?: boolean
           category_id?: string | null
           company_id?: string
+          cost?: number
           created_at?: string
           gender?: Database["public"]["Enums"]["inventory_gender"]
           id?: string
           name: string
+          sale_price?: number
           status?: Database["public"]["Enums"]["employee_status"]
+          tax_rate?: number
         }
         Update: {
+          applies_to_operation?: boolean
           category_id?: string | null
           company_id?: string
+          cost?: number
           created_at?: string
           gender?: Database["public"]["Enums"]["inventory_gender"]
           id?: string
           name?: string
+          sale_price?: number
           status?: Database["public"]["Enums"]["employee_status"]
+          tax_rate?: number
         }
         Relationships: [
           {

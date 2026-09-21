@@ -1,0 +1,10 @@
+ALTER TABLE inventory_item_types
+  ADD COLUMN IF NOT EXISTS cost numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS sale_price numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS tax_rate numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS applies_to_operation boolean NOT NULL DEFAULT false;
+
+COMMENT ON COLUMN inventory_item_types.cost IS 'Costo unitario del tipo de inventario';
+COMMENT ON COLUMN inventory_item_types.sale_price IS 'Precio de venta unitario';
+COMMENT ON COLUMN inventory_item_types.tax_rate IS 'Porcentaje de impuesto que aplica (ej. 19 para IVA 19%)';
+COMMENT ON COLUMN inventory_item_types.applies_to_operation IS 'Indica si el tipo se usa en el módulo de operación';

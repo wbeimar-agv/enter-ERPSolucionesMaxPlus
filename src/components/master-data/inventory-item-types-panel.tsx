@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -77,6 +78,10 @@ export function InventoryItemTypesPanel({
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [gender, setGender] = useState<"mujer" | "hombre" | "nino" | "na">("na");
+  const [cost, setCost] = useState("0");
+  const [salePrice, setSalePrice] = useState("0");
+  const [taxRate, setTaxRate] = useState("0");
+  const [appliesToOperation, setAppliesToOperation] = useState(false);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -115,6 +120,10 @@ export function InventoryItemTypesPanel({
     setName("");
     setCategoryId("");
     setGender("na");
+    setCost("0");
+    setSalePrice("0");
+    setTaxRate("0");
+    setAppliesToOperation(false);
     setStatus("activo");
     setFormOpen(true);
   };
@@ -124,6 +133,10 @@ export function InventoryItemTypesPanel({
     setName(row.name);
     setCategoryId(row.category_id ?? "");
     setGender(row.gender ?? "na");
+    setCost(String(row.cost ?? 0));
+    setSalePrice(String(row.sale_price ?? 0));
+    setTaxRate(String(row.tax_rate ?? 0));
+    setAppliesToOperation(row.applies_to_operation ?? false);
     setStatus(row.status);
     setFormOpen(true);
   };
@@ -131,7 +144,16 @@ export function InventoryItemTypesPanel({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, category_id: categoryId || null, gender, status };
+    const payload = {
+      name,
+      category_id: categoryId || null,
+      gender,
+      cost: Number(cost) || 0,
+      sale_price: Number(salePrice) || 0,
+      tax_rate: Number(taxRate) || 0,
+      applies_to_operation: appliesToOperation,
+      status,
+    };
     const { error } = editing
       ? await supabase.from("inventory_item_types").update(payload).eq("id", editing.id)
       : await supabase.from("inventory_item_types").insert(payload);
@@ -188,6 +210,10 @@ export function InventoryItemTypesPanel({
               <TableHead>Nombre</TableHead>
               <TableHead>Categoría</TableHead>
               <TableHead>Sexo</TableHead>
+              <TableHead>Costo</TableHead>
+              <TableHead>Venta</TableHead>
+              <TableHead>Imp.</TableHead>
+              <TableHead>Módulo</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -201,6 +227,16 @@ export function InventoryItemTypesPanel({
                 </TableCell>
                 <TableCell>
                   <Badge variant="secondary">{GENDER_LABELS[row.gender] ?? "N/A"}</Badge>
+                </TableCell>
+                <TableCell className="text-sm">${(row.cost ?? 0).toLocaleString("es-CO")}</TableCell>
+                <TableCell className="text-sm">${(row.sale_price ?? 0).toLocaleString("es-CO")}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {(row.tax_rate ?? 0)}%
+                </TableCell>
+                <TableCell>
+                  <Badge variant={row.applies_to_operation ? "success" : "secondary"} className="text-xs">
+                    {row.applies_to_operation ? "Operación" : "—"}
+                  </Badge>
                 </TableCell>
                 <TableCell>
                   <Badge variant={row.status === "activo" ? "success" : "secondary"}>
@@ -238,7 +274,7 @@ export function InventoryItemTypesPanel({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{editing ? "Editar tipo" : "Nuevo tipo"}</DialogTitle>
-            <DialogDescription>Define el nombre y la categoría asociada.</DialogDescription>
+            <DialogDescription>Define el nombre, categoría, costos, impuesto y uso del tipo.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
@@ -274,6 +310,54 @@ export function InventoryItemTypesPanel({
                   <SelectItem value="na">N/A</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="iit-cost">Costo (COP)</Label>
+                <Input
+                  id="iit-cost"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={cost}
+                  onChange={(e) => setCost(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="iit-sale-price">Venta (COP)</Label>
+                <Input
+                  id="iit-sale-price"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={salePrice}
+                  onChange={(e) => setSalePrice(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="iit-tax-rate">Imp. (%)</Label>
+                <Input
+                  id="iit-tax-rate"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={taxRate}
+                  onChange={(e) => setTaxRate(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <Label>Uso del tipo</Label>
+              <p className="text-xs text-muted-foreground">
+                Indica si este tipo de inventario se utiliza en el módulo de operación.
+              </p>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={appliesToOperation}
+                  onCheckedChange={(v) => setAppliesToOperation(!!v)}
+                />
+                Se usa en el módulo de operación
+              </label>
             </div>
             <div className="flex items-center gap-2">
               <Label htmlFor="iit-status">Activo</Label>
