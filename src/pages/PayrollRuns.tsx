@@ -196,7 +196,7 @@ const PayrollRuns = () => {
           supabase.from("payroll_period_settings").select("*").eq("vigencia_year", year).maybeSingle(),
           supabase.from("special_dates").select("date").eq("status", "activo"),
           supabase.from("employees").select("*").eq("status", "activo"),
-          supabase.from("service_costing").select("*").eq("status", "activo"),
+          supabase.from("service_costing").select("*").eq("status", "activo").eq("applies_to_payroll", true),
         ]);
 
       // El salario para liquidar se toma del costeo del tipo de servicio elegido para

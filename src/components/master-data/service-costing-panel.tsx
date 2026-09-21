@@ -76,6 +76,7 @@ export function ServiceCostingPanel({
   const [serviceTypeId, setServiceTypeId] = useState("");
   const [monthlyRate, setMonthlyRate] = useState("0");
   const [employeeSalary, setEmployeeSalary] = useState("0");
+  const [appliesToPayroll, setAppliesToPayroll] = useState(true);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [selectedPositionIds, setSelectedPositionIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -124,6 +125,7 @@ export function ServiceCostingPanel({
     setServiceTypeId("");
     setMonthlyRate("0");
     setEmployeeSalary("0");
+    setAppliesToPayroll(true);
     setStatus("activo");
     setSelectedPositionIds([]);
     setFormOpen(true);
@@ -134,6 +136,7 @@ export function ServiceCostingPanel({
     setServiceTypeId(row.service_type_id);
     setMonthlyRate(String(row.monthly_rate));
     setEmployeeSalary(String(row.employee_salary ?? 0));
+    setAppliesToPayroll(row.applies_to_payroll ?? true);
     setStatus(row.status);
     setSelectedPositionIds(positionsByServiceType(row.service_type_id).map((p) => p.id));
     setFormOpen(true);
@@ -154,6 +157,7 @@ export function ServiceCostingPanel({
       service_type_id: serviceTypeId,
       monthly_rate: Number(monthlyRate) || 0,
       employee_salary: Number(employeeSalary) || 0,
+      applies_to_payroll: appliesToPayroll,
       status,
     };
     const { error } = editing
@@ -283,6 +287,7 @@ export function ServiceCostingPanel({
               <TableHead>Cargos asociados</TableHead>
               <TableHead>Tarifa mensual por persona</TableHead>
               <TableHead>Salario del empleado</TableHead>
+              <TableHead>Aplica para</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -300,6 +305,11 @@ export function ServiceCostingPanel({
                   </TableCell>
                   <TableCell>$ {row.monthly_rate.toLocaleString("es-CO")}</TableCell>
                   <TableCell>$ {(row.employee_salary ?? 0).toLocaleString("es-CO")}</TableCell>
+                  <TableCell>
+                    <Badge variant={row.applies_to_payroll ? "success" : "secondary"} className="text-xs">
+                      {row.applies_to_payroll ? "Nómina / Turnos" : "Operación"}
+                    </Badge>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={row.status === "activo" ? "success" : "secondary"}>
                       {row.status === "activo" ? "Activo" : "Inactivo"}
@@ -408,6 +418,21 @@ export function ServiceCostingPanel({
                   ))}
                 </div>
               )}
+            </div>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <Label>Aplicación de la tarifa</Label>
+              <p className="text-xs text-muted-foreground">
+                Selecciona dónde se usa esta tarifa. Si está marcada, se usa en el módulo de Nómina y Turnos
+                (salario del empleado, liquidación). Si no está marcada, se usa en el módulo de Operación
+                (cotizaciones y contratos con el cliente).
+              </p>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={appliesToPayroll}
+                  onCheckedChange={(v) => setAppliesToPayroll(!!v)}
+                />
+                Aplica para turnos y nómina
+              </label>
             </div>
             <div className="flex items-center gap-2">
               <Label htmlFor="costing-status">Activo</Label>

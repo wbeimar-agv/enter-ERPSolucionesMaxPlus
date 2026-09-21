@@ -117,7 +117,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         supabase.from("severance_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("wellness_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
-        supabase.from("service_costing").select("*").eq("status", "activo"),
+        supabase.from("service_costing").select("*").eq("status", "activo").eq("applies_to_payroll", true),
         supabase.from("areas").select("*").eq("status", "activo").order("name"),
         supabase.from("bank_entities").select("*").eq("status", "activo").order("name"),
         supabase.from("service_types").select("*").order("name"),

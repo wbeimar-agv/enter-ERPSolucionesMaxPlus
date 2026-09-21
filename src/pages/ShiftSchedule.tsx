@@ -227,7 +227,7 @@ const ShiftSchedule = () => {
         .eq("month", month),
       supabase.from("wage_rate_parameters").select("code, value").eq("vigencia_year", year),
       supabase.from("payroll_period_settings").select("*").eq("vigencia_year", year).maybeSingle(),
-      supabase.from("service_costing").select("*").eq("status", "activo"),
+      supabase.from("service_costing").select("*").eq("status", "activo").eq("applies_to_payroll", true),
     ]);
     setEmployees(empRes.data ?? []);
     setJobPositions(posRes.data ?? []);

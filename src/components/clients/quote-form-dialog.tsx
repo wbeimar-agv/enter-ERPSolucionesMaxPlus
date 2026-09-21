@@ -153,6 +153,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
       .from("service_costing")
       .select("*")
       .eq("status", "activo")
+      .eq("applies_to_payroll", false)
       .then(({ data }) => setCosting(data ?? []));
     supabase
       .from("contract_addon_options")

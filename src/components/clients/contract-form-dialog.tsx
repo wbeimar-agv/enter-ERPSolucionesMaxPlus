@@ -187,6 +187,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       .from("service_costing")
       .select("*")
       .eq("status", "activo")
+      .eq("applies_to_payroll", false)
       .then(({ data }) => setCosting(data ?? []));
     if (contract) {
       supabase
