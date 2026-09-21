@@ -1,0 +1,1 @@
+COMMENT ON COLUMN service_costing.applies_to_payroll IS 'If true, the rate is used in payroll/shifts. If false, it is used in operation (quotes/contracts).';
