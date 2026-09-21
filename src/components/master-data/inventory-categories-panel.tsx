@@ -8,6 +8,13 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -37,6 +44,7 @@ import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_INVENTORY,
   type InventoryCategory,
+  type LogbookType,
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
@@ -53,12 +61,15 @@ export function InventoryCategoriesPanel({
 }: InventoryCategoriesPanelProps = {}) {
   const { profile } = useAuth();
   const [rows, setRows] = useState<InventoryCategory[]>([]);
+  const [logbookTypes, setLogbookTypes] = useState<LogbookType[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<InventoryCategory | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<InventoryCategory | null>(null);
   const [name, setName] = useState("");
   const [applies, setApplies] = useState(false);
+  const [appliesToOperations, setAppliesToOperations] = useState(false);
+  const [logbookTypeId, setLogbookTypeId] = useState("");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -70,14 +81,20 @@ export function InventoryCategoriesPanel({
     CAN_DELETE_RECORDS
   );
 
+  const logbookTypesMap = new Map(logbookTypes.map((t) => [t.id, t.name]));
+
   const fetchRows = async () => {
     setLoading(true);
-    const { data, error } = await supabase.from("inventory_categories").select("*").order("name");
-    if (error) {
-      toast.error("No se pudieron cargar las categorías", { description: error.message });
+    const [catRes, typesRes] = await Promise.all([
+      supabase.from("inventory_categories").select("*").order("name"),
+      supabase.from("logbook_types").select("*").eq("status", "activo").order("name"),
+    ]);
+    if (catRes.error) {
+      toast.error("No se pudieron cargar las categorías", { description: catRes.error.message });
     } else {
-      setRows(data ?? []);
+      setRows(catRes.data ?? []);
     }
+    setLogbookTypes((typesRes.data as LogbookType[] | null) ?? []);
     setLoading(false);
   };
 
@@ -89,14 +106,18 @@ export function InventoryCategoriesPanel({
     setEditing(null);
     setName("");
     setApplies(false);
+    setAppliesToOperations(false);
+    setLogbookTypeId("");
     setStatus("activo");
     setFormOpen(true);
   };
 
-  const openEdit = (row: CategoryRow) => {
+  const openEdit = (row: InventoryCategory) => {
     setEditing(row);
     setName(row.name);
     setApplies(row.applies_to_client_contracts);
+    setAppliesToOperations(row.applies_to_operations);
+    setLogbookTypeId(row.logbook_type_id ?? "");
     setStatus(row.status);
     setFormOpen(true);
   };
@@ -104,7 +125,13 @@ export function InventoryCategoriesPanel({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, applies_to_client_contracts: applies, status };
+    const payload = {
+      name,
+      applies_to_client_contracts: applies,
+      applies_to_operations: appliesToOperations,
+      logbook_type_id: appliesToOperations ? logbookTypeId || null : null,
+      status,
+    };
     const { error } = editing
       ? await supabase.from("inventory_categories").update(payload).eq("id", editing.id)
       : await supabase.from("inventory_categories").insert(payload);
@@ -160,6 +187,8 @@ export function InventoryCategoriesPanel({
             <TableRow>
               <TableHead>Nombre</TableHead>
               <TableHead className="text-center">Aplica contratos</TableHead>
+              <TableHead className="text-center">Aplica oper.</TableHead>
+              <TableHead>Tipo bitácora</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -170,6 +199,12 @@ export function InventoryCategoriesPanel({
                 <TableCell className="font-medium">{row.name}</TableCell>
                 <TableCell className="text-center">
                   <Checkbox checked={row.applies_to_client_contracts} disabled />
+                </TableCell>
+                <TableCell className="text-center">
+                  <Checkbox checked={row.applies_to_operations} disabled />
+                </TableCell>
+                <TableCell className="text-sm text-muted-foreground">
+                  {row.logbook_type_id ? (logbookTypesMap.get(row.logbook_type_id) ?? "—") : "—"}
                 </TableCell>
                 <TableCell>
                   <Badge variant={row.status === "activo" ? "success" : "secondary"}>
@@ -208,7 +243,8 @@ export function InventoryCategoriesPanel({
           <DialogHeader>
             <DialogTitle>{editing ? "Editar categoría" : "Nueva categoría"}</DialogTitle>
             <DialogDescription>
-              Define el nombre y si sus ítems pueden entregarse a clientes mediante valores agregados.
+              Define el nombre, si aplica a contratos de clientes y si aplica para operaciones
+              (asociando un tipo de bitácora).
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -220,6 +256,43 @@ export function InventoryCategoriesPanel({
               <Checkbox checked={applies} onCheckedChange={(v) => setApplies(v === true)} />
               Aplica a contratos de clientes (entregable vía valor agregado)
             </label>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={appliesToOperations}
+                  onCheckedChange={(v) => {
+                    setAppliesToOperations(v === true);
+                    if (v !== true) setLogbookTypeId("");
+                  }}
+                />
+                Aplica para operaciones
+              </label>
+              {appliesToOperations && (
+                <div className="space-y-2 pt-1">
+                  <Label>Tipo de bitácora</Label>
+                  <Select
+                    value={logbookTypeId || "none"}
+                    onValueChange={(v) => setLogbookTypeId(v === "none" ? "" : v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecciona un tipo de bitácora" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Sin definir</SelectItem>
+                      {logbookTypes.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Al asociar un tipo de bitácora, las novedades de operación de esta categoría se
+                    registran bajo ese tipo.
+                  </p>
+                </div>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <Label htmlFor="inv-cat-status">Activo</Label>
               <input

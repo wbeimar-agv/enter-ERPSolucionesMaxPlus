@@ -6577,25 +6577,31 @@ export type Database = {
       inventory_categories: {
         Row: {
           applies_to_client_contracts: boolean
+          applies_to_operations: boolean
           company_id: string
           created_at: string
           id: string
+          logbook_type_id: string | null
           name: string
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
           applies_to_client_contracts?: boolean
+          applies_to_operations?: boolean
           company_id?: string
           created_at?: string
           id?: string
+          logbook_type_id?: string | null
           name: string
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
           applies_to_client_contracts?: boolean
+          applies_to_operations?: boolean
           company_id?: string
           created_at?: string
           id?: string
+          logbook_type_id?: string | null
           name?: string
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -6604,6 +6610,12 @@ export type Database = {
             foreignKeyName: "inventory_categories_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_categories_logbook_type_id_fkey"
+            columns: ["logbook_type_id"]
+            referencedRelation: "logbook_types"
             referencedColumns: ["id"]
           },
         ]

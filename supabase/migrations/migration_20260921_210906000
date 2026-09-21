@@ -1,0 +1,12 @@
+ALTER TABLE inventory_categories
+  ADD COLUMN IF NOT EXISTS applies_to_operations boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS logbook_type_id uuid;
+
+ALTER TABLE inventory_categories
+  DROP CONSTRAINT IF EXISTS inventory_categories_logbook_type_id_fkey;
+ALTER TABLE inventory_categories
+  ADD CONSTRAINT inventory_categories_logbook_type_id_fkey
+  FOREIGN KEY (logbook_type_id) REFERENCES logbook_types(id) ON DELETE SET NULL;
+
+COMMENT ON COLUMN inventory_categories.applies_to_operations IS 'Indica si la categoría aplica para operaciones';
+COMMENT ON COLUMN inventory_categories.logbook_type_id IS 'Tipo de bitacora asociado cuando aplica para operaciones';
