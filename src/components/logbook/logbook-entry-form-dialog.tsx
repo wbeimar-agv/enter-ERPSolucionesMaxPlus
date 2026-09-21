@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { EvidenceCaptureField, type EvidenceValue } from "@/components/logbook/evidence-capture-field";
 import { Loader2, Plus, Pencil } from "lucide-react";
-import type { Client, LogbookEntry, LogbookType } from "@/lib/types";
+import type { Client, InventoryCategory, InventoryItemType, LogbookEntry, LogbookType } from "@/lib/types";
 
 interface LogbookEntryFormDialogProps {
   open: boolean;
@@ -49,6 +49,9 @@ export function LogbookEntryFormDialog({
   const [logbookTypeId, setLogbookTypeId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [inventoryItemTypeId, setInventoryItemTypeId] = useState("");
+  const [invCategories, setInvCategories] = useState<InventoryCategory[]>([]);
+  const [invItemTypes, setInvItemTypes] = useState<InventoryItemType[]>([]);
   const [evidence, setEvidence] = useState<EvidenceValue | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -59,15 +62,41 @@ export function LogbookEntryFormDialog({
         setLogbookTypeId(editingEntry.logbook_type_id);
         setTitle(editingEntry.title);
         setDescription(editingEntry.description ?? "");
+        setInventoryItemTypeId(editingEntry.inventory_item_type_id ?? "");
       } else {
         setClientId("");
         setLogbookTypeId("");
         setTitle("");
         setDescription("");
+        setInventoryItemTypeId("");
       }
       setEvidence(null);
+      // Carga categorías de inventario que aplican para operaciones y sus tipos
+      Promise.all([
+        supabase
+          .from("inventory_categories")
+          .select("*")
+          .eq("applies_to_operations", true)
+          .eq("status", "activo"),
+        supabase.from("inventory_item_types").select("*").eq("status", "activo").order("name"),
+      ]).then(([catRes, typeRes]) => {
+        setInvCategories((catRes.data as InventoryCategory[] | null) ?? []);
+        setInvItemTypes((typeRes.data as InventoryItemType[] | null) ?? []);
+      });
     }
   }, [open, editingEntry]);
+
+  // Filtra los tipos de inventario cuyas categorías tienen asociado el tipo de
+  // bitácora seleccionado (inventory_categories.logbook_type_id).
+  const filteredItemTypes = useMemo(() => {
+    if (!logbookTypeId) return [];
+    const matchingCategoryIds = new Set(
+      invCategories
+        .filter((c) => c.logbook_type_id === logbookTypeId)
+        .map((c) => c.id)
+    );
+    return invItemTypes.filter((t) => matchingCategoryIds.has(t.category_id ?? ""));
+  }, [logbookTypeId, invCategories, invItemTypes]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,6 +119,7 @@ export function LogbookEntryFormDialog({
       logbook_type_id: logbookTypeId,
       title: title.trim(),
       description: description.trim() || null,
+      inventory_item_type_id: inventoryItemTypeId || null,
     };
 
     if (editingEntry) {
@@ -221,7 +251,13 @@ export function LogbookEntryFormDialog({
             </div>
             <div className="space-y-2">
               <Label>Tipo</Label>
-              <Select value={logbookTypeId || NONE} onValueChange={(v) => setLogbookTypeId(v === NONE ? "" : v)}>
+              <Select
+                value={logbookTypeId || NONE}
+                onValueChange={(v) => {
+                  setLogbookTypeId(v === NONE ? "" : v);
+                  setInventoryItemTypeId("");
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecciona un tipo" />
                 </SelectTrigger>
@@ -238,6 +274,30 @@ export function LogbookEntryFormDialog({
               </Select>
             </div>
           </div>
+          {filteredItemTypes.length > 0 && (
+            <div className="space-y-2">
+              <Label>Tipo de inventario asociado</Label>
+              <Select
+                value={inventoryItemTypeId || NONE}
+                onValueChange={(v) => setInventoryItemTypeId(v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona un tipo de inventario" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin asociar</SelectItem>
+                  {filteredItemTypes.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Tipos de inventario cuya categoría está asociada a este tipo de bitácora para operaciones.
+              </p>
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="logbook-title">Título de la novedad</Label>
             <Input

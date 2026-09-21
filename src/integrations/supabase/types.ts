@@ -6885,6 +6885,7 @@ export type Database = {
           evidence_before_type: string | null
           evidence_before_url: string | null
           id: string
+          inventory_item_type_id: string | null
           last_report_sent_at: string | null
           logbook_type_id: string
           reported_at: string
@@ -6910,6 +6911,7 @@ export type Database = {
           evidence_before_type?: string | null
           evidence_before_url?: string | null
           id?: string
+          inventory_item_type_id?: string | null
           last_report_sent_at?: string | null
           logbook_type_id: string
           reported_at?: string
@@ -6935,6 +6937,7 @@ export type Database = {
           evidence_before_type?: string | null
           evidence_before_url?: string | null
           id?: string
+          inventory_item_type_id?: string | null
           last_report_sent_at?: string | null
           logbook_type_id?: string
           reported_at?: string
@@ -6961,6 +6964,12 @@ export type Database = {
             foreignKeyName: "logbook_entries_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entries_inventory_item_type_id_fkey"
+            columns: ["inventory_item_type_id"]
+            referencedRelation: "inventory_item_types"
             referencedColumns: ["id"]
           },
           {

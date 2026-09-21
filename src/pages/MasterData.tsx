@@ -154,7 +154,6 @@ const MasterData = () => {
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="categoria-empresa">Categoría de empresa</TabsTrigger>
                   <TabsTrigger value="fidelizacion">Fidelización</TabsTrigger>
-                  <TabsTrigger value="tipos-bitacora">Tipos de bitácora</TabsTrigger>
                 </TabsList>
                 <TabsContent value="categoria-empresa" className="pt-4">
                   <MasterCatalogPanel
@@ -168,9 +167,6 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="fidelizacion" className="pt-4">
                   <LoyaltyTypesPanel />
-                </TabsContent>
-                <TabsContent value="tipos-bitacora" className="pt-4">
-                  <LogbookTypesPanel />
                 </TabsContent>
               </Tabs>
             </TabsContent>
@@ -275,6 +271,7 @@ const MasterData = () => {
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="categorias">Categoría</TabsTrigger>
                   <TabsTrigger value="tipos">Tipo</TabsTrigger>
+                  <TabsTrigger value="tipos-bitacora">Tipos de bitácora</TabsTrigger>
                   <TabsTrigger value="responsables">Responsable</TabsTrigger>
                   <TabsTrigger value="tallas">Talla/Referencia</TabsTrigger>
                   <TabsTrigger value="novedades-dotacion">Novedades de dotación</TabsTrigger>
@@ -284,6 +281,9 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="tipos" className="pt-4">
                   <InventoryItemTypesPanel moduleKey="tablas_maestras" submoduleKey="inventario" />
+                </TabsContent>
+                <TabsContent value="tipos-bitacora" className="pt-4">
+                  <LogbookTypesPanel moduleKey="tablas_maestras" submoduleKey="inventario" />
                 </TabsContent>
                 <TabsContent value="responsables" className="pt-4">
                   <MasterCatalogPanel

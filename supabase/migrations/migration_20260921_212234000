@@ -1,0 +1,10 @@
+ALTER TABLE logbook_entries
+  ADD COLUMN IF NOT EXISTS inventory_item_type_id uuid;
+
+ALTER TABLE logbook_entries
+  DROP CONSTRAINT IF EXISTS logbook_entries_inventory_item_type_id_fkey;
+ALTER TABLE logbook_entries
+  ADD CONSTRAINT logbook_entries_inventory_item_type_id_fkey
+  FOREIGN KEY (inventory_item_type_id) REFERENCES inventory_item_types(id) ON DELETE SET NULL;
+
+COMMENT ON COLUMN logbook_entries.inventory_item_type_id IS 'Tipo de inventario asociado a la bitacora, segun la categoria vinculada al tipo de bitacora';

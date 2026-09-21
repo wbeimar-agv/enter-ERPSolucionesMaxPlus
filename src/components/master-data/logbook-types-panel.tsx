@@ -57,7 +57,7 @@ interface LogbookTypesPanelProps {
 
 export function LogbookTypesPanel({
   moduleKey = "tablas_maestras",
-  submoduleKey = "clientes",
+  submoduleKey = "inventario",
 }: LogbookTypesPanelProps = {}) {
   const { profile } = useAuth();
   const [types, setTypes] = useState<LogbookType[]>([]);
