@@ -399,27 +399,6 @@ export function ServiceCostingPanel({
               </p>
             </div>
             <div className="space-y-2 rounded-lg border border-border p-3">
-              <Label>Cargos asociados a este tipo de servicio</Label>
-              <p className="text-xs text-muted-foreground">
-                Un cargo puede asociarse a varios tipos de servicio.
-              </p>
-              {jobPositions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No hay cargos registrados.</p>
-              ) : (
-                <div className="space-y-1.5 pt-1">
-                  {jobPositions.map((p) => (
-                    <label key={p.id} className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={selectedPositionIds.includes(p.id)}
-                        onCheckedChange={() => togglePosition(p.id)}
-                      />
-                      {p.name}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="space-y-2 rounded-lg border border-border p-3">
               <Label>Aplicación de la tarifa</Label>
               <p className="text-xs text-muted-foreground">
                 Selecciona dónde se usa esta tarifa. Si está marcada, se usa en el módulo de Nómina y Turnos
@@ -433,6 +412,27 @@ export function ServiceCostingPanel({
                 />
                 Aplica para turnos y nómina
               </label>
+            </div>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <Label>Cargos asociados a este tipo de servicio</Label>
+              <p className="text-xs text-muted-foreground">
+                Un cargo puede asociarse a varios tipos de servicio.
+              </p>
+              {jobPositions.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No hay cargos registrados.</p>
+              ) : (
+                <div className="max-h-40 space-y-1.5 overflow-y-auto pt-1">
+                  {jobPositions.map((p) => (
+                    <label key={p.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={selectedPositionIds.includes(p.id)}
+                        onCheckedChange={() => togglePosition(p.id)}
+                      />
+                      {p.name}
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Label htmlFor="costing-status">Activo</Label>
