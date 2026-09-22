@@ -3809,8 +3809,85 @@ export async function generateSgsstRespondentsPdf(
 }
 
 // ============================================================
-// Carta de Presentación del Empleado
+// Prefacturación (proforma)
 // ============================================================
+
+export interface ProformaLine {
+  entryId: string;
+  date: string;
+  title: string;
+  logbookTypeName: string;
+  inventoryTypeName: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface ProformaPdfInput {
+  clientName: string;
+  dateFrom: string;
+  dateTo: string;
+  generatedAt: string;
+  lines: ProformaLine[];
+  total: number;
+}
+
+export async function generateProformaPdf(
+  input: ProformaPdfInput,
+  company?: CompanyProfile | null
+) {
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  let y = addHeader(doc, "Prefacturación", input.clientName, colors, company, logo);
+
+  y = drawMatrix(doc, y + 2, [
+    ["Cliente", input.clientName],
+    ["Desde", input.dateFrom],
+    ["Hasta", input.dateTo],
+    ["Generado", new Date(input.generatedAt).toLocaleString("es-CO")],
+    ["Conceptos", String(input.lines.length)],
+  ], colors);
+  y += 6;
+
+  autoTable(doc, {
+    startY: y,
+    head: [["Fecha", "Novedad", "Tipo bitácora", "Tipo inv.", "Cant.", "V. unit.", "Subtotal"]],
+    body: input.lines.map((l) => [
+      new Date(l.date).toLocaleDateString("es-CO"),
+      l.title,
+      l.logbookTypeName,
+      l.inventoryTypeName,
+      String(l.quantity),
+      `$ ${l.unitPrice.toLocaleString("es-CO")}`,
+      `$ ${l.subtotal.toLocaleString("es-CO")}`,
+    ]),
+    theme: "grid",
+    headStyles: { fillColor: colors.brand, textColor: 255, fontSize: 8, halign: "left" },
+    styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2, cellPadding: 2 },
+    alternateRowStyles: { fillColor: colors.zebra },
+    columnStyles: {
+      4: { halign: "right" },
+      5: { halign: "right" },
+      6: { halign: "right" },
+    },
+  });
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
+
+  // Total
+  y = ensureSpace(doc, y, 20);
+  doc.setFontSize(11);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(...colors.brand);
+  doc.text("TOTAL", pageWidth - 60, y);
+  doc.setTextColor(20, 20, 20);
+  doc.text(`$ ${input.total.toLocaleString("es-CO")}`, pageWidth - 14, y, { align: "right" });
+
+  addFooter(doc, company);
+  const safeClient = input.clientName.replace(/\s+/g, "_");
+  saveDoc(doc, `prefacturacion-${safeClient}-${input.dateFrom}_${input.dateTo}.pdf`);
+}
 
 export interface EmployeePresentationLetterInput {
   employee: Pick<Employee, "full_name" | "document_id" | "phone" | "email" | "hire_date" | "photo_url" | "job_position_id" | "area_id">;

@@ -8,6 +8,7 @@ import Clients from "./pages/Clients";
 import ClientRecord from "./pages/ClientRecord";
 import ClientContracts from "./pages/ClientContracts";
 import Logbook from "./pages/Logbook";
+import ProformaBilling from "./pages/ProformaBilling";
 import Quotes from "./pages/Quotes";
 import QuoteDetail from "./pages/QuoteDetail";
 import PublicQuoteSign from "./pages/PublicQuoteSign";
@@ -188,6 +189,19 @@ export const routers = [
             submoduleKey="bitacora"
           >
             <Logbook />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "prefacturacion",
+        name: "proforma-billing",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh"]}
+            moduleKey="operacion"
+            submoduleKey="prefacturacion"
+          >
+            <ProformaBilling />
           </RoleGuard>
         ),
       },
