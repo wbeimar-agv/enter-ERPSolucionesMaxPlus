@@ -418,8 +418,17 @@ const AppLayout = () => {
       <Sidebar collapsible="icon">
         <SidebarHeader className="gap-0 px-3 pt-3">
           <div className="flex items-center gap-2 px-1 pb-2 group-data-[collapsible=icon]:justify-center">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-              <ShieldCheck className="h-4 w-4" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+              {companyProfile?.logo_url ? (
+                <img
+                  src={companyProfile.logo_url}
+                  alt={companyProfile.legal_name ?? "Logo"}
+                  className="h-full w-full object-cover"
+                  crossOrigin="anonymous"
+                />
+              ) : (
+                <ShieldCheck className="h-4 w-4" />
+              )}
             </div>
             <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
               <span className="font-display text-sm font-semibold text-sidebar-foreground">
