@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import {
   Activity,
@@ -33,6 +34,7 @@ import {
   Receipt,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
   Sidebar,
   SidebarContent,
@@ -354,7 +356,27 @@ const initialsOf = (name: string) =>
 
 const AppLayout = () => {
   const { session, profile, loading, signOut } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const location = useLocation();
+
+  // Favicon dinámico: usa el logo de la empresa (tabla company_profile).
+  useEffect(() => {
+    if (!companyProfile?.logo_url) return;
+    const iconTypes: { rel: string; sizes?: string }[] = [
+      { rel: "icon" },
+      { rel: "apple-touch-icon" },
+    ];
+    for (const { rel, sizes } of iconTypes) {
+      let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+      if (!link) {
+        link = document.createElement("link");
+        link.rel = rel;
+        document.head.appendChild(link);
+      }
+      link.href = companyProfile.logo_url;
+      if (sizes) link.sizes = sizes;
+    }
+  }, [companyProfile?.logo_url]);
 
   if (loading) {
     return (
