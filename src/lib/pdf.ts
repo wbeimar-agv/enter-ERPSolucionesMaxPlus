@@ -3316,7 +3316,8 @@ export async function generateLogbookReportPdf(
 
 export async function generateLogbookReportSummaryPdf(
   items: LogbookPdfEntry[],
-  company?: CompanyProfile | null
+  company?: CompanyProfile | null,
+  subtitle?: string
 ) {
   const colors = resolveColors(company);
   const doc = new jsPDF();
@@ -3324,7 +3325,7 @@ export async function generateLogbookReportSummaryPdf(
   let y = addHeader(
     doc,
     "Bitácora de Novedades — Resumen",
-    `Generado el ${new Date().toLocaleString("es-CO")}`,
+    subtitle ?? `Generado el ${new Date().toLocaleString("es-CO")}`,
     colors,
     company,
     logo

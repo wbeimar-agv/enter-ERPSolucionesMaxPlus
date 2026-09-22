@@ -317,6 +317,33 @@ const Logbook = () => {
     setPdfBusy(false);
   };
 
+  // Informe consolidado por cliente: PDF con todas las bitácoras del cliente
+  // seleccionado en el selector de informe, sin aplicar los filtros de la tabla.
+  const downloadClientReport = async (clientId: string) => {
+    if (clientId === ALL) {
+      toast.error("Selecciona un cliente para el informe consolidado");
+      return;
+    }
+    const clientEntries = entries.filter((e) => e.client_id === clientId);
+    if (clientEntries.length === 0) {
+      toast.info("Este cliente no tiene bitácoras registradas");
+      return;
+    }
+    setPdfBusy(true);
+    try {
+      const items = await Promise.all(clientEntries.map(buildPdfEntry));
+      const clientName = clientsMap.get(clientId) ?? "Cliente";
+      await generateLogbookReportSummaryPdf(
+        items,
+        companyProfile,
+        `${clientName} — ${new Date().toLocaleDateString("es-CO")}`
+      );
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", { description: (err as Error).message });
+    }
+    setPdfBusy(false);
+  };
+
   const statusLabel = (entry: EntryWithRelations) => {
     if (
       entry.status === "resuelta" &&
@@ -435,6 +462,15 @@ const Logbook = () => {
         <Button size="sm" onClick={() => sendReport(reportClientId)} disabled={sendingReport || reportClientId === ALL}>
           {sendingReport ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           Enviar informe ahora
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => downloadClientReport(reportClientId)}
+          disabled={pdfBusy || reportClientId === ALL}
+        >
+          {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+          Informe consolidado PDF
         </Button>
         <div className="flex items-center gap-2">
           <Switch checked={false} disabled aria-label="WhatsApp próximamente" />
