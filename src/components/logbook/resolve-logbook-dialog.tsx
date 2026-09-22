@@ -193,6 +193,30 @@ export function ResolveLogbookDialog({
           <DialogDescription>{entry.title}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {entry.description && (
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs font-medium uppercase text-muted-foreground">Novedad reportada</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm">{entry.description}</p>
+            </div>
+          )}
+          {entry.evidence_before_url && (
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs font-medium uppercase text-muted-foreground">Evidencia (antes)</p>
+              {entry.evidence_before_type === "video" ? (
+                <video
+                  src={entry.evidence_before_url}
+                  controls
+                  className="mt-2 h-40 w-full rounded-lg border border-border bg-black object-contain"
+                />
+              ) : (
+                <img
+                  src={entry.evidence_before_url}
+                  alt="Evidencia antes"
+                  className="mt-2 h-40 w-full rounded-lg border border-border object-cover"
+                />
+              )}
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="resolution-description">Descripción de la solución</Label>
             <Textarea

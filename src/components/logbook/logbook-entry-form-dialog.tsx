@@ -123,10 +123,23 @@ export function LogbookEntryFormDialog({
     };
 
     if (editingEntry) {
-      // ── Edición ──
+      // ── Edición ──  Al editar se revierte el estado a pendiente: la
+      // resolución y validación previas quedan anuladas para que el flujo
+      // (resolver → validar) se reinicie desde cero.
       const { error: updateError } = await supabase
         .from("logbook_entries")
-        .update(basePayload)
+        .update({
+          ...basePayload,
+          status: "pendiente",
+          resolution_description: null,
+          resolved_at: null,
+          resolved_by: null,
+          validated_at: null,
+          validated_by: null,
+          supervisor_comments: null,
+          evidence_after_url: null,
+          evidence_after_type: null,
+        })
         .eq("id", editingEntry.id);
 
       if (updateError) {

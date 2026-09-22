@@ -3160,71 +3160,102 @@ async function drawLogbookEntryBlock(
   y = drawMatrix(doc, y, pairs, colors);
   y += 6;
 
-  if (entry.description) {
-    y = ensureSpace(doc, y, 20);
-    y = addSectionTitle(doc, "Novedad reportada", y, colors);
-    y = drawWrappedText(doc, y, entry.description, colors);
-    y += 4;
-  }
-
-  // Evidencia "antes"
-  if (entry.evidence_before_url) {
+  // ── Bloque antes / después en dos columnas ──
+  const hasBefore = !!entry.description || !!entry.evidence_before_url;
+  const hasAfter = !!entry.resolution_description || !!entry.evidence_after_url;
+  if (hasBefore || hasAfter) {
+    // Pre-cargar imágenes como data URLs para embeber en el PDF.
     const beforeData =
-      entry.evidence_before_type === "foto"
+      entry.evidence_before_url && entry.evidence_before_type === "foto"
         ? await loadImageAsDataUrl(entry.evidence_before_url)
         : null;
-    if (beforeData) {
-      y = ensureSpace(doc, y, 64);
-      doc.setFontSize(9);
-      doc.setTextColor(...colors.brand);
-      doc.text("Evidencia (antes)", 14, y);
-      doc.setTextColor(20, 20, 20);
-      try {
-        doc.addImage(beforeData, imageFormatFromDataUrl(beforeData), 14, y + 3, 90, 56);
-        doc.setDrawColor(200, 200, 200);
-        doc.rect(14, y + 3, 90, 56);
-      } catch {
-        doc.setFontSize(8);
-        doc.text("No se pudo cargar la imagen.", 14, y + 20);
-      }
-      y += 64;
-    } else {
-      y = drawLogbookEvidence(doc, y, "Evidencia (antes)", entry.evidence_before_url, entry.evidence_before_type, colors);
-    }
-  }
-
-  // Solución
-  if (entry.resolution_description) {
-    y = ensureSpace(doc, y, 20);
-    y = addSectionTitle(doc, "Solución aplicada", y, colors);
-    y = drawWrappedText(doc, y, entry.resolution_description, colors);
-    y += 4;
-  }
-
-  // Evidencia "después"
-  if (entry.evidence_after_url) {
     const afterData =
-      entry.evidence_after_type === "foto"
+      entry.evidence_after_url && entry.evidence_after_type === "foto"
         ? await loadImageAsDataUrl(entry.evidence_after_url)
         : null;
-    if (afterData) {
-      y = ensureSpace(doc, y, 64);
+
+    const colLeftX = 14;
+    const colRightX = 108;
+    const colWidth = 88;
+    const imgW = 88;
+    const imgH = 50;
+    // Altura estimada del bloque: etiqueta + hasta 6 líneas de texto + imagen.
+    const blockH = 10 + 6 * 5 + imgH + 8;
+    y = ensureSpace(doc, y, blockH);
+    const blockTop = y;
+    let leftY = y;
+    let rightY = y;
+
+    // ── Columna izquierda: novedad + evidencia (antes) ──
+    if (hasBefore) {
       doc.setFontSize(9);
       doc.setTextColor(...colors.brand);
-      doc.text("Evidencia (después)", 14, y);
+      doc.text("Novedad reportada", colLeftX, leftY);
       doc.setTextColor(20, 20, 20);
-      try {
-        doc.addImage(afterData, imageFormatFromDataUrl(afterData), 14, y + 3, 90, 56);
-        doc.setDrawColor(200, 200, 200);
-        doc.rect(14, y + 3, 90, 56);
-      } catch {
+      leftY += 5;
+      if (entry.description) {
         doc.setFontSize(8);
-        doc.text("No se pudo cargar la imagen.", 14, y + 20);
+        doc.setTextColor(80, 80, 80);
+        const lines = doc.splitTextToSize(entry.description, colWidth).slice(0, 6);
+        for (const line of lines) {
+          doc.text(line, colLeftX, leftY);
+          leftY += 5;
+        }
+        doc.setTextColor(20, 20, 20);
       }
-      y += 64;
-    } else {
-      y = drawLogbookEvidence(doc, y, "Evidencia (después)", entry.evidence_after_url, entry.evidence_after_type, colors);
+      if (beforeData) {
+        try {
+          doc.addImage(beforeData, imageFormatFromDataUrl(beforeData), colLeftX, leftY, imgW, imgH);
+          doc.setDrawColor(200, 200, 200);
+          doc.rect(colLeftX, leftY, imgW, imgH);
+        } catch {
+          doc.setFontSize(8);
+          doc.text("No se pudo cargar la imagen.", colLeftX, leftY + 20);
+        }
+        leftY += imgH + 4;
+      } else if (entry.evidence_before_url) {
+        leftY = drawLogbookEvidence(doc, leftY, "Evidencia (antes)", entry.evidence_before_url, entry.evidence_before_type, colors);
+      }
     }
+
+    // ── Columna derecha: solución + evidencia (después) ──
+    if (hasAfter) {
+      doc.setFontSize(9);
+      doc.setTextColor(...colors.brand);
+      doc.text("Solución aplicada", colRightX, rightY);
+      doc.setTextColor(20, 20, 20);
+      rightY += 5;
+      if (entry.resolution_description) {
+        doc.setFontSize(8);
+        doc.setTextColor(80, 80, 80);
+        const lines = doc.splitTextToSize(entry.resolution_description, colWidth).slice(0, 6);
+        for (const line of lines) {
+          doc.text(line, colRightX, rightY);
+          rightY += 5;
+        }
+        doc.setTextColor(20, 20, 20);
+      }
+      if (afterData) {
+        try {
+          doc.addImage(afterData, imageFormatFromDataUrl(afterData), colRightX, rightY, imgW, imgH);
+          doc.setDrawColor(200, 200, 200);
+          doc.rect(colRightX, rightY, imgW, imgH);
+        } catch {
+          doc.setFontSize(8);
+          doc.text("No se pudo cargar la imagen.", colRightX, rightY + 20);
+        }
+        rightY += imgH + 4;
+      } else if (entry.evidence_after_url) {
+        rightY = drawLogbookEvidence(doc, rightY, "Evidencia (después)", entry.evidence_after_url, entry.evidence_after_type, colors);
+      }
+    }
+
+    // Separación visual entre las dos columnas
+    doc.setDrawColor(225, 225, 225);
+    doc.setLineWidth(0.3);
+    doc.line(colRightX - 3, blockTop + 2, colRightX - 3, Math.max(leftY, rightY) - 2);
+
+    y = Math.max(leftY, rightY) + 4;
   }
 
   // Materiales usados
