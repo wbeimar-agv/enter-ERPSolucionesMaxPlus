@@ -3261,6 +3261,7 @@ async function drawLogbookEntryBlock(
   // Materiales usados
   if (item.materials.length > 0) {
     y = ensureSpace(doc, y, 30);
+    y = addSectionTitle(doc, "Recursos utilizados", y, colors);
     autoTable(doc, {
       startY: y,
       head: [["Material / recurso", "Cantidad usada"]],

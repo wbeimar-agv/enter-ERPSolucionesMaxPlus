@@ -63,18 +63,22 @@ export function ResolveLogbookDialog({
     setSelectedItemId("");
     setQuantity("1");
     setEvidence(null);
-    supabase
+    // Si la bitácora tiene un tipo de inventario asociado, se filtran los
+    // ítems de inventario por ese tipo; si no, se muestran todos.
+    let query = supabase
       .from("inventory_items")
       .select("*")
-      .eq("status", "activo")
-      .order("name")
-      .then(({ data, error }) => {
-        if (error) {
-          toast.error("No se pudo cargar el inventario", { description: error.message });
-        }
-        setInventoryItems(data ?? []);
-      });
-  }, [open, entry?.id]);
+      .eq("status", "activo");
+    if (entry?.inventory_item_type_id) {
+      query = query.eq("type_id", entry.inventory_item_type_id);
+    }
+    query.order("name").then(({ data, error }) => {
+      if (error) {
+        toast.error("No se pudo cargar el inventario", { description: error.message });
+      }
+      setInventoryItems(data ?? []);
+    });
+  }, [open, entry?.id, entry?.inventory_item_type_id]);
 
   if (!entry || !logbookType) return null;
 
@@ -284,7 +288,9 @@ export function ResolveLogbookDialog({
               </ul>
             )}
             <p className="text-xs text-muted-foreground">
-              El stock se descuenta automáticamente del inventario al guardar.
+              {entry.inventory_item_type_id
+                ? "Ítems filtrados según el tipo de inventario asociado a la bitácora. El stock se descuenta al guardar."
+                : "El stock se descuenta automáticamente del inventario al guardar."}
             </p>
           </div>
 
