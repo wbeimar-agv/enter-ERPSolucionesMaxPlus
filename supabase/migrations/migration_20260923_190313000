@@ -1,0 +1,4 @@
+ALTER TABLE logbook_entries
+  ADD COLUMN IF NOT EXISTS proforma_downloaded_at timestamp with time zone;
+
+COMMENT ON COLUMN logbook_entries.proforma_downloaded_at IS 'Fecha en que el registro se incluyo en una prefacturacion descargada (PDF/Excel)';

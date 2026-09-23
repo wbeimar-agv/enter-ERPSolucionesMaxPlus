@@ -6891,6 +6891,7 @@ export type Database = {
           inventory_item_type_id: string | null
           last_report_sent_at: string | null
           logbook_type_id: string
+          proforma_downloaded_at: string | null
           reported_at: string
           reported_by: string | null
           resolution_description: string | null
@@ -6917,6 +6918,7 @@ export type Database = {
           inventory_item_type_id?: string | null
           last_report_sent_at?: string | null
           logbook_type_id: string
+          proforma_downloaded_at?: string | null
           reported_at?: string
           reported_by?: string | null
           resolution_description?: string | null
@@ -6943,6 +6945,7 @@ export type Database = {
           inventory_item_type_id?: string | null
           last_report_sent_at?: string | null
           logbook_type_id?: string
+          proforma_downloaded_at?: string | null
           reported_at?: string
           reported_by?: string | null
           resolution_description?: string | null

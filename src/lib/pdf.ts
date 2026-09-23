@@ -3824,6 +3824,7 @@ export interface ProformaLine {
   salePrice: number;
   installationPrice: number;
   subtotal: number;
+  downloaded: boolean;
 }
 
 export interface ProformaPdfInput {
@@ -3854,7 +3855,7 @@ export async function generateProformaPdf(
 
   autoTable(doc, {
     startY: y,
-    head: [["Fecha", "Novedad", "Tipo bitácora", "Tipo inv.", "Cant.", "Venta", "Instal.", "Estado", "Subtotal"]],
+    head: [["Fecha", "Novedad", "Tipo bitácora", "Tipo inv.", "Cant.", "Venta", "Instal.", "Descarga", "Subtotal"]],
     body: input.lines.map((l) => [
       new Date(l.date).toLocaleDateString("es-CO"),
       l.title,
@@ -3863,7 +3864,7 @@ export async function generateProformaPdf(
       String(l.quantity),
       `$ ${l.salePrice.toLocaleString("es-CO")}`,
       `$ ${l.installationPrice.toLocaleString("es-CO")}`,
-      l.status === "validada" ? "Validada" : "Resuelta",
+      l.downloaded ? "Descargada" : "Pendiente",
       `$ ${l.subtotal.toLocaleString("es-CO")}`,
     ]),
     theme: "grid",
@@ -3878,12 +3879,14 @@ export async function generateProformaPdf(
     },
     didParseCell: (data) => {
       if (data.section === "body" && data.column.index === 7) {
-        const status = data.cell.raw as string;
-        if (status === "Validada") {
+        const val = data.cell.raw as string;
+        if (val === "Descargada") {
           data.cell.styles.textColor = [22, 101, 63];
           data.cell.styles.fontStyle = "bold";
+          data.cell.styles.fillColor = [220, 252, 231];
         } else {
-          data.cell.styles.textColor = [120, 120, 120];
+          data.cell.styles.textColor = [161, 98, 7];
+          data.cell.styles.fillColor = [254, 249, 195];
         }
       }
     },

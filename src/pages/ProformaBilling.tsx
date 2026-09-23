@@ -31,6 +31,7 @@ type EntryWithRelations = {
   title: string;
   reported_at: string;
   status: string;
+  proforma_downloaded_at: string | null;
   logbook_types: { name: string } | null;
   inventory_item_types: { name: string; sale_price: number; installation_price: number } | null;
   logbook_entry_materials: { quantity_used: number }[];
@@ -46,11 +47,6 @@ const MONTHS = [
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 5 }, (_, i) => CURRENT_YEAR - 2 + i);
 
-const STATUS_VARIANT: Record<string, "success" | "warning" | "secondary"> = {
-  validada: "success",
-  resuelta: "warning",
-};
-
 const ProformaBilling = () => {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
@@ -59,7 +55,7 @@ const ProformaBilling = () => {
   const [clientId, setClientId] = useState<string>(ALL);
   const [year, setYear] = useState(String(CURRENT_YEAR));
   const [month, setMonth] = useState(String(new Date().getMonth()));
-  const [statusFilter, setStatusFilter] = useState<string>(ALL);
+  const [downloadFilter, setDownloadFilter] = useState<string>(ALL);
   const [lines, setLines] = useState<ProformaLine[]>([]);
   const [generating, setGenerating] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -94,7 +90,7 @@ const ProformaBilling = () => {
     const { data, error } = await supabase
       .from("logbook_entries")
       .select(
-        "id, title, reported_at, status, logbook_types(name), inventory_item_types(name, sale_price, installation_price), logbook_entry_materials(quantity_used)"
+        "id, title, reported_at, status, proforma_downloaded_at, logbook_types(name), inventory_item_types(name, sale_price, installation_price), logbook_entry_materials(quantity_used)"
       )
       .eq("client_id", clientId)
       .in("status", ["resuelta", "validada"])
@@ -129,6 +125,7 @@ const ProformaBilling = () => {
         salePrice,
         installationPrice,
         subtotal,
+        downloaded: !!e.proforma_downloaded_at,
       };
     });
     setLines(computed);
@@ -139,11 +136,27 @@ const ProformaBilling = () => {
   }, [clientId, year, month, monthLabel]);
 
   const filteredLines = useMemo(() => {
-    if (statusFilter === ALL) return lines;
-    return lines.filter((l) => l.status === statusFilter);
-  }, [lines, statusFilter]);
+    if (downloadFilter === ALL) return lines;
+    if (downloadFilter === "descargada") return lines.filter((l) => l.downloaded);
+    return lines.filter((l) => !l.downloaded);
+  }, [lines, downloadFilter]);
 
   const grandTotal = filteredLines.reduce((sum, l) => sum + l.subtotal, 0);
+
+  // Marca los registros como descargados en la base de datos al exportar.
+  const markAsDownloaded = async (items: ProformaLine[]) => {
+    const ids = items.map((l) => l.entryId);
+    if (ids.length === 0) return;
+    const now = new Date().toISOString();
+    await supabase
+      .from("logbook_entries")
+      .update({ proforma_downloaded_at: now })
+      .in("id", ids);
+    // Actualiza el estado local para reflejar el color inmediatamente.
+    setLines((prev) =>
+      prev.map((l) => (ids.includes(l.entryId) ? { ...l, downloaded: true } : l))
+    );
+  };
 
   const exportExcel = async () => {
     if (filteredLines.length === 0) return;
@@ -172,7 +185,7 @@ const ProformaBilling = () => {
       ws.getCell("B6").value = new Date().toLocaleString("es-CO");
 
       const headerRow = ws.getRow(8);
-      const headers = ["Fecha", "Novedad", "Tipo bitácora", "Tipo inventario", "Cant.", "Venta", "Instal.", "Estado", "Subtotal"];
+      const headers = ["Fecha", "Novedad", "Tipo bitácora", "Tipo inventario", "Cant.", "Venta", "Instal.", "Descarga", "Subtotal"];
       headers.forEach((h, i) => {
         const cell = headerRow.getCell(i + 1);
         cell.value = h;
@@ -192,14 +205,16 @@ const ProformaBilling = () => {
         r.getCell(6).numFmt = '"$"#,##0';
         r.getCell(7).value = l.installationPrice;
         r.getCell(7).numFmt = '"$"#,##0';
-        r.getCell(8).value = l.status === "validada" ? "Validada" : "Resuelta";
+        r.getCell(8).value = l.downloaded ? "Descargada" : "Pendiente";
         r.getCell(9).value = l.subtotal;
         r.getCell(9).numFmt = '"$"#,##0';
-        // Color de estado
-        if (l.status === "validada") {
+        // Color de descarga: verde si descargada, ámbar si pendiente
+        if (l.downloaded) {
           r.getCell(8).font = { color: { argb: "FF16653F" }, bold: true };
+          r.getCell(8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCFCE7" } };
         } else {
-          r.getCell(8).font = { color: { argb: "FF787878" } };
+          r.getCell(8).font = { color: { argb: "FFA16207" } };
+          r.getCell(8).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF9C3" } };
         }
       });
 
@@ -221,6 +236,7 @@ const ProformaBilling = () => {
       a.click();
       URL.revokeObjectURL(url);
       toast.success("Excel generado");
+      await markAsDownloaded(filteredLines);
     } catch (err) {
       toast.error("No se pudo generar el Excel", { description: (err as Error).message });
     }
@@ -242,6 +258,7 @@ const ProformaBilling = () => {
         companyProfile
       );
       toast.success("PDF generado");
+      await markAsDownloaded(filteredLines);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: (err as Error).message });
     }
@@ -328,23 +345,23 @@ const ProformaBilling = () => {
 
       {lines.length > 0 && (
         <>
-          {/* Filtro por estado con colores */}
+          {/* Filtro por descarga con colores */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Filtrar por estado:</span>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-8 w-40">
+            <span className="text-xs font-medium text-muted-foreground">Filtrar por descarga:</span>
+            <Select value={downloadFilter} onValueChange={setDownloadFilter}>
+              <SelectTrigger className="h-8 w-44">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL}>Todos</SelectItem>
-                <SelectItem value="validada">
+                <SelectItem value="descargada">
                   <span className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-success" /> Validada
+                    <span className="h-2 w-2 rounded-full bg-success" /> Descargada
                   </span>
                 </SelectItem>
-                <SelectItem value="resuelta">
+                <SelectItem value="pendiente">
                   <span className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-warning" /> Resuelta
+                    <span className="h-2 w-2 rounded-full bg-warning" /> Pendiente
                   </span>
                 </SelectItem>
               </SelectContent>
@@ -371,7 +388,7 @@ const ProformaBilling = () => {
                   <TableHead className="text-right">Cant.</TableHead>
                   <TableHead className="text-right">Venta</TableHead>
                   <TableHead className="text-right">Instal.</TableHead>
-                  <TableHead>Estado</TableHead>
+                  <TableHead>Descarga</TableHead>
                   <TableHead className="text-right">Subtotal</TableHead>
                 </TableRow>
               </TableHeader>
@@ -388,8 +405,8 @@ const ProformaBilling = () => {
                     <TableCell className="text-right">$ {l.salePrice.toLocaleString("es-CO")}</TableCell>
                     <TableCell className="text-right">$ {l.installationPrice.toLocaleString("es-CO")}</TableCell>
                     <TableCell>
-                      <Badge variant={STATUS_VARIANT[l.status] ?? "secondary"} className="text-xs">
-                        {l.status === "validada" ? "Validada" : "Resuelta"}
+                      <Badge variant={l.downloaded ? "success" : "warning"} className="text-xs">
+                        {l.downloaded ? "Descargada" : "Pendiente"}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-medium">
