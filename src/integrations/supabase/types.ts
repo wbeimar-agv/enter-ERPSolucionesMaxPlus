@@ -6629,6 +6629,7 @@ export type Database = {
           created_at: string
           gender: Database["public"]["Enums"]["inventory_gender"]
           id: string
+          installation_price: number
           name: string
           sale_price: number
           status: Database["public"]["Enums"]["employee_status"]
@@ -6642,6 +6643,7 @@ export type Database = {
           created_at?: string
           gender?: Database["public"]["Enums"]["inventory_gender"]
           id?: string
+          installation_price?: number
           name: string
           sale_price?: number
           status?: Database["public"]["Enums"]["employee_status"]
@@ -6655,6 +6657,7 @@ export type Database = {
           created_at?: string
           gender?: Database["public"]["Enums"]["inventory_gender"]
           id?: string
+          installation_price?: number
           name?: string
           sale_price?: number
           status?: Database["public"]["Enums"]["employee_status"]
@@ -7550,18 +7553,24 @@ export type Database = {
       }
       operador_habitaciones: {
         Row: {
+          documento: string | null
+          documento_nombre: string | null
           habitacion_id: string
           hotel_id: string
           id: string
           operador_id: string
         }
         Insert: {
+          documento?: string | null
+          documento_nombre?: string | null
           habitacion_id: string
           hotel_id: string
           id?: string
           operador_id: string
         }
         Update: {
+          documento?: string | null
+          documento_nombre?: string | null
           habitacion_id?: string
           hotel_id?: string
           id?: string

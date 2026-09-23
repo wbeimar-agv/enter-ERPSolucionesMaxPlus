@@ -1,0 +1,4 @@
+ALTER TABLE inventory_item_types
+  ADD COLUMN IF NOT EXISTS installation_price numeric NOT NULL DEFAULT 0;
+
+COMMENT ON COLUMN inventory_item_types.installation_price IS 'Costo de instalacion del tipo de inventario';

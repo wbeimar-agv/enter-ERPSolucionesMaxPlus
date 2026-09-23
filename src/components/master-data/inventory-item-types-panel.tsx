@@ -80,6 +80,7 @@ export function InventoryItemTypesPanel({
   const [gender, setGender] = useState<"mujer" | "hombre" | "nino" | "na">("na");
   const [cost, setCost] = useState("0");
   const [salePrice, setSalePrice] = useState("0");
+  const [installationPrice, setInstallationPrice] = useState("0");
   const [taxRate, setTaxRate] = useState("0");
   const [appliesToOperation, setAppliesToOperation] = useState(false);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
@@ -122,6 +123,7 @@ export function InventoryItemTypesPanel({
     setGender("na");
     setCost("0");
     setSalePrice("0");
+    setInstallationPrice("0");
     setTaxRate("0");
     setAppliesToOperation(false);
     setStatus("activo");
@@ -135,6 +137,7 @@ export function InventoryItemTypesPanel({
     setGender(row.gender ?? "na");
     setCost(String(row.cost ?? 0));
     setSalePrice(String(row.sale_price ?? 0));
+    setInstallationPrice(String(row.installation_price ?? 0));
     setTaxRate(String(row.tax_rate ?? 0));
     setAppliesToOperation(row.applies_to_operation ?? false);
     setStatus(row.status);
@@ -150,6 +153,7 @@ export function InventoryItemTypesPanel({
       gender,
       cost: Number(cost) || 0,
       sale_price: Number(salePrice) || 0,
+      installation_price: Number(installationPrice) || 0,
       tax_rate: Number(taxRate) || 0,
       applies_to_operation: appliesToOperation,
       status,
@@ -212,6 +216,7 @@ export function InventoryItemTypesPanel({
               <TableHead>Sexo</TableHead>
               <TableHead>Costo</TableHead>
               <TableHead>Venta</TableHead>
+              <TableHead>Instal.</TableHead>
               <TableHead>Imp.</TableHead>
               <TableHead>Módulo</TableHead>
               <TableHead>Estado</TableHead>
@@ -230,6 +235,7 @@ export function InventoryItemTypesPanel({
                 </TableCell>
                 <TableCell className="text-sm">${(row.cost ?? 0).toLocaleString("es-CO")}</TableCell>
                 <TableCell className="text-sm">${(row.sale_price ?? 0).toLocaleString("es-CO")}</TableCell>
+                <TableCell className="text-sm">${(row.installation_price ?? 0).toLocaleString("es-CO")}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {(row.tax_rate ?? 0)}%
                 </TableCell>
@@ -311,7 +317,7 @@ export function InventoryItemTypesPanel({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="space-y-2">
                 <Label htmlFor="iit-cost">Costo (COP)</Label>
                 <Input
@@ -332,6 +338,17 @@ export function InventoryItemTypesPanel({
                   step="any"
                   value={salePrice}
                   onChange={(e) => setSalePrice(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="iit-installation">Instalación (COP)</Label>
+                <Input
+                  id="iit-installation"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={installationPrice}
+                  onChange={(e) => setInstallationPrice(e.target.value)}
                 />
               </div>
               <div className="space-y-2">
