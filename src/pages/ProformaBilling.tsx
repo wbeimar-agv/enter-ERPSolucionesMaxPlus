@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import ExcelJS from "exceljs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -33,11 +32,24 @@ type EntryWithRelations = {
   reported_at: string;
   status: string;
   logbook_types: { name: string } | null;
-  inventory_item_types: { name: string; sale_price: number } | null;
+  inventory_item_types: { name: string; sale_price: number; installation_price: number } | null;
   logbook_entry_materials: { quantity_used: number }[];
 };
 
 const ALL = "all";
+
+const MONTHS = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: 5 }, (_, i) => CURRENT_YEAR - 2 + i);
+
+const STATUS_VARIANT: Record<string, "success" | "warning" | "secondary"> = {
+  validada: "success",
+  resuelta: "warning",
+};
 
 const ProformaBilling = () => {
   const { profile } = useAuth();
@@ -45,13 +57,14 @@ const ProformaBilling = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [clientId, setClientId] = useState<string>(ALL);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [year, setYear] = useState(String(CURRENT_YEAR));
+  const [month, setMonth] = useState(String(new Date().getMonth()));
+  const [statusFilter, setStatusFilter] = useState<string>(ALL);
   const [lines, setLines] = useState<ProformaLine[]>([]);
   const [generating, setGenerating] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const clientsMap = new Map(clients.map((c) => [c.id, c.name]));
+  const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
 
   useEffect(() => {
     supabase
@@ -65,25 +78,28 @@ const ProformaBilling = () => {
       });
   }, []);
 
+  const monthLabel = `${MONTHS[Number(month)]} ${year}`;
+
   const generate = useCallback(async () => {
     if (clientId === ALL) {
       toast.error("Selecciona un cliente");
       return;
     }
-    if (!dateFrom || !dateTo) {
-      toast.error("Selecciona el rango de fechas");
-      return;
-    }
     setGenerating(true);
+    const m = Number(month);
+    const firstDay = `${year}-${String(m + 1).padStart(2, "0")}-01`;
+    const lastDay = new Date(Number(year), m + 1, 0).getDate();
+    const endDate = `${year}-${String(m + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}T23:59:59`;
+
     const { data, error } = await supabase
       .from("logbook_entries")
       .select(
-        "id, title, reported_at, status, logbook_types(name), inventory_item_types(name, sale_price), logbook_entry_materials(quantity_used)"
+        "id, title, reported_at, status, logbook_types(name), inventory_item_types(name, sale_price, installation_price), logbook_entry_materials(quantity_used)"
       )
       .eq("client_id", clientId)
       .in("status", ["resuelta", "validada"])
-      .gte("reported_at", dateFrom)
-      .lte("reported_at", `${dateTo}T23:59:59`)
+      .gte("reported_at", firstDay)
+      .lte("reported_at", endDate)
       .order("reported_at");
 
     if (error) {
@@ -99,59 +115,64 @@ const ProformaBilling = () => {
         0
       ) ?? 0;
       const quantity = totalQty > 0 ? totalQty : 1;
-      const unitPrice = e.inventory_item_types?.sale_price ?? 0;
+      const salePrice = e.inventory_item_types?.sale_price ?? 0;
+      const installationPrice = e.inventory_item_types?.installation_price ?? 0;
+      const subtotal = quantity * salePrice + installationPrice;
       return {
         entryId: e.id,
         date: e.reported_at,
         title: e.title,
+        status: e.status,
         logbookTypeName: e.logbook_types?.name ?? "—",
         inventoryTypeName: e.inventory_item_types?.name ?? "—",
         quantity,
-        unitPrice,
-        subtotal: quantity * unitPrice,
+        salePrice,
+        installationPrice,
+        subtotal,
       };
     });
     setLines(computed);
     setGenerating(false);
     if (computed.length === 0) {
-      toast.info("No hay bitácoras resueltas/validadas en el rango seleccionado");
+      toast.info(`No hay bitácoras resueltas/validadas en ${monthLabel}`);
     }
-  }, [clientId, dateFrom, dateTo]);
+  }, [clientId, year, month, monthLabel]);
 
-  const grandTotal = lines.reduce((sum, l) => sum + l.subtotal, 0);
+  const filteredLines = useMemo(() => {
+    if (statusFilter === ALL) return lines;
+    return lines.filter((l) => l.status === statusFilter);
+  }, [lines, statusFilter]);
+
+  const grandTotal = filteredLines.reduce((sum, l) => sum + l.subtotal, 0);
 
   const exportExcel = async () => {
-    if (lines.length === 0) return;
+    if (filteredLines.length === 0) return;
     setExporting(true);
     try {
       const wb = new ExcelJS.Workbook();
       wb.creator = companyProfile?.legal_name ?? "Personal en Misión";
       const ws = wb.addWorksheet("Prefacturación", {
-        properties: { defaultColWidth: 22 },
+        properties: { defaultColWidth: 18 },
       });
 
-      // Cabecera
-      ws.mergeCells("A1:G1");
+      ws.mergeCells("A1:I1");
       ws.getCell("A1").value = "PREFACTURACIÓN";
       ws.getCell("A1").font = { size: 16, bold: true };
       ws.getCell("A1").alignment = { horizontal: "center" };
 
-      ws.mergeCells("A2:G2");
+      ws.mergeCells("A2:I2");
       ws.getCell("A2").value = companyProfile?.legal_name ?? "";
       ws.getCell("A2").alignment = { horizontal: "center" };
 
       ws.getCell("A4").value = "Cliente:";
       ws.getCell("B4").value = clientsMap.get(clientId) ?? "—";
-      ws.getCell("A5").value = "Desde:";
-      ws.getCell("B5").value = dateFrom;
-      ws.getCell("D5").value = "Hasta:";
-      ws.getCell("E5").value = dateTo;
+      ws.getCell("A5").value = "Mes:";
+      ws.getCell("B5").value = monthLabel;
       ws.getCell("A6").value = "Generado:";
       ws.getCell("B6").value = new Date().toLocaleString("es-CO");
 
-      // Tabla
       const headerRow = ws.getRow(8);
-      const headers = ["Fecha", "Novedad", "Tipo bitácora", "Tipo inventario", "Cantidad", "Valor unit.", "Subtotal"];
+      const headers = ["Fecha", "Novedad", "Tipo bitácora", "Tipo inventario", "Cant.", "Venta", "Instal.", "Estado", "Subtotal"];
       headers.forEach((h, i) => {
         const cell = headerRow.getCell(i + 1);
         cell.value = h;
@@ -160,26 +181,34 @@ const ProformaBilling = () => {
         cell.alignment = { horizontal: "center" };
       });
 
-      lines.forEach((l, idx) => {
+      filteredLines.forEach((l, idx) => {
         const r = ws.getRow(9 + idx);
         r.getCell(1).value = new Date(l.date).toLocaleDateString("es-CO");
         r.getCell(2).value = l.title;
         r.getCell(3).value = l.logbookTypeName;
         r.getCell(4).value = l.inventoryTypeName;
         r.getCell(5).value = l.quantity;
-        r.getCell(6).value = l.unitPrice;
+        r.getCell(6).value = l.salePrice;
         r.getCell(6).numFmt = '"$"#,##0';
-        r.getCell(7).value = l.subtotal;
+        r.getCell(7).value = l.installationPrice;
         r.getCell(7).numFmt = '"$"#,##0';
+        r.getCell(8).value = l.status === "validada" ? "Validada" : "Resuelta";
+        r.getCell(9).value = l.subtotal;
+        r.getCell(9).numFmt = '"$"#,##0';
+        // Color de estado
+        if (l.status === "validada") {
+          r.getCell(8).font = { color: { argb: "FF16653F" }, bold: true };
+        } else {
+          r.getCell(8).font = { color: { argb: "FF787878" } };
+        }
       });
 
-      // Total
-      const totalRow = ws.getRow(9 + lines.length);
-      totalRow.getCell(6).value = "TOTAL";
-      totalRow.getCell(6).font = { bold: true };
-      totalRow.getCell(7).value = grandTotal;
-      totalRow.getCell(7).font = { bold: true };
-      totalRow.getCell(7).numFmt = '"$"#,##0';
+      const totalRow = ws.getRow(9 + filteredLines.length);
+      totalRow.getCell(8).value = "TOTAL";
+      totalRow.getCell(8).font = { bold: true };
+      totalRow.getCell(9).value = grandTotal;
+      totalRow.getCell(9).font = { bold: true };
+      totalRow.getCell(9).numFmt = '"$"#,##0';
 
       const buffer = await wb.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
@@ -188,7 +217,7 @@ const ProformaBilling = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `prefacturacion-${clientsMap.get(clientId) ?? "cliente"}-${dateFrom}_${dateTo}.xlsx`;
+      a.download = `prefacturacion-${clientsMap.get(clientId) ?? "cliente"}-${monthLabel.replace(/\s+/g, "_")}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success("Excel generado");
@@ -199,16 +228,15 @@ const ProformaBilling = () => {
   };
 
   const exportPdf = async () => {
-    if (lines.length === 0) return;
+    if (filteredLines.length === 0) return;
     setExporting(true);
     try {
       await generateProformaPdf(
         {
           clientName: clientsMap.get(clientId) ?? "—",
-          dateFrom,
-          dateTo,
+          monthLabel,
           generatedAt: new Date().toISOString(),
-          lines,
+          lines: filteredLines,
           total: grandTotal,
         },
         companyProfile
@@ -228,14 +256,14 @@ const ProformaBilling = () => {
           Prefacturación
         </h1>
         <p className="text-sm text-muted-foreground">
-          Genera una prefactura por cliente y rango de fechas, calculando los conceptos a partir de
-          las bitácoras resueltas o validadas y el valor de venta del tipo de inventario asociado.
+          Genera una prefactura por cliente y mes, calculando los conceptos a partir de
+          las bitácoras resueltas o validadas, el valor de venta e instalación del tipo de inventario asociado.
         </p>
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-4">
         <div className="space-y-1">
-          <Label className="text-xs">Cliente</Label>
+          <Label className="text-xs">Cliente (copropiedad)</Label>
           <Select value={clientId} onValueChange={setClientId}>
             <SelectTrigger className="h-9 w-56">
               <SelectValue placeholder="Selecciona un cliente" />
@@ -251,22 +279,34 @@ const ProformaBilling = () => {
           </Select>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Desde</Label>
-          <Input
-            type="date"
-            className="h-9 w-40"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-          />
+          <Label className="text-xs">Mes</Label>
+          <Select value={month} onValueChange={setMonth}>
+            <SelectTrigger className="h-9 w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MONTHS.map((m, i) => (
+                <SelectItem key={i} value={String(i)}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs">Hasta</Label>
-          <Input
-            type="date"
-            className="h-9 w-40"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-          />
+          <Label className="text-xs">Año</Label>
+          <Select value={year} onValueChange={setYear}>
+            <SelectTrigger className="h-9 w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {YEAR_OPTIONS.map((y) => (
+                <SelectItem key={y} value={String(y)}>
+                  {y}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <Button onClick={generate} disabled={generating || loading}>
           {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />}
@@ -287,48 +327,90 @@ const ProformaBilling = () => {
       </div>
 
       {lines.length > 0 && (
-        <div className="rounded-lg border border-border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Novedad</TableHead>
-                <TableHead>Tipo bitácora</TableHead>
-                <TableHead>Tipo inventario</TableHead>
-                <TableHead className="text-right">Cant.</TableHead>
-                <TableHead className="text-right">Valor unit.</TableHead>
-                <TableHead className="text-right">Subtotal</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {lines.map((l, i) => (
-                <TableRow key={i}>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {new Date(l.date).toLocaleDateString("es-CO")}
+        <>
+          {/* Filtro por estado con colores */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Filtrar por estado:</span>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="h-8 w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Todos</SelectItem>
+                <SelectItem value="validada">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-success" /> Validada
+                  </span>
+                </SelectItem>
+                <SelectItem value="resuelta">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-warning" /> Resuelta
+                  </span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Tabla organizada por mes */}
+          <div className="rounded-lg border border-border">
+            <div className="flex items-center justify-between border-b border-border bg-module-soft px-4 py-2">
+              <span className="font-display text-sm font-semibold text-foreground">
+                {monthLabel}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {filteredLines.length} concepto(s) · {clientsMap.get(clientId) ?? "—"}
+              </span>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Novedad</TableHead>
+                  <TableHead>Tipo bitácora</TableHead>
+                  <TableHead>Tipo inventario</TableHead>
+                  <TableHead className="text-right">Cant.</TableHead>
+                  <TableHead className="text-right">Venta</TableHead>
+                  <TableHead className="text-right">Instal.</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Subtotal</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredLines.map((l, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {new Date(l.date).toLocaleDateString("es-CO")}
+                    </TableCell>
+                    <TableCell className="font-medium">{l.title}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{l.logbookTypeName}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{l.inventoryTypeName}</TableCell>
+                    <TableCell className="text-right">{l.quantity}</TableCell>
+                    <TableCell className="text-right">$ {l.salePrice.toLocaleString("es-CO")}</TableCell>
+                    <TableCell className="text-right">$ {l.installationPrice.toLocaleString("es-CO")}</TableCell>
+                    <TableCell>
+                      <Badge variant={STATUS_VARIANT[l.status] ?? "secondary"} className="text-xs">
+                        {l.status === "validada" ? "Validada" : "Resuelta"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      $ {l.subtotal.toLocaleString("es-CO")}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                <TableRow>
+                  <TableCell colSpan={8} className="text-right font-semibold">
+                    TOTAL {monthLabel}
                   </TableCell>
-                  <TableCell className="font-medium">{l.title}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{l.logbookTypeName}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{l.inventoryTypeName}</TableCell>
-                  <TableCell className="text-right">{l.quantity}</TableCell>
-                  <TableCell className="text-right">$ {l.unitPrice.toLocaleString("es-CO")}</TableCell>
-                  <TableCell className="text-right font-medium">
-                    $ {l.subtotal.toLocaleString("es-CO")}
+                  <TableCell className="text-right font-bold">
+                    <Badge variant="success" className="text-sm">
+                      $ {grandTotal.toLocaleString("es-CO")}
+                    </Badge>
                   </TableCell>
                 </TableRow>
-              ))}
-              <TableRow>
-                <TableCell colSpan={6} className="text-right font-semibold">
-                  TOTAL
-                </TableCell>
-                <TableCell className="text-right font-bold">
-                  <Badge variant="success" className="text-sm">
-                    $ {grandTotal.toLocaleString("es-CO")}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
     </div>
   );

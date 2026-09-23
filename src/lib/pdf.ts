@@ -3817,17 +3817,18 @@ export interface ProformaLine {
   entryId: string;
   date: string;
   title: string;
+  status: string;
   logbookTypeName: string;
   inventoryTypeName: string;
   quantity: number;
-  unitPrice: number;
+  salePrice: number;
+  installationPrice: number;
   subtotal: number;
 }
 
 export interface ProformaPdfInput {
   clientName: string;
-  dateFrom: string;
-  dateTo: string;
+  monthLabel: string;
   generatedAt: string;
   lines: ProformaLine[];
   total: number;
@@ -3845,8 +3846,7 @@ export async function generateProformaPdf(
 
   y = drawMatrix(doc, y + 2, [
     ["Cliente", input.clientName],
-    ["Desde", input.dateFrom],
-    ["Hasta", input.dateTo],
+    ["Mes", input.monthLabel],
     ["Generado", new Date(input.generatedAt).toLocaleString("es-CO")],
     ["Conceptos", String(input.lines.length)],
   ], colors);
@@ -3854,24 +3854,38 @@ export async function generateProformaPdf(
 
   autoTable(doc, {
     startY: y,
-    head: [["Fecha", "Novedad", "Tipo bitácora", "Tipo inv.", "Cant.", "V. unit.", "Subtotal"]],
+    head: [["Fecha", "Novedad", "Tipo bitácora", "Tipo inv.", "Cant.", "Venta", "Instal.", "Estado", "Subtotal"]],
     body: input.lines.map((l) => [
       new Date(l.date).toLocaleDateString("es-CO"),
       l.title,
       l.logbookTypeName,
       l.inventoryTypeName,
       String(l.quantity),
-      `$ ${l.unitPrice.toLocaleString("es-CO")}`,
+      `$ ${l.salePrice.toLocaleString("es-CO")}`,
+      `$ ${l.installationPrice.toLocaleString("es-CO")}`,
+      l.status === "validada" ? "Validada" : "Resuelta",
       `$ ${l.subtotal.toLocaleString("es-CO")}`,
     ]),
     theme: "grid",
-    headStyles: { fillColor: colors.brand, textColor: 255, fontSize: 8, halign: "left" },
-    styles: { fontSize: 8, lineColor: [225, 225, 225], lineWidth: 0.2, cellPadding: 2 },
+    headStyles: { fillColor: colors.brand, textColor: 255, fontSize: 7, halign: "left" },
+    styles: { fontSize: 7, lineColor: [225, 225, 225], lineWidth: 0.2, cellPadding: 1.5 },
     alternateRowStyles: { fillColor: colors.zebra },
     columnStyles: {
       4: { halign: "right" },
       5: { halign: "right" },
       6: { halign: "right" },
+      8: { halign: "right" },
+    },
+    didParseCell: (data) => {
+      if (data.section === "body" && data.column.index === 7) {
+        const status = data.cell.raw as string;
+        if (status === "Validada") {
+          data.cell.styles.textColor = [22, 101, 63];
+          data.cell.styles.fontStyle = "bold";
+        } else {
+          data.cell.styles.textColor = [120, 120, 120];
+        }
+      }
     },
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
@@ -3887,7 +3901,7 @@ export async function generateProformaPdf(
 
   addFooter(doc, company);
   const safeClient = input.clientName.replace(/\s+/g, "_");
-  saveDoc(doc, `prefacturacion-${safeClient}-${input.dateFrom}_${input.dateTo}.pdf`);
+  saveDoc(doc, `prefacturacion-${safeClient}-${input.monthLabel.replace(/\s+/g, "_")}.pdf`);
 }
 
 export interface EmployeePresentationLetterInput {
