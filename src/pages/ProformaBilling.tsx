@@ -22,9 +22,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, FileSpreadsheet, FileDown, Receipt } from "lucide-react";
+import { Loader2, FileSpreadsheet, FileDown, Receipt, Eye } from "lucide-react";
 import { generateProformaPdf, type ProformaLine } from "@/lib/pdf";
 import type { Client } from "@/lib/types";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 type EntryWithRelations = {
   id: string;
@@ -59,6 +66,7 @@ const ProformaBilling = () => {
   const [lines, setLines] = useState<ProformaLine[]>([]);
   const [generating, setGenerating] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [viewTarget, setViewTarget] = useState<ProformaLine | null>(null);
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
 
@@ -143,8 +151,8 @@ const ProformaBilling = () => {
 
   const grandTotal = filteredLines.reduce((sum, l) => sum + l.subtotal, 0);
 
-  // Marca los registros como descargados en la base de datos al exportar.
-  const markAsDownloaded = async (items: ProformaLine[]) => {
+  // Marca los registros como visualizados en la base de datos al ver o exportar.
+  const markAsViewed = async (items: ProformaLine[]) => {
     const ids = items.map((l) => l.entryId);
     if (ids.length === 0) return;
     const now = new Date().toISOString();
@@ -152,10 +160,17 @@ const ProformaBilling = () => {
       .from("logbook_entries")
       .update({ proforma_downloaded_at: now })
       .in("id", ids);
-    // Actualiza el estado local para reflejar el color inmediatamente.
     setLines((prev) =>
       prev.map((l) => (ids.includes(l.entryId) ? { ...l, downloaded: true } : l))
     );
+  };
+
+  // Ver un registro: abre el diálogo de detalle y lo marca como visualizado.
+  const viewLine = async (line: ProformaLine) => {
+    setViewTarget(line);
+    if (!line.downloaded) {
+      await markAsViewed([line]);
+    }
   };
 
   const exportExcel = async () => {
@@ -185,7 +200,7 @@ const ProformaBilling = () => {
       ws.getCell("B6").value = new Date().toLocaleString("es-CO");
 
       const headerRow = ws.getRow(8);
-      const headers = ["Fecha", "Novedad", "Tipo bitácora", "Tipo inventario", "Cant.", "Venta", "Instal.", "Descarga", "Subtotal"];
+      const headers = ["Fecha", "Novedad", "Tipo bitácora", "Tipo inventario", "Cant.", "Venta", "Instal.", "Visualizado", "Subtotal"];
       headers.forEach((h, i) => {
         const cell = headerRow.getCell(i + 1);
         cell.value = h;
@@ -205,7 +220,7 @@ const ProformaBilling = () => {
         r.getCell(6).numFmt = '"$"#,##0';
         r.getCell(7).value = l.installationPrice;
         r.getCell(7).numFmt = '"$"#,##0';
-        r.getCell(8).value = l.downloaded ? "Descargada" : "Pendiente";
+        r.getCell(8).value = l.downloaded ? "Visualizado" : "Pendiente";
         r.getCell(9).value = l.subtotal;
         r.getCell(9).numFmt = '"$"#,##0';
         // Color de descarga: verde si descargada, ámbar si pendiente
@@ -236,7 +251,7 @@ const ProformaBilling = () => {
       a.click();
       URL.revokeObjectURL(url);
       toast.success("Excel generado");
-      await markAsDownloaded(filteredLines);
+      await markAsViewed(filteredLines);
     } catch (err) {
       toast.error("No se pudo generar el Excel", { description: (err as Error).message });
     }
@@ -258,7 +273,7 @@ const ProformaBilling = () => {
         companyProfile
       );
       toast.success("PDF generado");
-      await markAsDownloaded(filteredLines);
+      await markAsViewed(filteredLines);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: (err as Error).message });
     }
@@ -345,9 +360,9 @@ const ProformaBilling = () => {
 
       {lines.length > 0 && (
         <>
-          {/* Filtro por descarga con colores */}
+          {/* Filtro por visualización con colores */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Filtrar por descarga:</span>
+            <span className="text-xs font-medium text-muted-foreground">Filtrar por estado:</span>
             <Select value={downloadFilter} onValueChange={setDownloadFilter}>
               <SelectTrigger className="h-8 w-44">
                 <SelectValue />
@@ -356,7 +371,7 @@ const ProformaBilling = () => {
                 <SelectItem value={ALL}>Todos</SelectItem>
                 <SelectItem value="descargada">
                   <span className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-success" /> Descargada
+                    <span className="h-2 w-2 rounded-full bg-success" /> Visualizado
                   </span>
                 </SelectItem>
                 <SelectItem value="pendiente">
@@ -388,8 +403,9 @@ const ProformaBilling = () => {
                   <TableHead className="text-right">Cant.</TableHead>
                   <TableHead className="text-right">Venta</TableHead>
                   <TableHead className="text-right">Instal.</TableHead>
-                  <TableHead>Descarga</TableHead>
+                  <TableHead>Visualizado</TableHead>
                   <TableHead className="text-right">Subtotal</TableHead>
+                  <TableHead className="w-10">Ver</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -406,16 +422,21 @@ const ProformaBilling = () => {
                     <TableCell className="text-right">$ {l.installationPrice.toLocaleString("es-CO")}</TableCell>
                     <TableCell>
                       <Badge variant={l.downloaded ? "success" : "warning"} className="text-xs">
-                        {l.downloaded ? "Descargada" : "Pendiente"}
+                        {l.downloaded ? "Visualizado" : "Pendiente"}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       $ {l.subtotal.toLocaleString("es-CO")}
                     </TableCell>
+                    <TableCell>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => viewLine(l)}>
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
                 <TableRow>
-                  <TableCell colSpan={8} className="text-right font-semibold">
+                  <TableCell colSpan={9} className="text-right font-semibold">
                     TOTAL {monthLabel}
                   </TableCell>
                   <TableCell className="text-right font-bold">
@@ -429,6 +450,59 @@ const ProformaBilling = () => {
           </div>
         </>
       )}
+
+      {/* Diálogo de detalle del registro */}
+      <Dialog open={!!viewTarget} onOpenChange={(open) => !open && setViewTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Eye className="h-4 w-4 text-module" />
+              {viewTarget?.title}
+            </DialogTitle>
+            <DialogDescription>
+              {viewTarget
+                ? `${clientsMap.get(clientId) ?? "—"} · ${new Date(viewTarget.date).toLocaleDateString("es-CO")}`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {viewTarget && (
+            <div className="space-y-3 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Tipo de bitácora</span>
+                <span className="font-medium">{viewTarget.logbookTypeName}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Tipo de inventario</span>
+                <span className="font-medium">{viewTarget.inventoryTypeName}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Cantidad</span>
+                <span className="font-medium">{viewTarget.quantity}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Valor venta</span>
+                <span className="font-medium">$ {viewTarget.salePrice.toLocaleString("es-CO")}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Valor instalación</span>
+                <span className="font-medium">$ {viewTarget.installationPrice.toLocaleString("es-CO")}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                <span className="font-semibold">Subtotal</span>
+                <Badge variant="success" className="text-sm">
+                  $ {viewTarget.subtotal.toLocaleString("es-CO")}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Estado</span>
+                <Badge variant={viewTarget.downloaded ? "success" : "warning"} className="text-xs">
+                  {viewTarget.downloaded ? "Visualizado" : "Pendiente"}
+                </Badge>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
