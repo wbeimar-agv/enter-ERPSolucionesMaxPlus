@@ -73,7 +73,7 @@ const ProformaBilling = () => {
   useEffect(() => {
     supabase
       .from("clients")
-      .select("id, name, contact_email")
+      .select("id, name, contact_email, photo_url")
       .order("name")
       .then(({ data, error }) => {
         if (error) toast.error("No se pudieron cargar los clientes");
@@ -265,6 +265,7 @@ const ProformaBilling = () => {
       await generateProformaPdf(
         {
           clientName: clientsMap.get(clientId) ?? "—",
+          clientPhotoUrl: clients.find((c) => c.id === clientId)?.photo_url ?? null,
           monthLabel,
           generatedAt: new Date().toISOString(),
           lines: filteredLines,

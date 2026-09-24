@@ -128,6 +128,7 @@ const Logbook = () => {
   const isStaff = profile ? STAFF_ROLES.includes(profile.role) : false;
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
+  const clientPhotoMap = useMemo(() => new Map(clients.map((c) => [c.id, c.photo_url ?? null])), [clients]);
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
@@ -182,7 +183,7 @@ const Logbook = () => {
         .from("logbook_entries")
         .select("*, logbook_types(*), clients(name)")
         .order("reported_at", { ascending: false }),
-      supabase.from("clients").select("id, name, contact_email").order("name"),
+      supabase.from("clients").select("id, name, contact_email, photo_url").order("name"),
       supabase.from("logbook_types").select("*").order("name"),
       profile?.id
         ? supabase.rpc("get_current_job_position_id", { _user_id: profile.id })
@@ -289,6 +290,7 @@ const Logbook = () => {
     entry,
     typeName: typeOf(entry)?.name ?? "—",
     clientName: clientsMap.get(entry.client_id) ?? entry.clients?.name ?? "—",
+    clientPhotoUrl: clientPhotoMap.get(entry.client_id) ?? null,
     materials: await fetchMaterials(entry.id),
   });
 

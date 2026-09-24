@@ -390,7 +390,7 @@ async function drawSignatureAndPhotoRow(doc: jsPDF, y: number, delivery: Uniform
 
 function ensureSpace(doc: jsPDF, y: number, needed = 50) {
   const pageHeight = doc.internal.pageSize.getHeight();
-  if (y + needed > pageHeight - 18) {
+  if (y + needed > pageHeight - 22) {
     doc.addPage();
     return 20;
   }
@@ -416,6 +416,34 @@ function drawWrappedText(
   return y;
 }
 
+/**
+ * Inserta la foto del cliente centrada debajo del header. Devuelve la
+ * posición Y después de la foto (o Y sin cambios si no hay foto).
+ * La foto se dibuja con un tamaño moderado (35×35) para no descuadrar el layout.
+ */
+async function addClientPhoto(
+  doc: jsPDF,
+  y: number,
+  clientPhotoUrl: string | null | undefined
+): Promise<number> {
+  if (!clientPhotoUrl) return y;
+  const photoData = await loadImageAsDataUrl(clientPhotoUrl);
+  if (!photoData) return y;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const photoW = 35;
+  const photoH = 35;
+  const photoX = (pageWidth - photoW) / 2;
+  try {
+    doc.addImage(photoData, imageFormatFromDataUrl(photoData), photoX, y, photoW, photoH);
+    doc.setDrawColor(200, 200, 200);
+    doc.setLineWidth(0.3);
+    doc.rect(photoX, y, photoW, photoH);
+  } catch {
+    // ignore malformed photo
+  }
+  return y + photoH + 4;
+}
+
 export async function buildContractPdf(
   contract: ClientContract,
   client: Client,
@@ -435,6 +463,9 @@ export async function buildContractPdf(
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(doc, "Proforma de Contrato de Servicios", client.name, colors, company, logo);
+
+  // Foto del cliente centrada debajo del header
+  y = await addClientPhoto(doc, y + 2, client.photo_url);
 
   y = addSectionTitle(doc, "Contratante", y + 2, colors);
   y = drawMatrix(
@@ -3096,6 +3127,7 @@ export interface LogbookPdfEntry {
   entry: LogbookEntry;
   typeName: string;
   clientName: string;
+  clientPhotoUrl?: string | null;
   materials: LogbookPdfMaterial[];
 }
 
@@ -3296,6 +3328,7 @@ export async function generateLogbookReportPdf(
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(doc, "Bitácora de Novedades", item.clientName, colors, company, logo);
+  y = await addClientPhoto(doc, y + 2, item.clientPhotoUrl);
   y = drawMatrix(
     doc,
     y + 2,
@@ -3330,6 +3363,8 @@ export async function generateLogbookReportSummaryPdf(
     company,
     logo
   );
+  const firstPhotoUrl = items.find((it) => it.clientPhotoUrl)?.clientPhotoUrl ?? null;
+  y = await addClientPhoto(doc, y + 2, firstPhotoUrl);
   const sorted = [...items].sort(
     (a, b) => new Date(a.entry.reported_at).getTime() - new Date(b.entry.reported_at).getTime()
   );
@@ -3829,6 +3864,7 @@ export interface ProformaLine {
 
 export interface ProformaPdfInput {
   clientName: string;
+  clientPhotoUrl?: string | null;
   monthLabel: string;
   generatedAt: string;
   lines: ProformaLine[];
@@ -3844,6 +3880,9 @@ export async function generateProformaPdf(
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const pageWidth = doc.internal.pageSize.getWidth();
   let y = addHeader(doc, "Prefacturación", input.clientName, colors, company, logo);
+
+  // Foto del cliente centrada debajo del header
+  y = await addClientPhoto(doc, y + 2, input.clientPhotoUrl);
 
   y = drawMatrix(doc, y + 2, [
     ["Cliente", input.clientName],
