@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -20,6 +22,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,7 +47,7 @@ import {
   type Client,
   type Quote,
 } from "@/lib/types";
-import { Loader2, Plus, FileSpreadsheet, Trash2 } from "lucide-react";
+import { Loader2, Plus, FileSpreadsheet, Trash2, Search } from "lucide-react";
 
 const STATUS_BADGE: Record<string, "success" | "warning" | "secondary" | "destructive"> = {
   borrador: "secondary",
@@ -47,6 +56,8 @@ const STATUS_BADGE: Record<string, "success" | "warning" | "secondary" | "destru
   rechazada: "destructive",
   convertida: "success",
 };
+
+const ALL = "all";
 
 const Quotes = () => {
   const { profile } = useAuth();
@@ -57,6 +68,13 @@ const Quotes = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Quote | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Filtros
+  const [search, setSearch] = useState("");
+  const [clientFilter, setClientFilter] = useState<string>(ALL);
+  const [statusFilter, setStatusFilter] = useState<string>(ALL);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const canManage = profile ? CAN_MANAGE_QUOTES.includes(profile.role) : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
@@ -80,6 +98,21 @@ const Quotes = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  const filtered = useMemo(() => {
+    return quotes.filter((q) => {
+      if (clientFilter !== ALL && q.client_id !== clientFilter) return false;
+      if (statusFilter !== ALL && q.status !== statusFilter) return false;
+      if (dateFrom && q.issue_date < dateFrom) return false;
+      if (dateTo && q.issue_date > dateTo) return false;
+      if (search.trim()) {
+        const s = search.trim().toLowerCase();
+        const hay = `${q.quote_number ?? ""} ${clientsMap.get(q.client_id) ?? ""}`.toLowerCase();
+        if (!hay.includes(s)) return false;
+      }
+      return true;
+    });
+  }, [quotes, clientFilter, statusFilter, dateFrom, dateTo, search, clientsMap]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -115,18 +148,100 @@ const Quotes = () => {
         )}
       </div>
 
+      {/* Filtros */}
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-4">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Buscar por N.º o cliente..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-8"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Cliente</Label>
+          <Select value={clientFilter} onValueChange={setClientFilter}>
+            <SelectTrigger className="h-9 w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todos</SelectItem>
+              {clients.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Estado</Label>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-9 w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todos</SelectItem>
+              {(Object.keys(QUOTE_STATUS_LABELS) as string[]).map((s) => (
+                <SelectItem key={s} value={s}>
+                  {QUOTE_STATUS_LABELS[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Desde</Label>
+          <Input
+            type="date"
+            className="h-9 w-40"
+            value={dateFrom}
+            onChange={(e) => setDateFrom(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Hasta</Label>
+          <Input
+            type="date"
+            className="h-9 w-40"
+            value={dateTo}
+            onChange={(e) => setDateTo(e.target.value)}
+          />
+        </div>
+        {(clientFilter !== ALL || statusFilter !== ALL || dateFrom || dateTo || search) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setClientFilter(ALL);
+              setStatusFilter(ALL);
+              setDateFrom("");
+              setDateTo("");
+              setSearch("");
+            }}
+          >
+            Limpiar
+          </Button>
+        )}
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Cotizaciones registradas</CardTitle>
-          <CardDescription>{quotes.length} registradas</CardDescription>
+          <CardDescription>
+            {filtered.length} de {quotes.length} registradas
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-5 w-5 animate-spin text-primary" />
             </div>
-          ) : quotes.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">No hay cotizaciones registradas.</p>
+          ) : filtered.length === 0 ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No hay cotizaciones que coincidan con los filtros.
+            </p>
           ) : (
             <Table>
               <TableHeader>
@@ -140,7 +255,7 @@ const Quotes = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {quotes.map((q) => (
+                {filtered.map((q) => (
                   <TableRow
                     key={q.id}
                     className="cursor-pointer"
