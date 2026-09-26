@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/card";
 import { SignaturePad } from "@/components/shared/signature-pad";
 import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
-import { buildContractPdf } from "@/lib/pdf";
+import { buildContractPdf, type PdfAddon } from "@/lib/pdf";
 import {
   Loader2,
   ShieldCheck,
@@ -60,7 +60,7 @@ interface PublicClientContractData {
   client: Client | null;
   services: ClientContractService[];
   serviceTypeNames: Record<string, string>;
-  addonNames: string[];
+  addons: PdfAddon[];
   company: CompanyProfile | null;
   bankAccounts: CompanyBankAccount[];
   signed: boolean;
@@ -207,7 +207,7 @@ const PublicClientContractSign = () => {
       const doc = await buildContractPdf(
         contractForPdf,
         data.client!,
-        data.addonNames,
+        data.addons,
         data.company,
         serviceLines,
         data.bankAccounts
@@ -300,15 +300,15 @@ const PublicClientContractSign = () => {
           </Card>
         )}
 
-        {data.addonNames.length > 0 && (
+        {data.addons.length > 0 && (
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">Valores agregados incluidos</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              {data.addonNames.map((name) => (
-                <Badge key={name} variant="secondary">
-                  {name}
+              {data.addons.map((a) => (
+                <Badge key={a.name} variant="secondary">
+                  {a.name}
                 </Badge>
               ))}
             </CardContent>

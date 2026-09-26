@@ -45,14 +45,14 @@ Deno.serve(async (req: Request) => {
       admin.from("company_bank_accounts").select("*").eq("company_id", contract.company_id),
     ]);
 
-    let addonNames: string[] = [];
+    let addons: { name: string; photo_url: string | null }[] = [];
     const addonIds = (addonsRes.data ?? []).map((r) => r.addon_id);
     if (addonIds.length > 0) {
       const { data: addonRows } = await admin
         .from("contract_addon_options")
-        .select("id, name")
+        .select("id, name, photo_url")
         .in("id", addonIds);
-      addonNames = (addonRows ?? []).map((a) => a.name);
+      addons = (addonRows ?? []).map((a) => ({ name: a.name, photo_url: a.photo_url }));
     }
 
     let serviceTypeNames: Record<string, string> = {};
@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
       client: clientRes.data,
       services: servicesRes.data ?? [],
       serviceTypeNames,
-      addonNames,
+      addons,
       company: companyRes.data,
       bankAccounts: bankAccountsRes.data ?? [],
       signed: !!contract.counterpart_signed_at || !!contract.link_disabled,

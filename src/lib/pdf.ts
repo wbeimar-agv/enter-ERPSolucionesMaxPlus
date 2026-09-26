@@ -55,6 +55,9 @@ type RGB = [number, number, number];
 
 const DEFAULT_BRAND_COLOR: RGB = [18, 67, 63]; // matches --primary (green) in HSL->RGB approx
 
+/** Valor agregado (addon) con foto opcional, pasado a los PDF de cotización y contrato. */
+export type PdfAddon = { name: string; photo_url?: string | null };
+
 function dayLabel(value: string) {
   return DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
 }
@@ -112,6 +115,46 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
 /** Picks the jsPDF image format from a data URL's MIME prefix (PNG vs JPEG). */
 function imageFormatFromDataUrl(dataUrl: string): "PNG" | "JPEG" {
   return dataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
+}
+
+/**
+ * Draws the "Valores agregados incluidos" grid with a small photo per row. Mirrors the
+ * services table style; the first column holds the thumbnail (drawn via didDrawCell) and
+ * the second the addon name, so every value-added service shows its reference image.
+ */
+async function drawAddonsTable(
+  doc: jsPDF,
+  startY: number,
+  addons: PdfAddon[],
+  colors: DocColors
+): Promise<number> {
+  const photos = await Promise.all(
+    addons.map((a) => (a.photo_url ? loadImageAsDataUrl(a.photo_url) : Promise.resolve(null)))
+  );
+  autoTable(doc, {
+    startY,
+    theme: "grid",
+    head: [["Foto", "Valor agregado"]],
+    headStyles: { fillColor: colors.brand, textColor: 255, halign: "left" },
+    styles: { fontSize: 9, cellPadding: 2.5, minCellHeight: 14, valign: "middle" },
+    columnStyles: { 0: { cellWidth: 18, halign: "center" }, 1: { cellWidth: "auto" } },
+    body: addons.map((a) => ["", a.name]),
+    didDrawCell: (data) => {
+      if (data.section !== "body" || data.column.index !== 0) return;
+      const imgData = photos[data.row.index];
+      if (!imgData) return;
+      const imgW = 12;
+      const imgH = 12;
+      const x = data.cell.x + (data.cell.width - imgW) / 2;
+      const cellY = data.cell.y + (data.cell.height - imgH) / 2;
+      try {
+        doc.addImage(imgData, imageFormatFromDataUrl(imgData), x, cellY, imgW, imgH, undefined, "FAST");
+      } catch {
+        // ignore malformed addon image
+      }
+    },
+  });
+  return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
 }
 
 /**
@@ -447,7 +490,7 @@ async function addClientPhoto(
 export async function buildContractPdf(
   contract: ClientContract,
   client: Client,
-  addonNames: string[],
+  addons: PdfAddon[],
   company?: CompanyProfile | null,
   serviceLines?: {
     serviceTypeName: string;
@@ -537,15 +580,10 @@ export async function buildContractPdf(
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
   }
 
-  if (addonNames.length > 0) {
+  if (addons.length > 0) {
     y = addSectionTitle(doc, "Valores agregados incluidos", y, colors);
-    autoTable(doc, {
-      startY: y,
-      theme: "grid",
-      styles: { fontSize: 9, cellPadding: 2.5 },
-      body: addonNames.map((n) => [`• ${n}`]),
-    });
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+    y = await drawAddonsTable(doc, y, addons, colors);
+    y += 8;
   }
 
   if (contract.billing_terms) {
@@ -591,7 +629,7 @@ export async function buildContractPdf(
 export async function generateContractPdf(
   contract: ClientContract,
   client: Client,
-  addonNames: string[],
+  addons: PdfAddon[],
   company?: CompanyProfile | null,
   serviceLines?: {
     serviceTypeName: string;
@@ -603,7 +641,7 @@ export async function generateContractPdf(
   }[],
   bankAccounts?: CompanyBankAccount[]
 ) {
-  const doc = await buildContractPdf(contract, client, addonNames, company, serviceLines, bankAccounts);
+  const doc = await buildContractPdf(contract, client, addons, company, serviceLines, bankAccounts);
   saveDoc(doc, `contrato-${client.name.replace(/\s+/g, "_")}.pdf`);
 }
 
@@ -1676,7 +1714,7 @@ export async function buildQuotePdf(
   quote: Quote,
   client: Client,
   serviceLines: QuoteServiceLine[],
-  addonNames: string[],
+  addons: PdfAddon[],
   company?: CompanyProfile | null,
   bankAccounts?: CompanyBankAccount[]
 ): Promise<jsPDF> {
@@ -1760,15 +1798,10 @@ export async function buildQuotePdf(
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
   }
 
-  if (addonNames.length > 0) {
+  if (addons.length > 0) {
     y = addSectionTitle(doc, "Valores agregados incluidos", y, colors);
-    autoTable(doc, {
-      startY: y,
-      theme: "grid",
-      styles: { fontSize: 9, cellPadding: 2.5 },
-      body: addonNames.map((n) => [`• ${n}`]),
-    });
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+    y = await drawAddonsTable(doc, y, addons, colors);
+    y += 8;
   }
 
   if (quote.billing_terms) {
@@ -1840,11 +1873,11 @@ export async function generateQuotePdf(
   quote: Quote,
   client: Client,
   serviceLines: QuoteServiceLine[],
-  addonNames: string[],
+  addons: PdfAddon[],
   company?: CompanyProfile | null,
   bankAccounts?: CompanyBankAccount[]
 ) {
-  const doc = await buildQuotePdf(quote, client, serviceLines, addonNames, company, bankAccounts);
+  const doc = await buildQuotePdf(quote, client, serviceLines, addons, company, bankAccounts);
   saveDoc(doc, `cotizacion-${client.name.replace(/\s+/g, "_")}.pdf`);
 }
 

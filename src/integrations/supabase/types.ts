@@ -4776,6 +4776,7 @@ export type Database = {
           id: string
           inventory_category_id: string | null
           name: string
+          photo_url: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
@@ -4785,6 +4786,7 @@ export type Database = {
           id?: string
           inventory_category_id?: string | null
           name: string
+          photo_url?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
@@ -4794,6 +4796,7 @@ export type Database = {
           id?: string
           inventory_category_id?: string | null
           name?: string
+          photo_url?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -10047,6 +10050,7 @@ export type Database = {
           estado: string
           fecha: string
           id: string
+          imagen_referencia_url: string | null
           impuesto: number
           numero: string | null
           subtotal: number
@@ -10064,6 +10068,7 @@ export type Database = {
           estado?: string
           fecha?: string
           id?: string
+          imagen_referencia_url?: string | null
           impuesto?: number
           numero?: string | null
           subtotal?: number
@@ -10081,6 +10086,7 @@ export type Database = {
           estado?: string
           fecha?: string
           id?: string
+          imagen_referencia_url?: string | null
           impuesto?: number
           numero?: string | null
           subtotal?: number

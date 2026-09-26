@@ -48,8 +48,21 @@ import {
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
-import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload, ImageIcon } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
+
+/** Sube la foto de un valor agregado al bucket "addon-assets" y devuelve su URL pública. */
+async function uploadAddonPhoto(file: File): Promise<string | null> {
+  const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const path = `addon-${Date.now()}.${ext || "png"}`;
+  const { error } = await supabase.storage.from("addon-assets").upload(path, file, { upsert: true });
+  if (error) {
+    toast.error("No se pudo subir la imagen", { description: error.message });
+    return null;
+  }
+  const { data } = supabase.storage.from("addon-assets").getPublicUrl(path);
+  return data.publicUrl;
+}
 
 const NONE = "none";
 
@@ -76,6 +89,8 @@ export function AddonOptionsPanel({
   const [durationId, setDurationId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
@@ -120,6 +135,7 @@ export function AddonOptionsPanel({
     setDurationId("");
     setCategoryId("");
     setStatus("activo");
+    setPhotoUrl(null);
     setFormOpen(true);
   };
 
@@ -129,13 +145,14 @@ export function AddonOptionsPanel({
     setDurationId(row.duration_id ?? "");
     setCategoryId(row.inventory_category_id ?? "");
     setStatus(row.status);
+    setPhotoUrl(row.photo_url ?? null);
     setFormOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, duration_id: durationId || null, inventory_category_id: categoryId || null, status };
+    const payload = { name, duration_id: durationId || null, inventory_category_id: categoryId || null, photo_url: photoUrl || null, status };
     const { error } = editing
       ? await supabase.from("contract_addon_options").update(payload).eq("id", editing.id)
       : await supabase.from("contract_addon_options").insert(payload);
@@ -147,6 +164,15 @@ export function AddonOptionsPanel({
     toast.success(editing ? "Valor agregado actualizado" : "Valor agregado creado");
     setFormOpen(false);
     fetchData();
+  };
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    const url = await uploadAddonPhoto(file);
+    setUploading(false);
+    if (url) setPhotoUrl(url);
   };
 
   const handleDelete = async () => {
@@ -240,7 +266,22 @@ export function AddonOptionsPanel({
           <TableBody>
             {rows.map((row) => (
               <TableRow key={row.id}>
-                <TableCell className="font-medium">{row.name}</TableCell>
+                <TableCell className="font-medium">
+                  <div className="flex items-center gap-2">
+                    {row.photo_url ? (
+                      <img
+                        src={row.photo_url}
+                        alt=""
+                        className="h-9 w-9 shrink-0 rounded-md border border-border object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground">
+                        <ImageIcon className="h-4 w-4" />
+                      </div>
+                    )}
+                    {row.name}
+                  </div>
+                </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {row.duration_id ? durationsMap.get(row.duration_id) ?? "—" : "—"}
                 </TableCell>
@@ -291,6 +332,27 @@ export function AddonOptionsPanel({
             <div className="space-y-2">
               <Label htmlFor="addon-name">Nombre</Label>
               <Input id="addon-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Imagen (opcional)</Label>
+              <div className="flex items-center gap-3">
+                {photoUrl ? (
+                  <img
+                    src={photoUrl}
+                    alt="Imagen del valor agregado"
+                    className="h-16 w-16 rounded-md border border-border object-contain bg-white"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground">
+                    <ImageIcon className="h-5 w-5" />
+                  </div>
+                )}
+                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm hover:bg-accent">
+                  {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                  Subir imagen
+                  <input type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                </label>
+              </div>
             </div>
             <div className="space-y-2">
               <Label>Tiempo de asignación (opcional)</Label>

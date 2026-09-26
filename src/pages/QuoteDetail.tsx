@@ -114,8 +114,11 @@ const QuoteDetail = () => {
   const canManage = profile ? CAN_MANAGE_QUOTES.includes(profile.role) : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
-  const addonNames = useMemo(
-    () => addonOptions.filter((a) => addonIds.includes(a.id)).map((a) => a.name),
+  const addons = useMemo(
+    () =>
+      addonOptions
+        .filter((a) => addonIds.includes(a.id))
+        .map((a) => ({ name: a.name, photo_url: a.photo_url })),
     [addonOptions, addonIds]
   );
 
@@ -212,7 +215,7 @@ const QuoteDetail = () => {
         shiftEndTime: s.shift_end_time,
         daysOfWeek: s.days_of_week,
       }));
-      await generateQuotePdf(quote, client, pdfServiceLines, addonNames, companyProfile, bankAccounts);
+      await generateQuotePdf(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts);
     } finally {
       setGeneratingPdf(false);
     }
@@ -289,8 +292,8 @@ const QuoteDetail = () => {
         daysOfWeek: s.days_of_week,
       }));
       const [quotePdf, contractPdf] = await Promise.all([
-        buildQuotePdf(quote, client, pdfServiceLines, addonNames, companyProfile, bankAccounts),
-        buildContractPdf(contract, client, addonNames, companyProfile, pdfServiceLines, bankAccounts),
+        buildQuotePdf(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts),
+        buildContractPdf(contract, client, addons, companyProfile, pdfServiceLines, bankAccounts),
       ]);
       const quoteBase64 = quotePdf.output("datauristring").split(",")[1];
       const contractBase64 = contractPdf.output("datauristring").split(",")[1];

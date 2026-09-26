@@ -544,10 +544,12 @@ const Clients = () => {
                                           .eq("contract_id", contract.id),
                                         supabase.from("company_bank_accounts").select("*").order("created_at"),
                                       ]);
-                                      const addonsMap = new Map(addonOptions.map((a) => [a.id, a.name]));
-                                      const addonNames = (addonRes.data ?? [])
+                                      const addonsMap = new Map(
+                                        addonOptions.map((a) => [a.id, { name: a.name, photo_url: a.photo_url }])
+                                      );
+                                      const addons = (addonRes.data ?? [])
                                         .map((r) => addonsMap.get(r.addon_id))
-                                        .filter((n): n is string => !!n);
+                                        .filter((a): a is { name: string; photo_url: string | null } => !!a);
                                       const pdfServiceLines = services.map((s) => ({
                                         serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
                                         staffCount: s.staff_count,
@@ -559,7 +561,7 @@ const Clients = () => {
                                       generateContractPdf(
                                         contract,
                                         client,
-                                        addonNames,
+                                        addons,
                                         companyProfile,
                                         pdfServiceLines,
                                         (bankRes.data ?? []) as CompanyBankAccount[]

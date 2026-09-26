@@ -1,0 +1,15 @@
+alter table contract_addon_options add column if not exists photo_url text;
+
+insert into storage.buckets (id, name, public) values ('addon-assets', 'addon-assets', true) on conflict (id) do nothing;
+
+drop policy if exists "addon_assets_read" on storage.objects;
+create policy "addon_assets_read" on storage.objects for select using (bucket_id = 'addon-assets');
+
+drop policy if exists "addon_assets_insert" on storage.objects;
+create policy "addon_assets_insert" on storage.objects for insert with check (bucket_id = 'addon-assets' and auth.uid() is not null);
+
+drop policy if exists "addon_assets_update" on storage.objects;
+create policy "addon_assets_update" on storage.objects for update using (bucket_id = 'addon-assets' and auth.uid() is not null);
+
+drop policy if exists "addon_assets_delete" on storage.objects;
+create policy "addon_assets_delete" on storage.objects for delete using (bucket_id = 'addon-assets' and auth.uid() is not null);
