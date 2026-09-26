@@ -1,80 +1,126 @@
-# Descontar inventario al firmar dotación por enlace público
+# Plan: Anexos de contrato "Otro Sí" para clientes y empleados
 
-## Context
+## Contexto
 
-Cuando un empleado firma un recibido de dotación por enlace público (`PublicUniformDeliverySign.tsx`), el sistema actualiza el estado de la entrega pero **no descuenta el inventario**. La firma interna (`SignDeliveryDialog.tsx`) sí descuenta stock vía `adjust_inventory_stock` RPC, pero la firma pública no lo hace porque:
-1. La página pública usa el anon key — la función `adjust_inventory_stock` requiere autenticación (`auth.uid() is null` check).
-2. No existe una función de backend (edge function) para la firma pública de dotación.
+El usuario necesita crear anexos de contrato ("otrosí") tanto para clientes como para empleados. Un otrosí es un documento adicional que modifica, aclara o adiciona cláusulas al contrato original. Debe:
+- Tomar los datos del contrato original (cliente/empleado, tarifas, vigencia, etc.)
+- Usar una plantilla de "otro sí" configurable (desde tablas maestras > contratos > plantillas)
+- Tener las mismas funcionalidades de firmas, fotos y enlaces de firma remota que el contrato original
+- Aparecer en la hoja de vida del empleado y del cliente
+- Poder ejecutarse desde el módulo de empleado y cliente
 
-**Objetivo:** Al firmar el empleado por enlace, si la entrega tiene un ítem de inventario asignado (`inventory_item_id` + `quantity`), el sistema debe restar esa cantidad del stock.
+## Estructura de datos
 
-## Datos verificados
+### Migración: tabla `contract_annexes`
 
-| Tabla | Campos clave |
-|---|---|
-| `uniform_deliveries` | `id`, `public_token`, `inventory_item_id` (uuid nullable), `quantity` (int default 1), `status`, `signature_data`, `signed_at`, `signed_by_name`, `photo_url`, `link_disabled`, `items_description` |
-| `inventory_items` | `id`, `stock_quantity` (int), `name`, `status` |
-| `adjust_inventory_stock` RPC | `SECURITY DEFINER`, requiere `auth.uid()` no nulo + rol staff — **no se puede llamar desde una página pública** |
+Tabla única para ambos tipos (cliente y empleado), con `applies_to` para distinguir:
 
-## Archivos a crear/modificar
-
-### 1. Crear: `supabase/functions/sign-uniform-delivery/index.ts`
-
-Función de backend (mismo patrón que `sign-public-quote`). Usa service role key para bypass de RLS.
-
-**Recibe:** `{ token, signature_data, signed_by_name, photo_base64 }`
-
-**Lógica:**
-1. `createClient(url, serviceRoleKey)` — admin client
-2. Busca la entrega por `public_token` → selecciona `id, status, link_disabled, inventory_item_id, quantity`
-3. Si no existe → 404 "No se encontró el recibido"
-4. Si `link_disabled` o `signed_at` → 400 "Este enlace ya fue utilizado"
-5. Sube la foto a storage `uniform-deliveries` si `photo_base64` viene
-6. Actualiza `uniform_deliveries` con `status=entregada`, `signature_data`, `signed_by_name`, `signed_at`, `photo_url`, `link_disabled=true`
-7. Si `inventory_item_id` no es null:
-   - Lee el stock actual del ítem
-   - Resta `quantity` (con `greatest(0, ...)` para evitar negativos)
-   - Actualiza `inventory_items.stock_quantity`
-8. Retorna `{ success: true }`
-
-### 2. Modificar: `supabase/config.toml`
-
-```toml
-[functions.sign-uniform-delivery]
-verify_jwt = false
+```sql
+CREATE TABLE contract_annexes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL DEFAULT get_current_company_id(auth.uid()),
+  applies_to text NOT NULL CHECK (applies_to IN ('cliente', 'empleado')),
+  -- Referencia al contrato original (cualquiera de los dos)
+  client_contract_id uuid REFERENCES client_contracts(id) ON DELETE CASCADE,
+  employee_contract_id uuid REFERENCES employee_contracts(id) ON DELETE CASCADE,
+  -- Datos del anexo
+  annex_number text,
+  annex_date date NOT NULL,
+  template_id uuid REFERENCES contract_templates(id) ON DELETE SET NULL,
+  title text NOT NULL,
+  content text,
+  status text NOT NULL DEFAULT 'borrador' CHECK (status IN ('borrador','firmado','anulado')),
+  -- Firmas (mismo patrón que contratos originales)
+  company_rep_signature_data text,
+  company_rep_signed_by_name text,
+  company_rep_signed_at timestamptz,
+  counterpart_signature_data text,
+  counterpart_signed_by_name text,
+  counterpart_signed_at timestamptz,
+  counterpart_photo_url text,
+  public_token text UNIQUE,
+  link_disabled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- RLS + policies company-scoped
 ```
 
-### 3. Modificar: `src/pages/PublicUniformDeliverySign.tsx`
+### Tipo `ContractTemplateAppliesTo`
+Agregar valor `"otro_si"` al enum/check de `contract_templates.applies_to`, o usar un valor existente. **Decisión:** reutilizar `applies_to` con un nuevo valor `"otro_si"` para filtrar plantillas de otrosí en el panel de plantillas.
 
-Cambiar `handleSubmit` de actualización directa a `supabase.functions.invoke("sign-uniform-delivery", ...)`:
+## Archivos a modificar/crear
 
-```typescript
-// Antes: supabase.from("uniform_deliveries").update({...}).eq("public_token", token)
-// Ahora:
-const { data: res, error: fnError } = await supabase.functions.invoke("sign-uniform-delivery", {
-  body: { token, signature_data: sigBase64, signed_by_name: signedByName.trim(), photo_base64: photoB64 },
-});
-```
+### 1. Migración BD
+- `supabase/migrations/...` — Crear tabla `contract_annexes` con RLS
 
-Manejo de errores igual que otros flujos públicos (ver `PublicQuoteSign.tsx`).
+### 2. Tipos (autogenerado, no editar directamente)
+- `src/integrations/supabase/types.ts` — Se regenera automáticamente
 
-### 4. Modificar: `src/pages/UniformDeliveries.tsx`
+### 3. Tipos manuales
+- `src/lib/types.ts` — Agregar `export type ContractAnnex = Tables<"contract_annexes">`
 
-Agregar diálogo para que el admin **asigne el ítem de inventario** a la entrega antes de enviar el enlace:
+### 4. Componente de diálogo
+- **Nuevo:** `src/components/contracts/annex-form-dialog.tsx` — Diálogo para crear/editar anexos
+  - Props: `open`, `onOpenChange`, `appliesTo` ("cliente" | "empleado"), `contractId`, `contractNumber`, `templates` (filtradas por `applies_to = "otro_si"`), `onSaved`
+  - Precarga datos del contrato original al abrir
+  - Campos: título, fecha, plantilla (select), contenido (textarea con texto de plantilla), estado
+  - Botones de firma (igual que contract-form-dialog): generar enlace público con `public_token`, mostrar estado de firmas, permitir firmar
+  - Foto del contratante (counterpart_photo_url)
 
-- Nuevo estado `assignTarget: UniformDelivery | null`
-- Nuevo botón "Asignar ítem" en cada fila pendiente (junto a "Firmar" y "Enlace")
-- Diálogo con: Select de tipo → Select de talla → Select de ítem (con stock visible) → Input de cantidad
-- Al guardar: `supabase.from("uniform_deliveries").update({ inventory_item_id, quantity, items_description }).eq("id", delivery.id)`
-- Mostrar badge con el nombre del ítem asignado en la tabla
+### 5. Función PDF
+- `src/lib/pdf.ts` — Agregar `generateAnnexPdf(annex, contractData, company, appliesTo)`
+  - Reutiliza `addHeader`, `addClientPhoto`/`addEmployeePhoto`, `drawMatrix`, `drawWrappedText`, `drawContractSignatures`
+  - Título: "Anexo de Contrato — Otro Sí"
+  - Muestra datos del contrato original + contenido del anexo + firmas
 
-## Verification checklist
+### 6. Páginas — Hojas de vida
+- `src/pages/EmployeeRecord.tsx` — En la pestaña "Contratos":
+  - Cargar anexos de empleados (`contract_annexes` donde `employee_contract_id IN (contratos del empleado)`)
+  - Agregar botón "Nuevo otro sí" por cada contrato
+  - Mostrar tabla de anexos con: número, fecha, título, estado, firmado
+  - Abrir `AnnexFormDialog` al hacer clic
 
-- [ ] El admin puede asignar un ítem de inventario a una entrega pendiente (select tipo → talla → ítem + cantidad)
-- [ ] Al asignar el ítem, se actualiza `inventory_item_id` + `quantity` en `uniform_deliveries`
-- [ ] El badge del ítem asignado aparece en la tabla de entregas
-- [ ] Al generar enlace y que el empleado firme por la página pública, la entrega cambia a "entregada"
-- [ ] El stock del ítem de inventario se reduce en la cantidad asignada
-- [ ] Si la entrega no tiene ítem asignado, la firma funciona sin error y no descuenta inventario
-- [ ] Si el enlace ya fue firmado, la función devuelve error "ya utilizado"
-- [ ] `pnpm run build` compila sin errores
+- `src/pages/ClientRecord.tsx` — En la pestaña "Contratos":
+  - Cargar anexos de cliente (`contract_annexes` donde `client_contract_id IN (contratos del cliente)`)
+  - Agregar botón "Nuevo otro sí" por cada contrato
+  - Mostrar tabla de anexos debajo de la tabla de contratos
+  - Abrir `AnnexFormDialog` al hacer clic
+
+### 7. Página de firma pública
+- **Nuevo:** `src/pages/PublicAnnexSign.tsx` — Página pública para firma remota del anexo
+  - Ruta: `/firma-anexo/:token`
+  - Similar a `PublicClientContractSign.tsx` y `PublicEmployeeContractSign.tsx`
+  - Carga el anexo por `public_token`, muestra el PDF, captura firma y foto
+
+### 8. Router
+- `src/router.tsx` — Agregar ruta `/firma-anexo/:token` → `PublicAnnexSign`
+
+### 9. Plantillas — permitir "otro_si"
+- `src/components/master-data/contract-templates-panel.tsx` — Agregar opción "Otro sí" en el select de `applies_to`
+
+## Implementación
+
+### Implementation checklist
+
+- [ ] Migración: crear tabla `contract_annexes` con RLS company-scoped y policies de select/insert/update/delete
+- [ ] Agregar valor `"otro_si"` al check de `contract_templates.applies_to` (migración ALTER)
+- [ ] `src/lib/types.ts`: agregar `export type ContractAnnex = Tables<"contract_annexes">`
+- [ ] `src/components/contracts/annex-form-dialog.tsx`: crear diálogo con campos (título, fecha, plantilla select, contenido textarea), precarga de datos del contrato original, generación de `public_token`, botones de firma remota, captura de foto del contratante
+- [ ] `src/lib/pdf.ts`: agregar `generateAnnexPdf()` que reutiliza `addHeader`, `drawMatrix`, `drawWrappedText`, `drawContractSignatures`, `addClientPhoto`
+- [ ] `src/pages/PublicAnnexSign.tsx`: crear página de firma pública en `/firma-anexo/:token`
+- [ ] `src/router.tsx`: agregar ruta `public-annex-sign` → `/firma-anexo/:token`
+- [ ] `src/components/master-data/contract-templates-panel.tsx`: agregar "Otro sí" en select de `applies_to`
+- [ ] `src/pages/EmployeeRecord.tsx`: cargar anexos por `employee_contract_id`, agregar botón "Nuevo otro sí" por contrato, mostrar tabla de anexos en pestaña Contratos
+- [ ] `src/pages/ClientRecord.tsx`: cargar anexos por `client_contract_id`, agregar botón "Nuevo otro sí" por contrato, mostrar tabla de anexos en pestaña Contratos
+
+### Verification checklist
+
+- [ ] Build pasa sin errores (`pnpm run build`)
+- [ ] Tipos autogenerados incluyen `contract_annexes` con todas las columnas
+- [ ] En Empleado > Hoja de vida > Contratos: aparece botón "Nuevo otro sí" por cada contrato
+- [ ] Al crear un otrosí de empleado: precarga datos del contrato original, permite elegir plantilla, guardar, generar enlace de firma
+- [ ] En Cliente > Hoja de vida > Contratos: aparece botón "Nuevo otro sí" por cada contrato
+- [ ] Al crear un otrosí de cliente: mismo flujo, con foto del cliente en el PDF
+- [ ] El enlace de firma remota `/firma-anexo/:token` funciona: muestra el anexo, captura firma y foto
+- [ ] El PDF del anexo muestra: header corporativo, datos del contrato original, contenido del anexo, firmas
+- [ ] En tablas maestras > contratos > plantillas: se puede seleccionar "Otro sí" como `applies_to`
