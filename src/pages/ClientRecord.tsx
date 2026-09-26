@@ -7,6 +7,7 @@ import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { can, roleAllows } from "@/lib/access";
 import { generateDeliveryActPdf } from "@/lib/pdf";
 import { DeliveryActFormDialog } from "@/components/clients/delivery-act-form-dialog";
+import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,6 +35,7 @@ import {
   type ClientDeliveryActItem,
   type ClientSite,
   type ContractAddonOption,
+  type ContractAnnex,
   type Quote,
   type ServiceType,
 } from "@/lib/types";
@@ -63,6 +65,10 @@ const ClientRecord = () => {
   const [sites, setSites] = useState<ClientSite[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [contracts, setContracts] = useState<ClientContract[]>([]);
+  const [annexes, setAnnexes] = useState<ContractAnnex[]>([]);
+  const [annexFormOpen, setAnnexFormOpen] = useState(false);
+  const [annexTargetContract, setAnnexTargetContract] = useState<ClientContract | null>(null);
+  const [editingAnnex, setEditingAnnex] = useState<ContractAnnex | null>(null);
   const [contractServices, setContractServices] = useState<ClientContractService[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [actas, setActas] = useState<ClientDeliveryAct[]>([]);
@@ -118,8 +124,17 @@ const ClientRecord = () => {
         .select("*")
         .in("contract_id", contractIds);
       setContractServices(servicesData ?? []);
+
+      // Cargar anexos de los contratos del cliente
+      const { data: annexData } = await supabase
+        .from("contract_annexes")
+        .select("*")
+        .in("client_contract_id", contractIds)
+        .order("annex_date", { ascending: false });
+      setAnnexes((annexData as ContractAnnex[] | null) ?? []);
     } else {
       setContractServices([]);
+      setAnnexes([]);
     }
 
     const actIds = (actasRes.data ?? []).map((a) => (a as ClientDeliveryAct).id);
@@ -389,6 +404,81 @@ const ClientRecord = () => {
                   </TableBody>
                 </Table>
               )}
+
+              {/* Anexos - Otro sí */}
+              {annexes.length > 0 && (
+                <div className="mt-6 space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Anexos — Otro sí</p>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Título</TableHead>
+                        <TableHead>Fecha</TableHead>
+                        <TableHead>Estado</TableHead>
+                        <TableHead>Firmado</TableHead>
+                        <TableHead className="w-10" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {annexes.map((a) => (
+                        <TableRow key={a.id}>
+                          <TableCell className="font-medium">{a.title}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{a.annex_date}</TableCell>
+                          <TableCell>
+                            <Badge variant={a.status === "firmado" ? "success" : "warning"}>
+                              {a.status === "firmado" ? "Firmado" : a.status === "anulado" ? "Anulado" : "Borrador"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {a.company_rep_signature_data || a.counterpart_signature_data ? (
+                              <Badge variant="success">Firmado</Badge>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">Pendiente</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => {
+                                setEditingAnnex(a);
+                                setAnnexTargetContract(
+                                  contracts.find((c) => c.id === a.client_contract_id) ?? null
+                                );
+                                setAnnexFormOpen(true);
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {/* Botón nuevo anexo por contrato */}
+              {canCreate && contracts.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {contracts.map((c) => (
+                    <Button
+                      key={c.id}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingAnnex(null);
+                        setAnnexTargetContract(c);
+                        setAnnexFormOpen(true);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Otro sí: {c.contract_number || "Sin número"}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="actas" className="pt-4">
@@ -512,6 +602,16 @@ const ClientRecord = () => {
         mode={formMode}
         parentActaId={formParent?.id ?? null}
         parentActNumber={formParent?.actNumber ?? null}
+        onSaved={load}
+      />
+
+      <AnnexFormDialog
+        open={annexFormOpen}
+        onOpenChange={(open) => !open && setAnnexFormOpen(false)}
+        appliesTo="cliente"
+        contractId={annexTargetContract?.id ?? ""}
+        contractNumber={annexTargetContract?.contract_number ?? ""}
+        editingAnnex={editingAnnex}
         onSaved={load}
       />
     </div>

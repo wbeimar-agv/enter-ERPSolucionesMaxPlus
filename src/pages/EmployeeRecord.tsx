@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
+import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
@@ -67,7 +68,8 @@ import {
   type Assignment,
   type Client,
   type Employee,
-  type EmployeeContract,
+   type EmployeeContract,
+   type ContractAnnex,
   type EpsProvider,
   type Interview,
   type JobPosition,
@@ -191,6 +193,10 @@ const EmployeeRecord = () => {
   const [issueTypes, setIssueTypes] = useState<UniformIssueType[]>([]);
   const [contractFormOpen, setContractFormOpen] = useState(false);
   const [editingContract, setEditingContract] = useState<EmployeeContract | null>(null);
+  const [annexes, setAnnexes] = useState<ContractAnnex[]>([]);
+  const [annexFormOpen, setAnnexFormOpen] = useState(false);
+  const [annexTargetContract, setAnnexTargetContract] = useState<EmployeeContract | null>(null);
+  const [editingAnnex, setEditingAnnex] = useState<ContractAnnex | null>(null);
   const [editFormOpen, setEditFormOpen] = useState(false);
   const [commitmentTarget, setCommitmentTarget] = useState<Memo | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState(false);
@@ -278,6 +284,18 @@ const EmployeeRecord = () => {
     setMemos(memosRes.data ?? []);
     setCommitments(commitmentsRes.data ?? []);
     setContracts(contractsRes.data ?? []);
+    // Cargar anexos de los contratos del empleado
+    const empContractIds = (contractsRes.data ?? []).map((c) => c.id);
+    if (empContractIds.length > 0) {
+      const { data: annexData } = await supabase
+        .from("contract_annexes")
+        .select("*")
+        .in("employee_contract_id", empContractIds)
+        .order("annex_date", { ascending: false });
+      setAnnexes((annexData as ContractAnnex[] | null) ?? []);
+    } else {
+      setAnnexes([]);
+    }
     setInterviews(interviewsRes.data ?? []);
     setProfiles(profilesRes.data ?? []);
     setJobPositions(jobPositionsRes.data ?? []);
@@ -832,6 +850,86 @@ const EmployeeRecord = () => {
                   </TableBody>
                 </Table>
               )}
+
+              {/* Anexos - Otro sí */}
+              {annexes.length > 0 && (
+                <div className="mt-6 space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Anexos — Otro sí</p>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Título</TableHead>
+                        <TableHead>Fecha</TableHead>
+                        <TableHead>Estado</TableHead>
+                        <TableHead>Firmado</TableHead>
+                        <TableHead className="w-10" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {annexes.map((a) => (
+                        <TableRow key={a.id}>
+                          <TableCell className="font-medium">{a.title}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{a.annex_date}</TableCell>
+                          <TableCell>
+                            <Badge variant={a.status === "firmado" ? "success" : "warning"}>
+                              {a.status === "firmado" ? "Firmado" : a.status === "anulado" ? "Anulado" : "Borrador"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {a.company_rep_signature_data || a.counterpart_signature_data ? (
+                              <Badge variant="success">
+                                <CheckCircle2 className="mr-1 h-3 w-3" />
+                                Firmado
+                              </Badge>
+                            ) : (
+                              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <PenLine className="h-3 w-3" /> Pendiente
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => {
+                                setEditingAnnex(a);
+                                setAnnexTargetContract(
+                                  contracts.find((c) => c.id === a.employee_contract_id) ?? null
+                                );
+                                setAnnexFormOpen(true);
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {/* Botón nuevo anexo por contrato */}
+              {canManageContracts && contracts.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {contracts.map((c) => (
+                    <Button
+                      key={c.id}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingAnnex(null);
+                        setAnnexTargetContract(c);
+                        setAnnexFormOpen(true);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Otro sí: {c.contract_number || "Sin número"}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="interviews" className="pt-4">
@@ -980,6 +1078,16 @@ const EmployeeRecord = () => {
         onOpenChange={setContractFormOpen}
         employee={employee}
         contract={editingContract}
+        onSaved={load}
+      />
+
+      <AnnexFormDialog
+        open={annexFormOpen}
+        onOpenChange={(open) => !open && setAnnexFormOpen(false)}
+        appliesTo="empleado"
+        contractId={annexTargetContract?.id ?? ""}
+        contractNumber={annexTargetContract?.contract_number ?? ""}
+        editingAnnex={editingAnnex}
         onSaved={load}
       />
 

@@ -4845,6 +4845,97 @@ export type Database = {
           },
         ]
       }
+      contract_annexes: {
+        Row: {
+          annex_date: string
+          annex_number: string | null
+          applies_to: string
+          client_contract_id: string | null
+          company_id: string
+          company_rep_signature_data: string | null
+          company_rep_signed_at: string | null
+          company_rep_signed_by_name: string | null
+          content: string | null
+          counterpart_photo_url: string | null
+          counterpart_signature_data: string | null
+          counterpart_signed_at: string | null
+          counterpart_signed_by_name: string | null
+          created_at: string
+          employee_contract_id: string | null
+          id: string
+          link_disabled: boolean
+          public_token: string | null
+          status: string
+          template_id: string | null
+          title: string
+        }
+        Insert: {
+          annex_date: string
+          annex_number?: string | null
+          applies_to: string
+          client_contract_id?: string | null
+          company_id?: string
+          company_rep_signature_data?: string | null
+          company_rep_signed_at?: string | null
+          company_rep_signed_by_name?: string | null
+          content?: string | null
+          counterpart_photo_url?: string | null
+          counterpart_signature_data?: string | null
+          counterpart_signed_at?: string | null
+          counterpart_signed_by_name?: string | null
+          created_at?: string
+          employee_contract_id?: string | null
+          id?: string
+          link_disabled?: boolean
+          public_token?: string | null
+          status?: string
+          template_id?: string | null
+          title: string
+        }
+        Update: {
+          annex_date?: string
+          annex_number?: string | null
+          applies_to?: string
+          client_contract_id?: string | null
+          company_id?: string
+          company_rep_signature_data?: string | null
+          company_rep_signed_at?: string | null
+          company_rep_signed_by_name?: string | null
+          content?: string | null
+          counterpart_photo_url?: string | null
+          counterpart_signature_data?: string | null
+          counterpart_signed_at?: string | null
+          counterpart_signed_by_name?: string | null
+          created_at?: string
+          employee_contract_id?: string | null
+          id?: string
+          link_disabled?: boolean
+          public_token?: string | null
+          status?: string
+          template_id?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_annexes_client_contract_id_fkey"
+            columns: ["client_contract_id"]
+            referencedRelation: "client_contracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_annexes_employee_contract_id_fkey"
+            columns: ["employee_contract_id"]
+            referencedRelation: "employee_contracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_annexes_template_id_fkey"
+            columns: ["template_id"]
+            referencedRelation: "contract_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contract_sequence_counters: {
         Row: {
           company_id: string

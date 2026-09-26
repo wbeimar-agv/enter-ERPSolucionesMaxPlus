@@ -1,0 +1,39 @@
+CREATE TABLE contract_annexes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL DEFAULT get_current_company_id(auth.uid()),
+  applies_to text NOT NULL CHECK (applies_to IN ('cliente', 'empleado')),
+  client_contract_id uuid REFERENCES client_contracts(id) ON DELETE CASCADE,
+  employee_contract_id uuid REFERENCES employee_contracts(id) ON DELETE CASCADE,
+  annex_number text,
+  annex_date date NOT NULL,
+  template_id uuid REFERENCES contract_templates(id) ON DELETE SET NULL,
+  title text NOT NULL,
+  content text,
+  status text NOT NULL DEFAULT 'borrador' CHECK (status IN ('borrador','firmado','anulado')),
+  company_rep_signature_data text,
+  company_rep_signed_by_name text,
+  company_rep_signed_at timestamptz,
+  counterpart_signature_data text,
+  counterpart_signed_by_name text,
+  counterpart_signed_at timestamptz,
+  counterpart_photo_url text,
+  public_token text UNIQUE,
+  link_disabled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE contract_annexes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY contract_annexes_select ON contract_annexes
+  FOR SELECT USING (company_id = get_current_company_id(auth.uid()));
+CREATE POLICY contract_annexes_insert ON contract_annexes
+  FOR INSERT WITH CHECK (company_id = get_current_company_id(auth.uid()));
+CREATE POLICY contract_annexes_update ON contract_annexes
+  FOR UPDATE USING (company_id = get_current_company_id(auth.uid()));
+CREATE POLICY contract_annexes_delete ON contract_annexes
+  FOR DELETE USING (company_id = get_current_company_id(auth.uid()));
+
+-- Agregar 'otro_si' al check de contract_templates.applies_to
+ALTER TABLE contract_templates DROP CONSTRAINT IF EXISTS contract_templates_applies_to_check;
+ALTER TABLE contract_templates ADD CONSTRAINT contract_templates_applies_to_check
+  CHECK (applies_to IN ('cliente', 'empleado', 'otro_si'));

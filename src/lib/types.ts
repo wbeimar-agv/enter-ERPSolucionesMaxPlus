@@ -47,6 +47,7 @@ export type RenewalDecision = "renovado" | "terminado";
 
 export type ContractTemplate = Tables<"contract_templates">;
 export type ContractTemplateAppliesTo = ContractTemplate["applies_to"];
+export type ContractAnnex = Tables<"contract_annexes">;
 
 export type Department = Tables<"departments">;
 export type City = Tables<"cities">;

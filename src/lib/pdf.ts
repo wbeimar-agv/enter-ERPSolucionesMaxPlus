@@ -4139,7 +4139,86 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
     doc.text(company.email, pageWidth / 2, y, { align: "center" });
   }
 
-  addFooter(doc, company);
+    addFooter(doc, company);
   saveDoc(doc, `carta-presentacion-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+// ============================================================
+// Anexo de contrato — Otro Sí
+// ============================================================
+
+export interface AnnexPdfInput {
+  annex: {
+    id: string;
+    title: string;
+    annex_date: string;
+    content: string | null;
+    status: string;
+    company_rep_signature_data: string | null;
+    company_rep_signed_by_name: string | null;
+    company_rep_signed_at: string | null;
+    counterpart_signature_data: string | null;
+    counterpart_signed_by_name: string | null;
+    counterpart_signed_at: string | null;
+    counterpart_photo_url: string | null;
+  };
+  appliesTo: "cliente" | "empleado";
+  contractNumber: string;
+  contractStartDate: string;
+  contractEndDate: string | null;
+  partyName: string;
+  partyPhotoUrl?: string | null;
+  company?: CompanyProfile | null;
+}
+
+export async function generateAnnexPdf(input: AnnexPdfInput) {
+  const { annex, appliesTo, contractNumber, contractStartDate, contractEndDate, partyName, partyPhotoUrl, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  let y = addHeader(doc, "Anexo de Contrato — Otro Sí", partyName, colors, company, logo);
+
+  // Foto del contratante centrada
+  y = await addClientPhoto(doc, y + 2, partyPhotoUrl);
+
+  y = addSectionTitle(doc, "Datos del anexo", y + 2, colors);
+  y = drawMatrix(doc, y, [
+    ["Título", annex.title],
+    ["Fecha del anexo", annex.annex_date],
+    ["Contrato original", contractNumber || "Sin número"],
+    ["Vigencia original", `${contractStartDate}${contractEndDate ? ` → ${contractEndDate}` : " → Indefinido"}`],
+    [appliesTo === "cliente" ? "Cliente" : "Empleado", partyName],
+    ["Estado", annex.status],
+  ], colors);
+  y += 8;
+
+  // Contenido del anexo
+  if (annex.content) {
+    y = ensureSpace(doc, y, 20);
+    y = addSectionTitle(doc, "Contenido del otro sí", y, colors);
+    y = drawWrappedText(doc, y, annex.content, colors);
+    y += 10;
+  }
+
+  // Firmas
+  y = ensureSpace(doc, y, 60);
+  drawContractSignatures(
+    doc,
+    y,
+    appliesTo === "cliente" ? "Cliente" : "Empleado",
+    annex.company_rep_signature_data,
+    annex.company_rep_signed_by_name,
+    annex.company_rep_signed_at,
+    annex.counterpart_signature_data,
+    annex.counterpart_signed_by_name,
+    annex.counterpart_signed_at,
+    colors
+  );
+
+  addFooter(doc, company);
+  const safeName = partyName.replace(/\s+/g, "_");
+  saveDoc(doc, `anexo-${safeName}-${annex.id.slice(0, 8)}.pdf`);
 }
 

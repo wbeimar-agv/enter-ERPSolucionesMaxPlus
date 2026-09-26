@@ -261,7 +261,7 @@ export function ContractTemplatesPanel({
               <TableRow key={template.id}>
                 <TableCell className="font-medium">{template.name}</TableCell>
                 <TableCell>
-                  <Badge variant="secondary">{template.applies_to === "cliente" ? "Cliente" : "Empleado"}</Badge>
+                  <Badge variant="secondary">{template.applies_to === "cliente" ? "Cliente" : template.applies_to === "empleado" ? "Empleado" : "Otro sí"}</Badge>
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">
                   {template.contract_type_id ? contractTypesMap.get(template.contract_type_id) ?? "—" : "—"}
@@ -327,6 +327,7 @@ export function ContractTemplatesPanel({
                   <SelectContent>
                     <SelectItem value="cliente">Contrato de servicios (cliente)</SelectItem>
                     <SelectItem value="empleado">Contrato laboral (empleado)</SelectItem>
+                    <SelectItem value="otro_si">Anexo — Otro sí</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

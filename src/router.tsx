@@ -37,6 +37,7 @@ import WorkPlans from "./pages/WorkPlans";
 import Users from "./pages/Users";
 import AuditLog from "./pages/AuditLog";
 import NotFound from "./pages/NotFound";
+import PublicAnnexSign from "./pages/PublicAnnexSign";
 import SGSST from "./pages/SGSST";
 import SGSSTSurveyDetail from "./pages/SGSSTSurveyDetail";
 import Induction from "./pages/Induction";
@@ -77,6 +78,11 @@ export const routers = [
     path: "/encuesta-sgsst/compartida/:shareToken",
     name: "public-sgsst-survey-shared",
     element: <PublicSGSTSurveyAnswer />,
+  },
+  {
+    path: "/firma-anexo/:token",
+    name: "public-annex-sign",
+    element: <PublicAnnexSign />,
   },
   {
     path: "/encuesta-sgsst/:token",
