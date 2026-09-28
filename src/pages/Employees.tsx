@@ -51,10 +51,12 @@ import { EmployeeContractFormDialog } from "@/components/employees/employee-cont
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 import { generateEmployeeRecordsBatchPdf, type EmployeeFullRecordInput } from "@/lib/pdf";
+import { deriveEmployeeEmail, deriveEmployeePassword } from "@/lib/employee-access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_EMPLOYEES,
+  CAN_MANAGE_USERS,
   type Area,
   type ArlProvider,
   type Assignment,
@@ -111,6 +113,7 @@ const Employees = () => {
   const canCreate = profile ? roleAllows(profile, CAN_MANAGE_EMPLOYEES) && can(profile, "personal", "empleados", "create") : false;
   const canEdit = profile ? roleAllows(profile, CAN_MANAGE_EMPLOYEES) && can(profile, "personal", "empleados", "update") : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "empleados", "delete") : false;
+  const canViewAccess = profile ? roleAllows(profile, CAN_MANAGE_USERS) : false;
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
 
@@ -463,6 +466,8 @@ const Employees = () => {
                   <TableHead>Cargo</TableHead>
                   <TableHead>Área</TableHead>
                   <TableHead>Contacto</TableHead>
+                  {canViewAccess && <TableHead>Usuario</TableHead>}
+                  {canViewAccess && <TableHead>Clave</TableHead>}
                   <TableHead>Estado</TableHead>
                   {(canEdit || canDelete) && <TableHead className="w-10" />}
                 </TableRow>
@@ -489,6 +494,16 @@ const Employees = () => {
                     <TableCell className="text-sm text-muted-foreground">
                       {emp.phone || emp.email || "—"}
                     </TableCell>
+                    {canViewAccess && (
+                      <TableCell className="text-xs text-muted-foreground">
+                        {deriveEmployeeEmail(emp.full_name, companyProfile?.legal_name ?? "")}
+                      </TableCell>
+                    )}
+                    {canViewAccess && (
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {deriveEmployeePassword(emp.full_name)}
+                      </TableCell>
+                    )}
                     <TableCell>
                       <Badge variant={emp.status === "activo" ? "success" : "secondary"}>
                         {emp.status === "activo" ? "Activo" : "Inactivo"}
@@ -633,6 +648,7 @@ const Employees = () => {
         open={!!accessTarget}
         onOpenChange={(open) => !open && setAccessTarget(null)}
         employee={accessTarget}
+        companyName={companyProfile?.legal_name ?? ""}
       />
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

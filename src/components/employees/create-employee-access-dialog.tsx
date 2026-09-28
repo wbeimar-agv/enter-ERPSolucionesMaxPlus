@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -12,23 +19,40 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
-import type { Employee } from "@/lib/types";
+import { Copy, Loader2 } from "lucide-react";
+import type { AppRole, Employee } from "@/lib/types";
+import { ROLE_LABELS } from "@/lib/types";
+import { deriveEmployeeEmail, deriveEmployeePassword } from "@/lib/employee-access";
 
 interface CreateEmployeeAccessDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   employee: Employee | null;
+  companyName: string;
 }
 
 export function CreateEmployeeAccessDialog({
   open,
   onOpenChange,
   employee,
+  companyName,
 }: CreateEmployeeAccessDialogProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [role, setRole] = useState<string>("empleado");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (open && employee) {
+      setEmail(deriveEmployeeEmail(employee.full_name, companyName));
+      setPassword(deriveEmployeePassword(employee.full_name));
+      setRole("empleado");
+    }
+  }, [open, employee, companyName]);
+
+  const copy = (value: string) => {
+    navigator.clipboard?.writeText(value).then(() => toast.success("Copiado"));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +65,7 @@ export function CreateEmployeeAccessDialog({
         password,
         full_name: employee.full_name,
         employee_id: employee.id,
-        role: "empleado",
+        role,
       },
       headers: {
         Authorization: `Bearer ${sessionData.session?.access_token}`,
@@ -57,10 +81,8 @@ export function CreateEmployeeAccessDialog({
     }
 
     toast.success("Acceso creado", {
-      description: `${employee.full_name} ya puede iniciar sesión con ${email}.`,
+      description: `${employee.full_name} · ${email} · ${password}`,
     });
-    setEmail("");
-    setPassword("");
     onOpenChange(false);
   };
 
@@ -71,24 +93,56 @@ export function CreateEmployeeAccessDialog({
           <DialogTitle>Crear acceso de usuario</DialogTitle>
           <DialogDescription>
             {employee
-              ? `Crea las credenciales para que ${employee.full_name} pueda iniciar sesión y ver su programación y novedades.`
+              ? `Credenciales sugeridas para ${employee.full_name}. Ajústalas si hay coincidencias con otro usuario.`
               : ""}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="access-email">Correo electrónico</Label>
+            <Label>Rol del usuario</Label>
+            <Select value={role} onValueChange={setRole}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.entries(ROLE_LABELS) as [AppRole, string][]).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="access-email">Correo</Label>
+              <button
+                type="button"
+                onClick={() => copy(email)}
+                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <Copy className="h-3 w-3" /> Copiar
+              </button>
+            </div>
             <Input
               id="access-email"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="empleado@empresa.com"
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="access-password">Contraseña temporal</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="access-password">Contraseña</Label>
+              <button
+                type="button"
+                onClick={() => copy(password)}
+                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <Copy className="h-3 w-3" /> Copiar
+              </button>
+            </div>
             <Input
               id="access-password"
               type="text"
@@ -96,8 +150,10 @@ export function CreateEmployeeAccessDialog({
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Mínimo 6 caracteres"
             />
+            <p className="text-xs text-muted-foreground">
+ Patrón: inicial en mayúscula + resto del nombre en minúscula + @123.
+            </p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
