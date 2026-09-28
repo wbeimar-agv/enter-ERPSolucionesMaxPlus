@@ -96,6 +96,8 @@ const Clients = () => {
   const [prefillData, setPrefillData] = useState<ClientFormDialogProps["prefillData"]>(null);
   const [rutLoading, setRutLoading] = useState(false);
   const [siteFormTarget, setSiteFormTarget] = useState<Client | null>(null);
+  const [editingSite, setEditingSite] = useState<ClientSite | null>(null);
+  const [deleteSiteTarget, setDeleteSiteTarget] = useState<ClientSite | null>(null);
   const [contractFormTarget, setContractFormTarget] = useState<Client | null>(null);
   const [editingContract, setEditingContract] = useState<ClientContract | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
@@ -493,6 +495,27 @@ const Clients = () => {
                                 <span className="text-xs text-muted-foreground">
                                   {[site.address, site.city].filter(Boolean).join(", ")}
                                 </span>
+                                <div className="ml-auto flex gap-1">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6"
+                                    onClick={() => {
+                                      setSiteFormTarget(null);
+                                      setEditingSite(site);
+                                    }}
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6 text-destructive hover:text-destructive"
+                                    onClick={() => setDeleteSiteTarget(site)}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                </div>
                               </div>
                             ))
                           )}
@@ -641,11 +664,49 @@ const Clients = () => {
       />
 
       <SiteFormDialog
-        open={!!siteFormTarget}
-        onOpenChange={(open) => !open && setSiteFormTarget(null)}
+        open={!!siteFormTarget || !!editingSite}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSiteFormTarget(null);
+            setEditingSite(null);
+          }
+        }}
         client={siteFormTarget}
+        site={editingSite}
         onSaved={fetchData}
       />
+
+      <AlertDialog open={!!deleteSiteTarget} onOpenChange={(open) => !open && setDeleteSiteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar sede?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará la sede "{deleteSiteTarget?.name}" de forma permanente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                if (!deleteSiteTarget) return;
+                const { error } = await supabase
+                  .from("client_sites")
+                  .delete()
+                  .eq("id", deleteSiteTarget.id);
+                if (error) {
+                  toast.error("No se pudo eliminar la sede", { description: error.message });
+                } else {
+                  toast.success("Sede eliminada");
+                  fetchData();
+                }
+                setDeleteSiteTarget(null);
+              }}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ContractFormDialog
         open={!!contractFormTarget}

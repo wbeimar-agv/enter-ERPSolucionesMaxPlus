@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, FileText, Download, RefreshCw } from "lucide-react";
+import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, FileText, Download, RefreshCw, Trash2 } from "lucide-react";
 import {
   CAN_MANAGE_CLIENTS,
   CONTRACT_STATUS_LABELS,
@@ -39,6 +39,17 @@ import {
   type Quote,
   type ServiceType,
 } from "@/lib/types";
+import { SiteFormDialog } from "@/components/clients/site-form-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const STATUS_BADGE: Record<string, "success" | "warning" | "secondary" | "destructive"> = {
   borrador: "secondary",
@@ -79,6 +90,9 @@ const ClientRecord = () => {
   const [formParent, setFormParent] = useState<{ id: string; actNumber: string | null } | null>(null);
   const [formContractId, setFormContractId] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  const [siteFormOpen, setSiteFormOpen] = useState(false);
+  const [editingSite, setEditingSite] = useState<ClientSite | null>(null);
+  const [deleteSiteTarget, setDeleteSiteTarget] = useState<ClientSite | null>(null);
 
   const canCreate = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "create");
   const canEdit = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "update");
@@ -155,6 +169,18 @@ const ClientRecord = () => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const handleDeleteSite = async () => {
+    if (!deleteSiteTarget) return;
+    const { error } = await supabase.from("client_sites").delete().eq("id", deleteSiteTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar la sede", { description: error.message });
+    } else {
+      toast.success("Sede eliminada");
+      load();
+    }
+    setDeleteSiteTarget(null);
+  };
 
   const openNewActa = () => {
     setEditingAct(null);
@@ -306,6 +332,20 @@ const ClientRecord = () => {
             </TabsList>
 
             <TabsContent value="sedes" className="pt-4">
+              <div className="mb-3 flex justify-end">
+                {canEdit && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setEditingSite(null);
+                      setSiteFormOpen(true);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Agregar sede
+                  </Button>
+                )}
+              </div>
               {sites.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">Sin sedes registradas.</p>
               ) : (
@@ -315,6 +355,7 @@ const ClientRecord = () => {
                       <TableHead>Nombre</TableHead>
                       <TableHead>Dirección</TableHead>
                       <TableHead>Ciudad</TableHead>
+                      {canEdit && <TableHead className="w-20" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -323,6 +364,31 @@ const ClientRecord = () => {
                         <TableCell className="font-medium">{s.name}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{s.address ?? "—"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{s.city ?? "—"}</TableCell>
+                        {canEdit && (
+                          <TableCell>
+                            <div className="flex gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => {
+                                  setEditingSite(s);
+                                  setSiteFormOpen(true);
+                                }}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-destructive hover:text-destructive"
+                                onClick={() => setDeleteSiteTarget(s)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -614,6 +680,32 @@ const ClientRecord = () => {
         editingAnnex={editingAnnex}
         onSaved={load}
       />
+
+      <SiteFormDialog
+        open={siteFormOpen}
+        onOpenChange={(open) => {
+          setSiteFormOpen(open);
+          if (!open) setEditingSite(null);
+        }}
+        client={client}
+        site={editingSite}
+        onSaved={load}
+      />
+
+      <AlertDialog open={!!deleteSiteTarget} onOpenChange={(open) => !open && setDeleteSiteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar sede?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará la sede "{deleteSiteTarget?.name}" de forma permanente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteSite}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
