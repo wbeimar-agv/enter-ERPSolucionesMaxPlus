@@ -20,7 +20,7 @@ Devuelve ÚNICAMENTE el JSON, sin texto adicional ni explicaciones.`;
 
 // Convert an ArrayBuffer to base64 in chunks to avoid exceeding the
 // maximum call-stack size when the document is large (RUT PDFs can be >100KB).
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
+function arrayBufferToBase64(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = new Uint8Array(buffer);
   const chunks: string[] = [];
   const chunkSize = 0x8000; // 32 KiB
@@ -74,7 +74,28 @@ Deno.serve(async (req) => {
     }
     const contentType = docResponse.headers.get("content-type") || "application/octet-stream";
     const arrayBuffer = await docResponse.arrayBuffer();
-    const base64Data = arrayBufferToBase64(arrayBuffer);
+
+    // Restrict PDFs to the first page of the RUT — the summary page with the NIT,
+    // razón social, dirección y datos del representante legal. Images are
+    // single-page and are sent as-is. If pdf-lib can't split the file (encrypted
+    // or scanned PDFs), fall back to the whole document so extraction still runs.
+    let documentBuffer: ArrayBuffer | Uint8Array = arrayBuffer;
+    let documentMime = contentType;
+    if (contentType.includes("pdf")) {
+      try {
+        const { PDFDocument } = await import("https://esm.sh/pdf-lib@1.17.1");
+        const sourcePdf = await PDFDocument.load(arrayBuffer);
+        const firstPagePdf = await PDFDocument.create();
+        const [firstPage] = await firstPagePdf.copyPages(sourcePdf, [0]);
+        firstPagePdf.addPage(firstPage);
+        documentBuffer = await firstPagePdf.save();
+        documentMime = "application/pdf";
+      } catch {
+        documentBuffer = arrayBuffer;
+        documentMime = contentType;
+      }
+    }
+    const base64Data = arrayBufferToBase64(documentBuffer);
 
     // Build Gemini request
     const body = {
@@ -84,7 +105,7 @@ Deno.serve(async (req) => {
           parts: [
             {
               inlineData: {
-                mimeType: contentType,
+                mimeType: documentMime,
                 data: base64Data,
               },
             },
