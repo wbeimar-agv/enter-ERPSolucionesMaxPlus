@@ -54,7 +54,7 @@ import {
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
-import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon, Pencil } from "lucide-react";
+import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon, Pencil, FileText } from "lucide-react";
 
 /** Storage object keys must be ASCII-safe: strip accents/diacritics and any other unsafe chars. */
 function sanitizeStorageKey(value: string): string {
@@ -124,6 +124,72 @@ function ImageUploadField({
   );
 }
 
+function PdfUploadField({
+  label,
+  value,
+  onUploaded,
+  onClear,
+  canManage,
+}: {
+  label: string;
+  value: string;
+  onUploaded: (url: string) => void;
+  onClear: () => void;
+  canManage: boolean;
+}) {
+  const [uploading, setUploading] = useState(false);
+
+  const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type !== "application/pdf") {
+      toast.error("Solo se permiten archivos PDF");
+      return;
+    }
+    setUploading(true);
+    const url = await uploadAsset(file, label);
+    setUploading(false);
+    if (url) onUploaded(url);
+  };
+
+  return (
+    <div className="space-y-2">
+      <Label className="text-xs text-muted-foreground">{label}</Label>
+      <div className="flex items-center gap-2">
+        {value ? (
+          <>
+            <a
+              href={value}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm hover:bg-accent"
+            >
+              <FileText className="h-4 w-4 text-primary" />
+              Ver PDF
+            </a>
+            {canManage && (
+              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={onClear}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </>
+        ) : (
+          <div className="flex h-10 w-full items-center justify-center rounded-md border border-dashed border-border text-muted-foreground">
+            <FileText className="h-4 w-4" />
+          </div>
+        )}
+      </div>
+      {canManage && (
+        <label className="flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-1.5 text-xs hover:bg-accent">
+          {uploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+          Subir PDF
+          <input type="file" accept="application/pdf" className="hidden" onChange={handleChange} />
+        </label>
+      )}
+    </div>
+  );
+}
+
 interface CompanyProfilePanelProps {
   moduleKey?: ModuleKey;
   submoduleKey?: string;
@@ -160,6 +226,9 @@ export function CompanyProfilePanel({
     legal_rep_signature_url: "",
     company_legal_signature_url: "",
     header_color: "#12433F",
+    presentation_pdf_1_url: "",
+    presentation_pdf_2_url: "",
+    presentation_pdf_3_url: "",
   });
 
   const [accounts, setAccounts] = useState<CompanyBankAccount[]>([]);
@@ -198,6 +267,9 @@ export function CompanyProfilePanel({
         legal_rep_signature_url: profileRes.data.legal_rep_signature_url ?? "",
         company_legal_signature_url: profileRes.data.company_legal_signature_url ?? "",
         header_color: profileRes.data.header_color ?? "#12433F",
+        presentation_pdf_1_url: profileRes.data.presentation_pdf_1_url ?? "",
+        presentation_pdf_2_url: profileRes.data.presentation_pdf_2_url ?? "",
+        presentation_pdf_3_url: profileRes.data.presentation_pdf_3_url ?? "",
       });
     }
     setAccounts(accountsRes.data ?? []);
@@ -238,6 +310,9 @@ export function CompanyProfilePanel({
       legal_rep_signature_url: form.legal_rep_signature_url || null,
       company_legal_signature_url: form.company_legal_signature_url || null,
       header_color: form.header_color || null,
+      presentation_pdf_1_url: form.presentation_pdf_1_url || null,
+      presentation_pdf_2_url: form.presentation_pdf_2_url || null,
+      presentation_pdf_3_url: form.presentation_pdf_3_url || null,
       updated_at: new Date().toISOString(),
     };
 
@@ -471,6 +546,31 @@ export function CompanyProfilePanel({
                 canManage={canManage}
                 onUploaded={(url) => setForm((f) => ({ ...f, company_legal_signature_url: url }))}
               />
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-border p-4">
+              <div>
+                <Label className="text-sm font-medium">Anexos de presentación de la empresa</Label>
+                <p className="text-xs text-muted-foreground">
+                  Documentos PDF que se adjuntan automáticamente al imprimir cotizaciones.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {([1, 2, 3] as const).map((n) => {
+                  const key = `presentation_pdf_${n}_url` as keyof typeof form;
+                  const value = form[key] as string;
+                  return (
+                    <PdfUploadField
+                      key={n}
+                      label={`Anexo ${n}`}
+                      value={value}
+                      canManage={canManage}
+                      onUploaded={(url) => setForm((f) => ({ ...f, [key]: url }))}
+                      onClear={() => setForm((f) => ({ ...f, [key]: "" }))}
+                    />
+                  );
+                })}
+              </div>
             </div>
 
             {canManage && (

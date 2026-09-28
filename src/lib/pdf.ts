@@ -1875,7 +1875,20 @@ export async function buildQuotePdf(
   return doc;
 }
 
-/** Generates and downloads the quote PDF directly (browser download). */
+/** Builds the quote PDF and appends company presentation annexes. Returns the final jsPDF. */
+export async function buildQuotePdfWithAnnexes(
+  quote: Quote,
+  client: Client,
+  serviceLines: QuoteServiceLine[],
+  addons: PdfAddon[],
+  company?: CompanyProfile | null,
+  bankAccounts?: CompanyBankAccount[]
+): Promise<jsPDF> {
+  const doc = await buildQuotePdf(quote, client, serviceLines, addons, company, bankAccounts);
+  return appendPresentationAnnexes(doc, company);
+}
+
+/** Generates and downloads the quote PDF directly (browser download), with company presentation annexes appended. */
 export async function generateQuotePdf(
   quote: Quote,
   client: Client,
@@ -1884,8 +1897,70 @@ export async function generateQuotePdf(
   company?: CompanyProfile | null,
   bankAccounts?: CompanyBankAccount[]
 ) {
-  const doc = await buildQuotePdf(quote, client, serviceLines, addons, company, bankAccounts);
+  const doc = await buildQuotePdfWithAnnexes(quote, client, serviceLines, addons, company, bankAccounts);
   saveDoc(doc, `cotizacion-${client.name.replace(/\s+/g, "_")}.pdf`);
+}
+
+/**
+ * Appends company presentation PDFs (stored in company_profile.presentation_pdf_{1,2,3}_url)
+ * as additional pages after the main document. Uses pdf-lib to merge the jsPDF output
+ * with each annex PDF fetched from its public URL.
+ */
+async function appendPresentationAnnexes(doc: jsPDF, company?: CompanyProfile | null): Promise<jsPDF> {
+  const urls = [
+    company?.presentation_pdf_1_url,
+    company?.presentation_pdf_2_url,
+    company?.presentation_pdf_3_url,
+  ].filter((u): u is string => !!u);
+
+  if (urls.length === 0) return doc;
+
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    // Start from the jsPDF output
+    const mainBytes = doc.output("arraybuffer");
+    const merged = await PDFDocument.load(mainBytes);
+
+    for (const url of urls) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) continue;
+        const annexBytes = await resp.arrayBuffer();
+        const annex = await PDFDocument.load(annexBytes);
+        const pages = await merged.copyPages(annex, annex.getPageIndices());
+        for (const page of pages) merged.addPage(page);
+      } catch {
+        // skip malformed/inaccessible annex
+      }
+    }
+
+    const mergedBytes = await merged.save();
+    // Re-wrap into a jsPDF-like object: create a blob URL and use an iframe-free approach.
+    // jsPDF can be reloaded from arraybuffer.
+    const newDoc = new jsPDF();
+    // Clear the default blank page by loading the merged content
+    // We use a temporary approach: delete the initial page content and inject merged bytes
+    // Actually, jsPDF doesn't support loading from arraybuffer directly.
+    // Instead, we return a wrapper that saves the merged bytes directly.
+    const blob = new Blob([mergedBytes as BlobPart], { type: "application/pdf" });
+    const blobUrl = URL.createObjectURL(blob);
+    // Create a new jsPDF from the merged data via output('arraybuffer') replacement
+    // Since jsPDF doesn't support this, we'll create a custom save using the blob
+    // Return a special jsPDF wrapper that overrides output() to return the merged blob
+    const wrapper = newDoc;
+    // @ts-expect-error: override output to return merged bytes for saveDoc compatibility
+    wrapper.output = (type: string) => {
+      if (type === "bloburl") return blobUrl;
+      if (type === "datauristring") {
+        return `data:application/pdf;base64,${btoa(String.fromCharCode(...new Uint8Array(mergedBytes)))}`;
+      }
+      if (type === "arraybuffer") return mergedBytes;
+      return mergedBytes;
+    };
+    return wrapper;
+  } catch {
+    return doc;
+  }
 }
 
 /** Generates a PDF for a permission request, with employee + approver signatures side by side. */

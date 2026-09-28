@@ -4715,6 +4715,9 @@ export type Database = {
           nit: string | null
           office_phone: string | null
           operations_phone: string | null
+          presentation_pdf_1_url: string | null
+          presentation_pdf_2_url: string | null
+          presentation_pdf_3_url: string | null
           updated_at: string
           website_url: string | null
         }
@@ -4737,6 +4740,9 @@ export type Database = {
           nit?: string | null
           office_phone?: string | null
           operations_phone?: string | null
+          presentation_pdf_1_url?: string | null
+          presentation_pdf_2_url?: string | null
+          presentation_pdf_3_url?: string | null
           updated_at?: string
           website_url?: string | null
         }
@@ -4759,6 +4765,9 @@ export type Database = {
           nit?: string | null
           office_phone?: string | null
           operations_phone?: string | null
+          presentation_pdf_1_url?: string | null
+          presentation_pdf_2_url?: string | null
+          presentation_pdf_3_url?: string | null
           updated_at?: string
           website_url?: string | null
         }

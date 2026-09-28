@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { QuoteFormDialog } from "@/components/clients/quote-form-dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
-import { generateQuotePdf, buildQuotePdf, buildContractPdf } from "@/lib/pdf";
+import { generateQuotePdf, buildQuotePdfWithAnnexes, buildContractPdf } from "@/lib/pdf";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -295,7 +295,7 @@ const QuoteDetail = () => {
         flexibleSchedule: s.flexible_schedule,
       }));
       const [quotePdf, contractPdf] = await Promise.all([
-        buildQuotePdf(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts),
+        buildQuotePdfWithAnnexes(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts),
         buildContractPdf(contract, client, addons, companyProfile, pdfServiceLines, bankAccounts),
       ]);
       const quoteBase64 = quotePdf.output("datauristring").split(",")[1];
