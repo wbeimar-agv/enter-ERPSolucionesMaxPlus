@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -21,12 +21,14 @@ import {
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
 import { ROLE_LABELS, type AccessProfile, type AppRole, type Employee } from "@/lib/types";
+import { deriveEmployeeEmail, deriveEmployeePassword } from "@/lib/employee-access";
 
 interface CreateUserDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   employees: Employee[];
   accessProfiles: AccessProfile[];
+  companyName: string;
   onCreated: () => void;
 }
 
@@ -40,7 +42,7 @@ const ASSIGNABLE_ROLES: AppRole[] = [
 
 const NO_PROFILE_VALUE = "none";
 
-export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles, onCreated }: CreateUserDialogProps) {
+export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles, companyName, onCreated }: CreateUserDialogProps) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,6 +50,12 @@ export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles
   const [employeeId, setEmployeeId] = useState("");
   const [accessProfileId, setAccessProfileId] = useState(NO_PROFILE_VALUE);
   const [submitting, setSubmitting] = useState(false);
+
+  // Auto-genera correo y contraseña con el patrón (igual que en Empleados).
+  useEffect(() => {
+    setEmail(deriveEmployeeEmail(fullName, companyName));
+    setPassword(deriveEmployeePassword(fullName));
+  }, [fullName, companyName]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +139,11 @@ export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles
           {role === "empleado" && (
             <div className="space-y-2">
               <Label>Empleado vinculado</Label>
-              <Select value={employeeId} onValueChange={setEmployeeId}>
+              <Select value={employeeId} onValueChange={(v) => {
+                setEmployeeId(v);
+                const emp = employees.find((e) => e.id === v);
+                if (emp) setFullName(emp.full_name);
+              }}>
                 <SelectTrigger>
                   <SelectValue placeholder="Selecciona un empleado" />
                 </SelectTrigger>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -42,16 +43,19 @@ import { CreateUserDialog } from "@/components/users/create-user-dialog";
 import { EditUserDialog } from "@/components/users/edit-user-dialog";
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
-import { ROLE_LABELS, type AccessProfile, type Employee, type ProfileWithAccess } from "@/lib/types";
+import { ROLE_LABELS, type AccessProfile, type Employee, type JobPosition, type ProfileWithAccess } from "@/lib/types";
+import { deriveEmployeePassword } from "@/lib/employee-access";
 import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
 
 const NO_PROFILE_VALUE = "none";
 
 const Users = () => {
   const { user: currentUser, refreshProfile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [profiles, setProfiles] = useState<ProfileWithAccess[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [accessProfiles, setAccessProfiles] = useState<AccessProfile[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [emails, setEmails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -59,14 +63,16 @@ const Users = () => {
   const [deleteTarget, setDeleteTarget] = useState<ProfileWithAccess | null>(null);
 
   const employeesMap = new Map(employees.map((e) => [e.id, e]));
+  const jobPositionsMap = new Map(jobPositions.map((j) => [j.id, j.name]));
 
   const fetchData = async () => {
     setLoading(true);
     const { data: sessionData } = await supabase.auth.getSession();
-    const [profilesRes, employeesRes, accessProfilesRes, emailsRes] = await Promise.all([
+    const [profilesRes, employeesRes, accessProfilesRes, jobPositionsRes, emailsRes] = await Promise.all([
       supabase.from("profiles").select("*, access_profile:access_profile_id(*)").order("full_name"),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("access_profiles").select("*").order("name"),
+      supabase.from("job_positions").select("id, name").order("name"),
       supabase.functions.invoke("manage-user", {
         body: { action: "list_emails" },
         headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
@@ -79,6 +85,7 @@ const Users = () => {
     }
     setEmployees(employeesRes.data ?? []);
     setAccessProfiles(accessProfilesRes.data ?? []);
+    setJobPositions((jobPositionsRes.data as JobPosition[] | null) ?? []);
     setEmails((emailsRes.data as { emails?: Record<string, string> })?.emails ?? {});
     setLoading(false);
   };
@@ -190,7 +197,9 @@ const Users = () => {
                     <TableRow>
                       <TableHead>Nombre</TableHead>
                       <TableHead>Correo</TableHead>
+                      <TableHead>Clave</TableHead>
                       <TableHead>Empleado vinculado</TableHead>
+                      <TableHead>Cargo</TableHead>
                       <TableHead>Rol</TableHead>
                       <TableHead>Perfil de acceso</TableHead>
                       <TableHead>Estado</TableHead>
@@ -200,13 +209,19 @@ const Users = () => {
                   <TableBody>
                     {profiles.map((p) => {
                       const isSelf = p.id === currentUser?.id;
+                      const emp = p.employee_id ? employeesMap.get(p.employee_id) : null;
+                      const cargo = emp?.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—";
                       return (
                         <TableRow key={p.id}>
                           <TableCell className="font-medium">{p.full_name}</TableCell>
                           <TableCell className="text-sm text-muted-foreground">{emails[p.id] ?? "—"}</TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
-                            {p.employee_id ? employeesMap.get(p.employee_id)?.full_name ?? "—" : "—"}
+                          <TableCell className="font-mono text-xs text-muted-foreground">
+                            {deriveEmployeePassword(p.full_name)}
                           </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {emp ? emp.full_name : "—"}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{cargo}</TableCell>
                           <TableCell>
                             <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
                               <SelectTrigger className="w-52">
@@ -289,6 +304,7 @@ const Users = () => {
         onOpenChange={setFormOpen}
         employees={employees}
         accessProfiles={accessProfiles}
+        companyName={companyProfile?.legal_name ?? ""}
         onCreated={fetchData}
       />
 
