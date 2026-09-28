@@ -1,65 +1,91 @@
-# Plan: Check "No afecta inventario" en cargos + bitácora sin título, organizada por tipo
+# Roles configurables con permisos por módulo (alineados con perfiles de acceso)
 
-## Objetivo
-1. Al crear un **cargo** (tablas maestras), un check **"No afecta inventario"**.
-2. Al **crear una bitácora**, si el cargo del usuario actual tiene ese check marcado, **ocultar** el selector "Tipo de inventario asociado" (las opciones de restar inventario).
-3. **Quitar el título** de la novedad en la bitácora (formulario) y dejar que la novedad se identifique por su **descripción**, organizada **por tipo** en la tabla de consulta.
-4. Mostrar un **breve resumen de la descripción** en la tabla de consulta.
+## Contexto
 
-Confirmado con el usuario: el check es "No afecta inventario" (marcado = no maneja inventario → oculta opciones), y se evalúa sobre el **cargo del usuario que crea la bitácora**.
+Actualmente los roles del sistema (`admin`, `director_operativo`, `coordinador_rrhh`, `supervisor`, `empleado`) tienen permisos **hardcodeados** en `src/lib/types.ts` como arrays `CAN_MANAGE_*` (ej. `CAN_MANAGE_CLIENTS = ["admin", "director_operativo", "coordinador_rrhh"]`). No se pueden editar desde la interfaz.
 
----
+Los **perfiles de acceso** (`access_profiles`), en cambio, son configurables: cada perfil tiene un JSONB `modules` que define qué módulos/submódulos y acciones CRUD permite. Se editan con un editor visual en la pestaña "Perfiles".
 
-## 1. Migración (Enter Cloud) — `supabase_migration`
-```sql
--- Cargo: indica si afecta inventario. default true preserva el comportamiento actual (muestra opciones).
-alter table job_positions add column if not exists affects_inventory boolean default true;
+El usuario quiere poder **editar los roles** para que coincidan o vayan de la mano con los perfiles de acceso: configurar qué módulos y acciones CRUD tiene cada rol, usando el mismo editor visual que los perfiles de acceso.
 
--- Bitácora: el título deja de ser obligatorio (la novedad se identifica por descripción).
-alter table logbook_entries alter column title drop not null;
-```
-- No destructivo: columna nueva nullable-con-default; aflojar NOT NULL permite nulos sin tocar datos existentes.
-- Los tipos TS se regeneran solos (`job_positions.affects_inventory`, `logbook_entries.title` → `string | null`).
-- `JobPosition` y `LogbookEntry` son `Tables<...>` en `src/lib/types.ts`, no se editan a mano.
+## Enfoque
 
-## 2. Panel de cargos — `src/components/master-data/job-positions-panel.tsx`
-- Estado `affectsInventory` (default `true`). `openCreate`→`true`, `openEdit`→`position.affects_inventory`.
-- Form: check **"No afecta inventario"** (marcado ⇒ `affects_inventory=false`). Guardar `affects_inventory` en el payload (insert/update).
-- Tabla: nueva columna **"Inventario"** (Sí/No badge) — opcional pero coherente.
+Crear una tabla `role_modules` que almacena la configuración de módulos por rol (mismo formato JSONB que `access_profiles.modules`). Cuando un usuario **no tiene** un perfil de acceso personal asignado, su rol usa esta configuración para determinar qué módulos/submódulos/acciones puede ver y ejecutar. Cuando **sí tiene** un perfil de acceso personal, este toma prioridad (comportamiento actual sin cambios).
 
-## 3. Página Bitácora — `src/pages/Logbook.tsx`
-- Ya obtiene `currentJobPositionId` vía RPC. Tras resolverlo, consultar `job_positions.select("affects_inventory").eq("id", id).maybeSingle()` y guardar `currentAffectsInventory` (default `true` si no hay cargo).
-- Pasar al formulario: `inventorySubtractionAllowed={currentAffectsInventory !== false}`.
-- **Tabla de consulta agrupada por tipo**: en vez de lista plana, agrupar `filtered` por `logbook_type_id`, renderizar fila-cabecera de grupo (nombre del tipo + conteo) y debajo sus entradas (orden: grupo por nombre, entradas por `reported_at` desc).
-- Columna **"Novedad" → "Descripción"**: mostrar `entry.description` con `line-clamp-2` (resumen); fallback a `entry.title` para registros antiguos.
-- Search: `entry.title` sale del haystack (queda descripción + cliente).
-- Detail dialog y confirmación de borrado: usar etiqueta `entry.description || entry.title || "Novedad"` en lugar de `entry.title`.
+### Arquitectura de permisos (capas, de techo a piso):
+1. **RLS en la BD** — techo final (sin cambios)
+2. **Perfil de acceso personal** (`profiles.access_profile_id`) — si asignado, es autoritativo (sin cambios)
+3. **Configuración del rol** (`role_modules.modules`) — NUEVO: si no hay perfil personal, restringe módulos/CRUD del rol
+4. **Arrays hardcodeados `CAN_MANAGE_*`** — fallback si no hay config de rol (sin cambios, compatibilidad)
 
-## 4. Formulario de bitácora — `src/components/logbook/logbook-entry-form-dialog.tsx`
-- Nueva prop `inventorySubtractionAllowed: boolean`.
-- **Quitar** el input "Título de la novedad" y su validación; quitar `title` del payload (la BD lo permite nulo).
-- **Descripción requerida** (min 3) — pasa a ser el identificador de la novedad.
-- El bloque "Tipo de inventario asociado" se muestra solo si `inventorySubtractionAllowed && filteredItemTypes.length > 0`.
+## Cambios
 
-## 5. Diálogos resolver/validar
-- `resolve-logbook-dialog.tsx` y `validate-logbook-dialog.tsx`: `<DialogDescription>{entry.title}</DialogDescription>` → `{entry.description || entry.title || "Novedad"}`.
+### 1. Migración: tabla `role_modules`
+- Tabla: `role_modules` (`role` text PK check app_role, `modules` jsonb NOT NULL default '{}', `company_id` uuid default get_current_company_id, `updated_at` timestamptz default now())
+- RLS habilitada: solo admin puede select/insert/update
+- Seed inicial: insertar configs por defecto para cada rol basadas en los arrays `CAN_MANAGE_*` actuales (admin = todo; director_operativo = negocios+personal+nomina+reportes+operacion; coordinador_rrhh = personal+nomina+reportes+tablas_maestras; supervisor = personal+operacion limitado; empleado = personal+operacion muy limitado)
+- `notify pgrst, 'reload schema'`
 
-## 6. PDF de bitácora — `src/lib/pdf.ts` (`drawLogbookEntryBlock`, ~línea 3215)
-- `addSectionTitle(doc, \`#${index} · ${entry.title}\`)` → usar `entry.description || entry.title || "Novedad"` (truncado a ~60 chars).
+### 2. Tipo `ProfileWithAccess` (`src/lib/types.ts`)
+- Añadir campo opcional: `role_modules_config?: Record<string, unknown> | null`
+- Es el JSONB `modules` de `role_modules` para el rol del usuario, cargado en `loadProfile`
 
-## 7. Backend function `send-logbook-report-email`
-- `LogbookPendingRow.title` → `string | null`; el HTML `#${idx+1}. ${e.title}` → `${e.title || (e.description?.slice(0,80)) || "Novedad"}`. **Redeploy** de la función.
+### 3. Hook `useAuth` (`src/hooks/use-auth.tsx`)
+- En `loadProfile`, después de cargar el perfil, hacer un segundo fetch de `role_modules` para el `role` del usuario y adjuntarlo al perfil como `role_modules_config`
+- Si no hay fila en `role_modules` para ese rol, `role_modules_config` queda `null` (fallback a arrays hardcodeados)
 
-## 8. Prefacturación — `src/pages/ProformaBilling.tsx`
-- Donde mapea `title: e.title` (~128) y muestra `l.title` (~215, 418, 461): usar `e.title || e.description || "Novedad"`.
+### 4. Sistema de permisos (`src/lib/access.ts`)
+Actualizar las funciones para que, cuando no hay perfil de acceso personal pero sí hay `role_modules_config`, usen esa configuración:
 
----
+- `canViewModule(profile, moduleKey)`: si no hay `access_profile` pero hay `role_modules_config`, verificar el módulo en `role_modules_config`
+- `canViewSubmodule(profile, moduleKey, submoduleKey)`:同理
+- `can(profile, moduleKey, submoduleKey, action)`: si no hay `access_profile` pero hay `role_modules_config`, verificar la acción CRUD
+- `roleAllows(profile, roles[])`: si no hay `access_profile` pero hay `role_modules_config`, retornar `true` (la restricción la hace `can()`)
+- Extraer helper `resolveModuleConfig(profile)` que retorna la config efectiva: `access_profile.modules` si hay perfil personal, sino `role_modules_config` si existe, sino `null`
 
-## Verificación
-- `pnpm exec tsc --noEmit` y `pnpm run build`.
-- Aplicar migración; redeploy `send-logbook-report-email`.
-- Confirmar con `supabase_get_table_schema` que `job_positions.affects_inventory` existe y `logbook_entries.title` quedó nullable.
+### 5. Panel de Roles editable (`src/components/master-data/roles-panel.tsx`)
+- Reescribir para que sea un panel CRUD completo, reutilizando el mismo patrón del editor de módulos/submódulos/CRUD de `access-profiles-panel.tsx`
+- Por cada rol (admin, director_operativo, coordinador_rrhh, supervisor, empleado):
+  - Mostrar nombre del rol + descripción + badge con módulos visibles
+  - Botón editar que abre un diálogo con el editor de módulos (mismo UI que AccessProfilesPanel: checkboxes por módulo, expandir submódulos, checkboxes CRUD)
+  - Al guardar, hace upsert en `role_modules`
+- El rol `admin` se puede editar pero su configuración por defecto es "todo permitido"
 
-## Notas / fuera de alcance
-- El diálogo **Resolver** mantiene su sección de materiales (el usuario pidió ocultar opciones al **crear** la bitácora, no al resolver).
-- No se elimina la columna `title` (se vuelve nullable) para preservar datos históricos; las vistas usan fallback a descripción.
+## Archivos a modificar
+
+| Archivo | Cambio |
+|---|---|
+| `supabase/migrations/migration_*` | Nueva migración: tabla `role_modules` + RLS + seed |
+| `src/lib/types.ts` | Añadir `role_modules_config` a `ProfileWithAccess` |
+| `src/hooks/use-auth.tsx` | Cargar `role_modules` en `loadProfile` |
+| `src/lib/access.ts` | Actualizar `can`, `canViewModule`, `canViewSubmodule`, `roleAllows` |
+| `src/components/master-data/roles-panel.tsx` | Reescribir como panel editable con editor de módulos |
+
+## Funciones/patrones reutilizables
+
+- `ACCESS_TREE`, `buildDefaultModules()`, `submodulesOf()` de `src/lib/access.ts` — estructura de módulos
+- Editor de módulos/submódulos/CRUD de `access-profiles-panel.tsx` — mismo patrón de UI
+- `readModuleConfig()` de `access-profiles-panel.tsx` — normalización del JSONB
+- `CRUD_ACTIONS`, `FULL_ACTIONS` — constantes compartibles
+
+## Implementation checklist
+
+- [ ] Migración: crear tabla `role_modules` con RLS (admin select/insert/update) y seed inicial para los 5 roles
+- [ ] `src/lib/types.ts`: añadir `role_modules_config?: Record<string, unknown> | null` a `ProfileWithAccess`
+- [ ] `src/hooks/use-auth.tsx`: en `loadProfile`, fetch de `role_modules` para el rol del usuario y adjuntar como `role_modules_config`
+- [ ] `src/lib/access.ts`: extraer `resolveModuleConfig(profile)` que retorna config efectiva (access_profile.modules → role_modules_config → null)
+- [ ] `src/lib/access.ts`: actualizar `can()` para usar `resolveModuleConfig` cuando no hay access_profile
+- [ ] `src/lib/access.ts`: actualizar `canViewModule()` y `canViewSubmodule()` igual
+- [ ] `src/lib/access.ts`: actualizar `roleAllows()` para retornar true cuando hay role_modules_config
+- [ ] `src/components/master-data/roles-panel.tsx`: reescribir con editor de módulos por rol (diálogo con checkboxes módulo/submódulo/CRUD)
+- [ ] `tsc --noEmit` sin errores
+- [ ] `pnpm run build` sin errores
+
+## Verification checklist
+
+- [ ] Un usuario sin perfil de acceso personal y con rol `supervisor` solo ve los módulos configurados en `role_modules` para supervisor
+- [ ] Al editar la config del rol `supervisor` (quitar módulo "negocios"), un usuario con ese rol deja de ver "Negocios" en el sidebar
+- [ ] Un usuario con perfil de acceso personal sigue usando su perfil (no se ve afectado por la config del rol)
+- [ ] Un usuario admin sin cambios en `role_modules` sigue viendo todo (seed = todo permitido)
+- [ ] Si no hay fila en `role_modules` para un rol, el comportamiento es el anterior (arrays hardcodeados)
+- [ ] El editor de roles muestra los mismos módulos/submódulos/CRUD que el editor de perfiles de acceso
