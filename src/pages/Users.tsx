@@ -45,12 +45,12 @@ import { AccessProfilesPanel } from "@/components/master-data/access-profiles-pa
 import { RolesPanel } from "@/components/master-data/roles-panel";
 import { ROLE_LABELS, type AccessProfile, type Employee, type JobPosition, type ProfileWithAccess } from "@/lib/types";
 import { deriveEmployeePassword } from "@/lib/employee-access";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, UserPlus } from "lucide-react";
 
 const NO_PROFILE_VALUE = "none";
 
 const Users = () => {
-  const { user: currentUser, refreshProfile } = useAuth();
+  const { user: currentUser, profile, refreshProfile } = useAuth();
   const { companyProfile } = useCompanyProfile();
   const [profiles, setProfiles] = useState<ProfileWithAccess[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -58,6 +58,7 @@ const Users = () => {
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [emails, setEmails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [provisioning, setProvisioning] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ProfileWithAccess | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProfileWithAccess | null>(null);
@@ -153,6 +154,29 @@ const Users = () => {
     setDeleteTarget(null);
   };
 
+  const handleProvisionAll = async () => {
+    setProvisioning(true);
+    const { data: sessionData } = await supabase.auth.getSession();
+    const { data, error } = await supabase.functions.invoke("manage-user", {
+      body: { action: "provision_all_employees" },
+      headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
+    });
+    setProvisioning(false);
+    if (error || (data as { error?: string })?.error) {
+      toast.error("No se pudo cargar los usuarios", {
+        description: (data as { error?: string })?.error ?? error?.message,
+      });
+      return;
+    }
+    const r = (data as { created?: number; skipped?: number; errorCount?: number }) ?? {};
+    toast.success(
+      `Carga completada: ${r.created ?? 0} creados, ${r.skipped ?? 0} ya tenían acceso${
+        (r.errorCount ?? 0) > 0 ? `, ${r.errorCount} con error` : ""
+      }`
+    );
+    fetchData();
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -174,7 +198,13 @@ const Users = () => {
           <TabsTrigger value="roles">Roles</TabsTrigger>
         </TabsList>
         <TabsContent value="usuarios" className="space-y-6 pt-4">
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            {profile?.is_platform_admin && (
+              <Button variant="outline" onClick={handleProvisionAll} disabled={provisioning}>
+                {provisioning ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                Cargar usuarios (todas las empresas)
+              </Button>
+            )}
             <Button onClick={() => setFormOpen(true)}>
               <Plus className="h-4 w-4" />
               Nuevo usuario

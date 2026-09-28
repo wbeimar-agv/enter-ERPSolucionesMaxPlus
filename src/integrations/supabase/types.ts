@@ -8667,6 +8667,7 @@ export type Database = {
           employee_id: string | null
           full_name: string
           id: string
+          is_platform_admin: boolean
           role: Database["public"]["Enums"]["app_role"]
           status: Database["public"]["Enums"]["employee_status"]
         }
@@ -8677,6 +8678,7 @@ export type Database = {
           employee_id?: string | null
           full_name: string
           id: string
+          is_platform_admin?: boolean
           role?: Database["public"]["Enums"]["app_role"]
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -8687,6 +8689,7 @@ export type Database = {
           employee_id?: string | null
           full_name?: string
           id?: string
+          is_platform_admin?: boolean
           role?: Database["public"]["Enums"]["app_role"]
           status?: Database["public"]["Enums"]["employee_status"]
         }

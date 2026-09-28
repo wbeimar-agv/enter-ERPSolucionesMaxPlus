@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
 
     const { data: callerProfile } = await admin
       .from("profiles")
-      .select("role, company_id")
+      .select("role, company_id, is_platform_admin")
       .eq("id", userData.user.id)
       .maybeSingle();
 
@@ -162,6 +162,90 @@ Deno.serve(async (req: Request) => {
       }
 
       return jsonResponse({ success: true });
+    }
+
+    if (action === "provision_all_employees") {
+      // Carga masiva de usuarios para TODAS las empresas (super-admin de plataforma).
+      // Crea, por cada empleado sin acceso, un usuario con correo+clave por patrón
+      // (idéntico a src/lib/employee-access.ts) usando el nombre de su empresa.
+      if (!callerProfile.is_platform_admin) {
+        return jsonResponse({ error: "Solo un super-admin de plataforma puede ejecutar esta acción" }, 403);
+      }
+
+      const sanitize = (v: string) =>
+        v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const splitName = (fullName: string) => {
+        const tokens = fullName.trim().split(/\s+/).filter(Boolean);
+        const n = tokens.length;
+        return {
+          firstName: tokens[0] ?? "",
+          firstSurname: n === 2 ? tokens[1] : n >= 3 ? tokens[n - 2] : "",
+          secondSurname: n >= 3 ? tokens[n - 1] : "",
+        };
+      };
+      const deriveEmail = (fullName: string, companyName: string) => {
+        const { firstName, firstSurname, secondSurname } = splitName(fullName);
+        const local =
+          sanitize(firstName) +
+          (firstSurname ? sanitize(firstSurname)[0] : "") +
+          (secondSurname ? sanitize(secondSurname)[0] : "");
+        return `${local}@${sanitize(companyName) || "empresa"}.com`;
+      };
+      const derivePassword = (fullName: string) => {
+        const fn = sanitize(splitName(fullName).firstName);
+        if (!fn) return "Usuario@123";
+        return fn[0].toUpperCase() + fn.slice(1).toLowerCase() + "@123";
+      };
+
+      const [{ data: employeesData, error: empError }, { data: companyProfiles, error: cpError }, { data: linkedProfiles }] = await Promise.all([
+        admin.from("employees").select("id, full_name, company_id"),
+        admin.from("company_profile").select("company_id, legal_name"),
+        admin.from("profiles").select("employee_id").not("employee_id", "is", null),
+      ]);
+      if (empError) return jsonResponse({ error: empError.message }, 400);
+      if (cpError) return jsonResponse({ error: cpError.message }, 400);
+
+      const companyLegalName = new Map<string, string>(
+        (companyProfiles ?? []).map((c: { company_id: string; legal_name: string | null }) => [c.company_id, c.legal_name ?? ""])
+      );
+      const linked = new Set<string>(
+        (linkedProfiles ?? []).map((p: { employee_id: string | null }) => p.employee_id as string)
+      );
+
+      let created = 0;
+      let skipped = 0;
+      const errors: string[] = [];
+      const byCompany: Record<string, number> = {};
+
+      for (const emp of (employeesData ?? []) as { id: string; full_name: string; company_id: string }[]) {
+        if (linked.has(emp.id)) {
+          skipped++;
+          continue;
+        }
+        const companyName = companyLegalName.get(emp.company_id) ?? "";
+        const email = deriveEmail(emp.full_name, companyName);
+        const password = derivePassword(emp.full_name);
+        const { error: createError } = await admin.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: {
+            full_name: emp.full_name,
+            role: "empleado",
+            employee_id: emp.id,
+            company_id: emp.company_id,
+          },
+        });
+        if (createError) {
+          errors.push(`${emp.full_name}: ${createError.message}`);
+          continue;
+        }
+        created++;
+        linked.add(emp.id);
+        byCompany[emp.company_id] = (byCompany[emp.company_id] ?? 0) + 1;
+      }
+
+      return jsonResponse({ created, skipped, errorCount: errors.length, errors: errors.slice(0, 50), byCompany });
     }
 
     return jsonResponse({ error: "Acción no soportada" }, 400);
