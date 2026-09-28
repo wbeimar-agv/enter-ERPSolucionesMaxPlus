@@ -41,6 +41,7 @@ import {
 import { consolidatePayrollLines } from "@/lib/payroll-consolidation";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from "lucide-react";
+import { deriveEmployeeEmail, deriveEmployeePassword } from "@/lib/employee-access";
 import {
   PAYROLL_STATUS_LABELS,
   PAYROLL_TYPE_LABELS,
@@ -103,6 +104,9 @@ const Reports = () => {
   const [surveyQuestions, setSurveyQuestions] = useState<InterviewQuestion[]>([]);
   const [permissionRequests, setPermissionRequests] = useState<PermissionRequest[]>([]);
   const [permissionTypes, setPermissionTypes] = useState<PermissionType[]>([]);
+  const [employeeProfiles, setEmployeeProfiles] = useState<{ employee_id: string; full_name: string }[]>([]);
+  const [profileEmails, setProfileEmails] = useState<Record<string, string>>({});
+  const [deliveryFilter, setDeliveryFilter] = useState<"all" | "overdue" | "dueSoon" | "onTrack">("all");
   const [nomYear, setNomYear] = useState(new Date().getFullYear());
   const [nomMonth, setNomMonth] = useState(new Date().getMonth() + 1);
   const [nomLoading, setNomLoading] = useState<string | null>(null);
@@ -137,6 +141,7 @@ const Reports = () => {
         surveyQuestionsRes,
         permissionRequestsRes,
         permissionTypesRes,
+        profilesRes,
       ] = await Promise.all([
       supabase.from("payroll_events").select("*").eq("status", "aprobada"),
       supabase.from("payroll_events").select("*"),
@@ -164,7 +169,13 @@ const Reports = () => {
         supabase.from("interview_questions").select("*"),
         supabase.from("permission_requests").select("*"),
         supabase.from("permission_types").select("*"),
+        supabase.from("profiles").select("employee_id, full_name").not("employee_id", "is", null),
       ]);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const emailsRes = await supabase.functions.invoke("manage-user", {
+        body: { action: "list_emails" },
+        headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
+      });
       setEvents(eventsRes.data ?? []);
       setAllEvents(allEventsRes.data ?? []);
       setEventTypes(eventTypeRes.data ?? []);
@@ -190,6 +201,8 @@ const Reports = () => {
       setSurveyQuestions(surveyQuestionsRes.data ?? []);
       setPermissionRequests(permissionRequestsRes.data ?? []);
       setPermissionTypes(permissionTypesRes.data ?? []);
+      setEmployeeProfiles((profilesRes.data as { employee_id: string; full_name: string }[] | null) ?? []);
+      setProfileEmails((emailsRes.data as { emails?: Record<string, string> } | null)?.emails ?? {});
       const counts: Record<string, number> = {};
       for (const a of assignmentsRes.data ?? []) {
         counts[a.client_id] = (counts[a.client_id] ?? 0) + 1;
@@ -216,6 +229,12 @@ const Reports = () => {
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
+
+  // Mapa de empleado → perfil (para mostrar usuario/clave de acceso en reportes).
+  const employeeProfileMap = useMemo(
+    () => new Map(employeeProfiles.map((p) => [p.employee_id, p])),
+    [employeeProfiles]
+  );
   const loyaltyTypesMap = useMemo(() => new Map(loyaltyTypes.map((t) => [t.id, t.name])), [loyaltyTypes]);
   const surveyQuestionsMap = useMemo(() => new Map(surveyQuestions.map((q) => [q.id, q.question_text])), [surveyQuestions]);
   const lastLoyaltyEventByPlan = useMemo(() => {
@@ -345,6 +364,18 @@ const Reports = () => {
     [pendingDeliveries]
   );
 
+  // Entregas filtradas según el filtro de vencimiento seleccionado.
+  const filteredDeliveries = useMemo(() => {
+    if (deliveryFilter === "all") return sortedPendingDeliveries;
+    return sortedPendingDeliveries.filter((d) => {
+      const isOverdue = d.scheduled_date < today;
+      const isDueSoon = !isOverdue && d.scheduled_date <= in15Days;
+      if (deliveryFilter === "overdue") return isOverdue;
+      if (deliveryFilter === "dueSoon") return isDueSoon;
+      return !isOverdue && !isDueSoon;
+    });
+  }, [sortedPendingDeliveries, deliveryFilter, today, in15Days]);
+
   // ============ Excel export handlers ============
 
   const exportPayrollByEmployee = () => {
@@ -441,11 +472,13 @@ const Reports = () => {
   };
 
   const exportPendingDeliveries = () => {
-    const rows = sortedPendingDeliveries.map((d) => ({
+    const source = deliveryFilter === "all" ? sortedPendingDeliveries : filteredDeliveries;
+    const rows = source.map((d) => ({
       empleado: employeesMap.get(d.employee_id)?.full_name ?? "—",
       documento: employeesMap.get(d.employee_id)?.document_id ?? "—",
       periodo: d.period_label,
       fecha_programada: d.scheduled_date,
+      estado: d.scheduled_date < today ? "Vencida" : d.scheduled_date <= in15Days ? "Por vencer" : "Al día",
       dias_atraso: d.scheduled_date < today
         ? Math.floor((Date.now() - new Date(d.scheduled_date).getTime()) / 86400000)
         : 0,
@@ -457,6 +490,7 @@ const Reports = () => {
         { header: "Documento", key: "documento", width: 16 },
         { header: "Periodo", key: "periodo", width: 22 },
         { header: "Fecha programada", key: "fecha_programada", width: 16 },
+        { header: "Estado", key: "estado", width: 14 },
         { header: "Días de atraso", key: "dias_atraso", width: 14 },
       ],
       rows,
@@ -467,22 +501,29 @@ const Reports = () => {
 
   const exportEmployeesList = (status: "activo" | "inactivo" | "all") => {
     const list = status === "all" ? employees : employees.filter((e) => e.status === status);
-    const rows = list.map((e) => ({
-      nombre: e.full_name,
-      documento: e.document_id,
-      cargo: e.job_position_id ? jobPositionsMap.get(e.job_position_id) ?? "" : "",
-      area: e.area_id ? areasMap.get(e.area_id) ?? "" : "",
-      telefono: e.phone ?? "",
-      correo: e.email ?? "",
-      fecha_ingreso: e.hire_date ?? "",
-      estado: e.status,
-      eps: e.eps_id ? epsMap.get(e.eps_id) ?? "" : "",
-      arl: e.arl_id ? arlMap.get(e.arl_id) ?? "" : "",
-      fondo_pension: e.pension_fund_id ? pensionMap.get(e.pension_fund_id) ?? "" : "",
-      fondo_cesantias: e.severance_fund_id ? severanceMap.get(e.severance_fund_id) ?? "" : "",
-      fondo_bienestar: e.wellness_fund_id ? wellnessMap.get(e.wellness_fund_id) ?? "" : "",
-      salario_base: e.base_salary ?? "",
-    }));
+    const companyName = companyProfile?.legal_name ?? "";
+    const rows = list.map((e) => {
+      const profile = employeeProfileMap.get(e.id);
+      const email = profile ? (profileEmails[profile.full_name] ?? deriveEmployeeEmail(e.full_name, companyName)) : "";
+      return {
+        nombre: e.full_name,
+        documento: e.document_id,
+        cargo: e.job_position_id ? jobPositionsMap.get(e.job_position_id) ?? "" : "",
+        area: e.area_id ? areasMap.get(e.area_id) ?? "" : "",
+        telefono: e.phone ?? "",
+        correo: e.email ?? "",
+        usuario: email,
+        clave: profile ? deriveEmployeePassword(e.full_name) : "",
+        fecha_ingreso: e.hire_date ?? "",
+        estado: e.status,
+        eps: e.eps_id ? epsMap.get(e.eps_id) ?? "" : "",
+        arl: e.arl_id ? arlMap.get(e.arl_id) ?? "" : "",
+        fondo_pension: e.pension_fund_id ? pensionMap.get(e.pension_fund_id) ?? "" : "",
+        fondo_cesantias: e.severance_fund_id ? severanceMap.get(e.severance_fund_id) ?? "" : "",
+        fondo_bienestar: e.wellness_fund_id ? wellnessMap.get(e.wellness_fund_id) ?? "" : "",
+        salario_base: e.base_salary ?? "",
+      };
+    });
     exportToExcel(
       status === "activo" ? "Empleados activos" : status === "inactivo" ? "Empleados retirados" : "Todos los empleados",
       [
@@ -492,6 +533,8 @@ const Reports = () => {
         { header: "Área", key: "area", width: 18 },
         { header: "Teléfono", key: "telefono", width: 14 },
         { header: "Correo", key: "correo", width: 24 },
+        { header: "Usuario", key: "usuario", width: 24 },
+        { header: "Clave", key: "clave", width: 14 },
         { header: "Fecha ingreso", key: "fecha_ingreso", width: 14 },
         { header: "Estado", key: "estado", width: 12 },
         { header: "EPS", key: "eps", width: 18 },
@@ -922,30 +965,70 @@ const Reports = () => {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryFilter(deliveryFilter === "overdue" ? "all" : "overdue")}
+                      className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors ${
+                        deliveryFilter === "overdue"
+                          ? "border-destructive bg-destructive/10"
+                          : "border-destructive/30 bg-destructive/5 hover:bg-destructive/10"
+                      }`}
+                    >
                       <AlertTriangle className="h-8 w-8 text-destructive" />
                       <div>
                         <p className="text-xs text-muted-foreground">Vencidas</p>
                         <p className="font-display text-2xl font-semibold text-destructive">{deliveryDueStats.overdue}</p>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 p-4">
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryFilter(deliveryFilter === "dueSoon" ? "all" : "dueSoon")}
+                      className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors ${
+                        deliveryFilter === "dueSoon"
+                          ? "border-warning bg-warning/10"
+                          : "border-warning/30 bg-warning/5 hover:bg-warning/10"
+                      }`}
+                    >
                       <Clock className="h-8 w-8 text-warning" />
                       <div>
                         <p className="text-xs text-muted-foreground">Por vencer (15 días)</p>
                         <p className="font-display text-2xl font-semibold text-warning">{deliveryDueStats.dueSoon}</p>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryFilter(deliveryFilter === "onTrack" ? "all" : "onTrack")}
+                      className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors ${
+                        deliveryFilter === "onTrack"
+                          ? "border-success bg-success/10"
+                          : "border-success/30 bg-success/5 hover:bg-success/10"
+                      }`}
+                    >
                       <CheckCircle2 className="h-8 w-8 text-success" />
                       <div>
                         <p className="text-xs text-muted-foreground">Al día</p>
                         <p className="font-display text-2xl font-semibold text-success">{deliveryDueStats.onTrack}</p>
                       </div>
-                    </div>
+                    </button>
                   </div>
-                  {sortedPendingDeliveries.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">No hay entregas pendientes.</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-muted-foreground">
+                      {deliveryFilter === "all"
+                        ? `Mostrando todas las entregas pendientes (${filteredDeliveries.length})`
+                        : deliveryFilter === "overdue"
+                        ? `Filtrando: vencidas (${filteredDeliveries.length})`
+                        : deliveryFilter === "dueSoon"
+                        ? `Filtrando: por vencer (${filteredDeliveries.length})`
+                        : `Filtrando: al día (${filteredDeliveries.length})`}
+                    </p>
+                    {deliveryFilter !== "all" && (
+                      <Button size="sm" variant="ghost" onClick={() => setDeliveryFilter("all")}>
+                        Quitar filtro
+                      </Button>
+                    )}
+                  </div>
+                  {filteredDeliveries.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted-foreground">No hay entregas en este filtro.</p>
                   ) : (
                     <Table>
                       <TableHeader>
@@ -957,7 +1040,7 @@ const Reports = () => {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {sortedPendingDeliveries.map((d) => {
+                        {filteredDeliveries.map((d) => {
                           const isOverdue = d.scheduled_date < today;
                           const isDueSoon = !isOverdue && d.scheduled_date <= in15Days;
                           return (
@@ -1084,7 +1167,7 @@ const Reports = () => {
                     </Button>
                     <Button variant="outline" className="justify-start" onClick={exportPendingDeliveries}>
                       <Download className="h-4 w-4" />
-                      Dotación pendiente
+                      {deliveryFilter === "all" ? "Dotación pendiente" : `Dotación: ${deliveryFilter === "overdue" ? "vencidas" : deliveryFilter === "dueSoon" ? "por vencer" : "al día"}`}
                     </Button>
                     <Button variant="outline" className="justify-start" onClick={exportPermissionRequests}>
                       <Download className="h-4 w-4" />
