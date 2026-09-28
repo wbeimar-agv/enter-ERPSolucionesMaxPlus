@@ -82,92 +82,93 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ emails });
     }
 
-    const { user_id } = body;
-    if (!user_id) {
-      return jsonResponse({ error: "Falta el usuario" }, 400);
-    }
-
-    const { data: targetProfile } = await admin
-      .from("profiles")
-      .select("id, company_id")
-      .eq("id", user_id)
-      .maybeSingle();
-
-    if (!targetProfile || targetProfile.company_id !== callerProfile.company_id) {
-      return jsonResponse({ error: "Usuario no encontrado" }, 404);
-    }
-
-    if (action === "update") {
-      const { full_name, email, employee_id, password } = body;
-      if (!full_name || !email) {
-        return jsonResponse({ error: "Faltan campos requeridos" }, 400);
+    if (action === "list_all_profiles") {
+      // Vista multi-empresa (solo super-admin de plataforma): lista TODOS los
+      // perfiles con correo, empleado vinculado, cargo y empresa ya resueltos,
+      // sin depender del RLS por empresa del caller.
+      if (!callerProfile.is_platform_admin) {
+        return jsonResponse({ error: "Solo un super-admin de plataforma puede listar todos los usuarios" }, 403);
       }
 
-      // Actualiza correo y, si se envía una nueva clave (>= 6 caracteres), también
-      // la contraseña de la cuenta de auth del empleado correspondiente.
-      const authUpdate: { email: string; password?: string } = { email };
-      if (typeof password === "string" && password.trim().length >= 6) {
-        authUpdate.password = password.trim();
+      const [profilesRes, employeesRes, jobPositionsRes, companyProfilesRes] = await Promise.all([
+        admin.from("profiles").select("id, full_name, role, employee_id, company_id, status, access_profile_id, is_platform_admin, created_at"),
+        admin.from("employees").select("id, full_name, job_position_id"),
+        admin.from("job_positions").select("id, name"),
+        admin.from("company_profile").select("company_id, legal_name"),
+      ]);
+      if (profilesRes.error) return jsonResponse({ error: profilesRes.error.message }, 400);
+      if (employeesRes.error) return jsonResponse({ error: employeesRes.error.message }, 400);
+      if (jobPositionsRes.error) return jsonResponse({ error: jobPositionsRes.error.message }, 400);
+      if (companyProfilesRes.error) return jsonResponse({ error: companyProfilesRes.error.message }, 400);
+
+      // Correos: paginar auth.admin.listUsers y mapear id -> email.
+      const emails: Record<string, string> = {};
+      let page = 1;
+      const perPage = 1000;
+      for (;;) {
+        const { data: pageData, error: listError } = await admin.auth.admin.listUsers({ page, perPage });
+        if (listError) return jsonResponse({ error: listError.message }, 400);
+        const users = pageData?.users ?? [];
+        if (!users.length) break;
+        for (const u of users) emails[u.id] = u.email ?? "";
+        if (users.length < perPage) break;
+        page += 1;
       }
 
-      const { error: authUpdateError } = await admin.auth.admin.updateUserById(user_id, authUpdate);
-      if (authUpdateError) {
-        return jsonResponse({ error: authUpdateError.message }, 400);
-      }
+      const empMap = new Map<string, { full_name: string; job_position_id: string | null }>(
+        ((employeesRes.data as { id: string; full_name: string; job_position_id: string | null }[]) ?? []).map((e) => [
+          e.id,
+          { full_name: e.full_name, job_position_id: e.job_position_id },
+        ])
+      );
+      const jpMap = new Map<string, string>(
+        ((jobPositionsRes.data as { id: string; name: string }[]) ?? []).map((j) => [j.id, j.name])
+      );
+      const compMap = new Map<string, string>(
+        ((companyProfilesRes.data as { company_id: string; legal_name: string | null }[]) ?? []).map((c) => [
+          c.company_id,
+          c.legal_name ?? "",
+        ])
+      );
 
-      const { error: profileUpdateError } = await admin
-        .from("profiles")
-        .update({ full_name, employee_id: employee_id || null })
-        .eq("id", user_id);
-
-      if (profileUpdateError) {
-        return jsonResponse({ error: profileUpdateError.message }, 400);
-      }
-
-      return jsonResponse({ success: true });
-    }
-
-    if (action === "set_status") {
-      const { status } = body;
-      if (!["activo", "inactivo"].includes(status)) {
-        return jsonResponse({ error: "Estado inválido" }, 400);
-      }
-      if (user_id === userData.user.id) {
-        return jsonResponse({ error: "No puedes inactivar tu propia cuenta" }, 400);
-      }
-
-      const { error: banError } = await admin.auth.admin.updateUserById(user_id, {
-        ban_duration: status === "inactivo" ? "876000h" : "none",
+      const rows = ((profilesRes.data as {
+        id: string;
+        full_name: string;
+        role: string;
+        employee_id: string | null;
+        company_id: string;
+        status: string;
+        access_profile_id: string | null;
+        is_platform_admin: boolean;
+        created_at: string;
+      }[]) ?? []).map((p) => {
+        const emp = p.employee_id ? empMap.get(p.employee_id) : null;
+        return {
+          id: p.id,
+          full_name: p.full_name,
+          role: p.role,
+          employee_id: p.employee_id,
+          company_id: p.company_id,
+          status: p.status,
+          access_profile_id: p.access_profile_id,
+          is_platform_admin: p.is_platform_admin,
+          created_at: p.created_at,
+          email: emails[p.id] ?? "",
+          employeeName: emp?.full_name ?? "",
+          jobPositionName: emp?.job_position_id ? (jpMap.get(emp.job_position_id) ?? "") : "",
+          companyName: compMap.get(p.company_id) ?? "",
+        };
       });
-      if (banError) {
-        return jsonResponse({ error: banError.message }, 400);
-      }
 
-      const { error: statusError } = await admin.from("profiles").update({ status }).eq("id", user_id);
-      if (statusError) {
-        return jsonResponse({ error: statusError.message }, 400);
-      }
-
-      return jsonResponse({ success: true });
-    }
-
-    if (action === "delete") {
-      if (user_id === userData.user.id) {
-        return jsonResponse({ error: "No puedes eliminar tu propia cuenta" }, 400);
-      }
-
-      const { error: deleteError } = await admin.auth.admin.deleteUser(user_id);
-      if (deleteError) {
-        return jsonResponse({ error: deleteError.message }, 400);
-      }
-
-      return jsonResponse({ success: true });
+      return jsonResponse({ rows });
     }
 
     if (action === "provision_all_employees") {
       // Carga masiva de usuarios para TODAS las empresas (super-admin de plataforma).
       // Crea, por cada empleado sin acceso, un usuario con correo+clave por patrón
       // (idéntico a src/lib/employee-access.ts) usando el nombre de su empresa.
+      // IMPORTANTE: esta acción NO envía user_id, por lo que debe resolverse ANTES
+      // del guard que valida user_id para las acciones sobre un usuario concreto.
       if (!callerProfile.is_platform_admin) {
         return jsonResponse({ error: "Solo un super-admin de plataforma puede ejecutar esta acción" }, 403);
       }
@@ -246,6 +247,90 @@ Deno.serve(async (req: Request) => {
       }
 
       return jsonResponse({ created, skipped, errorCount: errors.length, errors: errors.slice(0, 50), byCompany });
+    }
+
+    // A partir de aquí, todas las acciones operan sobre un usuario concreto.
+    const { user_id } = body;
+    if (!user_id) {
+      return jsonResponse({ error: "Falta el usuario" }, 400);
+    }
+
+    const { data: targetProfile } = await admin
+      .from("profiles")
+      .select("id, company_id")
+      .eq("id", user_id)
+      .maybeSingle();
+
+    // El super-admin de plataforma puede gestionar usuarios de cualquier empresa.
+    if (!targetProfile || (targetProfile.company_id !== callerProfile.company_id && !callerProfile.is_platform_admin)) {
+      return jsonResponse({ error: "Usuario no encontrado" }, 404);
+    }
+
+    if (action === "update") {
+      const { full_name, email, employee_id, password } = body;
+      if (!full_name || !email) {
+        return jsonResponse({ error: "Faltan campos requeridos" }, 400);
+      }
+
+      // Actualiza correo y, si se envía una nueva clave (>= 6 caracteres), también
+      // la contraseña de la cuenta de auth del empleado correspondiente.
+      const authUpdate: { email: string; password?: string } = { email };
+      if (typeof password === "string" && password.trim().length >= 6) {
+        authUpdate.password = password.trim();
+      }
+
+      const { error: authUpdateError } = await admin.auth.admin.updateUserById(user_id, authUpdate);
+      if (authUpdateError) {
+        return jsonResponse({ error: authUpdateError.message }, 400);
+      }
+
+      const { error: profileUpdateError } = await admin
+        .from("profiles")
+        .update({ full_name, employee_id: employee_id || null })
+        .eq("id", user_id);
+
+      if (profileUpdateError) {
+        return jsonResponse({ error: profileUpdateError.message }, 400);
+      }
+
+      return jsonResponse({ success: true });
+    }
+
+    if (action === "set_status") {
+      const { status } = body;
+      if (!["activo", "inactivo"].includes(status)) {
+        return jsonResponse({ error: "Estado inválido" }, 400);
+      }
+      if (user_id === userData.user.id) {
+        return jsonResponse({ error: "No puedes inactivar tu propia cuenta" }, 400);
+      }
+
+      const { error: banError } = await admin.auth.admin.updateUserById(user_id, {
+        ban_duration: status === "inactivo" ? "876000h" : "none",
+      });
+      if (banError) {
+        return jsonResponse({ error: banError.message }, 400);
+      }
+
+      const { error: statusError } = await admin.from("profiles").update({ status }).eq("id", user_id);
+      if (statusError) {
+        return jsonResponse({ error: statusError.message }, 400);
+      }
+
+      return jsonResponse({ success: true });
+    }
+
+    if (action === "delete") {
+      if (user_id === userData.user.id) {
+        return jsonResponse({ error: "No puedes eliminar tu propia cuenta" }, 400);
+      }
+
+      const { error: deleteError } = await admin.auth.admin.deleteUser(user_id);
+      if (deleteError) {
+        return jsonResponse({ error: deleteError.message }, 400);
+      }
+
+      return jsonResponse({ success: true });
     }
 
     return jsonResponse({ error: "Acción no soportada" }, 400);
