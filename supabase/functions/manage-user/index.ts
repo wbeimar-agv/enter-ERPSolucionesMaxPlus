@@ -98,12 +98,19 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "update") {
-      const { full_name, email, employee_id } = body;
+      const { full_name, email, employee_id, password } = body;
       if (!full_name || !email) {
         return jsonResponse({ error: "Faltan campos requeridos" }, 400);
       }
 
-      const { error: authUpdateError } = await admin.auth.admin.updateUserById(user_id, { email });
+      // Actualiza correo y, si se envía una nueva clave (>= 6 caracteres), también
+      // la contraseña de la cuenta de auth del empleado correspondiente.
+      const authUpdate: { email: string; password?: string } = { email };
+      if (typeof password === "string" && password.trim().length >= 6) {
+        authUpdate.password = password.trim();
+      }
+
+      const { error: authUpdateError } = await admin.auth.admin.updateUserById(user_id, authUpdate);
       if (authUpdateError) {
         return jsonResponse({ error: authUpdateError.message }, 400);
       }

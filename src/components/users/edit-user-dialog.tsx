@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Loader2 } from "lucide-react";
 import type { Employee, ProfileWithAccess } from "@/lib/types";
+import { deriveEmployeePassword } from "@/lib/employee-access";
 
 interface EditUserDialogProps {
   open: boolean;
@@ -35,6 +36,7 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [employeeId, setEmployeeId] = useState("");
+  const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -42,12 +44,17 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
       setFullName(user.full_name);
       setEmail(currentEmail);
       setEmployeeId(user.employee_id ?? "");
+      setPassword("");
     }
   }, [user, currentEmail]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (password.trim() && password.trim().length < 6) {
+      toast.error("La contraseña debe tener al menos 6 caracteres");
+      return;
+    }
     setSubmitting(true);
     const { data: sessionData } = await supabase.auth.getSession();
     const { data, error } = await supabase.functions.invoke("manage-user", {
@@ -56,6 +63,7 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
         user_id: user.id,
         full_name: fullName,
         email,
+        password: password.trim() || undefined,
         employee_id: user.role === "empleado" ? employeeId : undefined,
       },
       headers: {
@@ -97,6 +105,30 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="edit-password">Nueva contraseña</Label>
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => setPassword(deriveEmployeePassword(user.full_name))}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  Restablecer al patrón
+                </button>
+              )}
+            </div>
+            <Input
+              id="edit-password"
+              type="text"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Dejar en blanco para mantener la actual"
+            />
+            <p className="text-xs text-muted-foreground">
+              Se actualiza en la cuenta de acceso del empleado al guardar.
+            </p>
           </div>
           {user?.role === "empleado" && (
             <div className="space-y-2">
