@@ -211,9 +211,10 @@ const QuoteDetail = () => {
         serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
         staffCount: s.staff_count,
         unitRate: s.unit_rate,
-        shiftStartTime: s.shift_start_time,
-        shiftEndTime: s.shift_end_time,
+        shiftStartTime: s.flexible_schedule ? null : s.shift_start_time,
+        shiftEndTime: s.flexible_schedule ? null : s.shift_end_time,
         daysOfWeek: s.days_of_week,
+        flexibleSchedule: s.flexible_schedule,
       }));
       await generateQuotePdf(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts);
     } finally {
@@ -253,9 +254,10 @@ const QuoteDetail = () => {
             service_type_id: s.service_type_id,
             staff_count: s.staff_count,
             unit_rate: s.unit_rate,
-            shift_start_time: s.shift_start_time,
-            shift_end_time: s.shift_end_time,
+            shift_start_time: s.flexible_schedule ? null : s.shift_start_time,
+            shift_end_time: s.flexible_schedule ? null : s.shift_end_time,
             days_of_week: s.days_of_week,
+            flexible_schedule: s.flexible_schedule,
           }))
         );
       }
@@ -287,9 +289,10 @@ const QuoteDetail = () => {
         serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
         staffCount: s.staff_count,
         unitRate: s.unit_rate,
-        shiftStartTime: s.shift_start_time,
-        shiftEndTime: s.shift_end_time,
+        shiftStartTime: s.flexible_schedule ? null : s.shift_start_time,
+        shiftEndTime: s.flexible_schedule ? null : s.shift_end_time,
         daysOfWeek: s.days_of_week,
+        flexibleSchedule: s.flexible_schedule,
       }));
       const [quotePdf, contractPdf] = await Promise.all([
         buildQuotePdf(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts),
@@ -442,7 +445,9 @@ const QuoteDetail = () => {
                     <TableCell className="font-medium">{serviceTypesMap.get(s.service_type_id) ?? "—"}</TableCell>
                     <TableCell>{s.staff_count}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {s.shift_start_time && s.shift_end_time
+                      {s.flexible_schedule
+                        ? "Horario flexible"
+                        : s.shift_start_time && s.shift_end_time
                         ? `${s.shift_start_time.slice(0, 5)} - ${s.shift_end_time.slice(0, 5)}`
                         : "—"}
                     </TableCell>

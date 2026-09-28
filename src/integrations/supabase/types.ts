@@ -3978,6 +3978,7 @@ export type Database = {
           contract_id: string
           created_at: string
           days_of_week: string[]
+          flexible_schedule: boolean
           id: string
           service_type_id: string
           shift_end_time: string | null
@@ -3989,6 +3990,7 @@ export type Database = {
           contract_id: string
           created_at?: string
           days_of_week?: string[]
+          flexible_schedule?: boolean
           id?: string
           service_type_id: string
           shift_end_time?: string | null
@@ -4000,6 +4002,7 @@ export type Database = {
           contract_id?: string
           created_at?: string
           days_of_week?: string[]
+          flexible_schedule?: boolean
           id?: string
           service_type_id?: string
           shift_end_time?: string | null
@@ -8832,6 +8835,7 @@ export type Database = {
         Row: {
           created_at: string
           days_of_week: string[]
+          flexible_schedule: boolean
           id: string
           quote_id: string
           service_type_id: string
@@ -8843,6 +8847,7 @@ export type Database = {
         Insert: {
           created_at?: string
           days_of_week?: string[]
+          flexible_schedule?: boolean
           id?: string
           quote_id: string
           service_type_id: string
@@ -8854,6 +8859,7 @@ export type Database = {
         Update: {
           created_at?: string
           days_of_week?: string[]
+          flexible_schedule?: boolean
           id?: string
           quote_id?: string
           service_type_id?: string

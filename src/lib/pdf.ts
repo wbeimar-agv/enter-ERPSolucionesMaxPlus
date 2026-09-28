@@ -499,6 +499,7 @@ export async function buildContractPdf(
     shiftStartTime?: string | null;
     shiftEndTime?: string | null;
     daysOfWeek?: string[];
+    flexibleSchedule?: boolean;
   }[],
   bankAccounts?: CompanyBankAccount[]
 ): Promise<jsPDF> {
@@ -565,7 +566,9 @@ export async function buildContractPdf(
       body: serviceLines.map((s) => [
         s.serviceTypeName,
         String(s.staffCount),
-        s.shiftStartTime && s.shiftEndTime
+        s.flexibleSchedule
+          ? "Horario flexible"
+          : s.shiftStartTime && s.shiftEndTime
           ? `${s.shiftStartTime.slice(0, 5)} - ${s.shiftEndTime.slice(0, 5)}`
           : "—",
         s.daysOfWeek && s.daysOfWeek.length > 0 ? s.daysOfWeek.map(dayLabel).join(", ") : "—",
@@ -638,6 +641,7 @@ export async function generateContractPdf(
     shiftStartTime?: string | null;
     shiftEndTime?: string | null;
     daysOfWeek?: string[];
+    flexibleSchedule?: boolean;
   }[],
   bankAccounts?: CompanyBankAccount[]
 ) {
@@ -1702,6 +1706,7 @@ interface QuoteServiceLine {
   shiftStartTime?: string | null;
   shiftEndTime?: string | null;
   daysOfWeek?: string[];
+  flexibleSchedule?: boolean;
 }
 
 /**
@@ -1783,7 +1788,9 @@ export async function buildQuotePdf(
       body: serviceLines.map((s) => [
         s.serviceTypeName,
         String(s.staffCount),
-        s.shiftStartTime && s.shiftEndTime
+        s.flexibleSchedule
+          ? "Horario flexible"
+          : s.shiftStartTime && s.shiftEndTime
           ? `${s.shiftStartTime.slice(0, 5)} - ${s.shiftEndTime.slice(0, 5)}`
           : "—",
         s.daysOfWeek && s.daysOfWeek.length > 0 ? s.daysOfWeek.map(dayLabel).join(", ") : "—",

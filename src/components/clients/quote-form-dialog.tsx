@@ -70,6 +70,7 @@ interface ServiceLine {
   shift_start_time: string;
   shift_end_time: string;
   days_of_week: string[];
+  flexible_schedule: boolean;
 }
 
 interface QuoteFormDialogProps {
@@ -94,9 +95,10 @@ function buildSignableSnapshot(
     .map((l) => ({
       service_type_id: l.service_type_id,
       staff_count: Number(l.staff_count) || 0,
-      shift_start_time: l.shift_start_time || null,
-      shift_end_time: l.shift_end_time || null,
+      shift_start_time: l.flexible_schedule ? null : (l.shift_start_time || null),
+      shift_end_time: l.flexible_schedule ? null : (l.shift_end_time || null),
       days_of_week: [...l.days_of_week].sort(),
+      flexible_schedule: l.flexible_schedule,
     }))
     .sort((a, b) => a.service_type_id.localeCompare(b.service_type_id));
   const sortedAddons = [...addonIds].sort();
@@ -179,6 +181,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
           shift_start_time: row.shift_start_time ?? "",
           shift_end_time: row.shift_end_time ?? "",
           days_of_week: row.days_of_week ?? [],
+          flexible_schedule: row.flexible_schedule ?? false,
         }));
         setSelectedAddons(addonIds);
         setServiceLines(lines);
@@ -218,6 +221,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
         shift_start_time: "",
         shift_end_time: "",
         days_of_week: [],
+        flexible_schedule: false,
       },
     ]);
   };
@@ -288,15 +292,15 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
       const lineIndex = serviceLines.indexOf(line) + 1;
       const serviceName =
         serviceTypes.find((s) => s.id === line.service_type_id)?.name ?? `línea ${lineIndex}`;
-      if (!line.shift_start_time) {
+      if (!line.flexible_schedule && !line.shift_start_time) {
         toast.error("Falta la hora de inicio", {
-          description: `Indica la hora de inicio del servicio "${serviceName}".`,
+          description: `Indica la hora de inicio del servicio "${serviceName}", o activa "Horario flexible".`,
         });
         return;
       }
-      if (!line.shift_end_time) {
+      if (!line.flexible_schedule && !line.shift_end_time) {
         toast.error("Falta la hora de fin", {
-          description: `Indica la hora de fin del servicio "${serviceName}".`,
+          description: `Indica la hora de fin del servicio "${serviceName}", o activa "Horario flexible".`,
         });
         return;
       }
@@ -363,9 +367,10 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
           service_type_id: line.service_type_id,
           staff_count: Number(line.staff_count) || 0,
           unit_rate: lineRate(line),
-          shift_start_time: line.shift_start_time || null,
-          shift_end_time: line.shift_end_time || null,
+          shift_start_time: line.flexible_schedule ? null : (line.shift_start_time || null),
+          shift_end_time: line.flexible_schedule ? null : (line.shift_end_time || null),
           days_of_week: line.days_of_week,
+          flexible_schedule: line.flexible_schedule,
         }))
       );
     }
@@ -569,28 +574,46 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                       </div>
 
                       <div className="flex flex-wrap items-end gap-3 border-t border-border/60 pt-2">
-                        <div className="w-32 space-y-1">
-                          <Label className="text-xs text-muted-foreground">
-                            Hora inicio <span className="text-destructive">*</span>
-                          </Label>
-                          <Input
-                            type="time"
-                            className="h-8 text-sm"
-                            value={line.shift_start_time}
-                            onChange={(e) => updateServiceLine(line.key, { shift_start_time: e.target.value })}
+                        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Checkbox
+                            className="h-3.5 w-3.5"
+                            checked={line.flexible_schedule}
+                            onCheckedChange={(checked) =>
+                              updateServiceLine(line.key, { flexible_schedule: !!checked })
+                            }
                           />
-                        </div>
-                        <div className="w-32 space-y-1">
-                          <Label className="text-xs text-muted-foreground">
-                            Hora fin <span className="text-destructive">*</span>
-                          </Label>
-                          <Input
-                            type="time"
-                            className="h-8 text-sm"
-                            value={line.shift_end_time}
-                            onChange={(e) => updateServiceLine(line.key, { shift_end_time: e.target.value })}
-                          />
-                        </div>
+                          Horario flexible
+                        </label>
+                        {line.flexible_schedule ? (
+                          <div className="flex h-8 flex-1 items-center rounded-md border border-dashed border-input bg-muted/50 px-3 text-sm text-muted-foreground">
+                            Horario flexible (a petición del cliente)
+                          </div>
+                        ) : (
+                          <>
+                            <div className="w-32 space-y-1">
+                              <Label className="text-xs text-muted-foreground">
+                                Hora inicio <span className="text-destructive">*</span>
+                              </Label>
+                              <Input
+                                type="time"
+                                className="h-8 text-sm"
+                                value={line.shift_start_time}
+                                onChange={(e) => updateServiceLine(line.key, { shift_start_time: e.target.value })}
+                              />
+                            </div>
+                            <div className="w-32 space-y-1">
+                              <Label className="text-xs text-muted-foreground">
+                                Hora fin <span className="text-destructive">*</span>
+                              </Label>
+                              <Input
+                                type="time"
+                                className="h-8 text-sm"
+                                value={line.shift_end_time}
+                                onChange={(e) => updateServiceLine(line.key, { shift_end_time: e.target.value })}
+                              />
+                            </div>
+                          </>
+                        )}
                         <div className="flex-1 space-y-1">
                           <Label className="text-xs text-muted-foreground">
                             Días de la semana <span className="text-destructive">*</span>

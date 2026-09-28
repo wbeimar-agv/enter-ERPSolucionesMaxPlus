@@ -50,6 +50,7 @@ interface PublicQuoteData {
     shift_start_time: string | null;
     shift_end_time: string | null;
     days_of_week: string[];
+    flexible_schedule: boolean;
   }[];
   serviceTypeNames: Record<string, string>;
   addonOptions: { id: string; name: string; duration_id: string | null }[];
@@ -221,7 +222,9 @@ const PublicQuoteSign = () => {
                       <TableCell className="font-medium">{serviceTypeNames[s.service_type_id] ?? "—"}</TableCell>
                       <TableCell>{s.staff_count}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {s.shift_start_time && s.shift_end_time
+                        {s.flexible_schedule
+                          ? "Horario flexible"
+                          : s.shift_start_time && s.shift_end_time
                           ? `${s.shift_start_time.slice(0, 5)} - ${s.shift_end_time.slice(0, 5)}`
                           : "—"}
                       </TableCell>

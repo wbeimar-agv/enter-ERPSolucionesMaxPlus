@@ -554,9 +554,10 @@ const Clients = () => {
                                         serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
                                         staffCount: s.staff_count,
                                         unitRate: s.unit_rate,
-                                        shiftStartTime: s.shift_start_time,
-                                        shiftEndTime: s.shift_end_time,
+                                        shiftStartTime: s.flexible_schedule ? null : s.shift_start_time,
+                                        shiftEndTime: s.flexible_schedule ? null : s.shift_end_time,
                                         daysOfWeek: s.days_of_week,
+                                        flexibleSchedule: s.flexible_schedule,
                                       }));
                                       generateContractPdf(
                                         contract,
