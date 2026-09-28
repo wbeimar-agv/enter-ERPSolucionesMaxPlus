@@ -3727,6 +3727,76 @@ export type Database = {
           },
         ]
       }
+      attendance_records: {
+        Row: {
+          checkpoint_id: string
+          client_id: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          employee_id: string
+          id: string
+          marked_at: string
+          marked_date: string
+          type: string
+        }
+        Insert: {
+          checkpoint_id: string
+          client_id: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id: string
+          id?: string
+          marked_at?: string
+          marked_date: string
+          type: string
+        }
+        Update: {
+          checkpoint_id?: string
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id?: string
+          id?: string
+          marked_at?: string
+          marked_date?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_records_checkpoint_id_fkey"
+            columns: ["checkpoint_id"]
+            referencedRelation: "attendance_checkpoints"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string

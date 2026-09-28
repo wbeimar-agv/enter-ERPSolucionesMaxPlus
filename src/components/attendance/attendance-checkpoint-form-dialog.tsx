@@ -124,7 +124,6 @@ export function AttendanceCheckpointFormDialog() {
       .from("client_sites")
       .select("*")
       .eq("client_id", clientId)
-      .eq("status", "activo")
       .order("name")
       .then(({ data }) => {
         setSites(data ?? []);
@@ -151,7 +150,6 @@ export function AttendanceCheckpointFormDialog() {
       .from("client_sites")
       .select("*")
       .eq("client_id", row.client_id)
-      .eq("status", "activo")
       .order("name")
       .then(({ data }) => {
         setSites(data ?? []);

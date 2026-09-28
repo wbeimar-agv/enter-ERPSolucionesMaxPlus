@@ -1,0 +1,70 @@
+create table if not exists public.attendance_records (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  checkpoint_id uuid not null references public.attendance_checkpoints(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  type text not null check (type in ('ingreso','salida')),
+  marked_at timestamptz not null default now(),
+  marked_date date not null,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists attendance_records_employee_date_idx
+  on public.attendance_records (employee_id, marked_date);
+
+create trigger trg_set_company_id
+  before insert or update on public.attendance_records
+  for each row execute function public.set_company_id();
+
+alter table public.attendance_records enable row level security;
+
+drop policy if exists "attendance_records_select_staff_or_self" on public.attendance_records;
+create policy "attendance_records_select_staff_or_self" on public.attendance_records
+  for select using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+  );
+
+drop policy if exists "attendance_records_insert_self_or_staff" on public.attendance_records;
+create policy "attendance_records_insert_self_or_staff" on public.attendance_records
+  for insert with check (
+    company_id = public.get_current_company_id(auth.uid())
+    and (
+      public.is_staff(auth.uid())
+      or (
+        employee_id = public.get_current_employee_id(auth.uid())
+        and exists (
+          select 1 from public.assignments a
+          where a.employee_id = attendance_records.employee_id
+            and a.client_id = attendance_records.client_id
+            and a.status = 'activa'
+        )
+      )
+    )
+  );
+
+drop policy if exists "attendance_records_update_admin" on public.attendance_records;
+create policy "attendance_records_update_admin" on public.attendance_records
+  for update using (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  )
+  with check (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  );
+
+drop policy if exists "attendance_records_delete_admin" on public.attendance_records;
+create policy "attendance_records_delete_admin" on public.attendance_records
+  for delete using (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  );
+
+drop trigger if exists trg_audit_log on public.attendance_records;
+create trigger trg_audit_log after insert or update or delete on public.attendance_records
+  for each row execute function public.log_audit_event();
+
+notify pgrst, 'reload schema';
