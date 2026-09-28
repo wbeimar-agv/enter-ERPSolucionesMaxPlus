@@ -131,20 +131,23 @@ Deno.serve(async (req) => {
     let geminiResponse: Response;
     try {
       geminiResponse = await fetch(
-        `https://api.enter.pro/code/api/ai/v1beta/models/google/gemini-3.6-flash:streamGenerateContent`,
+        `https://api.enter.pro/code/api/ai/v1beta/models/google/gemini-3.5-flash:streamGenerateContent`,
         {
           method: "POST",
           headers: {
             "x-goog-api-key": AI_API_TOKEN,
             "Content-Type": "application/json",
             "X-Enter-Project-ID": "487d256dcf704d819753d3c0f91faa47",
+            "X-Session-ID": crypto.randomUUID(),
           },
           body: JSON.stringify(body),
           signal: geminiTimer.signal,
         },
       );
-    } catch {
-      throw new Error("Tiempo de espera agotado al conectar con el servicio de IA");
+    } catch (e) {
+      throw new Error(
+        `Tiempo de espera agotado al conectar con el servicio de IA${e instanceof Error ? ` (${e.name})` : ""}`
+      );
     }
 
     if (!geminiResponse.ok) {
