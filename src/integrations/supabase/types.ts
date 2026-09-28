@@ -6930,6 +6930,7 @@ export type Database = {
       }
       job_positions: {
         Row: {
+          affects_inventory: boolean | null
           area_id: string | null
           can_request_personnel: boolean
           company_id: string
@@ -6939,6 +6940,7 @@ export type Database = {
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          affects_inventory?: boolean | null
           area_id?: string | null
           can_request_personnel?: boolean
           company_id?: string
@@ -6948,6 +6950,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          affects_inventory?: boolean | null
           area_id?: string | null
           can_request_personnel?: boolean
           company_id?: string
@@ -6993,7 +6996,7 @@ export type Database = {
           resolved_by: string | null
           status: string
           supervisor_comments: string | null
-          title: string
+          title: string | null
           validated_at: string | null
           validated_by: string | null
           validation_evidence_type: string | null
@@ -7020,7 +7023,7 @@ export type Database = {
           resolved_by?: string | null
           status?: string
           supervisor_comments?: string | null
-          title: string
+          title?: string | null
           validated_at?: string | null
           validated_by?: string | null
           validation_evidence_type?: string | null
@@ -7047,7 +7050,7 @@ export type Database = {
           resolved_by?: string | null
           status?: string
           supervisor_comments?: string | null
-          title?: string
+          title?: string | null
           validated_at?: string | null
           validated_by?: string | null
           validation_evidence_type?: string | null

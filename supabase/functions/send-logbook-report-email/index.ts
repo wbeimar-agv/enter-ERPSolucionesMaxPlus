@@ -7,7 +7,7 @@ const corsHeaders = {
 
 interface LogbookPendingRow {
   id: string;
-  title: string;
+  title: string | null;
   description: string | null;
   reported_at: string;
   evidence_before_url: string | null;
@@ -129,7 +129,7 @@ Deno.serve(async (req: Request) => {
         return `
           <tr>
             <td style="padding:10px 8px;vertical-align:top;border-bottom:1px solid #eee;">
-              <strong>#${idx + 1}. ${e.title}</strong><br/>
+              <strong>#${idx + 1}. ${e.title || (e.description ? e.description.slice(0, 80) : "") || "Novedad"}</strong><br/>
               <span style="color:#475569;">Tipo: ${typeName}</span><br/>
               <span style="color:#475569;">Reportada: ${reported}</span><br/>
               <span style="color:#475569;">Estado: ${e.status}</span>

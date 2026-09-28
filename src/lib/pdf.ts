@@ -3212,7 +3212,7 @@ async function drawLogbookEntryBlock(
 ): Promise<number> {
   const { entry } = item;
   y = ensureSpace(doc, y, 70);
-  y = addSectionTitle(doc, `#${index} · ${entry.title}`, y, colors);
+  y = addSectionTitle(doc, `#${index} · ${(entry.description || entry.title || "Novedad").slice(0, 60)}`, y, colors);
 
   const pairs: [string, string][] = [
     ["Cliente", item.clientName],

@@ -125,7 +125,7 @@ const ProformaBilling = () => {
       return {
         entryId: e.id,
         date: e.reported_at,
-        title: e.title,
+        title: e.title || e.description || "Novedad",
         status: e.status,
         logbookTypeName: e.logbook_types?.name ?? "—",
         inventoryTypeName: e.inventory_item_types?.name ?? "—",

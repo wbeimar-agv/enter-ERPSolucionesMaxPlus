@@ -73,6 +73,7 @@ export function JobPositionsPanel({
   const [name, setName] = useState("");
   const [areaId, setAreaId] = useState("");
   const [canRequestPersonnel, setCanRequestPersonnel] = useState(false);
+  const [affectsInventory, setAffectsInventory] = useState(true);
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
   const [submitting, setSubmitting] = useState(false);
 
@@ -109,6 +110,7 @@ export function JobPositionsPanel({
     setName("");
     setAreaId("");
     setCanRequestPersonnel(false);
+    setAffectsInventory(true);
     setStatus("activo");
     setFormOpen(true);
   };
@@ -118,6 +120,7 @@ export function JobPositionsPanel({
     setName(position.name);
     setAreaId(position.area_id ?? "");
     setCanRequestPersonnel(position.can_request_personnel);
+    setAffectsInventory(position.affects_inventory ?? true);
     setStatus(position.status);
     setFormOpen(true);
   };
@@ -125,7 +128,7 @@ export function JobPositionsPanel({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const payload = { name, area_id: areaId || null, can_request_personnel: canRequestPersonnel, status };
+    const payload = { name, area_id: areaId || null, can_request_personnel: canRequestPersonnel, affects_inventory: affectsInventory, status };
     const { error } = editing
       ? await supabase.from("job_positions").update(payload).eq("id", editing.id)
       : await supabase.from("job_positions").insert(payload);
@@ -216,6 +219,7 @@ export function JobPositionsPanel({
               <TableHead>Nombre</TableHead>
               <TableHead>Área</TableHead>
               <TableHead>Solicita personal</TableHead>
+              <TableHead>Inventario</TableHead>
               <TableHead>Estado</TableHead>
               {(canManage || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -230,6 +234,11 @@ export function JobPositionsPanel({
                 <TableCell>
                   <Badge variant={p.can_request_personnel ? "success" : "secondary"}>
                     {p.can_request_personnel ? "Sí" : "No"}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={p.affects_inventory === false ? "secondary" : "success"}>
+                    {p.affects_inventory === false ? "No" : "Sí"}
                   </Badge>
                 </TableCell>
                 <TableCell>
@@ -298,6 +307,16 @@ export function JobPositionsPanel({
                 type="checkbox"
                 checked={canRequestPersonnel}
                 onChange={(e) => setCanRequestPersonnel(e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="job-position-no-inventory">No afecta inventario</Label>
+              <input
+                id="job-position-no-inventory"
+                type="checkbox"
+                checked={!affectsInventory}
+                onChange={(e) => setAffectsInventory(!e.target.checked)}
                 className="h-4 w-4 accent-primary"
               />
             </div>

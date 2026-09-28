@@ -194,7 +194,7 @@ export function ResolveLogbookDialog({
             <CheckCircle2 className="h-4 w-4 text-module" />
             Resolver bitácora
           </DialogTitle>
-          <DialogDescription>{entry.title}</DialogDescription>
+          <DialogDescription>{entry.description || entry.title || "Novedad"}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           {entry.description && (

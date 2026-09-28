@@ -83,7 +83,7 @@ export function ValidateLogbookDialog({
             <BadgeCheck className="h-4 w-4 text-module" />
             Validar bitácora
           </DialogTitle>
-          <DialogDescription>{entry.title}</DialogDescription>
+          <DialogDescription>{entry.description || entry.title || "Novedad"}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           {entry.resolution_description && (

@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -32,6 +31,8 @@ interface LogbookEntryFormDialogProps {
   logbookTypes: LogbookType[];
   onCreated: () => void;
   editingEntry?: LogbookEntry | null;
+  /** false cuando el cargo del usuario está marcado "No afecta inventario": se ocultan las opciones de restar inventario. */
+  inventorySubtractionAllowed?: boolean;
 }
 
 const NONE = "none";
@@ -43,11 +44,11 @@ export function LogbookEntryFormDialog({
   logbookTypes,
   onCreated,
   editingEntry,
+  inventorySubtractionAllowed = true,
 }: LogbookEntryFormDialogProps) {
   const { profile } = useAuth();
   const [clientId, setClientId] = useState("");
   const [logbookTypeId, setLogbookTypeId] = useState("");
-  const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [inventoryItemTypeId, setInventoryItemTypeId] = useState("");
   const [invCategories, setInvCategories] = useState<InventoryCategory[]>([]);
@@ -60,13 +61,11 @@ export function LogbookEntryFormDialog({
       if (editingEntry) {
         setClientId(editingEntry.client_id);
         setLogbookTypeId(editingEntry.logbook_type_id);
-        setTitle(editingEntry.title);
         setDescription(editingEntry.description ?? "");
         setInventoryItemTypeId(editingEntry.inventory_item_type_id ?? "");
       } else {
         setClientId("");
         setLogbookTypeId("");
-        setTitle("");
         setDescription("");
         setInventoryItemTypeId("");
       }
@@ -108,8 +107,8 @@ export function LogbookEntryFormDialog({
       toast.error("Selecciona un tipo de bitácora");
       return;
     }
-    if (!title.trim()) {
-      toast.error("Ingresa un título para la novedad");
+    if (!description.trim()) {
+      toast.error("Describe la novedad reportada");
       return;
     }
     setSubmitting(true);
@@ -117,7 +116,6 @@ export function LogbookEntryFormDialog({
     const basePayload = {
       client_id: clientId,
       logbook_type_id: logbookTypeId,
-      title: title.trim(),
       description: description.trim() || null,
       inventory_item_type_id: inventoryItemTypeId || null,
     };
@@ -287,7 +285,7 @@ export function LogbookEntryFormDialog({
               </Select>
             </div>
           </div>
-          {filteredItemTypes.length > 0 && (
+          {inventorySubtractionAllowed && filteredItemTypes.length > 0 && (
             <div className="space-y-2">
               <Label>Tipo de inventario asociado</Label>
               <Select
@@ -312,20 +310,11 @@ export function LogbookEntryFormDialog({
             </div>
           )}
           <div className="space-y-2">
-            <Label htmlFor="logbook-title">Título de la novedad</Label>
-            <Input
-              id="logbook-title"
-              required
-              placeholder="ej. Goteras en baño del segundo piso"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="logbook-description">Descripción</Label>
+            <Label htmlFor="logbook-description">Descripción de la novedad</Label>
             <Textarea
               id="logbook-description"
               rows={3}
+              required
               placeholder="Detalla la novedad o necesidad reportada..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}

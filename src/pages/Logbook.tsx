@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -102,6 +102,7 @@ const Logbook = () => {
   const [logbookTypes, setLogbookTypes] = useState<LogbookType[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentJobPositionId, setCurrentJobPositionId] = useState<string | null>(null);
+  const [currentAffectsInventory, setCurrentAffectsInventory] = useState(true);
 
   const [clientFilter, setClientFilter] = useState<string>(ALL);
   const [typeFilter, setTypeFilter] = useState<string>(ALL);
@@ -196,7 +197,20 @@ const Logbook = () => {
     setEntries(rows);
     setClients((clientsRes.data as Client[] | null) ?? []);
     setLogbookTypes((typesRes.data as LogbookType[] | null) ?? []);
-    setCurrentJobPositionId((jobRes.data as string | null) ?? null);
+    const jobPositionId = (jobRes.data as string | null) ?? null;
+    setCurrentJobPositionId(jobPositionId);
+    if (jobPositionId) {
+      const { data: jp } = await supabase
+        .from("job_positions")
+        .select("affects_inventory")
+        .eq("id", jobPositionId)
+        .maybeSingle();
+      setCurrentAffectsInventory(
+        (jp as { affects_inventory?: boolean | null } | null)?.affects_inventory ?? true
+      );
+    } else {
+      setCurrentAffectsInventory(true);
+    }
     setLoading(false);
     triggerVencidosReports(rows);
   }, [profile?.id, triggerVencidosReports]);
@@ -225,12 +239,27 @@ const Logbook = () => {
       if (statusFilter !== ALL && e.status !== statusFilter) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
-        const hay = `${e.title} ${e.description ?? ""} ${clientsMap.get(e.client_id) ?? ""}`.toLowerCase();
+        const hay = `${e.description ?? ""} ${e.title ?? ""} ${clientsMap.get(e.client_id) ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [entries, clientFilter, typeFilter, statusFilter, search, clientsMap]);
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, EntryWithRelations[]>();
+    for (const e of filtered) {
+      const arr = map.get(e.logbook_type_id) ?? [];
+      arr.push(e);
+      map.set(e.logbook_type_id, arr);
+    }
+    return [...map.entries()]
+      .map(([typeId, groupEntries]) => ({
+        type: logbookTypes.find((t) => t.id === typeId) ?? null,
+        entries: groupEntries,
+      }))
+      .sort((a, b) => (a.type?.name ?? "Sin tipo").localeCompare(b.type?.name ?? "Sin tipo"));
+  }, [filtered, logbookTypes]);
 
   const fetchMaterials = async (entryId: string) => {
     const { data } = await supabase
@@ -435,7 +464,7 @@ const Logbook = () => {
         <div className="min-w-[200px] flex-1 space-y-1">
           <Label className="text-xs">Buscar</Label>
           <Input
-            placeholder="Título, descripción o cliente..."
+            placeholder="Descripción o cliente..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-9"
@@ -490,92 +519,101 @@ const Logbook = () => {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[28%]">Novedad</TableHead>
+              <TableHead className="w-[40%]">Descripción</TableHead>
               <TableHead>Cliente</TableHead>
-              <TableHead>Tipo</TableHead>
               <TableHead>Reportada</TableHead>
               <TableHead>Estado</TableHead>
               <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((entry) => {
-              const t = typeOf(entry);
-              return (
-                <TableRow key={entry.id}>
-                  <TableCell>
-                    <p className="font-medium">{entry.title}</p>
-                    {entry.description && (
-                      <p className="line-clamp-1 text-xs text-muted-foreground">{entry.description}</p>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {clientsMap.get(entry.client_id) ?? entry.clients?.name ?? "—"}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{t?.name ?? "—"}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {new Date(entry.reported_at).toLocaleDateString("es-CO")}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={statusVariant[entry.status as LogbookEntryStatus] ?? "secondary"}>
-                      {statusLabel(entry)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <MoreVertical className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openDetail(entry)}>
-                          <Eye className="h-4 w-4" />
-                          Ver detalle
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => downloadEntryPdf(entry)} disabled={pdfBusy}>
-                          <FileDown className="h-4 w-4" />
-                          Descargar PDF
-                        </DropdownMenuItem>
-                        {canEditEntry(entry) && (
-                          <DropdownMenuItem onClick={() => setEditTarget(entry)}>
-                            <Pencil className="h-4 w-4" />
-                            Editar
-                          </DropdownMenuItem>
-                        )}
-                        {entry.status === "pendiente" && isResolver(entry) && (
-                          <DropdownMenuItem onClick={() => setResolveTarget(entry)}>
-                            <CheckCircle2 className="h-4 w-4" />
-                            Resolver
-                          </DropdownMenuItem>
-                        )}
-                        {entry.status === "resuelta" &&
-                          t?.requires_supervisor_validation &&
-                          !entry.validated_at &&
-                          isValidator(entry) && (
-                            <DropdownMenuItem onClick={() => setValidateTarget(entry)}>
-                              <BadgeCheck className="h-4 w-4" />
-                              Validar
-                            </DropdownMenuItem>
-                          )}
-                        {canDelete && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => setDeleteTarget(entry)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Eliminar
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+            {grouped.map(({ type, entries: groupEntries }) => (
+              <Fragment key={type?.id ?? "sin-tipo"}>
+                <TableRow className="bg-module-soft hover:bg-module-soft">
+                  <TableCell colSpan={5} className="py-2 font-semibold text-module">
+                    {type?.name ?? "Sin tipo"}
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      ({groupEntries.length})
+                    </span>
                   </TableCell>
                 </TableRow>
-              );
-            })}
+                {groupEntries.map((entry) => {
+                  const t = typeOf(entry);
+                  return (
+                    <TableRow key={entry.id}>
+                      <TableCell>
+                        <p className="line-clamp-2 text-sm">
+                          {entry.description || entry.title || "Sin descripción"}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {clientsMap.get(entry.client_id) ?? entry.clients?.name ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {new Date(entry.reported_at).toLocaleDateString("es-CO")}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusVariant[entry.status as LogbookEntryStatus] ?? "secondary"}>
+                          {statusLabel(entry)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openDetail(entry)}>
+                              <Eye className="h-4 w-4" />
+                              Ver detalle
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => downloadEntryPdf(entry)} disabled={pdfBusy}>
+                              <FileDown className="h-4 w-4" />
+                              Descargar PDF
+                            </DropdownMenuItem>
+                            {canEditEntry(entry) && (
+                              <DropdownMenuItem onClick={() => setEditTarget(entry)}>
+                                <Pencil className="h-4 w-4" />
+                                Editar
+                              </DropdownMenuItem>
+                            )}
+                            {entry.status === "pendiente" && isResolver(entry) && (
+                              <DropdownMenuItem onClick={() => setResolveTarget(entry)}>
+                                <CheckCircle2 className="h-4 w-4" />
+                                Resolver
+                              </DropdownMenuItem>
+                            )}
+                            {entry.status === "resuelta" &&
+                              t?.requires_supervisor_validation &&
+                              !entry.validated_at &&
+                              isValidator(entry) && (
+                                <DropdownMenuItem onClick={() => setValidateTarget(entry)}>
+                                  <BadgeCheck className="h-4 w-4" />
+                                  Validar
+                                </DropdownMenuItem>
+                              )}
+                            {canDelete && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onClick={() => setDeleteTarget(entry)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  Eliminar
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </Fragment>
+            ))}
           </TableBody>
         </Table>
       )}
@@ -591,6 +629,7 @@ const Logbook = () => {
         clients={clients}
         logbookTypes={logbookTypes}
         onCreated={fetchEntries}
+        inventorySubtractionAllowed={currentAffectsInventory !== false}
         editingEntry={editTarget}
       />
 
@@ -613,7 +652,7 @@ const Logbook = () => {
       <Dialog open={!!detailTarget} onOpenChange={(open) => !open && setDetailTarget(null)}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{detailTarget?.title}</DialogTitle>
+            <DialogTitle>{detailTarget?.description || detailTarget?.title || "Novedad"}</DialogTitle>
             <DialogDescription>
               {detailTarget ? `${clientsMap.get(detailTarget.client_id) ?? detailTarget.clients?.name ?? "—"} · ${typeOf(detailTarget)?.name ?? "—"}` : ""}
             </DialogDescription>
@@ -680,7 +719,7 @@ const Logbook = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar bitácora?</AlertDialogTitle>
             <AlertDialogDescription>
-              Se eliminará "{deleteTarget?.title}" y los materiales registrados.
+              Se eliminará "{deleteTarget?.description || deleteTarget?.title || "la novedad"}" y los materiales registrados.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
