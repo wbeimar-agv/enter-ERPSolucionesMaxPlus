@@ -82,96 +82,25 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ emails });
     }
 
-    if (action === "list_all_profiles") {
-      // Vista multi-empresa (solo super-admin de plataforma): lista TODOS los
-      // perfiles con correo, empleado vinculado, cargo y empresa ya resueltos,
-      // sin depender del RLS por empresa del caller.
-      if (!callerProfile.is_platform_admin) {
-        return jsonResponse({ error: "Solo un super-admin de plataforma puede listar todos los usuarios" }, 403);
-      }
+    if (action === "provision_company_employees") {
+      // Carga los usuarios de ESTA empresa: por cada empleado de la empresa del
+      // caller que aún no tenga acceso, crea un usuario con correo+clave por
+      // patrón (idéntico a src/lib/employee-access.ts) usando el nombre legal
+      // de la empresa. No envía user_id, así que debe resolverse ANTES del guard
+      // que valida user_id para las acciones sobre un usuario concreto.
+      const companyId = callerProfile.company_id;
 
-      const [profilesRes, employeesRes, jobPositionsRes, companyProfilesRes] = await Promise.all([
-        admin.from("profiles").select("id, full_name, role, employee_id, company_id, status, access_profile_id, is_platform_admin, created_at"),
-        admin.from("employees").select("id, full_name, job_position_id"),
-        admin.from("job_positions").select("id, name"),
-        admin.from("company_profile").select("company_id, legal_name"),
+      const [{ data: companyProfileRow }, { data: employeesData, error: empError }, { data: linkedProfiles }] = await Promise.all([
+        admin.from("company_profile").select("legal_name").eq("company_id", companyId).maybeSingle(),
+        admin.from("employees").select("id, full_name").eq("company_id", companyId),
+        admin.from("profiles").select("employee_id").not("employee_id", "is", null),
       ]);
-      if (profilesRes.error) return jsonResponse({ error: profilesRes.error.message }, 400);
-      if (employeesRes.error) return jsonResponse({ error: employeesRes.error.message }, 400);
-      if (jobPositionsRes.error) return jsonResponse({ error: jobPositionsRes.error.message }, 400);
-      if (companyProfilesRes.error) return jsonResponse({ error: companyProfilesRes.error.message }, 400);
+      if (empError) return jsonResponse({ error: empError.message }, 400);
 
-      // Correos: paginar auth.admin.listUsers y mapear id -> email.
-      const emails: Record<string, string> = {};
-      let page = 1;
-      const perPage = 1000;
-      for (;;) {
-        const { data: pageData, error: listError } = await admin.auth.admin.listUsers({ page, perPage });
-        if (listError) return jsonResponse({ error: listError.message }, 400);
-        const users = pageData?.users ?? [];
-        if (!users.length) break;
-        for (const u of users) emails[u.id] = u.email ?? "";
-        if (users.length < perPage) break;
-        page += 1;
-      }
-
-      const empMap = new Map<string, { full_name: string; job_position_id: string | null }>(
-        ((employeesRes.data as { id: string; full_name: string; job_position_id: string | null }[]) ?? []).map((e) => [
-          e.id,
-          { full_name: e.full_name, job_position_id: e.job_position_id },
-        ])
+      const companyName = companyProfileRow?.legal_name ?? "";
+      const linked = new Set<string>(
+        (linkedProfiles ?? []).map((p: { employee_id: string | null }) => p.employee_id as string)
       );
-      const jpMap = new Map<string, string>(
-        ((jobPositionsRes.data as { id: string; name: string }[]) ?? []).map((j) => [j.id, j.name])
-      );
-      const compMap = new Map<string, string>(
-        ((companyProfilesRes.data as { company_id: string; legal_name: string | null }[]) ?? []).map((c) => [
-          c.company_id,
-          c.legal_name ?? "",
-        ])
-      );
-
-      const rows = ((profilesRes.data as {
-        id: string;
-        full_name: string;
-        role: string;
-        employee_id: string | null;
-        company_id: string;
-        status: string;
-        access_profile_id: string | null;
-        is_platform_admin: boolean;
-        created_at: string;
-      }[]) ?? []).map((p) => {
-        const emp = p.employee_id ? empMap.get(p.employee_id) : null;
-        return {
-          id: p.id,
-          full_name: p.full_name,
-          role: p.role,
-          employee_id: p.employee_id,
-          company_id: p.company_id,
-          status: p.status,
-          access_profile_id: p.access_profile_id,
-          is_platform_admin: p.is_platform_admin,
-          created_at: p.created_at,
-          email: emails[p.id] ?? "",
-          employeeName: emp?.full_name ?? "",
-          jobPositionName: emp?.job_position_id ? (jpMap.get(emp.job_position_id) ?? "") : "",
-          companyName: compMap.get(p.company_id) ?? "",
-        };
-      });
-
-      return jsonResponse({ rows });
-    }
-
-    if (action === "provision_all_employees") {
-      // Carga masiva de usuarios para TODAS las empresas (super-admin de plataforma).
-      // Crea, por cada empleado sin acceso, un usuario con correo+clave por patrón
-      // (idéntico a src/lib/employee-access.ts) usando el nombre de su empresa.
-      // IMPORTANTE: esta acción NO envía user_id, por lo que debe resolverse ANTES
-      // del guard que valida user_id para las acciones sobre un usuario concreto.
-      if (!callerProfile.is_platform_admin) {
-        return jsonResponse({ error: "Solo un super-admin de plataforma puede ejecutar esta acción" }, 403);
-      }
 
       const sanitize = (v: string) =>
         v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -198,32 +127,15 @@ Deno.serve(async (req: Request) => {
         return fn[0].toUpperCase() + fn.slice(1).toLowerCase() + "@123";
       };
 
-      const [{ data: employeesData, error: empError }, { data: companyProfiles, error: cpError }, { data: linkedProfiles }] = await Promise.all([
-        admin.from("employees").select("id, full_name, company_id"),
-        admin.from("company_profile").select("company_id, legal_name"),
-        admin.from("profiles").select("employee_id").not("employee_id", "is", null),
-      ]);
-      if (empError) return jsonResponse({ error: empError.message }, 400);
-      if (cpError) return jsonResponse({ error: cpError.message }, 400);
-
-      const companyLegalName = new Map<string, string>(
-        (companyProfiles ?? []).map((c: { company_id: string; legal_name: string | null }) => [c.company_id, c.legal_name ?? ""])
-      );
-      const linked = new Set<string>(
-        (linkedProfiles ?? []).map((p: { employee_id: string | null }) => p.employee_id as string)
-      );
-
       let created = 0;
       let skipped = 0;
       const errors: string[] = [];
-      const byCompany: Record<string, number> = {};
 
-      for (const emp of (employeesData ?? []) as { id: string; full_name: string; company_id: string }[]) {
+      for (const emp of (employeesData ?? []) as { id: string; full_name: string }[]) {
         if (linked.has(emp.id)) {
           skipped++;
           continue;
         }
-        const companyName = companyLegalName.get(emp.company_id) ?? "";
         const email = deriveEmail(emp.full_name, companyName);
         const password = derivePassword(emp.full_name);
         const { error: createError } = await admin.auth.admin.createUser({
@@ -234,7 +146,7 @@ Deno.serve(async (req: Request) => {
             full_name: emp.full_name,
             role: "empleado",
             employee_id: emp.id,
-            company_id: emp.company_id,
+            company_id: companyId,
           },
         });
         if (createError) {
@@ -243,10 +155,9 @@ Deno.serve(async (req: Request) => {
         }
         created++;
         linked.add(emp.id);
-        byCompany[emp.company_id] = (byCompany[emp.company_id] ?? 0) + 1;
       }
 
-      return jsonResponse({ created, skipped, errorCount: errors.length, errors: errors.slice(0, 50), byCompany });
+      return jsonResponse({ created, skipped, errorCount: errors.length, errors: errors.slice(0, 50) });
     }
 
     // A partir de aquí, todas las acciones operan sobre un usuario concreto.
@@ -261,8 +172,7 @@ Deno.serve(async (req: Request) => {
       .eq("id", user_id)
       .maybeSingle();
 
-    // El super-admin de plataforma puede gestionar usuarios de cualquier empresa.
-    if (!targetProfile || (targetProfile.company_id !== callerProfile.company_id && !callerProfile.is_platform_admin)) {
+    if (!targetProfile || targetProfile.company_id !== callerProfile.company_id) {
       return jsonResponse({ error: "Usuario no encontrado" }, 404);
     }
 

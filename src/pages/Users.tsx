@@ -43,137 +43,59 @@ import { CreateUserDialog } from "@/components/users/create-user-dialog";
 import { EditUserDialog } from "@/components/users/edit-user-dialog";
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
-import {
-  ROLE_LABELS,
-  type AccessProfile,
-  type AppRole,
-  type Employee,
-  type JobPosition,
-  type Profile,
-  type ProfileWithAccess,
-} from "@/lib/types";
+import { ROLE_LABELS, type AccessProfile, type Employee, type JobPosition, type ProfileWithAccess } from "@/lib/types";
 import { deriveEmployeePassword } from "@/lib/employee-access";
 import { Loader2, Plus, Pencil, Trash2, UserPlus } from "lucide-react";
 
 const NO_PROFILE_VALUE = "none";
 
-/** Fila normalizada para la tabla de usuarios, válida para vista por empresa o multi-empresa. */
-interface UserRow {
-  id: string;
-  full_name: string;
-  role: AppRole;
-  employee_id: string | null;
-  company_id: string;
-  status: Profile["status"];
-  access_profile_id: string | null;
-  is_platform_admin: boolean;
-  email: string;
-  employeeName: string;
-  jobPositionName: string;
-  companyName: string;
-}
-
 const Users = () => {
-  const { user: currentUser, profile, refreshProfile } = useAuth();
+  const { user: currentUser, refreshProfile } = useAuth();
   const { companyProfile } = useCompanyProfile();
-  const [rows, setRows] = useState<UserRow[]>([]);
+  const [profiles, setProfiles] = useState<ProfileWithAccess[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [accessProfiles, setAccessProfiles] = useState<AccessProfile[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [emails, setEmails] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [provisioning, setProvisioning] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState<UserRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
+  const [editTarget, setEditTarget] = useState<ProfileWithAccess | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ProfileWithAccess | null>(null);
 
-  const isPlatformAdmin = !!profile?.is_platform_admin;
+  const employeesMap = new Map(employees.map((e) => [e.id, e]));
+  const jobPositionsMap = new Map(jobPositions.map((j) => [j.id, j.name]));
 
   const fetchData = async () => {
     setLoading(true);
     const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
-
-    const [profilesRes, employeesRes, accessProfilesRes, jobPositionsRes, usersRes] = await Promise.all([
+    const [profilesRes, employeesRes, accessProfilesRes, jobPositionsRes, emailsRes] = await Promise.all([
       supabase.from("profiles").select("*, access_profile:access_profile_id(*)").order("full_name"),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("access_profiles").select("*").order("name"),
       supabase.from("job_positions").select("id, name").order("name"),
       supabase.functions.invoke("manage-user", {
-        body: { action: isPlatformAdmin ? "list_all_profiles" : "list_emails" },
-        headers: { Authorization: `Bearer ${token}` },
+        body: { action: "list_emails" },
+        headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
       }),
     ]);
-
-    setEmployees(employeesRes.data ?? []);
-    setAccessProfiles(accessProfilesRes.data ?? []);
-
     if (profilesRes.error) {
       toast.error("No se pudieron cargar los usuarios", { description: profilesRes.error.message });
-    }
-
-    const empMap = new Map<string, Employee>(
-      ((employeesRes.data as Employee[] | null) ?? []).map((e) => [e.id, e])
-    );
-    const jpMap = new Map<string, string>(
-      ((jobPositionsRes.data as JobPosition[] | null) ?? []).map((j) => [j.id, j.name])
-    );
-
-    if (isPlatformAdmin) {
-      // El super-admin ve los usuarios de TODAS las empresas (vía service-role).
-      const payload = usersRes.data as { rows?: Partial<UserRow>[]; error?: string } | null;
-      if (usersRes.error || payload?.error) {
-        toast.error("No se pudieron cargar todos los usuarios", {
-          description: payload?.error ?? usersRes.error?.message,
-        });
-      }
-      setRows(
-        (payload?.rows ?? []).map((r) => ({
-          id: r.id ?? "",
-          full_name: r.full_name ?? "",
-          role: r.role ?? "empleado",
-          employee_id: r.employee_id ?? null,
-          company_id: r.company_id ?? "",
-          status: r.status ?? "activo",
-          access_profile_id: r.access_profile_id ?? null,
-          is_platform_admin: !!r.is_platform_admin,
-          email: r.email ?? "",
-          employeeName: r.employeeName ?? "",
-          jobPositionName: r.jobPositionName ?? "",
-          companyName: r.companyName ?? "",
-        }))
-      );
     } else {
-      // Admin de empresa: solo los usuarios de su empresa (RLS).
-      const emailMap = (usersRes.data as { emails?: Record<string, string> } | null)?.emails ?? {};
-      const ownCompany = companyProfile?.legal_name ?? "";
-      setRows(
-        ((profilesRes.data as ProfileWithAccess[] | null) ?? []).map((p) => {
-          const emp = p.employee_id ? empMap.get(p.employee_id) : null;
-          return {
-            id: p.id,
-            full_name: p.full_name,
-            role: p.role,
-            employee_id: p.employee_id,
-            company_id: p.company_id,
-            status: p.status,
-            access_profile_id: p.access_profile_id,
-            is_platform_admin: p.is_platform_admin,
-            email: emailMap[p.id] ?? "",
-            employeeName: emp?.full_name ?? "",
-            jobPositionName: emp?.job_position_id ? (jpMap.get(emp.job_position_id) ?? "") : "",
-            companyName: ownCompany,
-          };
-        })
-      );
+      setProfiles((profilesRes.data as ProfileWithAccess[]) ?? []);
     }
+    setEmployees(employeesRes.data ?? []);
+    setAccessProfiles(accessProfilesRes.data ?? []);
+    setJobPositions((jobPositionsRes.data as JobPosition[] | null) ?? []);
+    setEmails((emailsRes.data as { emails?: Record<string, string> })?.emails ?? {});
     setLoading(false);
   };
 
   useEffect(() => {
     fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.is_platform_admin]);
+  }, []);
 
-  const handleRoleChange = async (profileId: string, role: AppRole) => {
+  const handleRoleChange = async (profileId: string, role: ProfileWithAccess["role"]) => {
     const { error } = await supabase.from("profiles").update({ role }).eq("id", profileId);
     if (error) {
       toast.error("No se pudo actualizar el rol", { description: error.message });
@@ -198,7 +120,7 @@ const Users = () => {
     }
   };
 
-  const handleStatusToggle = async (target: UserRow, checked: boolean) => {
+  const handleStatusToggle = async (target: ProfileWithAccess, checked: boolean) => {
     const { data: sessionData } = await supabase.auth.getSession();
     const { data, error } = await supabase.functions.invoke("manage-user", {
       body: { action: "set_status", user_id: target.id, status: checked ? "activo" : "inactivo" },
@@ -232,11 +154,11 @@ const Users = () => {
     setDeleteTarget(null);
   };
 
-  const handleProvisionAll = async () => {
+  const handleProvisionCompany = async () => {
     setProvisioning(true);
     const { data: sessionData } = await supabase.auth.getSession();
     const { data, error } = await supabase.functions.invoke("manage-user", {
-      body: { action: "provision_all_employees" },
+      body: { action: "provision_company_employees" },
       headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
     });
     setProvisioning(false);
@@ -254,20 +176,6 @@ const Users = () => {
     );
     fetchData();
   };
-
-  const toProfileWithAccess = (r: UserRow): ProfileWithAccess =>
-    ({
-      id: r.id,
-      full_name: r.full_name,
-      role: r.role,
-      employee_id: r.employee_id,
-      company_id: r.company_id,
-      status: r.status,
-      access_profile_id: r.access_profile_id,
-      is_platform_admin: r.is_platform_admin,
-      created_at: "",
-      access_profile: null,
-    }) as ProfileWithAccess;
 
   return (
     <div className="space-y-6">
@@ -291,12 +199,10 @@ const Users = () => {
         </TabsList>
         <TabsContent value="usuarios" className="space-y-6 pt-4">
           <div className="flex justify-end gap-2">
-            {isPlatformAdmin && (
-              <Button variant="outline" onClick={handleProvisionAll} disabled={provisioning}>
-                {provisioning ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-                Cargar usuarios (todas las empresas)
-              </Button>
-            )}
+            <Button variant="outline" onClick={handleProvisionCompany} disabled={provisioning}>
+              {provisioning ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+              Cargar usuarios desde empleados
+            </Button>
             <Button onClick={() => setFormOpen(true)}>
               <Plus className="h-4 w-4" />
               Nuevo usuario
@@ -306,7 +212,7 @@ const Users = () => {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Usuarios del sistema</CardTitle>
-              <CardDescription>{rows.length} cuentas registradas</CardDescription>
+              <CardDescription>{profiles.length} cuentas registradas</CardDescription>
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -320,7 +226,6 @@ const Users = () => {
                       <TableHead>Nombre</TableHead>
                       <TableHead>Correo</TableHead>
                       <TableHead>Clave</TableHead>
-                      {isPlatformAdmin && <TableHead>Empresa</TableHead>}
                       <TableHead>Empleado vinculado</TableHead>
                       <TableHead>Cargo</TableHead>
                       <TableHead>Rol</TableHead>
@@ -330,22 +235,23 @@ const Users = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {rows.map((p) => {
+                    {profiles.map((p) => {
                       const isSelf = p.id === currentUser?.id;
+                      const emp = p.employee_id ? employeesMap.get(p.employee_id) : null;
+                      const cargo = emp?.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—";
                       return (
                         <TableRow key={p.id}>
                           <TableCell className="font-medium">{p.full_name}</TableCell>
-                          <TableCell className="text-sm text-muted-foreground">{p.email || "—"}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{emails[p.id] ?? "—"}</TableCell>
                           <TableCell className="font-mono text-xs text-muted-foreground">
                             {deriveEmployeePassword(p.full_name)}
                           </TableCell>
-                          {isPlatformAdmin && (
-                            <TableCell className="text-sm text-muted-foreground">{p.companyName || "—"}</TableCell>
-                          )}
-                          <TableCell className="text-sm text-muted-foreground">{p.employeeName || "—"}</TableCell>
-                          <TableCell className="text-sm text-muted-foreground">{p.jobPositionName || "—"}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {emp ? emp.full_name : "—"}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{cargo}</TableCell>
                           <TableCell>
-                            <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as AppRole)}>
+                            <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
                               <SelectTrigger className="w-52">
                                 <SelectValue />
                               </SelectTrigger>
@@ -433,8 +339,8 @@ const Users = () => {
       <EditUserDialog
         open={!!editTarget}
         onOpenChange={(open) => !open && setEditTarget(null)}
-        user={editTarget ? toProfileWithAccess(editTarget) : null}
-        currentEmail={editTarget?.email ?? ""}
+        user={editTarget}
+        currentEmail={editTarget ? emails[editTarget.id] ?? "" : ""}
         employees={employees}
         onUpdated={fetchData}
       />
