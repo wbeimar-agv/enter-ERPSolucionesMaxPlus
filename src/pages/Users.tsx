@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -43,9 +43,10 @@ import { CreateUserDialog } from "@/components/users/create-user-dialog";
 import { EditUserDialog } from "@/components/users/edit-user-dialog";
 import { AccessProfilesPanel } from "@/components/master-data/access-profiles-panel";
 import { RolesPanel } from "@/components/master-data/roles-panel";
-import { ROLE_LABELS, type AccessProfile, type Employee, type JobPosition, type ProfileWithAccess } from "@/lib/types";
+import { ROLE_LABELS, type AccessProfile, type AppRole, type Employee, type JobPosition, type ProfileWithAccess } from "@/lib/types";
 import { deriveEmployeePassword } from "@/lib/employee-access";
-import { Loader2, Plus, Pencil, Trash2, UserPlus } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, UserPlus, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 
 const NO_PROFILE_VALUE = "none";
 
@@ -62,9 +63,13 @@ const Users = () => {
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ProfileWithAccess | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProfileWithAccess | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [accessProfileFilter, setAccessProfileFilter] = useState<string>("all");
 
-  const employeesMap = new Map(employees.map((e) => [e.id, e]));
-  const jobPositionsMap = new Map(jobPositions.map((j) => [j.id, j.name]));
+  const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((j) => [j.id, j.name])), [jobPositions]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -177,6 +182,28 @@ const Users = () => {
     fetchData();
   };
 
+  const filteredProfiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return profiles.filter((p) => {
+      const email = emails[p.id] ?? "";
+      const emp = p.employee_id ? employeesMap.get(p.employee_id) : null;
+      const empName = emp?.full_name ?? "";
+      if (q && !p.full_name.toLowerCase().includes(q) && !email.toLowerCase().includes(q) && !empName.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (roleFilter !== "all" && p.role !== roleFilter) return false;
+      if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (accessProfileFilter !== "all") {
+        if (accessProfileFilter === "none") {
+          if (p.access_profile_id) return false;
+        } else if (p.access_profile_id !== accessProfileFilter) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [profiles, searchQuery, roleFilter, statusFilter, accessProfileFilter, emails, employeesMap]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -212,13 +239,75 @@ const Users = () => {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Usuarios del sistema</CardTitle>
-              <CardDescription>{profiles.length} cuentas registradas</CardDescription>
+              <CardDescription>{filteredProfiles.length} de {profiles.length} cuentas</CardDescription>
             </CardHeader>
             <CardContent>
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Buscar por nombre, correo o empleado…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+                <Select value={roleFilter} onValueChange={setRoleFilter}>
+                  <SelectTrigger className="w-44">
+                    <SelectValue placeholder="Todos los roles" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos los roles</SelectItem>
+                    {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="w-40">
+                    <SelectValue placeholder="Todos los estados" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos los estados</SelectItem>
+                    <SelectItem value="activo">Activos</SelectItem>
+                    <SelectItem value="inactivo">Inactivos</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={accessProfileFilter} onValueChange={setAccessProfileFilter}>
+                  <SelectTrigger className="w-52">
+                    <SelectValue placeholder="Todos los perfiles" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos los perfiles</SelectItem>
+                    <SelectItem value="none">Sin perfil asignado</SelectItem>
+                    {accessProfiles.map((ap) => (
+                      <SelectItem key={ap.id} value={ap.id}>{ap.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {(searchQuery || roleFilter !== "all" || statusFilter !== "all" || accessProfileFilter !== "all") && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setRoleFilter("all");
+                      setStatusFilter("all");
+                      setAccessProfileFilter("all");
+                    }}
+                  >
+                    Limpiar filtros
+                  </Button>
+                )}
+              </div>
               {loading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-5 w-5 animate-spin text-primary" />
                 </div>
+              ) : filteredProfiles.length === 0 ? (
+                <p className="py-12 text-center text-sm text-muted-foreground">
+                  No se encontraron usuarios con los filtros seleccionados.
+                </p>
               ) : (
                 <Table>
                   <TableHeader>
@@ -235,7 +324,7 @@ const Users = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {profiles.map((p) => {
+                    {filteredProfiles.map((p) => {
                       const isSelf = p.id === currentUser?.id;
                       const emp = p.employee_id ? employeesMap.get(p.employee_id) : null;
                       const cargo = emp?.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—";
