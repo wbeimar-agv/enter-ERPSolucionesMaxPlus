@@ -249,14 +249,16 @@ export function masterCrudFlags(
   deleteRoles?: readonly AppRole[]
 ): MasterCrudFlags {
   const hasProfile = !!profile?.access_profile;
+  const hasRoleConfig = !!profile?.role_modules_config;
   const roleManage = profile ? manageRoles.includes(profile.role) : false;
   const roleDelete = profile ? (deleteRoles ?? manageRoles).includes(profile.role) : false;
-  // Con perfil asignado, el perfil es autoritativo para crear/editar (prioridad sobre el rol).
-  const manageAllowed = hasProfile || roleManage;
+  // Con perfil asignado o config de rol, esa capa es autoritativa para crear/editar
+  // (prioridad sobre los arrays hardcodeados). can() decide la acción concreta.
+  const manageAllowed = hasProfile || hasRoleConfig || roleManage;
+  const deleteAllowed = hasProfile || hasRoleConfig || roleDelete;
   return {
     canCreate: manageAllowed && can(profile, moduleKey, submoduleKey, "create"),
     canEdit: manageAllowed && can(profile, moduleKey, submoduleKey, "update"),
-    // Eliminar sigue condicionado al rol (típicamente admin), igual que RLS en la base de datos.
-    canDelete: roleDelete && can(profile, moduleKey, submoduleKey, "delete"),
+    canDelete: deleteAllowed && can(profile, moduleKey, submoduleKey, "delete"),
   };
 }
