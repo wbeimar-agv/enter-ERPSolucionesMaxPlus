@@ -1,0 +1,11 @@
+insert into role_modules (role, name, description, is_system, modules, status, company_id)
+select v.role, v.name, v.description, v.is_system, v.modules, v.status, c.id
+from (values
+  ('admin', 'Administrador', 'Acceso total a todos los modulos.', true, '{}'::jsonb, 'activo'),
+  ('director_operativo', 'Director Operativo', 'Acceso operativo: Negocios, Personal, Nomina y Reportes.', true, '{}'::jsonb, 'activo'),
+  ('coordinador_rrhh', 'Coordinador RRHH', 'Acceso de talento humano: Personal, Nomina, Reportes y Tablas maestras.', true, '{}'::jsonb, 'activo'),
+  ('supervisor', 'Supervisor', 'Acceso de campo.', true, '{}'::jsonb, 'activo'),
+  ('empleado', 'Empleado', 'Acceso limitado a su propia informacion.', true, '{}'::jsonb, 'activo')
+) as v(role, name, description, is_system, modules, status)
+cross join (select id from companies limit 1) c
+where not exists (select 1 from role_modules rm where rm.role = v.role);
