@@ -9233,6 +9233,34 @@ export type Database = {
           },
         ]
       }
+      role_modules: {
+        Row: {
+          company_id: string
+          modules: Json
+          role: string
+          updated_at: string
+        }
+        Insert: {
+          company_id?: string
+          modules?: Json
+          role: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          modules?: Json
+          role?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_modules_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       roles: {
         Row: {
           activo: boolean

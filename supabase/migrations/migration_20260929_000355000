@@ -1,0 +1,38 @@
+create table if not exists public.role_modules (
+  role text primary key check (role in ('admin','director_operativo','coordinador_rrhh','supervisor','empleado')),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  modules jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.role_modules enable row level security;
+
+create policy "role_modules_select_admin" on public.role_modules
+  for select using (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  );
+
+create policy "role_modules_insert_admin" on public.role_modules
+  for insert with check (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  );
+
+create policy "role_modules_update_admin" on public.role_modules
+  for update using (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  )
+  with check (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  );
+
+create policy "role_modules_delete_admin" on public.role_modules
+  for delete using (
+    company_id = public.get_current_company_id(auth.uid())
+    and public.has_role(auth.uid(), 'admin')
+  );
+
+notify pgrst, 'reload schema';

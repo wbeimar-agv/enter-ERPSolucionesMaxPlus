@@ -29,6 +29,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq("id", userId)
         .maybeSingle();
       if (error) throw error;
+      if (data) {
+        // Cargar la configuración de módulos del rol (role_modules) para que el
+        // sistema de permisos la use cuando el usuario no tiene perfil de acceso personal.
+        const { data: roleMods } = await supabase
+          .from("role_modules")
+          .select("modules")
+          .eq("role", (data as ProfileWithAccess).role)
+          .maybeSingle();
+        (data as ProfileWithAccess).role_modules_config = (roleMods?.modules as Record<string, unknown> | null) ?? null;
+      }
       setProfile((data as ProfileWithAccess) ?? null);
     } catch (err) {
       // Transient network hiccups (e.g. "Failed to fetch") shouldn't leave the app stuck

@@ -138,18 +138,35 @@ function moduleConfigOf(
 }
 
 /**
+ * Resuelve la configuración de módulos efectiva para un usuario:
+ * 1. Si tiene perfil de acceso personal → usa ese (autoritativo).
+ * 2. Si no, pero tiene role_modules_config → usa esa.
+ * 3. Si no, null (fallback a arrays hardcodeados CAN_MANAGE_*).
+ */
+function resolveModuleConfig(
+  profile: ProfileWithAccess | null | undefined
+): Record<string, unknown> | null {
+  if (!profile) return null;
+  if (profile.access_profile) {
+    return (profile.access_profile.modules as Record<string, unknown> | null) ?? null;
+  }
+  return profile.role_modules_config ?? null;
+}
+
+/**
  * Determina si un usuario puede ver un módulo del sidebar.
- * - Sin perfil asignado → ve todo lo que su rol permite (retrocompatible).
- * - Con perfil → solo módulos no desactivados explícitamente.
+ * - Sin perfil asignado ni role_modules → ve todo lo que su rol permite (retrocompatible).
+ * - Con perfil personal → solo módulos no desactivados explícitamente.
+ * - Con role_modules (sin perfil personal) → solo módulos no desactivados en la config del rol.
  */
 export function canViewModule(
   profile: ProfileWithAccess | null | undefined,
   moduleKey: ModuleKey | undefined
 ): boolean {
   if (!moduleKey) return true;
-  if (!profile?.access_profile) return true;
-  const raw = (profile.access_profile.modules as Record<string, unknown> | null)?.[moduleKey];
-  return moduleConfigOf(raw, moduleKey) !== false;
+  const config = resolveModuleConfig(profile);
+  if (!config) return true;
+  return moduleConfigOf(config[moduleKey], moduleKey) !== false;
 }
 
 /**
@@ -163,9 +180,9 @@ export function canViewSubmodule(
 ): boolean {
   if (!moduleKey) return true;
   if (!canViewModule(profile, moduleKey)) return false;
-  if (!submoduleKey || !profile?.access_profile) return true;
-  const raw = (profile.access_profile.modules as Record<string, unknown> | null)?.[moduleKey];
-  const cfg = moduleConfigOf(raw, moduleKey);
+  const config = resolveModuleConfig(profile);
+  if (!config || !submoduleKey) return true;
+  const cfg = moduleConfigOf(config[moduleKey], moduleKey);
   if (cfg === true || cfg === false) return cfg;
   const sub = cfg[submoduleKey];
   if (!sub) return true;
@@ -173,9 +190,9 @@ export function canViewSubmodule(
 }
 
 /**
- * Parte del **perfil** de un permiso CRUD (no del rol). Las páginas combinan
- * `rolPermite && can(...)`. Sin perfil → `true` (no restringe). Ausente o
- * `true` → `true`; `false` explícito → `false`.
+ * Parte del **perfil o config de rol** de un permiso CRUD. Sin perfil ni role_modules → `true`
+ * (no restringe; el rol lo controlan los arrays hardcodeados). Ausente o `true` → `true`;
+ * `false` explícito → `false`.
  */
 export function can(
   profile: ProfileWithAccess | null | undefined,
@@ -183,9 +200,9 @@ export function can(
   submoduleKey: string,
   action: CrudAction
 ): boolean {
-  if (!profile?.access_profile) return true;
-  const raw = (profile.access_profile.modules as Record<string, unknown> | null)?.[moduleKey];
-  const cfg = moduleConfigOf(raw, moduleKey);
+  const config = resolveModuleConfig(profile);
+  if (!config) return true;
+  const cfg = moduleConfigOf(config[moduleKey], moduleKey);
   if (cfg === true) return true;
   if (cfg === false) return false;
   const sub = cfg[submoduleKey];
@@ -195,11 +212,12 @@ export function can(
 
 /**
  * ¿El usuario está autorizado por una lista de roles `roles`?
- * - Sin perfil de acceso asignado: el rol del usuario debe estar en la lista (techo del rol).
+ * - Sin perfil de acceso ni role_modules: el rol del usuario debe estar en la lista (techo del rol).
  * - Con perfil de acceso asignado: el perfil es autoritativo y toma prioridad sobre el rol,
  *   así que se omite el techo del rol (true). La acción concreta (crear/editar/eliminar) la
- *   decide `can()` según lo que el perfil tenga seleccionado. RLS sigue siendo el techo final
- *   en la base de datos.
+ *   decide `can()` según lo que el perfil tenga seleccionado.
+ * - Con role_modules (sin perfil personal): la config del rol es autoritativa, así que se omite
+ *   el techo del rol (true). La acción concreta la decide `can()`. RLS sigue siendo el techo final.
  */
 export function roleAllows(
   profile: ProfileWithAccess | null | undefined,
@@ -207,6 +225,7 @@ export function roleAllows(
 ): boolean {
   if (!profile) return false;
   if (profile.access_profile) return true;
+  if (profile.role_modules_config) return true;
   return roles.includes(profile.role);
 }
 
