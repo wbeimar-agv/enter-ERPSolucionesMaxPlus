@@ -8751,6 +8751,7 @@ export type Database = {
           id: string
           is_platform_admin: boolean
           role: Database["public"]["Enums"]["app_role"]
+          role_id: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
@@ -8762,6 +8763,7 @@ export type Database = {
           id: string
           is_platform_admin?: boolean
           role?: Database["public"]["Enums"]["app_role"]
+          role_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
@@ -8773,6 +8775,7 @@ export type Database = {
           id?: string
           is_platform_admin?: boolean
           role?: Database["public"]["Enums"]["app_role"]
+          role_id?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [
@@ -8792,6 +8795,12 @@ export type Database = {
             foreignKeyName: "profiles_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_role_id_fkey"
+            columns: ["role_id"]
+            referencedRelation: "role_modules"
             referencedColumns: ["id"]
           },
         ]
@@ -9236,20 +9245,38 @@ export type Database = {
       role_modules: {
         Row: {
           company_id: string
+          created_at: string
+          description: string | null
+          id: string
+          is_system: boolean
           modules: Json
+          name: string | null
           role: string
+          status: string
           updated_at: string
         }
         Insert: {
           company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_system?: boolean
           modules?: Json
+          name?: string | null
           role: string
+          status?: string
           updated_at?: string
         }
         Update: {
           company_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_system?: boolean
           modules?: Json
+          name?: string | null
           role?: string
+          status?: string
           updated_at?: string
         }
         Relationships: [
@@ -11206,10 +11233,9 @@ export type Database = {
         Returns: Database["public"]["Enums"]["app_role"]
       }
       has_role: {
-        Args: {
-          _role: Database["public"]["Enums"]["app_role"]
-          _user_id: string
-        }
+        Args:
+          | { _role: Database["public"]["Enums"]["app_role"]; _user_id: string }
+          | { _role: string; _user_id: string }
         Returns: boolean
       }
       hotel_is_admin: {

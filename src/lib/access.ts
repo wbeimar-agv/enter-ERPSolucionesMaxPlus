@@ -221,7 +221,7 @@ export function can(
  */
 export function roleAllows(
   profile: ProfileWithAccess | null | undefined,
-  roles: readonly AppRole[]
+  roles: readonly string[]
 ): boolean {
   if (!profile) return false;
   if (profile.access_profile) return true;

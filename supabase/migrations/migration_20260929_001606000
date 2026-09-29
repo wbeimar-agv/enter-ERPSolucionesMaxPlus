@@ -1,0 +1,38 @@
+-- 1. Crear overload de has_role que acepta text (sin tocar el existente que acepta app_role)
+create or replace function public.has_role(_user_id uuid, _role text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = _user_id and role::text = _role
+  )
+$$;
+
+-- 2. Expandir role_modules: agregar columnas para ser tabla maestra de roles
+alter table public.role_modules add column if not exists id uuid default gen_random_uuid();
+alter table public.role_modules add column if not exists name text;
+alter table public.role_modules add column if not exists description text;
+alter table public.role_modules add column if not exists is_system boolean not null default false;
+alter table public.role_modules add column if not exists status text not null default 'activo';
+alter table public.role_modules add column if not exists created_at timestamptz not null default now();
+
+-- 3. Quitar el check constraint que limita los roles a 5 valores
+alter table public.role_modules drop constraint if exists role_modules_role_check;
+
+-- 4. Migrar PK de role a id, y poner role como unique
+alter table public.role_modules drop constraint if exists role_modules_pkey;
+update public.role_modules set id = gen_random_uuid() where id is null;
+alter table public.role_modules add primary key (id);
+alter table public.role_modules add constraint role_modules_role_key unique (role);
+
+-- 5. Seed: nombres y descripciones para los roles del sistema
+update public.role_modules set name = 'Administrador', description = 'Acceso total a todos los modulos.', is_system = true where role = 'admin';
+update public.role_modules set name = 'Director Operativo', description = 'Acceso operativo: Negocios, Personal, Nomina y Reportes.', is_system = true where role = 'director_operativo';
+update public.role_modules set name = 'Coordinador RRHH', description = 'Acceso de talento humano: Personal, Nomina, Reportes y Tablas maestras.', is_system = true where role = 'coordinador_rrhh';
+update public.role_modules set name = 'Supervisor', description = 'Acceso de campo.', is_system = true where role = 'supervisor';
+update public.role_modules set name = 'Empleado', description = 'Acceso limitado a su propia informacion.', is_system = true where role = 'empleado';
+
+notify pgrst, 'reload schema';

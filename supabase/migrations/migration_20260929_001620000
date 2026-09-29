@@ -1,0 +1,1 @@
+alter table public.profiles add column if not exists role_id uuid references public.role_modules(id) on delete set null;

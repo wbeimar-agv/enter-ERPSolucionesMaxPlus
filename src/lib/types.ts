@@ -234,7 +234,7 @@ export type SubmodulePermissions = Record<string, CrudActions>;
  * - objeto → granular por submódulo con las 4 acciones.
  */
 export type ModuleConfig = boolean | SubmodulePermissions;
-export type ProfileWithAccess = Profile & { access_profile: AccessProfile | null; role_modules_config?: Record<string, unknown> | null };
+export type ProfileWithAccess = Profile & { access_profile: AccessProfile | null; role_modules_config?: Record<string, unknown> | null; role_display_name?: string | null };
 
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Administrador",

@@ -30,14 +30,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .maybeSingle();
       if (error) throw error;
       if (data) {
-        // Cargar la configuración de módulos del rol (role_modules) para que el
-        // sistema de permisos la use cuando el usuario no tiene perfil de acceso personal.
-        const { data: roleMods } = await supabase
-          .from("role_modules")
-          .select("modules")
-          .eq("role", (data as ProfileWithAccess).role)
-          .maybeSingle();
-        (data as ProfileWithAccess).role_modules_config = (roleMods?.modules as Record<string, unknown> | null) ?? null;
+        // Cargar la configuración de módulos del rol: si el usuario tiene un
+        // rol personalizado (role_id), ese toma prioridad; si no, se usa el
+        // rol base (profiles.role) buscando en role_modules por su `role`.
+        const profileData = data as ProfileWithAccess;
+        const roleModQuery = profileData.role_id
+          ? supabase.from("role_modules").select("modules, name").eq("id", profileData.role_id).maybeSingle()
+          : supabase.from("role_modules").select("modules, name").eq("role", profileData.role).maybeSingle();
+        const { data: roleMods } = await roleModQuery;
+        profileData.role_modules_config = (roleMods?.modules as Record<string, unknown> | null) ?? null;
+        if (roleMods?.name && profileData.role_id) {
+          // Para roles personalizados, usar el nombre del rol personalizado
+          profileData.role_display_name = roleMods.name;
+        }
       }
       setProfile((data as ProfileWithAccess) ?? null);
     } catch (err) {

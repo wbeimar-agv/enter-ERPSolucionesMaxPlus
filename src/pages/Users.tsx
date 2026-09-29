@@ -49,6 +49,15 @@ import { Loader2, Plus, Pencil, Trash2, UserPlus, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
 const NO_PROFILE_VALUE = "none";
+const SYSTEM_ROLE_PREFIX = "system:";
+const CUSTOM_ROLE_PREFIX = "custom:";
+
+interface CustomRole {
+  id: string;
+  role: string;
+  name: string | null;
+  is_system: boolean;
+}
 
 const Users = () => {
   const { user: currentUser, refreshProfile } = useAuth();
@@ -67,6 +76,7 @@ const Users = () => {
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [accessProfileFilter, setAccessProfileFilter] = useState<string>("all");
+  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((j) => [j.id, j.name])), [jobPositions]);
@@ -74,7 +84,7 @@ const Users = () => {
   const fetchData = async () => {
     setLoading(true);
     const { data: sessionData } = await supabase.auth.getSession();
-    const [profilesRes, employeesRes, accessProfilesRes, jobPositionsRes, emailsRes] = await Promise.all([
+    const [profilesRes, employeesRes, accessProfilesRes, jobPositionsRes, emailsRes, rolesRes] = await Promise.all([
       supabase.from("profiles").select("*, access_profile:access_profile_id(*)").order("full_name"),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("access_profiles").select("*").order("name"),
@@ -83,6 +93,7 @@ const Users = () => {
         body: { action: "list_emails" },
         headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
       }),
+      supabase.from("role_modules").select("id, role, name, is_system").order("is_system", { ascending: false }).order("name"),
     ]);
     if (profilesRes.error) {
       toast.error("No se pudieron cargar los usuarios", { description: profilesRes.error.message });
@@ -93,6 +104,7 @@ const Users = () => {
     setAccessProfiles(accessProfilesRes.data ?? []);
     setJobPositions((jobPositionsRes.data as JobPosition[] | null) ?? []);
     setEmails((emailsRes.data as { emails?: Record<string, string> })?.emails ?? {});
+    setCustomRoles((rolesRes.data as CustomRole[] | null) ?? []);
     setLoading(false);
   };
 
@@ -100,14 +112,27 @@ const Users = () => {
     fetchData();
   }, []);
 
-  const handleRoleChange = async (profileId: string, role: ProfileWithAccess["role"]) => {
-    const { error } = await supabase.from("profiles").update({ role }).eq("id", profileId);
-    if (error) {
-      toast.error("No se pudo actualizar el rol", { description: error.message });
-    } else {
-      toast.success("Rol actualizado");
-      await fetchData();
-      if (profileId === currentUser?.id) await refreshProfile();
+  const handleRoleChange = async (profileId: string, value: string) => {
+    if (value.startsWith(SYSTEM_ROLE_PREFIX)) {
+      const role = value.slice(SYSTEM_ROLE_PREFIX.length) as AppRole;
+      const { error } = await supabase.from("profiles").update({ role, role_id: null }).eq("id", profileId);
+      if (error) {
+        toast.error("No se pudo actualizar el rol", { description: error.message });
+      } else {
+        toast.success("Rol actualizado");
+        await fetchData();
+        if (profileId === currentUser?.id) await refreshProfile();
+      }
+    } else if (value.startsWith(CUSTOM_ROLE_PREFIX)) {
+      const roleId = value.slice(CUSTOM_ROLE_PREFIX.length);
+      const { error } = await supabase.from("profiles").update({ role_id: roleId }).eq("id", profileId);
+      if (error) {
+        toast.error("No se pudo actualizar el rol", { description: error.message });
+      } else {
+        toast.success("Rol actualizado");
+        await fetchData();
+        if (profileId === currentUser?.id) await refreshProfile();
+      }
     }
   };
 
@@ -340,14 +365,27 @@ const Users = () => {
                           </TableCell>
                           <TableCell className="text-sm text-muted-foreground">{cargo}</TableCell>
                           <TableCell>
-                            <Select value={p.role} onValueChange={(v) => handleRoleChange(p.id, v as ProfileWithAccess["role"])}>
+                            <Select
+                              value={p.role_id ? `${CUSTOM_ROLE_PREFIX}${p.role_id}` : `${SYSTEM_ROLE_PREFIX}${p.role}`}
+                              onValueChange={(v) => handleRoleChange(p.id, v)}
+                            >
                               <SelectTrigger className="w-52">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
                                 {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                                  <SelectItem key={value} value={value}>
+                                  <SelectItem key={value} value={`${SYSTEM_ROLE_PREFIX}${value}`}>
                                     {label}
+                                  </SelectItem>
+                                ))}
+                                {customRoles.filter((r) => !r.is_system).length > 0 && (
+                                  <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                                    Roles personalizados
+                                  </div>
+                                )}
+                                {customRoles.filter((r) => !r.is_system).map((r) => (
+                                  <SelectItem key={r.id} value={`${CUSTOM_ROLE_PREFIX}${r.id}`}>
+                                    {r.name ?? r.role}
                                   </SelectItem>
                                 ))}
                               </SelectContent>

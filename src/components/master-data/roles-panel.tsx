@@ -23,9 +23,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  ROLE_DESCRIPTIONS,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   ROLE_LABELS,
-  type AppRole,
   type CrudAction,
   type CrudActions,
   type ModuleConfig,
@@ -37,9 +45,7 @@ import {
   buildDefaultModules,
   submodulesOf,
 } from "@/lib/access";
-import { Loader2, Pencil, ChevronDown, ChevronRight } from "lucide-react";
-
-const ROLE_ORDER: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"];
+import { Loader2, Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 
 const CRUD_ACTIONS: { key: CrudAction; label: string }[] = [
   { key: "read", label: "Ver" },
@@ -61,43 +67,75 @@ function readModuleConfig(raw: unknown, moduleKey: ModuleKey): ModuleConfig {
   return true;
 }
 
+/** Genera un key seguro a partir de un nombre (para el campo role de role_modules). */
+function slugify(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/\s+/g, "_")
+    .replace(/^_|_$/g, "");
+}
+
 interface RoleModuleRow {
+  id: string;
   role: string;
+  name: string | null;
+  description: string | null;
   modules: Record<string, unknown> | null;
+  is_system: boolean;
+  status: string;
 }
 
 export function RolesPanel() {
-  const [roleModules, setRoleModules] = useState<Record<string, RoleModuleRow>>({});
+  const [rows, setRows] = useState<RoleModuleRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
-  const [editingRole, setEditingRole] = useState<AppRole | null>(null);
+  const [editingRow, setEditingRow] = useState<RoleModuleRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<RoleModuleRow | null>(null);
+
+  // Form state
+  const [roleName, setRoleName] = useState("");
+  const [roleDescription, setRoleDescription] = useState("");
   const [modules, setModules] = useState<Record<ModuleKey, ModuleConfig>>(buildDefaultModules());
   const [expanded, setExpanded] = useState<Set<ModuleKey>>(new Set());
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchRoleModules = async () => {
+  const fetchRoles = async () => {
     setLoading(true);
-    const { data, error } = await supabase.from("role_modules").select("role, modules");
+    const { data, error } = await supabase
+      .from("role_modules")
+      .select("id, role, name, description, modules, is_system, status")
+      .order("is_system", { ascending: false })
+      .order("name");
     if (error) {
-      toast.error("No se pudieron cargar las configuraciones de rol", { description: error.message });
+      toast.error("No se pudieron cargar los roles", { description: error.message });
     } else {
-      const map: Record<string, RoleModuleRow> = {};
-      for (const row of (data as RoleModuleRow[] | null) ?? []) {
-        map[row.role] = row;
-      }
-      setRoleModules(map);
+      setRows((data as RoleModuleRow[] | null) ?? []);
     }
     setLoading(false);
   };
 
   useEffect(() => {
-    fetchRoleModules();
+    fetchRoles();
   }, []);
 
-  const openEdit = (role: AppRole) => {
-    setEditingRole(role);
-    const existing = roleModules[role];
-    const raw = (existing?.modules as Record<string, unknown> | null) ?? {};
+  const openCreate = () => {
+    setEditingRow(null);
+    setRoleName("");
+    setRoleDescription("");
+    setModules(buildDefaultModules());
+    setExpanded(new Set());
+    setFormOpen(true);
+  };
+
+  const openEdit = (row: RoleModuleRow) => {
+    setEditingRow(row);
+    setRoleName(row.name ?? ROLE_LABELS[row.role as keyof typeof ROLE_LABELS] ?? row.role);
+    setRoleDescription(row.description ?? "");
+    const raw = (row.modules as Record<string, unknown> | null) ?? {};
     const next = {} as Record<ModuleKey, ModuleConfig>;
     for (const m of ACCESS_TREE) next[m.key] = readModuleConfig(raw[m.key], m.key);
     setModules(next);
@@ -157,24 +195,64 @@ export function RolesPanel() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingRole) return;
-    setSubmitting(true);
-    const { error } = await supabase
-      .from("role_modules")
-      .upsert({ role: editingRole, modules })
-      .eq("role", editingRole);
-    setSubmitting(false);
-    if (error) {
-      toast.error("No se pudo guardar la configuración del rol", { description: error.message });
+    if (!roleName.trim()) {
+      toast.error("El nombre del rol es obligatorio");
       return;
     }
-    toast.success("Configuración del rol actualizada");
+    setSubmitting(true);
+
+    if (editingRow) {
+      // Editar rol existente (sistema o personalizado)
+      const { error } = await supabase
+        .from("role_modules")
+        .update({
+          name: roleName,
+          description: roleDescription || null,
+          modules,
+        })
+        .eq("id", editingRow.id);
+      setSubmitting(false);
+      if (error) {
+        toast.error("No se pudo guardar el rol", { description: error.message });
+        return;
+      }
+      toast.success("Rol actualizado");
+    } else {
+      // Crear nuevo rol personalizado
+      const roleKey = slugify(roleName);
+      const { error } = await supabase.from("role_modules").insert({
+        role: roleKey,
+        name: roleName,
+        description: roleDescription || null,
+        modules,
+        is_system: false,
+        status: "activo",
+      });
+      setSubmitting(false);
+      if (error) {
+        toast.error("No se pudo crear el rol", { description: error.message });
+        return;
+      }
+      toast.success("Rol creado");
+    }
     setFormOpen(false);
-    fetchRoleModules();
+    fetchRoles();
   };
 
-  const visibleModulesCount = (role: AppRole) => {
-    const raw = (roleModules[role]?.modules as Record<string, unknown> | null) ?? {};
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const { error } = await supabase.from("role_modules").delete().eq("id", deleteTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar el rol", { description: error.message });
+    } else {
+      toast.success("Rol eliminado");
+      fetchRoles();
+    }
+    setDeleteTarget(null);
+  };
+
+  const visibleModulesCount = (row: RoleModuleRow) => {
+    const raw = (row.modules as Record<string, unknown> | null) ?? {};
     return ACCESS_TREE.filter((m) => raw[m.key] !== false).length;
   };
 
@@ -190,46 +268,68 @@ export function RolesPanel() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Configura qué módulos, submódulos y acciones CRUD (ver/crear/editar/eliminar) tiene permitido
-        cada rol del sistema. Esta configuración se aplica cuando un usuario <strong>no tiene</strong> un
-        perfil de acceso personal asignado; si lo tiene, el perfil personal toma prioridad.
-      </p>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <p className="text-sm text-muted-foreground">
+          Configura qué módulos, submódulos y acciones CRUD tiene permitido cada rol. Los roles del
+          sistema se pueden editar pero no eliminar; los personalizados se pueden crear, editar y eliminar.
+        </p>
+        <Button size="sm" onClick={openCreate}>
+          <Plus className="h-4 w-4" />
+          Nuevo rol
+        </Button>
+      </div>
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         </div>
+      ) : rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">No hay roles configurados.</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Rol</TableHead>
-              <TableHead>Alcance de acceso</TableHead>
+              <TableHead>Descripción</TableHead>
               <TableHead>Módulos visibles</TableHead>
-              <TableHead className="w-16" />
+              <TableHead>Tipo</TableHead>
+              <TableHead className="w-20" />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {ROLE_ORDER.map((role) => {
-              const hasConfig = !!roleModules[role];
-              return (
-                <TableRow key={role}>
-                  <TableCell className="font-medium">{ROLE_LABELS[role]}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{ROLE_DESCRIPTIONS[role]}</TableCell>
-                  <TableCell>
-                    <Badge variant={hasConfig ? "secondary" : "outline"}>
-                      {hasConfig ? `${visibleModulesCount(role)} de ${ACCESS_TREE.length}` : "Sin configurar"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(role)}>
+            {rows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell className="font-medium">{row.name ?? row.role}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{row.description || "—"}</TableCell>
+                <TableCell>
+                  <Badge variant="secondary">
+                    {visibleModulesCount(row)} de {ACCESS_TREE.length}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={row.is_system ? "outline" : "default"}>
+                    {row.is_system ? "Sistema" : "Personalizado"}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+                    {!row.is_system && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        onClick={() => setDeleteTarget(row)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         </Table>
       )}
@@ -237,12 +337,35 @@ export function RolesPanel() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Configurar rol: {editingRole ? ROLE_LABELS[editingRole] : ""}</DialogTitle>
+            <DialogTitle>{editingRow ? `Editar rol: ${editingRow.name ?? editingRow.role}` : "Nuevo rol"}</DialogTitle>
             <DialogDescription>
-              Marca módulos, submódulos y las acciones CRUD permitidas para este rol. {grantedCount} elemento(s) habilitado(s).
+              Marca módulos, submódulos y las acciones CRUD permitidas. {grantedCount} elemento(s) habilitado(s).
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="role-name">Nombre del rol</Label>
+              <Input
+                id="role-name"
+                required
+                value={roleName}
+                onChange={(e) => setRoleName(e.target.value)}
+                disabled={!!editingRow?.is_system}
+                placeholder="ej. Coordinador de Operaciones"
+              />
+              {editingRow?.is_system && (
+                <p className="text-xs text-muted-foreground">Los roles del sistema no pueden cambiar de nombre.</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="role-description">Descripción (opcional)</Label>
+              <Input
+                id="role-description"
+                value={roleDescription}
+                onChange={(e) => setRoleDescription(e.target.value)}
+                placeholder="Describe el alcance de este rol"
+              />
+            </div>
             <div className="space-y-1 rounded-lg border border-border p-3">
               <Label>Permisos del rol</Label>
               <div className="space-y-1 pt-1">
@@ -307,12 +430,28 @@ export function RolesPanel() {
               </Button>
               <Button type="submit" disabled={submitting}>
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                Guardar configuración
+                {editingRow ? "Guardar cambios" : "Crear rol"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar rol?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminará el rol "{deleteTarget?.name ?? deleteTarget?.role}". Los usuarios que lo
+              tengan asignado volverán a su rol base del sistema.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
