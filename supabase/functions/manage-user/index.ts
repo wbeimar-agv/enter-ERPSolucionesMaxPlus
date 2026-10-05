@@ -82,6 +82,28 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ emails });
     }
 
+    if (action === "set_status_by_employee") {
+      // Inactiva/activa el usuario del sistema asociado a un empleado.
+      // No envía user_id, así que debe resolverse ANTES del guard de user_id.
+      const { employee_id, status } = body;
+      if (!employee_id) return jsonResponse({ error: "Falta el empleado" }, 400);
+      const { data: empProfile } = await admin
+        .from("profiles")
+        .select("id, company_id")
+        .eq("employee_id", employee_id)
+        .maybeSingle();
+      if (!empProfile) return jsonResponse({ success: true, message: "El empleado no tiene usuario asociado" });
+      if (empProfile.company_id !== callerProfile.company_id) {
+        return jsonResponse({ error: "No autorizado" }, 403);
+      }
+      const banDuration = status === "inactivo" ? "876000h" : "none";
+      const { error: banError } = await admin.auth.admin.updateUserById(empProfile.id, { ban_duration: banDuration });
+      if (banError) return jsonResponse({ error: banError.message }, 400);
+      const { error: statusError } = await admin.from("profiles").update({ status }).eq("id", empProfile.id);
+      if (statusError) return jsonResponse({ error: statusError.message }, 400);
+      return jsonResponse({ success: true });
+    }
+
     if (action === "provision_company_employees") {
       // Carga los usuarios de ESTA empresa: por cada empleado de la empresa del
       // caller que aún no tenga acceso, crea un usuario con correo+clave por

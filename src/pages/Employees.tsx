@@ -74,7 +74,7 @@ import {
   type WellnessFund,
 } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
-import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload, ClipboardCheck } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload, ClipboardCheck, UserX } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const initialsOf = (name: string) =>
@@ -105,6 +105,8 @@ const Employees = () => {
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [accessTarget, setAccessTarget] = useState<Employee | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
+  const [inactivateTarget, setInactivateTarget] = useState<Employee | null>(null);
+  const [inactivating, setInactivating] = useState(false);
   const [printingAll, setPrintingAll] = useState(false);
   const [contractPromptEmployee, setContractPromptEmployee] = useState<Employee | null>(null);
   const [importInterviewOpen, setImportInterviewOpen] = useState(false);
@@ -332,6 +334,31 @@ const Employees = () => {
     }
   };
 
+  const handleInactivate = async () => {
+    if (!inactivateTarget) return;
+    setInactivating(true);
+    const { data: sessionData } = await supabase.auth.getSession();
+    // 1. Inactivar el empleado
+    const { error: empErr } = await supabase
+      .from("employees")
+      .update({ status: "inactivo" })
+      .eq("id", inactivateTarget.id);
+    if (empErr) {
+      setInactivating(false);
+      toast.error("No se pudo inactivar el empleado", { description: empErr.message });
+      return;
+    }
+    // 2. Desactivar el usuario del sistema asociado (via backend)
+    await supabase.functions.invoke("manage-user", {
+      body: { action: "set_status_by_employee", employee_id: inactivateTarget.id, status: "inactivo" },
+      headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
+    });
+    setInactivating(false);
+    toast.success("Empleado inactivado y acceso al sistema desactivado");
+    setInactivateTarget(null);
+    fetchEmployees();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -536,6 +563,15 @@ const Employees = () => {
                               <UserPlus className="h-4 w-4" />
                               Crear acceso de usuario
                             </DropdownMenuItem>
+                            {emp.status === "activo" && (
+                              <DropdownMenuItem
+                                className="text-warning focus:text-warning"
+                                onClick={() => setInactivateTarget(emp)}
+                              >
+                                <UserX className="h-4 w-4" />
+                                Inactivar empleado
+                              </DropdownMenuItem>
+                            )}
                             {canDelete && (
                               <DropdownMenuItem
                                 className="text-destructive focus:text-destructive"
@@ -663,6 +699,28 @@ const Employees = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!inactivateTarget} onOpenChange={(open) => !open && setInactivateTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Inactivar empleado?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se inactivará a {inactivateTarget?.full_name}. Si tiene acceso al sistema, también se
+              desactivará su usuario. Esta acción se puede revertir editando el empleado.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleInactivate}
+              disabled={inactivating}
+            >
+              {inactivating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Inactivar
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

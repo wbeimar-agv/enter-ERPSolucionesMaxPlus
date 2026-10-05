@@ -1,0 +1,34 @@
+create or replace function public.deactivate_employee_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_profile_id uuid;
+begin
+  -- Inactivar el empleado
+  update public.employees set status = 'inactivo' where id = new.employee_id;
+
+  -- Buscar si el empleado tiene un usuario asociado en profiles
+  select id into v_profile_id from public.profiles where employee_id = new.employee_id limit 1;
+
+  -- Inactivar el perfil del usuario
+  if v_profile_id is not null then
+    update public.profiles set status = 'inactivo' where id = v_profile_id;
+    -- Banear al usuario en auth para bloquear el acceso al sistema
+    update auth.users set banned_until = '9999-12-31'::timestamptz where id = v_profile_id;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_deactivate_employee_on_contract_termination on public.employee_contracts;
+create trigger trg_deactivate_employee_on_contract_termination
+  after update of status on public.employee_contracts
+  for each row
+  when (new.status = 'terminado' and old.status <> 'terminado')
+  execute function public.deactivate_employee_user();
+
+notify pgrst, 'reload schema';
