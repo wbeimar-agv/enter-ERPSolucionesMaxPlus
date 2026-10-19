@@ -1,0 +1,5 @@
+alter table company_profile
+  add column if not exists rrhh_coordinator_signature_url text;
+
+comment on column company_profile.rrhh_coordinator_signature_url is
+  'URL pública de la imagen de firma del Coordinador de Recursos Humanos. Se inserta automáticamente en los PDFs de empleados (excepto contrato).';

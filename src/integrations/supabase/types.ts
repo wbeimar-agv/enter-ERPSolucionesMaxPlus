@@ -4788,6 +4788,7 @@ export type Database = {
           presentation_pdf_1_url: string | null
           presentation_pdf_2_url: string | null
           presentation_pdf_3_url: string | null
+          rrhh_coordinator_signature_url: string | null
           updated_at: string
           website_url: string | null
         }
@@ -4813,6 +4814,7 @@ export type Database = {
           presentation_pdf_1_url?: string | null
           presentation_pdf_2_url?: string | null
           presentation_pdf_3_url?: string | null
+          rrhh_coordinator_signature_url?: string | null
           updated_at?: string
           website_url?: string | null
         }
@@ -4838,6 +4840,7 @@ export type Database = {
           presentation_pdf_1_url?: string | null
           presentation_pdf_2_url?: string | null
           presentation_pdf_3_url?: string | null
+          rrhh_coordinator_signature_url?: string | null
           updated_at?: string
           website_url?: string | null
         }
@@ -5137,6 +5140,49 @@ export type Database = {
             foreignKeyName: "contract_types_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      credenciales_usuario: {
+        Row: {
+          clave: string | null
+          created_at: string
+          email: string | null
+          hotel_id: string | null
+          id: string
+          updated_at: string
+          usuario_id: string
+        }
+        Insert: {
+          clave?: string | null
+          created_at?: string
+          email?: string | null
+          hotel_id?: string | null
+          id?: string
+          updated_at?: string
+          usuario_id: string
+        }
+        Update: {
+          clave?: string | null
+          created_at?: string
+          email?: string | null
+          hotel_id?: string | null
+          id?: string
+          updated_at?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "credenciales_usuario_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "credenciales_usuario_usuario_id_fkey"
+            columns: ["usuario_id"]
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
         ]
@@ -5819,6 +5865,207 @@ export type Database = {
           },
         ]
       }
+      entregas_operador: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          entrega_nombre: string | null
+          entrega_usuario_id: string | null
+          estado: string
+          fecha: string
+          firma_entrega: string | null
+          firma_recibe: string | null
+          habitacion_id: string | null
+          hotel_id: string
+          id: string
+          observaciones: string | null
+          recibe_nombre: string | null
+          recibe_operador_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          entrega_nombre?: string | null
+          entrega_usuario_id?: string | null
+          estado?: string
+          fecha?: string
+          firma_entrega?: string | null
+          firma_recibe?: string | null
+          habitacion_id?: string | null
+          hotel_id: string
+          id?: string
+          observaciones?: string | null
+          recibe_nombre?: string | null
+          recibe_operador_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          entrega_nombre?: string | null
+          entrega_usuario_id?: string | null
+          estado?: string
+          fecha?: string
+          firma_entrega?: string | null
+          firma_recibe?: string | null
+          habitacion_id?: string | null
+          hotel_id?: string
+          id?: string
+          observaciones?: string | null
+          recibe_nombre?: string | null
+          recibe_operador_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entregas_operador_habitacion_id_fkey"
+            columns: ["habitacion_id"]
+            referencedRelation: "habitaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_operador_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_operador_recibe_operador_id_fkey"
+            columns: ["recibe_operador_id"]
+            referencedRelation: "operadores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      entregas_operador_historial: {
+        Row: {
+          area_id: string | null
+          created_at: string
+          created_by: string | null
+          entrega_id: string
+          estado: string | null
+          fecha: string
+          foto: string | null
+          habitacion_id: string | null
+          hotel_id: string
+          id: string
+          momento: string
+          observacion: string | null
+          zona: string | null
+        }
+        Insert: {
+          area_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          entrega_id: string
+          estado?: string | null
+          fecha?: string
+          foto?: string | null
+          habitacion_id?: string | null
+          hotel_id: string
+          id?: string
+          momento?: string
+          observacion?: string | null
+          zona?: string | null
+        }
+        Update: {
+          area_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          entrega_id?: string
+          estado?: string | null
+          fecha?: string
+          foto?: string | null
+          habitacion_id?: string | null
+          hotel_id?: string
+          id?: string
+          momento?: string
+          observacion?: string | null
+          zona?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entregas_operador_historial_area_id_fkey"
+            columns: ["area_id"]
+            referencedRelation: "checklist_areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_operador_historial_entrega_id_fkey"
+            columns: ["entrega_id"]
+            referencedRelation: "entregas_operador"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_operador_historial_habitacion_id_fkey"
+            columns: ["habitacion_id"]
+            referencedRelation: "habitaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_operador_historial_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      entregas_operador_items: {
+        Row: {
+          area_id: string | null
+          created_at: string
+          entrega_id: string
+          estado: string
+          foto: string | null
+          hotel_id: string
+          id: string
+          observacion: string | null
+          orden: number
+          zona: string | null
+        }
+        Insert: {
+          area_id?: string | null
+          created_at?: string
+          entrega_id: string
+          estado?: string
+          foto?: string | null
+          hotel_id: string
+          id?: string
+          observacion?: string | null
+          orden?: number
+          zona?: string | null
+        }
+        Update: {
+          area_id?: string | null
+          created_at?: string
+          entrega_id?: string
+          estado?: string
+          foto?: string | null
+          hotel_id?: string
+          id?: string
+          observacion?: string | null
+          orden?: number
+          zona?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entregas_operador_items_area_id_fkey"
+            columns: ["area_id"]
+            referencedRelation: "checklist_areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_operador_items_entrega_id_fkey"
+            columns: ["entrega_id"]
+            referencedRelation: "entregas_operador"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entregas_operador_items_hotel_id_fkey"
+            columns: ["hotel_id"]
+            referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       eps_providers: {
         Row: {
           access_password: string | null
@@ -6042,6 +6289,12 @@ export type Database = {
           foto_selfie: string | null
           hotel_id: string
           id: string
+          ingreso_estado: string
+          ingreso_fecha: string | null
+          ingreso_firma: string | null
+          ingreso_habitacion_id: string | null
+          ingreso_observaciones: string | null
+          ingreso_valida_nombre: string | null
           nacionalidad: string | null
           nacionalidad_id: string | null
           nombre: string
@@ -6062,6 +6315,12 @@ export type Database = {
           foto_selfie?: string | null
           hotel_id: string
           id?: string
+          ingreso_estado?: string
+          ingreso_fecha?: string | null
+          ingreso_firma?: string | null
+          ingreso_habitacion_id?: string | null
+          ingreso_observaciones?: string | null
+          ingreso_valida_nombre?: string | null
           nacionalidad?: string | null
           nacionalidad_id?: string | null
           nombre: string
@@ -6082,6 +6341,12 @@ export type Database = {
           foto_selfie?: string | null
           hotel_id?: string
           id?: string
+          ingreso_estado?: string
+          ingreso_fecha?: string | null
+          ingreso_firma?: string | null
+          ingreso_habitacion_id?: string | null
+          ingreso_observaciones?: string | null
+          ingreso_valida_nombre?: string | null
           nacionalidad?: string | null
           nacionalidad_id?: string | null
           nombre?: string
@@ -6095,6 +6360,12 @@ export type Database = {
             foreignKeyName: "huespedes_hotel_id_fkey"
             columns: ["hotel_id"]
             referencedRelation: "hotels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "huespedes_ingreso_habitacion_id_fkey"
+            columns: ["ingreso_habitacion_id"]
+            referencedRelation: "habitaciones"
             referencedColumns: ["id"]
           },
           {

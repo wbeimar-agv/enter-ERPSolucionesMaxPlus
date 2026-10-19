@@ -1,0 +1,11 @@
+-- Añade la firma del Coordinador de RRHH en company_profile.
+-- Se usa para firmar todos los PDFs de empleados (excepto contrato):
+-- certificado laboral, aceptación de renuncia, hoja de vida, carta de presentación,
+-- carta de apertura de nómina, acta de compromiso, recibos de nómina y dotación.
+alter table company_profile
+  add column if not exists rrhh_coordinator_signature_url text;
+
+comment on column company_profile.rrhh_coordinator_signature_url is
+  'URL pública de la imagen de firma del Coordinador de Recursos Humanos. Se inserta automáticamente en los PDFs de empleados (excepto contrato).';
+
+notify pgrst, 'reload schema';

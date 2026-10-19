@@ -30,7 +30,15 @@ import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
-import { generateEmployeeFullRecordPdf, generateMemoCommitmentPdf, generatePayrollAccountLetterPdf } from "@/lib/pdf";
+import { SignaturePad } from "@/components/shared/signature-pad";
+import { PhotoUploadField } from "@/components/shared/photo-upload-field";
+import {
+  generateEmployeeFullRecordPdf,
+  generateMemoCommitmentPdf,
+  generatePayrollAccountLetterPdf,
+  generateLaborCertificatePdf,
+  generateResignationAcceptancePdf,
+} from "@/lib/pdf";
 import {
   ArrowLeft,
   Loader2,
@@ -49,6 +57,9 @@ import {
   FileText,
   Landmark,
   FileUser,
+  Award,
+  FileX,
+  Image as ImageIcon,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -208,6 +219,14 @@ const EmployeeRecord = () => {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [generatingLetter, setGeneratingLetter] = useState(false);
   const [presentationLetterOpen, setPresentationLetterOpen] = useState(false);
+
+  // Estado para las plantillas de Certificado Laboral y Aceptación de Renuncia.
+  const [generatingCertificate, setGeneratingCertificate] = useState(false);
+  const [generatingResignation, setGeneratingResignation] = useState(false);
+  const [resignationDate, setResignationDate] = useState("");
+  const [resignationTerminationDate, setResignationTerminationDate] = useState("");
+  const [resignationSignature, setResignationSignature] = useState<string | null>(null);
+  const [resignationPhotoFile, setResignationPhotoFile] = useState<File | null>(null);
 
   const canManageContracts = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false);
   const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
@@ -496,6 +515,92 @@ const EmployeeRecord = () => {
     }
   };
 
+  // Genera el "Certificado Laboral" usando los datos del empleado y de la empresa.
+  const handleGenerateLaborCertificate = async () => {
+    if (!employee) return;
+    setGeneratingCertificate(true);
+    try {
+      const jobPositionName = employee.job_position_id
+        ? jobPositionsMap.get(employee.job_position_id) ?? null
+        : null;
+      await generateLaborCertificatePdf({
+        employee,
+        jobPositionName,
+        company: companyProfile,
+      });
+      toast.success("Certificado laboral generado");
+    } catch (err) {
+      toast.error("No se pudo generar el certificado laboral", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setGeneratingCertificate(false);
+    }
+  };
+
+  // Sube la foto capturada del trabajador al bucket `employee-documents` y
+  // devuelve su URL pública para insertarla en el PDF.
+  const uploadResignationPhoto = async (): Promise<string | null> => {
+    if (!resignationPhotoFile || !employee) return null;
+    const ext = (resignationPhotoFile.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const path = `renuncia-${employee.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || "png"}`;
+    const { error } = await supabase.storage
+      .from("employee-documents")
+      .upload(path, resignationPhotoFile, { upsert: true });
+    if (error) {
+      toast.error("No se pudo subir la foto", { description: error.message });
+      return null;
+    }
+    return supabase.storage.from("employee-documents").getPublicUrl(path).data.publicUrl;
+  };
+
+  // Genera la "Aceptación de Renuncia" usando las fechas, la firma digital y
+  // la foto capturadas en pantalla.
+  const handleGenerateResignationAcceptance = async () => {
+    if (!employee) return;
+    if (!resignationDate || !resignationTerminationDate) {
+      toast.error("Ingresa la fecha de renuncia y la fecha de terminación de labores");
+      return;
+    }
+    if (resignationTerminationDate < resignationDate) {
+      toast.error("La fecha de terminación no puede ser anterior a la fecha de renuncia");
+      return;
+    }
+    setGeneratingResignation(true);
+    try {
+      const jobPositionName = employee.job_position_id
+        ? jobPositionsMap.get(employee.job_position_id) ?? null
+        : null;
+      const photoUrl = await uploadResignationPhoto();
+      await generateResignationAcceptancePdf({
+        employee,
+        jobPositionName,
+        resignationDate,
+        terminationDate: resignationTerminationDate,
+        employeeSignatureData: resignationSignature,
+        employeePhotoUrl: photoUrl,
+        company: companyProfile,
+      });
+      toast.success("Documento de aceptación de renuncia generado");
+
+      // Registrar el documento en la hoja de vida del empleado.
+      await supabase.from("employee_documents").insert({
+        employee_id: employee.id,
+        name: "Aceptación de renuncia",
+        file_url: "aceptacion-renuncia-generada",
+        content_type: "application/pdf",
+        uploaded_by: profile?.id ?? null,
+      });
+      load();
+    } catch (err) {
+      toast.error("No se pudo generar el documento", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setGeneratingResignation(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -591,6 +696,7 @@ const EmployeeRecord = () => {
               <TabsTrigger value="contracts">Contratos</TabsTrigger>
               <TabsTrigger value="interviews">Entrevistas</TabsTrigger>
               <TabsTrigger value="documents">Documentos</TabsTrigger>
+              <TabsTrigger value="templates">Plantillas</TabsTrigger>
             </TabsList>
 
             <TabsContent value="assignments" className="pt-4">
@@ -1068,6 +1174,126 @@ const EmployeeRecord = () => {
                   </TableBody>
                 </Table>
               )}
+            </TabsContent>
+
+            <TabsContent value="templates" className="pt-4">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {/* Certificado Laboral */}
+                <Card className="border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Award className="h-4 w-4 text-primary" />
+                      Certificado Laboral
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Documento generado con los datos del empleado y de la empresa tomados
+                      automáticamente de la base de datos. Se firma con la firma del Coordinador
+                      de RRHH cargada en la tabla maestra de la empresa.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>• Empleado: <span className="text-foreground">{employee.full_name}</span></li>
+                      <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
+                      <li>
+                        • Cargo:{" "}
+                        <span className="text-foreground">
+                          {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
+                        </span>
+                      </li>
+                      <li>• Fecha de ingreso: <span className="text-foreground">{employee.hire_date ?? "—"}</span></li>
+                      <li>
+                        • Fecha de retiro:{" "}
+                        <span className="text-foreground">{employee.termination_date ?? "Vinculado"}</span>
+                      </li>
+                    </ul>
+                    <Button
+                      onClick={handleGenerateLaborCertificate}
+                      disabled={generatingCertificate}
+                      className="w-full"
+                    >
+                      {generatingCertificate ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      Descargar Certificado Laboral (PDF)
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                {/* Aceptación de Renuncia */}
+                <Card className="border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <FileX className="h-4 w-4 text-primary" />
+                      Aceptación de Renuncia
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Diligencia los campos antes de descargar. El documento se firma con la firma
+                      del Coordinador de RRHH y se incluye la firma digital y la foto del trabajador
+                      cuando se capturan abajo.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Fecha de renuncia</Label>
+                        <Input
+                          type="date"
+                          value={resignationDate}
+                          onChange={(e) => setResignationDate(e.target.value)}
+                          disabled={generatingResignation}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">
+                          Fecha de terminación de labores
+                        </Label>
+                        <Input
+                          type="date"
+                          value={resignationTerminationDate}
+                          onChange={(e) => setResignationTerminationDate(e.target.value)}
+                          disabled={generatingResignation}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">
+                        Firma del trabajador (digital)
+                      </Label>
+                      <SignaturePad onChange={setResignationSignature} />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">
+                        Foto del trabajador (opcional)
+                      </Label>
+                      <PhotoUploadField
+                        label="Foto del trabajador"
+                        value={null}
+                        previewHeightClass="h-28"
+                        onFileSelected={setResignationPhotoFile}
+                        disabled={generatingResignation}
+                      />
+                    </div>
+
+                    <Button
+                      onClick={handleGenerateResignationAcceptance}
+                      disabled={generatingResignation}
+                      className="w-full"
+                    >
+                      {generatingResignation ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      Descargar Aceptación de Renuncia (PDF)
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
             </TabsContent>
           </Tabs>
         </CardContent>

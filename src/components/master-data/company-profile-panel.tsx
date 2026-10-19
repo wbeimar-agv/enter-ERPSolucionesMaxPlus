@@ -225,6 +225,7 @@ export function CompanyProfilePanel({
     logo_url: "",
     legal_rep_signature_url: "",
     company_legal_signature_url: "",
+    rrhh_coordinator_signature_url: "",
     header_color: "#12433F",
     presentation_pdf_1_url: "",
     presentation_pdf_2_url: "",
@@ -266,6 +267,7 @@ export function CompanyProfilePanel({
         logo_url: profileRes.data.logo_url ?? "",
         legal_rep_signature_url: profileRes.data.legal_rep_signature_url ?? "",
         company_legal_signature_url: profileRes.data.company_legal_signature_url ?? "",
+        rrhh_coordinator_signature_url: profileRes.data.rrhh_coordinator_signature_url ?? "",
         header_color: profileRes.data.header_color ?? "#12433F",
         presentation_pdf_1_url: profileRes.data.presentation_pdf_1_url ?? "",
         presentation_pdf_2_url: profileRes.data.presentation_pdf_2_url ?? "",
@@ -309,6 +311,7 @@ export function CompanyProfilePanel({
       logo_url: form.logo_url || null,
       legal_rep_signature_url: form.legal_rep_signature_url || null,
       company_legal_signature_url: form.company_legal_signature_url || null,
+      rrhh_coordinator_signature_url: form.rrhh_coordinator_signature_url || null,
       header_color: form.header_color || null,
       presentation_pdf_1_url: form.presentation_pdf_1_url || null,
       presentation_pdf_2_url: form.presentation_pdf_2_url || null,
@@ -527,7 +530,7 @@ export function CompanyProfilePanel({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <ImageUploadField
                 label="Logo de la empresa"
                 value={form.logo_url}
@@ -546,7 +549,18 @@ export function CompanyProfilePanel({
                 canManage={canManage}
                 onUploaded={(url) => setForm((f) => ({ ...f, company_legal_signature_url: url }))}
               />
+              <ImageUploadField
+                label="Firma Coordinador RRHH"
+                value={form.rrhh_coordinator_signature_url}
+                canManage={canManage}
+                onUploaded={(url) => setForm((f) => ({ ...f, rrhh_coordinator_signature_url: url }))}
+              />
             </div>
+            <p className="-mt-1 text-xs text-muted-foreground">
+              La firma del Coordinador de Recursos Humanos se inserta automáticamente en los PDFs de empleados
+              (certificado laboral, aceptación de renuncia, hoja de vida, carta de presentación, carta de
+              apertura de nómina, acta de compromiso, recibo de nómina y dotación), excepto en el contrato.
+            </p>
 
             <div className="space-y-3 rounded-lg border border-border p-4">
               <div>

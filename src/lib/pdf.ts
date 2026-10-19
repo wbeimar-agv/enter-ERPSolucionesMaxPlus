@@ -440,6 +440,66 @@ function ensureSpace(doc: jsPDF, y: number, needed = 50) {
   return y;
 }
 
+/**
+ * Dibuja la firma del Coordinador de Recursos Humanos al final de un PDF de empleado.
+ * Se usa en todos los documentos de empleados (certificado laboral, aceptación de
+ * renuncia, hoja de vida, carta de presentación, carta de apertura de nómina, acta
+ * de compromiso, recibo de nómina, acta de entrega de dotación), excepto en el
+ * contrato y sus otrosíes (anexos).
+ *
+ * - Carga la imagen desde `company.rrhh_coordinator_signature_url`.
+ * - Debajo dibuja la línea de firma y el rótulo "Coordinador(a) de Recursos Humanos".
+ * - Garantiza el espacio mínimo (60pt) antes de dibujar, agregando una nueva página si hace falta.
+ * - Devuelve la posición Y después del bloque.
+ */
+async function drawRrhhCoordinatorSignature(
+  doc: jsPDF,
+  y: number,
+  company?: CompanyProfile | null,
+  align: "left" | "center" = "left"
+): Promise<number> {
+  const sigUrl = company?.rrhh_coordinator_signature_url;
+  if (!sigUrl) return y;
+  const signatureData = await loadImageAsDataUrl(sigUrl);
+  if (!signatureData) return y;
+
+  y = ensureSpace(doc, y, 60);
+  const sigW = 70;
+  const sigH = 24;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const sigX = align === "center" ? (pageWidth - sigW) / 2 : 14;
+
+  try {
+    doc.addImage(signatureData, imageFormatFromDataUrl(signatureData), sigX, y, sigW, sigH);
+  } catch {
+    // ignore malformed signature image
+    return y + sigH + 4;
+  }
+  y += sigH + 1;
+
+  const lineW = 90;
+  const lineX = align === "center" ? (pageWidth - lineW) / 2 : 14;
+  doc.setDrawColor(200, 200, 200);
+  doc.line(lineX, y, lineX + lineW, y);
+  y += 4;
+
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "bold");
+  doc.text("Coordinador(a) de Recursos Humanos", align === "center" ? pageWidth / 2 : sigX, y, {
+    align: align === "center" ? "center" : "left",
+  });
+  y += 4;
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  if (company?.legal_name) {
+    doc.text(company.legal_name, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+  }
+  return y;
+}
+
 function drawWrappedText(
   doc: jsPDF,
   y: number,
@@ -813,6 +873,8 @@ export async function generateDeliveryPdf(
     doc.text("Foto de la entrega disponible en el sistema.", 14 + colWidth + 8, y + 20);
   }
 
+  // Firma del Coordinador de RRHH (todos los documentos de empleados excepto contrato).
+  await drawRrhhCoordinatorSignature(doc, y + 58, company);
   addFooter(doc, company);
   saveDoc(doc, `dotacion-${employee.full_name.replace(/\s+/g, "_")}-${delivery.period_label.replace(/\s+/g, "_")}.pdf`);
 }
@@ -881,7 +943,7 @@ export interface EmployeeFullRecordInput {
  * already-created document, WITHOUT saving it — so it can be reused both for a single-employee
  * download and for a combined multi-employee batch document (one per page).
  */
-async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordInput, colors: DocColors) {
+async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordInput, colors: DocColors): Promise<number> {
   const {
     employee,
     assignments,
@@ -1320,6 +1382,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
       y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
     }
   }
+  return y;
 }
 
 /**
@@ -1329,7 +1392,9 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
 export async function generateEmployeeFullRecordPdf(input: EmployeeFullRecordInput) {
   const colors = resolveColors(input.company);
   const doc = new jsPDF();
-  await drawEmployeeRecordSection(doc, input, colors);
+  const y = await drawEmployeeRecordSection(doc, input, colors);
+  // Firma del Coordinador de RRHH (todos los documentos de empleados excepto contrato).
+  await drawRrhhCoordinatorSignature(doc, y + 4, input.company);
   addFooter(doc, input.company);
   saveDoc(doc, `hoja-de-vida-${input.employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
@@ -2036,6 +2101,8 @@ export async function generatePermissionRequestPdf(
     "Firma del empleado:"
   );
 
+  // Firma del Coordinador de RRHH (todos los documentos de empleados excepto contrato).
+  await drawRrhhCoordinatorSignature(doc, y + 70, company);
   addFooter(doc, company);
   saveDoc(doc, `permiso-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
@@ -2155,6 +2222,8 @@ export async function generateMemoCommitmentPdf(
   }
   y = drawCommitmentSignatures(doc, y, signers, colors);
 
+  // Firma del Coordinador de RRHH (todos los documentos de empleados excepto contrato).
+  await drawRrhhCoordinatorSignature(doc, y + 4, company);
   addFooter(doc, company);
   saveDoc(doc, `acta-compromiso-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
@@ -2850,7 +2919,9 @@ export async function generatePayslipPdf(input: PayslipPdfInput) {
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const y = addHeader(doc, "Desprendible de pago", employee.full_name, colors, company, logo);
-  drawPayslip(doc, y + 2, colors, employee, line, year, month, wageParams, periodLabel);
+  const finalY = drawPayslip(doc, y + 2, colors, employee, line, year, month, wageParams, periodLabel);
+  // Firma del Coordinador de RRHH (todos los documentos de empleados excepto contrato).
+  await drawRrhhCoordinatorSignature(doc, finalY + 8, company);
   addFooter(doc, company);
   saveDoc(doc, `desprendible-${employee.full_name.replace(/\s+/g, "_")}-${year}-${month}.pdf`);
 }
@@ -3757,6 +3828,8 @@ export async function generatePayrollAccountLetterPdf(input: PayrollAccountLette
     doc.text(`NIT: ${company.nit}`, 14, y + 12);
   }
 
+  // Firma del Coordinador de RRHH (todos los documentos de empleados excepto contrato).
+  await drawRrhhCoordinatorSignature(doc, y + 18, company);
   addFooter(doc, company);
   saveDoc(doc, `carta-apertura-nomina-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
@@ -4254,7 +4327,9 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
     doc.text(company.email, pageWidth / 2, y, { align: "center" });
   }
 
-    addFooter(doc, company);
+  // Firma del Coordinador de RRHH (todos los documentos de empleados excepto contrato).
+  await drawRrhhCoordinatorSignature(doc, y + 10, company, "center");
+  addFooter(doc, company);
   saveDoc(doc, `carta-presentacion-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
 
@@ -4335,5 +4410,368 @@ export async function generateAnnexPdf(input: AnnexPdfInput) {
   addFooter(doc, company);
   const safeName = partyName.replace(/\s+/g, "_");
   saveDoc(doc, `anexo-${safeName}-${annex.id.slice(0, 8)}.pdf`);
+}
+
+// ============================================================
+// Certificado Laboral — plantilla de Word "PLANTILLA CERTIFICADO LABORAL"
+// ============================================================
+
+export interface LaborCertificateInput {
+  employee: Pick<Employee, "full_name" | "document_id" | "hire_date" | "termination_date" | "job_position_id" | "status">;
+  jobPositionName: string | null;
+  /** Fecha de retiro opcional (si el empleado está retirado). Si no se provee,
+   *  se usa `employee.termination_date` o "la actualidad" si no existe. */
+  retirementDate?: string | null;
+  company?: CompanyProfile | null;
+}
+
+/**
+ * Genera el "Certificado Laboral" siguiendo la plantilla oficial de Word.
+ * Toma todos los datos de la empresa y del empleado de la base de datos.
+ * Se firma automáticamente con la firma del Coordinador de RRHH cargada en
+ * la tabla maestra de la empresa.
+ */
+export async function generateLaborCertificatePdf(input: LaborCertificateInput) {
+  const { employee, jobPositionName, retirementDate, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  let y = addHeader(doc, "Certificado Laboral", employee.full_name, colors, company, logo);
+
+  // Lugar y fecha (parte superior izquierda, debajo del header).
+  y += 6;
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  const today = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
+  const place = "Marinilla";
+  doc.text(`${place}, ${today}.`, 14, y);
+  y += 8;
+
+  // Título centrado y en negrita.
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(13);
+  doc.setTextColor(...colors.brand);
+  doc.text("CERTIFICACIÓN LABORAL", pageWidth / 2, y, { align: "center" });
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  y += 10;
+
+  // Cuerpo del certificado — exactamente como en la plantilla, con datos reales.
+  const hireDate = employee.hire_date ?? "—";
+  const retirement = retirementDate ?? employee.termination_date ?? null;
+  const endDateText = retirement ?? "la actualidad";
+
+  const body = `La empresa ${company?.legal_name ?? ""} identificada con NIT. ${company?.nit ?? ""} certifica que el señor(a) ${employee.full_name}, identificado con N° de documento ${employee.document_id} laboró en esta compañía desde el ${hireDate} hasta el ${endDateText} desempeñando el cargo de ${jobPositionName ?? "—"}.`;
+  const bodyLines = doc.splitTextToSize(body, pageWidth - 28);
+  doc.text(bodyLines, 14, y);
+  y += bodyLines.length * 5 + 4;
+
+  const closing1 = "El presente certificado se expide a solicitud del interesado, para los fines que estime";
+  const closing2 = "convenientes, de conformidad con el artículo 57 del Código Sustantivo del Trabajo.";
+  const closingLines1 = doc.splitTextToSize(closing1, pageWidth - 28);
+  const closingLines2 = doc.splitTextToSize(closing2, pageWidth - 28);
+  doc.text(closingLines1, 14, y);
+  y += closingLines1.length * 5;
+  doc.text(closingLines2, 14, y);
+  y += closingLines2.length * 5 + 6;
+
+  // Firma en lugar y fecha.
+  const todayParts = new Date();
+  const day = todayParts.getDate();
+  const month = todayParts.toLocaleDateString("es-CO", { month: "long" });
+  const year = todayParts.getFullYear();
+  const signLine = `Se firma en ${place}, a los ${day} días del mes de ${month} de ${year}.`;
+  const signLines = doc.splitTextToSize(signLine, pageWidth - 28);
+  doc.text(signLines, 14, y);
+  y += signLines.length * 5 + 6;
+
+  doc.text("Atentamente,", 14, y);
+  y += 12;
+
+  // Firma del Coordinador de RRHH.
+  await drawRrhhCoordinatorSignature(doc, y, company);
+
+  addFooter(doc, company);
+  saveDoc(doc, `certificado-laboral-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+// ============================================================
+// Aceptación de Renuncia — plantilla de Word "2. ACEPTACION RENUNCIA"
+// ============================================================
+
+export interface ResignationAcceptanceInput {
+  employee: Pick<Employee, "full_name" | "document_id" | "job_position_id">;
+  jobPositionName: string | null;
+  /** Fecha en que el empleado presenta la renuncia (campo de entrada por teclado). */
+  resignationDate: string;
+  /** Último día de labores (campo de entrada por teclado). */
+  terminationDate: string;
+  /** Firma digital capturada en pantalla (data URL PNG). */
+  employeeSignatureData?: string | null;
+  /** Foto del empleado/firmante (URL pública o data URL). */
+  employeePhotoUrl?: string | null;
+  company?: CompanyProfile | null;
+}
+
+/**
+ * Genera el documento "Aceptación de Renuncia y constancia sobre exámenes médicos
+ * ocupacionales de retiro" siguiendo la plantilla oficial de Word.
+ *
+ * - Los campos "Yo, ___, identificado(a) con cédula No. ___" se dejan EN BLANCO
+ *   porque el trabajador los diligencia a mano en el momento de la firma.
+ * - La fecha de renuncia y la fecha de terminación de labores se toman de los
+ *   campos de entrada diligenciados por el usuario antes de descargar.
+ * - La firma del trabajador y la foto se insertan en el documento PDF cuando
+ *   se han capturado en pantalla.
+ * - Se firma automáticamente con la firma del Coordinador de RRHH cargada en
+ *   la tabla maestra de la empresa.
+ */
+export async function generateResignationAcceptancePdf(input: ResignationAcceptanceInput) {
+  const { employee, jobPositionName, resignationDate, terminationDate, employeeSignatureData, employeePhotoUrl, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  let y = addHeader(doc, "Aceptación de Renuncia", employee.full_name, colors, company, logo);
+
+  // Encabezado de la empresa (nombre, NIT, lugar y fecha).
+  y += 6;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(...colors.brand);
+  doc.text(company?.legal_name ?? "", 14, y);
+  y += 5;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  if (company?.nit) {
+    doc.text(`NIT: ${company.nit}`, 14, y);
+    y += 5;
+  }
+  const today = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
+  doc.text(`Marinilla, ${today}`, 14, y);
+  y += 8;
+
+  // Asunto — en negrita.
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  const asunto = "Asunto: Aceptación de renuncia y constancia sobre exámenes médicos ocupacionales de retiro";
+  const asuntoLines = doc.splitTextToSize(asunto, pageWidth - 28);
+  doc.text(asuntoLines, 14, y);
+  y += asuntoLines.length * 5 + 4;
+
+  // Destinatario — Señor / Nombre / C.C. / Cargo.
+  doc.setFont("helvetica", "normal");
+  doc.text("Señor:", 14, y);
+  y += 5;
+  doc.setFont("helvetica", "bold");
+  doc.text(employee.full_name, 14, y);
+  y += 5;
+  doc.setFont("helvetica", "normal");
+  doc.text(`C.C. No. ${employee.document_id}`, 14, y);
+  y += 5;
+  doc.text(`Cargo: ${jobPositionName ?? "—"}`, 14, y);
+  y += 8;
+
+  doc.text("Cordial saludo:", 14, y);
+  y += 8;
+
+  // Cuerpo principal — aplica las fechas ingresadas por teclado.
+  const resignationFormatted = formatDateLong(resignationDate);
+  const terminationFormatted = formatDateLong(terminationDate);
+  const body1 = `Por medio de la presente, ${company?.legal_name ?? ""} se permite informar que acepta formalmente la renuncia presentada por usted el día ${resignationFormatted}, siendo su último día de labores el ${terminationFormatted}.`;
+  const body1Lines = doc.splitTextToSize(body1, pageWidth - 28);
+  doc.text(body1Lines, 14, y);
+  y += body1Lines.length * 5 + 4;
+
+  const body2 = "Agradecemos los servicios prestados durante el tiempo que hizo parte de nuestra organización y le deseamos éxitos en sus futuros proyectos personales y profesionales.";
+  const body2Lines = doc.splitTextToSize(body2, pageWidth - 28);
+  doc.text(body2Lines, 14, y);
+  y += body2Lines.length * 5 + 4;
+
+  const body3 = "Así mismo, en cumplimiento de las disposiciones legales en materia de Seguridad y Salud en el Trabajo, y de conformidad con lo establecido en el artículo 11 de la Resolución 1843 de 2025 del Ministerio del Trabajo, se le informa que el empleador ha dispuesto la realización de la evaluación médica ocupacional de egreso, cuyo propósito es valorar y registrar sus condiciones de salud al momento de finalizar la relación laboral.";
+  const body3Lines = doc.splitTextToSize(body3, pageWidth - 28);
+  doc.text(body3Lines, 14, y);
+  y += body3Lines.length * 5 + 4;
+
+  const body4 = "Dicha evaluación deberá realizarse dentro de los cinco (5) días hábiles siguientes a la terminación del vínculo laboral, para lo cual se le informará oportunamente el procedimiento, la institución prestadora del servicio y las condiciones de atención, sin costo alguno para usted.";
+  const body4Lines = doc.splitTextToSize(body4, pageWidth - 28);
+  doc.text(body4Lines, 14, y);
+  y += body4Lines.length * 5 + 4;
+
+  const body5 = "La presente comunicación constituye constancia de la información suministrada sobre este procedimiento, sin perjuicio de la respectiva notificación de los datos necesarios para acceder al examen y de las demás obligaciones legales del empleador. Para tal efecto, se solicita que manifieste expresamente su decisión, marcando una de las siguientes opciones:";
+  const body5Lines = doc.splitTextToSize(body5, pageWidth - 28);
+  doc.text(body5Lines, 14, y);
+  y += body5Lines.length * 5 + 6;
+
+  // Subtítulo en negrita.
+  y = ensureSpace(doc, y, 30);
+  doc.setFont("helvetica", "bold");
+  doc.text("MANIFESTACIÓN DEL TRABAJADOR SOBRE LOS EXÁMENES MÉDICOS OCUPACIONALES DE RETIRO", pageWidth / 2, y, { align: "center" });
+  y += 8;
+
+  // Párrafo "Yo, ___, identificado(a) con cédula No. ___" — SE DEJA EN BLANCO
+  // para diligenciar a mano.
+  doc.setFont("helvetica", "normal");
+  const blankLine1 = "Yo, ____________________________________________, identificado(a) con cédula de ciudadanía No. ____________________, manifiesto que he sido informado(a) sobre la posibilidad de realizarme los exámenes médicos ocupacionales de retiro y expreso libremente mi decisión:";
+  const blankLines1 = doc.splitTextToSize(blankLine1, pageWidth - 28);
+  doc.text(blankLines1, 14, y);
+  y += blankLines1.length * 5 + 6;
+
+  // Opciones SÍ/NO con casilla vacía.
+  doc.setFontSize(10);
+  const checkbox = "[  ]";
+  doc.text(`${checkbox}  SÍ DESEO REALIZARME los exámenes médicos ocupacionales de retiro.`, 14, y);
+  y += 6;
+  doc.text(`${checkbox}  NO DESEO REALIZARME los exámenes médicos ocupacionales de retiro.`, 14, y);
+  y += 8;
+
+  const closing = "En caso de aceptar su realización, la empresa informará el procedimiento correspondiente para su programación, de acuerdo con los lineamientos establecidos.";
+  const closingLines = doc.splitTextToSize(closing, pageWidth - 28);
+  doc.text(closingLines, 14, y);
+  y += closingLines.length * 5 + 4;
+
+  const closing2 = "La presente manifestación se incorpora como constancia de la decisión del trabajador frente a los exámenes médicos ocupacionales de retiro.";
+  const closing2Lines = doc.splitTextToSize(closing2, pageWidth - 28);
+  doc.text(closing2Lines, 14, y);
+  y += closing2Lines.length * 5 + 6;
+
+  // Cierre — "Atentamente,"
+  y = ensureSpace(doc, y, 30);
+  doc.text("Atentamente,", 14, y);
+  y += 8;
+
+  // Bloque de firma del Coordinador de RRHH (automática).
+  y = ensureSpace(doc, y, 40);
+  const rrhhSignature = company?.rrhh_coordinator_signature_url ? await loadImageAsDataUrl(company.rrhh_coordinator_signature_url) : null;
+  if (rrhhSignature) {
+    const sigW = 60;
+    const sigH = 22;
+    try {
+      doc.addImage(rrhhSignature, imageFormatFromDataUrl(rrhhSignature), 14, y, sigW, sigH);
+    } catch {
+      // ignore malformed signature
+    }
+    y += sigH + 1;
+  } else {
+    y += 18;
+  }
+  doc.setDrawColor(200, 200, 200);
+  doc.line(14, y, 104, y);
+  y += 4;
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "bold");
+  doc.text("Coordinador(a) de Recursos Humanos", 14, y);
+  y += 4;
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  if (company?.legal_name) {
+    doc.text(company.legal_name, 14, y);
+  }
+  y += 10;
+
+  // Sección de constancia del trabajador — foto + firma digital.
+  y = ensureSpace(doc, y, 70);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text("Constancia del trabajador", 14, y);
+  y += 6;
+
+  // Cargar foto del trabajador si se proporciona.
+  const photoData = employeePhotoUrl ? await loadImageAsDataUrl(employeePhotoUrl) : null;
+  const sigData = employeeSignatureData ?? null;
+
+  // Diseño: foto a la izquierda (35x40), firma a la derecha (80x30).
+  const blockY = y;
+  const photoW = 35;
+  const photoH = 40;
+  const sigW = 80;
+  const sigH = 30;
+  const photoX = 14;
+  const sigX = photoX + photoW + 14;
+
+  if (photoData) {
+    doc.setFontSize(8);
+    doc.text("Foto del trabajador:", photoX, blockY - 2);
+    doc.setDrawColor(200, 200, 200);
+    try {
+      doc.addImage(photoData, imageFormatFromDataUrl(photoData), photoX, blockY, photoW, photoH);
+    } catch {
+      // ignore malformed photo
+    }
+    doc.rect(photoX, blockY, photoW, photoH);
+  } else {
+    doc.setDrawColor(200, 200, 200);
+    doc.setDashPattern([2, 2], 0);
+    doc.rect(photoX, blockY, photoW, photoH);
+    doc.setDashPattern([], 0);
+    doc.setFontSize(8);
+    doc.setTextColor(140, 140, 140);
+    doc.text("(Espacio para foto)", photoX + photoW / 2, blockY + photoH / 2, { align: "center" });
+    doc.setTextColor(20, 20, 20);
+  }
+
+  if (sigData) {
+    doc.setFontSize(8);
+    doc.text("Firma del trabajador:", sigX, blockY - 2);
+    doc.setDrawColor(200, 200, 200);
+    try {
+      doc.addImage(sigData, imageFormatFromDataUrl(sigData), sigX, blockY, sigW, sigH);
+    } catch {
+      // ignore malformed signature
+    }
+    doc.rect(sigX, blockY, sigW, sigH);
+  } else {
+    doc.setDrawColor(200, 200, 200);
+    doc.setDashPattern([2, 2], 0);
+    doc.rect(sigX, blockY, sigW, sigH);
+    doc.setDashPattern([], 0);
+    doc.setFontSize(8);
+    doc.setTextColor(140, 140, 140);
+    doc.text("(Espacio para firma)", sigX + sigW / 2, blockY + sigH / 2, { align: "center" });
+    doc.setTextColor(20, 20, 20);
+  }
+
+  y = blockY + Math.max(photoH, sigH) + 6;
+  doc.setFontSize(8);
+  doc.setTextColor(110, 110, 110);
+  doc.setFont("helvetica", "normal");
+  doc.text(`${employee.full_name}`, photoX, y);
+  y += 4;
+  doc.text(`C.C. No. ${employee.document_id}`, photoX, y);
+  y += 4;
+  doc.text(`Fecha: ${terminationFormatted}`, photoX, y);
+  y += 8;
+
+  addFooter(doc, company);
+  saveDoc(doc, `aceptacion-renuncia-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+/**
+ * Convierte una fecha en formato "YYYY-MM-DD" a su representación larga en
+ * español colombiano: "5 de mayo de 2026". Si la fecha no es válida, devuelve
+ * el texto original para no romper el documento.
+ */
+function formatDateLong(dateStr: string): string {
+  if (!dateStr) return "—";
+  // Acepta "YYYY-MM-DD" o cualquier string parseable por Date.
+  const parts = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  let date: Date | null = null;
+  if (parts) {
+    date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
+  } else {
+    const parsed = new Date(dateStr);
+    if (!isNaN(parsed.getTime())) date = parsed;
+  }
+  if (!date) return dateStr;
+  return date.toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
 }
 
