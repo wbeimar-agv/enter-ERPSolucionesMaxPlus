@@ -38,6 +38,7 @@ import {
   generatePayrollAccountLetterPdf,
   generateLaborCertificatePdf,
   generateResignationAcceptancePdf,
+  generateEmployeeContractPdf,
 } from "@/lib/pdf";
 import {
   ArrowLeft,
@@ -227,6 +228,8 @@ const EmployeeRecord = () => {
   const [resignationTerminationDate, setResignationTerminationDate] = useState("");
   const [resignationSignature, setResignationSignature] = useState<string | null>(null);
   const [resignationPhotoFile, setResignationPhotoFile] = useState<File | null>(null);
+  // Estado para la descarga del PDF de contrato desde la hoja de vida.
+  const [downloadingContractId, setDownloadingContractId] = useState<string | null>(null);
 
   const canManageContracts = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false);
   const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
@@ -535,6 +538,24 @@ const EmployeeRecord = () => {
       });
     } finally {
       setGeneratingCertificate(false);
+    }
+  };
+
+  // Descarga el PDF del contrato directamente desde la hoja de vida del
+  // empleado, con toda la información: datos, condiciones, contenido,
+  // firma del representante legal, firma y foto del trabajador.
+  const handleDownloadContract = async (contract: EmployeeContract) => {
+    if (!employee) return;
+    setDownloadingContractId(contract.id);
+    try {
+      await generateEmployeeContractPdf(contract, employee, companyProfile);
+      toast.success("Contrato descargado");
+    } catch (err) {
+      toast.error("No se pudo generar el PDF del contrato", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setDownloadingContractId(null);
     }
   };
 
@@ -917,18 +938,12 @@ const EmployeeRecord = () => {
                       <TableHead>Vigencia</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead>Firmado</TableHead>
+                      <TableHead className="w-24">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {contracts.map((c) => (
-                      <TableRow
-                        key={c.id}
-                        className="cursor-pointer"
-                        onClick={() => {
-                          setEditingContract(c);
-                          setContractFormOpen(true);
-                        }}
-                      >
+                      <TableRow key={c.id}>
                         <TableCell className="font-medium">{c.contract_number || "Sin número"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{c.position_title ?? "—"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
@@ -950,6 +965,40 @@ const EmployeeRecord = () => {
                               <PenLine className="h-3 w-3" /> Pendiente
                             </span>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingContract(c);
+                                setContractFormOpen(true);
+                              }}
+                              title="Editar contrato"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-primary hover:text-primary"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDownloadContract(c);
+                              }}
+                              disabled={downloadingContractId === c.id}
+                              title="Descargar contrato (PDF)"
+                            >
+                              {downloadingContractId === c.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
