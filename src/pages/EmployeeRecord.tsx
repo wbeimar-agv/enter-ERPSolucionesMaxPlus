@@ -645,26 +645,12 @@ const EmployeeRecord = () => {
           <ArrowLeft className="h-4 w-4" />
           Volver a empleados
         </Button>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={handleDownloadRecord} disabled={generatingPdf}>
-            {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            Descargar hoja de vida (PDF)
+        {canEditEmployee && (
+          <Button size="sm" variant="outline" onClick={() => setEditFormOpen(true)}>
+            <Pencil className="h-4 w-4" />
+            Editar datos
           </Button>
-          {canEditEmployee && (
-            <Button size="sm" variant="outline" onClick={() => setEditFormOpen(true)}>
-              <Pencil className="h-4 w-4" />
-              Editar datos
-            </Button>
-          )}
-          <Button size="sm" variant="outline" onClick={handleGeneratePayrollLetter} disabled={generatingLetter}>
-            {generatingLetter ? <Loader2 className="h-4 w-4 animate-spin" /> : <Landmark className="h-4 w-4" />}
-            Carta apertura de nómina
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setPresentationLetterOpen(true)}>
-            <FileUser className="h-4 w-4" />
-            Carta de presentación
-          </Button>
-        </div>
+        )}
       </div>
 
       <Card>
@@ -1226,21 +1212,126 @@ const EmployeeRecord = () => {
             </TabsContent>
 
             <TabsContent value="templates" className="pt-4">
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {/* Hoja de vida del empleado (PDF) */}
+                <Card className="flex flex-col border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <FileUser className="h-4 w-4 text-primary" />
+                      Hoja de Vida
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Documento completo de la hoja de vida del empleado con todos sus datos,
+                      historial de asignaciones, novedades, dotación, memorandos, contratos y documentos.
+                      Firmado por el Coordinador de RRHH.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="mt-auto space-y-3">
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>• Empleado: <span className="text-foreground">{employee.full_name}</span></li>
+                      <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
+                      <li>• Estado: <span className="text-foreground">{employee.status === "activo" ? "Activo" : "Retirado"}</span></li>
+                    </ul>
+                    <Button
+                      onClick={handleDownloadRecord}
+                      disabled={generatingPdf}
+                      className="w-full"
+                    >
+                      {generatingPdf ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      Descargar Hoja de Vida (PDF)
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                {/* Carta de presentación */}
+                <Card className="flex flex-col border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <FileUser className="h-4 w-4 text-primary" />
+                      Carta de Presentación
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Carta formal de presentación del empleado ante un cliente, con foto del
+                      empleado y del cliente, datos de asignación, horario y vigencia. Firmada por
+                      el Coordinador de RRHH.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="mt-auto space-y-3">
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>
+                        • Asignaciones:{" "}
+                        <span className="text-foreground">{assignments.length}</span>
+                      </li>
+                      <li>
+                        • Clientes:{" "}
+                        <span className="text-foreground">{clients.length}</span>
+                      </li>
+                    </ul>
+                    <Button
+                      onClick={() => setPresentationLetterOpen(true)}
+                      className="w-full"
+                    >
+                      <FileUser className="h-4 w-4" />
+                      Generar Carta de Presentación
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                {/* Carta de apertura de nómina */}
+                <Card className="flex flex-col border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Landmark className="h-4 w-4 text-primary" />
+                      Carta de Apertura de Nómina
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Carta dirigida al banco para la apertura de cuenta de nómina del empleado,
+                      con los datos laborales y la cuenta matriz configurada en la empresa. Firmada
+                      por el Coordinador de RRHH.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="mt-auto space-y-3">
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>• Empleado: <span className="text-foreground">{employee.full_name}</span></li>
+                      <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
+                      <li>• Cargo:{" "}
+                        <span className="text-foreground">
+                          {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
+                        </span>
+                      </li>
+                    </ul>
+                    <Button
+                      onClick={handleGeneratePayrollLetter}
+                      disabled={generatingLetter}
+                      className="w-full"
+                    >
+                      {generatingLetter ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Landmark className="h-4 w-4" />
+                      )}
+                      Generar Carta de Apertura
+                    </Button>
+                  </CardContent>
+                </Card>
+
                 {/* Certificado Laboral */}
-                <Card className="border border-module-border">
+                <Card className="flex flex-col border border-module-border">
                   <CardHeader className="gap-2">
                     <CardTitle className="flex items-center gap-2 text-base">
                       <Award className="h-4 w-4 text-primary" />
                       Certificado Laboral
                     </CardTitle>
                     <p className="text-xs text-muted-foreground">
-                      Documento generado con los datos del empleado y de la empresa tomados
-                      automáticamente de la base de datos. Se firma con la firma del Coordinador
-                      de RRHH cargada en la tabla maestra de la empresa.
+                      Certificado laboral con los datos del empleado y de la empresa tomados
+                      automáticamente de la base de datos. Firmado por el Coordinador de RRHH.
                     </p>
                   </CardHeader>
-                  <CardContent className="space-y-3">
+                  <CardContent className="mt-auto space-y-3">
                     <ul className="space-y-1 text-xs text-muted-foreground">
                       <li>• Empleado: <span className="text-foreground">{employee.full_name}</span></li>
                       <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
@@ -1266,13 +1357,13 @@ const EmployeeRecord = () => {
                       ) : (
                         <Download className="h-4 w-4" />
                       )}
-                      Descargar Certificado Laboral (PDF)
+                      Descargar Certificado (PDF)
                     </Button>
                   </CardContent>
                 </Card>
 
                 {/* Aceptación de Renuncia */}
-                <Card className="border border-module-border">
+                <Card className="flex flex-col border border-module-border sm:col-span-2 lg:col-span-2">
                   <CardHeader className="gap-2">
                     <CardTitle className="flex items-center gap-2 text-base">
                       <FileX className="h-4 w-4 text-primary" />
@@ -1284,7 +1375,7 @@ const EmployeeRecord = () => {
                       cuando se capturan abajo.
                     </p>
                   </CardHeader>
-                  <CardContent className="space-y-4">
+                  <CardContent className="mt-auto space-y-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label className="text-xs text-muted-foreground">Fecha de renuncia</Label>
@@ -1308,24 +1399,26 @@ const EmployeeRecord = () => {
                       </div>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <Label className="text-xs text-muted-foreground">
-                        Firma del trabajador (digital)
-                      </Label>
-                      <SignaturePad onChange={setResignationSignature} />
-                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">
+                          Firma del trabajador (digital)
+                        </Label>
+                        <SignaturePad onChange={setResignationSignature} />
+                      </div>
 
-                    <div className="space-y-1.5">
-                      <Label className="text-xs text-muted-foreground">
-                        Foto del trabajador (opcional)
-                      </Label>
-                      <PhotoUploadField
-                        label="Foto del trabajador"
-                        value={null}
-                        previewHeightClass="h-28"
-                        onFileSelected={setResignationPhotoFile}
-                        disabled={generatingResignation}
-                      />
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">
+                          Foto del trabajador (opcional)
+                        </Label>
+                        <PhotoUploadField
+                          label="Foto del trabajador"
+                          value={null}
+                          previewHeightClass="h-28"
+                          onFileSelected={setResignationPhotoFile}
+                          disabled={generatingResignation}
+                        />
+                      </div>
                     </div>
 
                     <Button
