@@ -9482,6 +9482,49 @@ export type Database = {
           },
         ]
       }
+      resume_job_positions: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          job_position_id: string
+          resume_id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          job_position_id: string
+          resume_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          job_position_id?: string
+          resume_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "resume_job_positions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "resume_job_positions_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "resume_job_positions_resume_id_fkey"
+            columns: ["resume_id"]
+            referencedRelation: "resume_bank"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       role_menus: {
         Row: {
           id: string
@@ -11639,7 +11682,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_10_04: {
+      messages_2026_11_01: {
         Row: {
           event: string | null
           extension: string
@@ -11672,7 +11715,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_10_05: {
+      messages_2026_11_02: {
         Row: {
           event: string | null
           extension: string
@@ -11705,7 +11748,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_10_06: {
+      messages_2026_11_03: {
         Row: {
           event: string | null
           extension: string
@@ -11738,7 +11781,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_10_07: {
+      messages_2026_11_04: {
         Row: {
           event: string | null
           extension: string
@@ -11771,7 +11814,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_10_08: {
+      messages_2026_11_05: {
         Row: {
           event: string | null
           extension: string

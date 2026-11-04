@@ -52,6 +52,7 @@ const ResumeBank = () => {
   const { profile } = useAuth();
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState<ResumeBankEntry[]>([]);
+  const [resumeJobs, setResumeJobs] = useState<Record<string, string[]>>({});
   const [jobPositions, setJobPositions] = useState<{ id: string; name: string }[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [cities, setCities] = useState<{ id: string; name: string; department_id: string }[]>([]);
@@ -70,18 +71,26 @@ const ResumeBank = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [entriesRes, jpRes, depRes, cityRes, nbRes] = await Promise.all([
+    const [entriesRes, jpRes, depRes, cityRes, nbRes, rjpRes] = await Promise.all([
       supabase.from("resume_bank").select("*").order("created_at", { ascending: false }),
       supabase.from("job_positions").select("id, name").eq("status", "activo").order("name"),
       supabase.from("departments").select("id, name").eq("status", "activo").order("name"),
       supabase.from("cities").select("id, name, department_id").eq("status", "activo").order("name"),
       supabase.from("neighborhoods").select("id, name, city_id").eq("status", "activo").order("name"),
+      supabase.from("resume_job_positions").select("resume_id, job_position_id"),
     ]);
     if (entriesRes.error) {
       toast.error("No se pudieron cargar las hojas de vida", { description: entriesRes.error.message });
     } else {
       setEntries(entriesRes.data ?? []);
     }
+    // Agrupar los cargos de cada hoja de vida en un mapa resume_id -> [job_position_id].
+    const jobsByResume: Record<string, string[]> = {};
+    for (const r of rjpRes.data ?? []) {
+      if (!jobsByResume[r.resume_id]) jobsByResume[r.resume_id] = [];
+      jobsByResume[r.resume_id].push(r.job_position_id);
+    }
+    setResumeJobs(jobsByResume);
     setJobPositions(jpRes.data ?? []);
     setDepartments(depRes.data ?? []);
     setCities(cityRes.data ?? []);
@@ -104,7 +113,12 @@ const ResumeBank = () => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return entries.filter((e) => {
-      if (jobFilter && e.job_position_id !== jobFilter) return false;
+      // Cargo: coincide si el filtro está entre los cargos del aspirante
+      // (tabla de relación resume_job_positions) o en el cargo principal.
+      if (jobFilter) {
+        const jobs = resumeJobs[e.id] ?? (e.job_position_id ? [e.job_position_id] : []);
+        if (!jobs.includes(jobFilter)) return false;
+      }
       if (deptFilter && e.department_id !== deptFilter) return false;
       if (cityFilter && e.city_id !== cityFilter) return false;
       if (nbFilter && e.neighborhood_id !== nbFilter) return false;
@@ -117,7 +131,7 @@ const ResumeBank = () => {
       }
       return true;
     });
-  }, [entries, search, jobFilter, deptFilter, cityFilter, nbFilter]);
+  }, [entries, resumeJobs, search, jobFilter, deptFilter, cityFilter, nbFilter]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -236,11 +250,25 @@ const ResumeBank = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((e) => (
+                {filtered.map((e) => {
+                  const jobs = resumeJobs[e.id] ?? (e.job_position_id ? [e.job_position_id] : []);
+                  return (
                   <TableRow key={e.id}>
                     <TableCell className="font-medium">{e.full_name}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{e.document_id || "—"}</TableCell>
-                    <TableCell>{e.job_position_id ? jobMap.get(e.job_position_id) ?? "—" : "—"}</TableCell>
+                    <TableCell>
+                      {jobs.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {jobs.map((jid) => (
+                            <Badge key={jid} variant="secondary" className="font-normal">
+                              {jobMap.get(jid) ?? "—"}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {[
                         e.neighborhood_id ? nbMap.get(e.neighborhood_id) : null,
@@ -287,7 +315,8 @@ const ResumeBank = () => {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           )}

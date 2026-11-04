@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -23,7 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Upload, FileText, X } from "lucide-react";
+import { Loader2, Upload, FileText, X, Plus, Briefcase } from "lucide-react";
 import type { ResumeBankEntry } from "@/lib/types";
 
 const NONE = "none";
@@ -31,7 +32,6 @@ const NONE = "none";
 const schema = z.object({
   full_name: z.string().min(2, "Ingresa el nombre completo"),
   document_id: z.string().optional(),
-  job_position_id: z.string().optional(),
   department_id: z.string().optional(),
   city_id: z.string().optional(),
   neighborhood_id: z.string().optional(),
@@ -49,6 +49,13 @@ interface ResumeFormDialogProps {
   onSaved: () => void;
 }
 
+interface CargoRow {
+  /** id local para keys de React */
+  key: string;
+  /** job_position_id seleccionado, o "" si vacío */
+  job_position_id: string;
+}
+
 export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeFormDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [jobPositions, setJobPositions] = useState<{ id: string; name: string }[]>([]);
@@ -56,13 +63,14 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
   const [cities, setCities] = useState<{ id: string; name: string; department_id: string }[]>([]);
   const [neighborhoods, setNeighborhoods] = useState<{ id: string; name: string; city_id: string }[]>([]);
   const [resumeFile, setResumeFile] = useState<File | null>(null);
+  // Matriz de cargos aspirados (varios por hoja de vida).
+  const [cargoRows, setCargoRows] = useState<CargoRow[]>([{ key: cryptoId(), job_position_id: "" }]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     values: {
       full_name: entry?.full_name ?? "",
       document_id: entry?.document_id ?? "",
-      job_position_id: entry?.job_position_id ?? "",
       department_id: entry?.department_id ?? "",
       city_id: entry?.city_id ?? "",
       neighborhood_id: entry?.neighborhood_id ?? "",
@@ -72,21 +80,39 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
     },
   });
 
+  // Carga cargos, ubicaciones y — si se edita — los cargos ya guardados en la
+  // tabla de relación resume_job_positions.
   useEffect(() => {
     if (!open) return;
     setResumeFile(null);
+    setCargoRows([{ key: cryptoId(), job_position_id: "" }]);
     Promise.all([
       supabase.from("job_positions").select("id, name").eq("status", "activo").order("name"),
       supabase.from("departments").select("id, name").eq("status", "activo").order("name"),
       supabase.from("cities").select("id, name, department_id").eq("status", "activo").order("name"),
       supabase.from("neighborhoods").select("id, name, city_id").eq("status", "activo").order("name"),
-    ]).then(([jpRes, depRes, cityRes, nbRes]) => {
+      entry
+        ? supabase.from("resume_job_positions").select("job_position_id").eq("resume_id", entry.id)
+        : Promise.resolve({ data: [] as { job_position_id: string }[], error: null }),
+    ]).then(([jpRes, depRes, cityRes, nbRes, rjpRes]) => {
       setJobPositions(jpRes.data ?? []);
       setDepartments(depRes.data ?? []);
       setCities(cityRes.data ?? []);
       setNeighborhoods(nbRes.data ?? []);
+      const existing = (rjpRes.data ?? []).map((r) => r.job_position_id);
+      // Si hay cargos existentes, mostrarlos; si no, una fila vacía inicial.
+      if (existing.length > 0) {
+        setCargoRows(existing.map((jp) => ({ key: cryptoId(), job_position_id: jp })));
+      } else if (entry?.job_position_id) {
+        // Compatibilidad: si el registro tiene job_position_id pero no filas en la
+        // tabla de relación, migrar ese cargo como primera fila.
+        setCargoRows([{ key: cryptoId(), job_position_id: entry.job_position_id }]);
+      } else {
+        setCargoRows([{ key: cryptoId(), job_position_id: "" }]);
+      }
     });
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, entry?.id]);
 
   const watchedDept = form.watch("department_id");
   const watchedCity = form.watch("city_id");
@@ -120,6 +146,18 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchedCity]);
 
+  const addCargoRow = () => {
+    setCargoRows((rows) => [...rows, { key: cryptoId(), job_position_id: "" }]);
+  };
+  const updateCargoRow = (key: string, job_position_id: string) => {
+    setCargoRows((rows) => rows.map((r) => (r.key === key ? { ...r, job_position_id } : r)));
+  };
+  const removeCargoRow = (key: string) => {
+    setCargoRows((rows) => (rows.length > 1 ? rows.filter((r) => r.key !== key) : rows));
+  };
+
+  const jobName = (id: string) => jobPositions.find((p) => p.id === id)?.name ?? "—";
+
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true);
     let resumeUrl = entry?.resume_url ?? null;
@@ -140,10 +178,17 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
       resumeName = resumeFile.name;
     }
 
+    // Cargos únicos seleccionados (ignorando vacíos y duplicados).
+    const selectedCargoIds = Array.from(
+      new Set(cargoRows.map((r) => r.job_position_id).filter(Boolean))
+    );
+
     const payload = {
       full_name: values.full_name,
       document_id: values.document_id || null,
-      job_position_id: values.job_position_id && values.job_position_id !== NONE ? values.job_position_id : null,
+      // Mantener job_position_id (cargo principal) = primer cargo, por
+      // compatibilidad con filtros y vistas existentes que lo usan.
+      job_position_id: selectedCargoIds[0] ?? null,
       department_id: values.department_id && values.department_id !== NONE ? values.department_id : null,
       city_id: values.city_id && values.city_id !== NONE ? values.city_id : null,
       neighborhood_id: values.neighborhood_id && values.neighborhood_id !== NONE ? values.neighborhood_id : null,
@@ -154,15 +199,43 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
       resume_name: resumeName,
     };
 
-    const { error } = entry
-      ? await supabase.from("resume_bank").update(payload).eq("id", entry.id)
-      : await supabase.from("resume_bank").insert(payload);
+    let resumeId = entry?.id ?? null;
+    if (entry) {
+      const { error } = await supabase.from("resume_bank").update(payload).eq("id", entry.id);
+      if (error) {
+        setSubmitting(false);
+        toast.error("No se pudo guardar", { description: error.message });
+        return;
+      }
+    } else {
+      const { data, error } = await supabase.from("resume_bank").insert(payload).select("id").single();
+      if (error || !data) {
+        setSubmitting(false);
+        toast.error("No se pudo guardar", { description: error?.message });
+        return;
+      }
+      resumeId = data.id;
+    }
+
+    // Sincronizar la tabla de relación resume_job_positions:
+    // borrar las filas existentes y reinsertar las seleccionadas.
+    if (resumeId) {
+      const { error: delErr } = await supabase
+        .from("resume_job_positions")
+        .delete()
+        .eq("resume_id", resumeId);
+      if (delErr) {
+        toast.error("No se actualizaron los cargos", { description: delErr.message });
+      } else if (selectedCargoIds.length > 0) {
+        const rows = selectedCargoIds.map((job_position_id) => ({ resume_id: resumeId, job_position_id }));
+        const { error: insErr } = await supabase.from("resume_job_positions").insert(rows);
+        if (insErr) {
+          toast.error("No se guardaron algunos cargos", { description: insErr.message });
+        }
+      }
+    }
 
     setSubmitting(false);
-    if (error) {
-      toast.error("No se pudo guardar", { description: error.message });
-      return;
-    }
     toast.success(entry ? "Hoja de vida actualizada" : "Hoja de vida registrada");
     onOpenChange(false);
     onSaved();
@@ -190,21 +263,73 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
               <Label htmlFor="document_id">Documento</Label>
               <Input id="document_id" {...form.register("document_id")} />
             </div>
-            <div className="space-y-2">
-              <Label>Cargo aspirado</Label>
-              <Select
-                value={form.watch("job_position_id") || NONE}
-                onValueChange={(v) => form.setValue("job_position_id", v === NONE ? "" : v)}
-              >
-                <SelectTrigger><SelectValue placeholder="Selecciona el cargo" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Sin definir</SelectItem>
-                  {jobPositions.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          </div>
+
+          {/* Cargos aspirados — matriz de varios cargos con botón "Agregar cargo" */}
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between">
+              <Label className="flex items-center gap-1.5 text-sm font-medium">
+                <Briefcase className="h-3.5 w-3.5 text-primary" />
+                Cargos aspirados
+              </Label>
+              <Button type="button" variant="outline" size="sm" onClick={addCargoRow}>
+                <Plus className="h-3.5 w-3.5" />
+                Agregar cargo
+              </Button>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Puedes registrar varios cargos para el mismo aspirante. El primero se conserva como
+              cargo principal para los filtros del listado.
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {cargoRows.map((row) => {
+                const isDuplicate =
+                  row.job_position_id &&
+                  cargoRows.filter((r) => r.job_position_id === row.job_position_id).length > 1;
+                return (
+                  <div key={row.key} className="flex items-center gap-2">
+                    <Select
+                      value={row.job_position_id || NONE}
+                      onValueChange={(v) => updateCargoRow(row.key, v === NONE ? "" : v)}
+                    >
+                      <SelectTrigger className="flex-1">
+                        <SelectValue placeholder="Selecciona el cargo" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Sin definir</SelectItem>
+                        {jobPositions.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0 text-destructive hover:text-destructive"
+                      onClick={() => removeCargoRow(row.key)}
+                      disabled={cargoRows.length === 1}
+                      title="Quitar cargo"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+            {cargoRows.some((r) => r.job_position_id) && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {Array.from(new Set(cargoRows.map((r) => r.job_position_id).filter(Boolean))).map((id) => (
+                  <Badge key={id} variant="secondary" className="gap-1">
+                    <Briefcase className="h-3 w-3" />
+                    {jobName(id)}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Departamento</Label>
               <Select
@@ -316,4 +441,12 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
       </DialogContent>
     </Dialog>
   );
+}
+
+function cryptoId(): string {
+  // crypto.randomUUID puede no estar disponible en entornos antiguos; fallback simple.
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
