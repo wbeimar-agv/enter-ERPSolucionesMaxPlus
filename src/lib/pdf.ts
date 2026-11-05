@@ -4708,17 +4708,22 @@ export async function generateLaborCertificatePdf(input: LaborCertificateInput) 
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   const pageWidth = doc.internal.pageSize.getWidth();
 
+  // Espaciado entre líneas dentro de cada párrafo (mayor legibilidad).
+  const lineH = 6.5;
+
   let y = addHeader(doc, "Certificado Laboral", employee.full_name, colors, company, logo);
 
   // Lugar y fecha (parte superior izquierda, debajo del header).
-  y += 6;
+  y += 10;
   doc.setFontSize(10);
   doc.setTextColor(20, 20, 20);
   doc.setFont("helvetica", "normal");
   const today = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
   const place = "Marinilla";
   doc.text(`${place}, ${today}.`, 14, y);
-  y += 8;
+
+  // Mayor separación entre la fecha y el título.
+  y += 16;
 
   // Título centrado y en negrita.
   doc.setFont("helvetica", "bold");
@@ -4728,26 +4733,32 @@ export async function generateLaborCertificatePdf(input: LaborCertificateInput) 
   doc.setTextColor(20, 20, 20);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  y += 10;
 
-  // Cuerpo del certificado — exactamente como en la plantilla, con datos reales.
+  // Mayor separación entre el título y el cuerpo.
+  y += 16;
+
+  // Cuerpo del certificado — con datos reales.
+  // Si el empleado está activo, se usa "labora" (presente) y "hasta la actualidad".
+  // Si no está activo o se retiró, se usa "laboró" (pasado) y la fecha de retiro.
   const hireDate = employee.hire_date ?? "—";
+  const isActive = employee.status === "activo";
   const retirement = retirementDate ?? employee.termination_date ?? null;
-  const endDateText = retirement ?? "la actualidad";
+  const verb = isActive ? "labora" : "laboró";
+  const endDateText = isActive ? "la actualidad" : (retirement ?? "—");
 
-  const body = `La empresa ${company?.legal_name ?? ""} identificada con NIT. ${company?.nit ?? ""} certifica que el señor(a) ${employee.full_name}, identificado con N° de documento ${employee.document_id} laboró en esta compañía desde el ${hireDate} hasta el ${endDateText} desempeñando el cargo de ${jobPositionName ?? "—"}.`;
+  const body = `La empresa ${company?.legal_name ?? ""} identificada con NIT. ${company?.nit ?? ""} certifica que el señor(a) ${employee.full_name}, identificado con N° de documento ${employee.document_id} ${verb} en esta compañía desde el ${hireDate} hasta el ${endDateText} desempeñando el cargo de ${jobPositionName ?? "—"}.`;
   const bodyLines = doc.splitTextToSize(body, pageWidth - 28);
-  doc.text(bodyLines, 14, y);
-  y += bodyLines.length * 5 + 4;
+  doc.text(bodyLines, 14, y, { lineHeightFactor: lineH / 5 });
+  y += bodyLines.length * lineH + 8;
 
   const closing1 = "El presente certificado se expide a solicitud del interesado, para los fines que estime";
   const closing2 = "convenientes, de conformidad con el artículo 57 del Código Sustantivo del Trabajo.";
   const closingLines1 = doc.splitTextToSize(closing1, pageWidth - 28);
   const closingLines2 = doc.splitTextToSize(closing2, pageWidth - 28);
-  doc.text(closingLines1, 14, y);
-  y += closingLines1.length * 5;
-  doc.text(closingLines2, 14, y);
-  y += closingLines2.length * 5 + 6;
+  doc.text(closingLines1, 14, y, { lineHeightFactor: lineH / 5 });
+  y += closingLines1.length * lineH;
+  doc.text(closingLines2, 14, y, { lineHeightFactor: lineH / 5 });
+  y += closingLines2.length * lineH + 10;
 
   // Firma en lugar y fecha.
   const todayParts = new Date();
@@ -4756,11 +4767,11 @@ export async function generateLaborCertificatePdf(input: LaborCertificateInput) 
   const year = todayParts.getFullYear();
   const signLine = `Se firma en ${place}, a los ${day} días del mes de ${month} de ${year}.`;
   const signLines = doc.splitTextToSize(signLine, pageWidth - 28);
-  doc.text(signLines, 14, y);
-  y += signLines.length * 5 + 6;
+  doc.text(signLines, 14, y, { lineHeightFactor: lineH / 5 });
+  y += signLines.length * lineH + 10;
 
   doc.text("Atentamente,", 14, y);
-  y += 12;
+  y += 16;
 
   // Firma del Coordinador de RRHH.
   await drawRrhhCoordinatorSignature(doc, y, company);
