@@ -1,0 +1,16 @@
+-- Añade los nombres del Coordinador de RRHH y del Coordinador Jurídico en
+-- company_profile. Se muestran junto a sus firmas en los PDFs que usan dichas
+-- firmas (certificado laboral, aceptación de renuncia, etc.).
+alter table company_profile
+  add column if not exists rrhh_coordinator_name text;
+
+alter table company_profile
+  add column if not exists legal_coordinator_name text;
+
+comment on column company_profile.rrhh_coordinator_name is
+  'Nombre del Coordinador(a) de Recursos Humanos. Se imprime bajo la firma rrhh_coordinator_signature_url en los PDFs de empleados.';
+
+comment on column company_profile.legal_coordinator_name is
+  'Nombre del Coordinador(a) Jurídico. Se imprime bajo la firma company_legal_signature_url en los PDFs donde interviene el área jurídica.';
+
+notify pgrst, 'reload schema';

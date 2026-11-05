@@ -226,6 +226,8 @@ export function CompanyProfilePanel({
     legal_rep_signature_url: "",
     company_legal_signature_url: "",
     rrhh_coordinator_signature_url: "",
+    rrhh_coordinator_name: "",
+    legal_coordinator_name: "",
     header_color: "#12433F",
     presentation_pdf_1_url: "",
     presentation_pdf_2_url: "",
@@ -268,6 +270,8 @@ export function CompanyProfilePanel({
         legal_rep_signature_url: profileRes.data.legal_rep_signature_url ?? "",
         company_legal_signature_url: profileRes.data.company_legal_signature_url ?? "",
         rrhh_coordinator_signature_url: profileRes.data.rrhh_coordinator_signature_url ?? "",
+        rrhh_coordinator_name: profileRes.data.rrhh_coordinator_name ?? "",
+        legal_coordinator_name: profileRes.data.legal_coordinator_name ?? "",
         header_color: profileRes.data.header_color ?? "#12433F",
         presentation_pdf_1_url: profileRes.data.presentation_pdf_1_url ?? "",
         presentation_pdf_2_url: profileRes.data.presentation_pdf_2_url ?? "",
@@ -312,6 +316,8 @@ export function CompanyProfilePanel({
       legal_rep_signature_url: form.legal_rep_signature_url || null,
       company_legal_signature_url: form.company_legal_signature_url || null,
       rrhh_coordinator_signature_url: form.rrhh_coordinator_signature_url || null,
+      rrhh_coordinator_name: form.rrhh_coordinator_name || null,
+      legal_coordinator_name: form.legal_coordinator_name || null,
       header_color: form.header_color || null,
       presentation_pdf_1_url: form.presentation_pdf_1_url || null,
       presentation_pdf_2_url: form.presentation_pdf_2_url || null,
@@ -544,7 +550,7 @@ export function CompanyProfilePanel({
                 onUploaded={(url) => setForm((f) => ({ ...f, legal_rep_signature_url: url }))}
               />
               <ImageUploadField
-                label="Firma jurídica de la empresa"
+                label="Firma Coordinador Jurídico"
                 value={form.company_legal_signature_url}
                 canManage={canManage}
                 onUploaded={(url) => setForm((f) => ({ ...f, company_legal_signature_url: url }))}
@@ -556,10 +562,40 @@ export function CompanyProfilePanel({
                 onUploaded={(url) => setForm((f) => ({ ...f, rrhh_coordinator_signature_url: url }))}
               />
             </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Nombre Coordinador Jurídico</Label>
+                <Input
+                  disabled={!canManage}
+                  placeholder="Ej. Abg. Juan Pérez"
+                  value={form.legal_coordinator_name}
+                  onChange={(e) => setForm((f) => ({ ...f, legal_coordinator_name: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Se imprime bajo la firma del Coordinador Jurídico en los documentos donde interviene el área jurídica.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label>Nombre Coordinador RRHH</Label>
+                <Input
+                  disabled={!canManage}
+                  placeholder="Ej. María Gómez"
+                  value={form.rrhh_coordinator_name}
+                  onChange={(e) => setForm((f) => ({ ...f, rrhh_coordinator_name: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Se imprime bajo la firma del Coordinador de RRHH en los PDFs de empleados (excepto contrato).
+                </p>
+              </div>
+            </div>
+
             <p className="-mt-1 text-xs text-muted-foreground">
               La firma del Coordinador de Recursos Humanos se inserta automáticamente en los PDFs de empleados
               (certificado laboral, aceptación de renuncia, hoja de vida, carta de presentación, carta de
               apertura de nómina, acta de compromiso, recibo de nómina y dotación), excepto en el contrato.
+              La firma del Coordinador Jurídico se inserta en la aceptación de renuncia y demás documentos
+              jurídicos.
             </p>
 
             <div className="space-y-3 rounded-lg border border-border p-4">

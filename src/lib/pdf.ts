@@ -483,12 +483,95 @@ async function drawRrhhCoordinatorSignature(
   doc.line(lineX, y, lineX + lineW, y);
   y += 4;
 
+  // Rótulo del cargo + nombre del coordinador (si está configurado).
+  const roleLabel = "Coordinador(a) de Recursos Humanos";
+  const coordName = company?.rrhh_coordinator_name?.trim();
   doc.setFontSize(9);
   doc.setTextColor(60, 60, 60);
   doc.setFont("helvetica", "bold");
-  doc.text("Coordinador(a) de Recursos Humanos", align === "center" ? pageWidth / 2 : sigX, y, {
-    align: align === "center" ? "center" : "left",
-  });
+  if (coordName) {
+    doc.text(coordName, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+    y += 4;
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(110, 110, 110);
+    doc.text(roleLabel, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+  } else {
+    doc.text(roleLabel, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+  }
+  y += 4;
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  if (company?.legal_name) {
+    doc.text(company.legal_name, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+  }
+  return y;
+}
+
+/**
+ * Dibuja la firma del Coordinador Jurídico al final de un PDF. Carga la imagen
+ * desde `company.company_legal_signature_url` e imprime debajo el rótulo del
+ * cargo junto con `company.legal_coordinator_name` (cuando esté configurado).
+ * Devuelve la posición Y después del bloque (sin cambios si no hay firma).
+ */
+async function drawLegalCoordinatorSignature(
+  doc: jsPDF,
+  y: number,
+  company?: CompanyProfile | null,
+  align: "left" | "center" = "left"
+): Promise<number> {
+  const sigUrl = company?.company_legal_signature_url;
+  if (!sigUrl) return y;
+  const signatureData = await loadImageAsDataUrl(sigUrl);
+  if (!signatureData) return y;
+
+  y = ensureSpace(doc, y, 60);
+  const sigW = 70;
+  const sigH = 24;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const sigX = align === "center" ? (pageWidth - sigW) / 2 : 14;
+
+  try {
+    doc.addImage(signatureData, imageFormatFromDataUrl(signatureData), sigX, y, sigW, sigH);
+  } catch {
+    // ignore malformed signature image
+    return y + sigH + 4;
+  }
+  y += sigH + 1;
+
+  const lineW = 90;
+  const lineX = align === "center" ? (pageWidth - lineW) / 2 : 14;
+  doc.setDrawColor(200, 200, 200);
+  doc.line(lineX, y, lineX + lineW, y);
+  y += 4;
+
+  const roleLabel = "Coordinador(a) Jurídico(a)";
+  const coordName = company?.legal_coordinator_name?.trim();
+  doc.setFontSize(9);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "bold");
+  if (coordName) {
+    doc.text(coordName, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+    y += 4;
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(110, 110, 110);
+    doc.text(roleLabel, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+  } else {
+    doc.text(roleLabel, align === "center" ? pageWidth / 2 : sigX, y, {
+      align: align === "center" ? "center" : "left",
+    });
+  }
   y += 4;
   doc.setFont("helvetica", "normal");
   doc.setTextColor(110, 110, 110);
@@ -4749,35 +4832,87 @@ export async function generateResignationAcceptancePdf(input: ResignationAccepta
   doc.text("Atentamente,", 14, y);
   y += 8;
 
-  // Bloque de firma del Coordinador de RRHH (automática).
-  y = ensureSpace(doc, y, 40);
+  // Bloque de firma del Coordinador de RRHH (automática) + Coordinador Jurídico.
+  y = ensureSpace(doc, y, 50);
   const rrhhSignature = company?.rrhh_coordinator_signature_url ? await loadImageAsDataUrl(company.rrhh_coordinator_signature_url) : null;
-  if (rrhhSignature) {
-    const sigW = 60;
+  const legalSignature = company?.company_legal_signature_url ? await loadImageAsDataUrl(company.company_legal_signature_url) : null;
+  const rrhhName = company?.rrhh_coordinator_name?.trim();
+  const legalName = company?.legal_coordinator_name?.trim();
+  const hasRrhh = !!rrhhSignature || !!rrhhName;
+  const hasLegal = !!legalSignature || !!legalName;
+
+  if (hasRrhh || hasLegal) {
+    // Dos columnas: RRHH a la izquierda, Jurídico a la derecha.
+    const colW = 85;
     const sigH = 22;
-    try {
-      doc.addImage(rrhhSignature, imageFormatFromDataUrl(rrhhSignature), 14, y, sigW, sigH);
-    } catch {
-      // ignore malformed signature
+    const sigW = 60;
+    const leftX = 14;
+    const rightX = 14 + colW + 8;
+
+    if (hasRrhh) {
+      doc.setFontSize(9);
+      doc.setTextColor(60, 60, 60);
+      doc.setFont("helvetica", "bold");
+      doc.text("Coordinador(a) de Recursos Humanos", leftX, y);
+      if (rrhhSignature) {
+        try {
+          doc.addImage(rrhhSignature, imageFormatFromDataUrl(rrhhSignature), leftX, y + 2, sigW, sigH);
+        } catch {
+          // ignore malformed signature
+        }
+      }
+      doc.setDrawColor(200, 200, 200);
+      doc.line(leftX, y + sigH + 4, leftX + colW, y + sigH + 4);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      if (rrhhName) {
+        doc.text(rrhhName, leftX, y + sigH + 9);
+        doc.setFont("helvetica", "normal");
+        doc.setTextColor(110, 110, 110);
+        doc.text("Coordinador(a) RRHH", leftX, y + sigH + 13);
+      } else {
+        doc.setFont("helvetica", "normal");
+        doc.text("Coordinador(a) RRHH", leftX, y + sigH + 9);
+      }
     }
-    y += sigH + 1;
+
+    if (hasLegal) {
+      doc.setFontSize(9);
+      doc.setTextColor(60, 60, 60);
+      doc.setFont("helvetica", "bold");
+      doc.text("Coordinador(a) Jurídico(a)", rightX, y);
+      if (legalSignature) {
+        try {
+          doc.addImage(legalSignature, imageFormatFromDataUrl(legalSignature), rightX, y + 2, sigW, sigH);
+        } catch {
+          // ignore malformed signature
+        }
+      }
+      doc.setDrawColor(200, 200, 200);
+      doc.line(rightX, y + sigH + 4, rightX + colW, y + sigH + 4);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      if (legalName) {
+        doc.text(legalName, rightX, y + sigH + 9);
+        doc.setFont("helvetica", "normal");
+        doc.setTextColor(110, 110, 110);
+        doc.text("Coordinador(a) Jurídico(a)", rightX, y + sigH + 13);
+      } else {
+        doc.setFont("helvetica", "normal");
+        doc.text("Coordinador(a) Jurídico(a)", rightX, y + sigH + 9);
+      }
+    }
+    y += sigH + 18;
   } else {
-    y += 18;
+    y += 10;
   }
-  doc.setDrawColor(200, 200, 200);
-  doc.line(14, y, 104, y);
-  y += 4;
-  doc.setFontSize(9);
-  doc.setTextColor(60, 60, 60);
-  doc.setFont("helvetica", "bold");
-  doc.text("Coordinador(a) de Recursos Humanos", 14, y);
-  y += 4;
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(110, 110, 110);
   if (company?.legal_name) {
+    doc.setFontSize(8);
+    doc.setTextColor(110, 110, 110);
+    doc.setFont("helvetica", "normal");
     doc.text(company.legal_name, 14, y);
+    y += 4;
   }
-  y += 10;
 
   // Sección de constancia del trabajador — foto + firma digital.
   y = ensureSpace(doc, y, 70);

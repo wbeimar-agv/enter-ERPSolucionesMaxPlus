@@ -4777,6 +4777,7 @@ export type Database = {
           hr_phone: string | null
           id: string
           lawyer_photo_url: string | null
+          legal_coordinator_name: string | null
           legal_name: string | null
           legal_rep_name: string | null
           legal_rep_signature_url: string | null
@@ -4788,6 +4789,7 @@ export type Database = {
           presentation_pdf_1_url: string | null
           presentation_pdf_2_url: string | null
           presentation_pdf_3_url: string | null
+          rrhh_coordinator_name: string | null
           rrhh_coordinator_signature_url: string | null
           updated_at: string
           website_url: string | null
@@ -4803,6 +4805,7 @@ export type Database = {
           hr_phone?: string | null
           id?: string
           lawyer_photo_url?: string | null
+          legal_coordinator_name?: string | null
           legal_name?: string | null
           legal_rep_name?: string | null
           legal_rep_signature_url?: string | null
@@ -4814,6 +4817,7 @@ export type Database = {
           presentation_pdf_1_url?: string | null
           presentation_pdf_2_url?: string | null
           presentation_pdf_3_url?: string | null
+          rrhh_coordinator_name?: string | null
           rrhh_coordinator_signature_url?: string | null
           updated_at?: string
           website_url?: string | null
@@ -4829,6 +4833,7 @@ export type Database = {
           hr_phone?: string | null
           id?: string
           lawyer_photo_url?: string | null
+          legal_coordinator_name?: string | null
           legal_name?: string | null
           legal_rep_name?: string | null
           legal_rep_signature_url?: string | null
@@ -4840,6 +4845,7 @@ export type Database = {
           presentation_pdf_1_url?: string | null
           presentation_pdf_2_url?: string | null
           presentation_pdf_3_url?: string | null
+          rrhh_coordinator_name?: string | null
           rrhh_coordinator_signature_url?: string | null
           updated_at?: string
           website_url?: string | null
