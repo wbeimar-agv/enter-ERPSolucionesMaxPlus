@@ -19,9 +19,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import type { Employee, ProfileWithAccess } from "@/lib/types";
 import { deriveEmployeePassword } from "@/lib/employee-access";
+
+/** Roles que pueden borrar registros con clave: el admin se la asigna aquí. */
+const DELETION_ROLES = ["coordinador_rrhh", "director_operativo", "supervisor"];
 
 interface EditUserDialogProps {
   open: boolean;
@@ -37,6 +40,7 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
   const [email, setEmail] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
+  const [deletionPassword, setDeletionPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -45,6 +49,7 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
       setEmail(currentEmail);
       setEmployeeId(user.employee_id ?? "");
       setPassword("");
+      setDeletionPassword(user.deletion_password ?? "");
     }
   }, [user, currentEmail]);
 
@@ -77,6 +82,17 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
         description: (data as { error?: string })?.error ?? error?.message,
       });
       return;
+    }
+
+    // Actualizar la clave de borrado del perfil (la asigna el administrador).
+    if (user.role && DELETION_ROLES.includes(user.role)) {
+      const { error: dpErr } = await supabase
+        .from("profiles")
+        .update({ deletion_password: deletionPassword.trim() || null })
+        .eq("id", user.id);
+      if (dpErr) {
+        toast.error("No se pudo guardar la clave de borrado", { description: dpErr.message });
+      }
     }
 
     toast.success("Usuario actualizado correctamente");
@@ -145,6 +161,24 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          )}
+          {user?.role && DELETION_ROLES.includes(user.role) && (
+            <div className="space-y-2">
+              <Label htmlFor="edit-deletion-password" className="flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5" /> Clave de borrado
+              </Label>
+              <Input
+                id="edit-deletion-password"
+                type="text"
+                value={deletionPassword}
+                onChange={(e) => setDeletionPassword(e.target.value)}
+                placeholder="Asigna la clave para autorizar borrados"
+              />
+              <p className="text-xs text-muted-foreground">
+                Clave que el usuario debe ingresar para borrar documentos y registros. La asigna el
+                administrador del sistema.
+              </p>
             </div>
           )}
           <DialogFooter>

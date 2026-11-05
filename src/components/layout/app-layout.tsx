@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { NavLink, Outlet, Navigate, useLocation } from "react-router-dom";
 import {
   Activity,
@@ -16,7 +16,6 @@ import {
   Database,
   Shirt,
   ScrollText,
-  KeyRound,
   ClipboardCheck,
   IdCard,
   Wallet,
@@ -59,7 +58,6 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ROLE_LABELS, type AppRole, type ModuleKey } from "@/lib/types";
 import { canViewModule, canViewSubmodule } from "@/lib/access";
-import { SetDeletionPasswordDialog } from "@/components/shared/set-deletion-password-dialog";
 
 type LinkItem = {
   type: "link";
@@ -358,7 +356,6 @@ const initialsOf = (name: string) =>
 
 const AppLayout = () => {
   const { session, profile, loading, signOut } = useAuth();
-  const [deletionPwdOpen, setDeletionPwdOpen] = useState(false);
   const { companyProfile } = useCompanyProfile();
   const location = useLocation();
 
@@ -546,15 +543,6 @@ const AppLayout = () => {
             <LogOut className="h-4 w-4" />
             <span className="group-data-[collapsible=icon]:hidden">Cerrar sesión</span>
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full justify-start gap-2 border-sidebar-border bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center"
-            onClick={() => setDeletionPwdOpen(true)}
-          >
-            <KeyRound className="h-4 w-4" />
-            <span className="group-data-[collapsible=icon]:hidden">Clave de borrado</span>
-          </Button>
         </SidebarFooter>
       </Sidebar>
       <SidebarInset>
@@ -569,7 +557,6 @@ const AppLayout = () => {
           <Outlet />
         </div>
       </SidebarInset>
-      <SetDeletionPasswordDialog open={deletionPwdOpen} onOpenChange={setDeletionPwdOpen} />
     </SidebarProvider>
   );
 };

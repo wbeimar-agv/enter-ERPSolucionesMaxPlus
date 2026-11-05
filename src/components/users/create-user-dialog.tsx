@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { ROLE_LABELS, type AccessProfile, type AppRole, type Employee } from "@/lib/types";
 import { deriveEmployeeEmail, deriveEmployeePassword } from "@/lib/employee-access";
 
@@ -40,6 +40,9 @@ const ASSIGNABLE_ROLES: AppRole[] = [
   "empleado",
 ];
 
+/** Roles que pueden borrar registros con clave: el admin se la asigna al crear. */
+const DELETION_ROLES: AppRole[] = ["coordinador_rrhh", "director_operativo", "supervisor"];
+
 const NO_PROFILE_VALUE = "none";
 
 export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles, companyName, onCreated }: CreateUserDialogProps) {
@@ -49,6 +52,7 @@ export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles
   const [role, setRole] = useState<AppRole>("supervisor");
   const [employeeId, setEmployeeId] = useState("");
   const [accessProfileId, setAccessProfileId] = useState(NO_PROFILE_VALUE);
+  const [deletionPassword, setDeletionPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // Auto-genera correo y contraseña con el patrón (igual que en Empleados).
@@ -83,12 +87,25 @@ export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles
       return;
     }
 
+    // Asignar la clave de borrado al perfil del nuevo usuario (si aplica).
+    const createdUser = (data as { user?: { id?: string } })?.user;
+    if (DELETION_ROLES.includes(role) && deletionPassword.trim() && createdUser?.id) {
+      const { error: dpErr } = await supabase
+        .from("profiles")
+        .update({ deletion_password: deletionPassword.trim() })
+        .eq("id", createdUser.id);
+      if (dpErr) {
+        toast.error("No se pudo guardar la clave de borrado", { description: dpErr.message });
+      }
+    }
+
     toast.success("Usuario creado correctamente");
     setFullName("");
     setEmail("");
     setPassword("");
     setEmployeeId("");
     setAccessProfileId(NO_PROFILE_VALUE);
+    setDeletionPassword("");
     onOpenChange(false);
     onCreated();
   };
@@ -173,6 +190,24 @@ export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles
               </SelectContent>
             </Select>
           </div>
+          {DELETION_ROLES.includes(role) && (
+            <div className="space-y-2">
+              <Label htmlFor="create-deletion-password" className="flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5" /> Clave de borrado
+              </Label>
+              <Input
+                id="create-deletion-password"
+                type="text"
+                value={deletionPassword}
+                onChange={(e) => setDeletionPassword(e.target.value)}
+                placeholder="Asigna la clave para autorizar borrados"
+              />
+              <p className="text-xs text-muted-foreground">
+                Clave que el usuario debe ingresar para borrar documentos y registros. La asigna el
+                administrador del sistema.
+              </p>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
