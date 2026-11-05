@@ -118,6 +118,29 @@ function imageFormatFromDataUrl(dataUrl: string): "PNG" | "JPEG" {
 }
 
 /**
+ * Obtiene las dimensiones naturales de una imagen a partir de su data URL, para
+ * poder escalarla preservando el aspect ratio y evitar que se recorte ("moche").
+ */
+function getImageNaturalSize(dataUrl: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth || img.width, h: img.naturalHeight || img.height });
+    img.onerror = () => resolve({ w: 0, h: 0 });
+    img.src = dataUrl;
+  });
+}
+
+/**
+ * Calcula el ancho y alto que una imagen debe ocupar para caber dentro de un
+ * recuadro de máximo `maxW` x `maxH`, preservando el aspect ratio (sin recortar).
+ */
+function fitWithin(naturalW: number, naturalH: number, maxW: number, maxH: number): { w: number; h: number } {
+  if (!naturalW || !naturalH) return { w: maxW, h: maxH };
+  const ratio = Math.min(maxW / naturalW, maxH / naturalH);
+  return { w: Math.round(naturalW * ratio), h: Math.round(naturalH * ratio) };
+}
+
+/**
  * Draws the "Valores agregados incluidos" grid with a small photo per row. Mirrors the
  * services table style; the first column holds the thumbnail (drawn via didDrawCell) and
  * the second the addon name, so every value-added service shows its reference image.
@@ -802,31 +825,39 @@ export async function generateEmployeeContractPdf(
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(doc, "Contrato de Empleado", employee.full_name, colors, company, logo);
 
-  // Foto del empleado (tomada al momento de la firma del contrato) — esquina superior derecha.
+  // Foto del empleado (tomada al momento de la firma del contrato) — esquina
+  // superior derecha, escalada preservando aspect ratio para que no se recorte.
   const contractPhotoData = contract.counterpart_photo_url
     ? await loadImageAsDataUrl(contract.counterpart_photo_url)
     : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
   if (contractPhotoData) {
-    const photoW = 24;
-    const photoH = 30;
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const photoX = pageWidth - 14 - photoW;
+    const photoBoxW = 28;
+    const photoBoxH = 32;
+    const natural = await getImageNaturalSize(contractPhotoData);
+    const fitted = fitWithin(natural.w, natural.h, photoBoxW - 2, photoBoxH - 2);
+    const photoX = pageWidth - 14 - photoBoxW;
     const photoY = 40;
     doc.setDrawColor(210, 210, 210);
     doc.setLineWidth(0.3);
+    // Recuadro contenedor (tamaño fijo) + imagen centrada y escalada dentro.
+    doc.rect(photoX, photoY, photoBoxW, photoBoxH);
+    const imgX = photoX + (photoBoxW - fitted.w) / 2;
+    const imgY = photoY + (photoBoxH - fitted.h) / 2;
     try {
       doc.addImage(
         contractPhotoData,
         imageFormatFromDataUrl(contractPhotoData),
-        photoX,
-        photoY,
-        photoW,
-        photoH
+        imgX,
+        imgY,
+        fitted.w,
+        fitted.h
       );
-      doc.rect(photoX, photoY, photoW, photoH);
     } catch {
       // ignore malformed photo
     }
+    // Empujar el contenido debajo de la foto para evitar superposición.
+    y = Math.max(y, photoY + photoBoxH + 2);
   }
 
   y = addSectionTitle(doc, "Datos del empleado", y + 2, colors);
@@ -844,6 +875,12 @@ export async function generateEmployeeContractPdf(
   );
 
   y = addSectionTitle(doc, "Condiciones del contrato", y + 8, colors);
+  const scheduleLabel =
+    contract.schedule_type === "fijo"
+      ? "Fijo"
+      : contract.schedule_type === "rotativo"
+        ? "Rotativo"
+        : "—";
   y = drawMatrix(
     doc,
     y,
@@ -871,13 +908,7 @@ export async function generateEmployeeContractPdf(
         "Bono no salarial",
         contract.non_salary_bonus_value != null ? `$ ${contract.non_salary_bonus_value.toLocaleString("es-CO")} COP` : "—",
       ],
-      [
-        "Horario",
-        contract.shift_start_time && contract.shift_end_time
-          ? `${contract.shift_start_time.slice(0, 5)} - ${contract.shift_end_time.slice(0, 5)}`
-          : "—",
-      ],
-      ["Días pactados", contract.days_of_week.length ? contract.days_of_week.map(dayLabel).join(", ") : "—"],
+      ["Tipo de horario", scheduleLabel],
       ["Periodo de prueba", contract.has_probation_period ? `Sí (hasta ${contract.probation_end_date ?? "—"})` : "No"],
       ["Estado", contract.status],
     ],
@@ -906,83 +937,99 @@ export async function generateEmployeeContractPdf(
     y += 10;
   }
 
-  // Bloque de firmas con foto del trabajador al lado de su firma.
-  if (contract.company_rep_signature_data || contract.counterpart_signature_data || contractPhotoData) {
-    y = ensureSpace(doc, y, 60);
-    if (y > 220 && !contractPhotoData) {
-      doc.addPage();
-      y = 20;
+  // Bloque de firmas — SIEMPRE se muestra el recuadro del representante legal
+  // (con o sin firma capturada) para que el contrato nunca quede sin la línea
+  // de firma de la empresa. Se garantiza el espacio y se agrega página si hace
+  // falta para que nada se corte al final.
+  y = ensureSpace(doc, y, 70);
+  y = addSectionTitle(doc, "Firmas", y, colors);
+
+  const colWidth = 85;
+  const boxHeight = 32;
+  const rightX = 14 + colWidth + 8;
+
+  // Columna izquierda: firma del representante legal de la empresa (siempre).
+  doc.setFontSize(9);
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  doc.text("Representante legal de la empresa:", 14, y);
+  doc.setDrawColor(200, 200, 200);
+  doc.rect(14, y + 3, colWidth, boxHeight);
+  if (contract.company_rep_signature_data) {
+    try {
+      doc.addImage(contract.company_rep_signature_data, "PNG", 16, y + 5, colWidth - 4, boxHeight - 4);
+    } catch {
+      // ignore malformed signature image
     }
-    y = addSectionTitle(doc, "Firmas", y, colors);
-
-    const colWidth = 85;
-    const boxHeight = 32;
-
-    // Columna izquierda: firma del representante legal de la empresa.
-    doc.setFontSize(9);
-    doc.text("Representante legal de la empresa:", 14, y);
-    doc.setDrawColor(200, 200, 200);
-    doc.rect(14, y + 3, colWidth, boxHeight);
-    if (contract.company_rep_signature_data) {
-      try {
-        doc.addImage(contract.company_rep_signature_data, "PNG", 16, y + 5, colWidth - 4, boxHeight - 4);
-      } catch {
-        // ignore malformed signature image
-      }
-    }
-    doc.setFontSize(8);
-    doc.text(contract.company_rep_signed_by_name ?? "", 14, y + boxHeight + 8);
-    if (contract.company_rep_signed_at) {
-      doc.text(new Date(contract.company_rep_signed_at).toLocaleString("es-CO"), 14, y + boxHeight + 13);
-    }
-
-    // Columna derecha: foto del trabajador (si existe) + firma del trabajador.
-    const rightX = 14 + colWidth + 8;
-    const photoBoxW = 30;
-    const sigBoxW = colWidth - photoBoxW - 4;
-
-    doc.setFontSize(9);
-    doc.text("Firma del empleado:", rightX, y);
-
-    // Foto del trabajador (si existe en el contrato).
-    if (contractPhotoData) {
-      doc.setDrawColor(200, 200, 200);
-      doc.rect(rightX, y + 3, photoBoxW, boxHeight);
-      try {
-        doc.addImage(
-          contractPhotoData,
-          imageFormatFromDataUrl(contractPhotoData),
-          rightX + 1,
-          y + 4,
-          photoBoxW - 2,
-          boxHeight - 2
-        );
-      } catch {
-        // ignore malformed photo
-      }
-      doc.setFontSize(7);
-      doc.text("Foto", rightX + photoBoxW / 2, y + boxHeight + 7, { align: "center" });
-    }
-
-    // Firma del trabajador al lado de la foto (o donde iría la foto si no existe).
-    const sigX = rightX + (contractPhotoData ? photoBoxW + 4 : 0);
-    doc.setDrawColor(200, 200, 200);
-    doc.rect(sigX, y + 3, sigBoxW, boxHeight);
-    if (contract.counterpart_signature_data) {
-      try {
-        doc.addImage(contract.counterpart_signature_data, "PNG", sigX + 2, y + 5, sigBoxW - 4, boxHeight - 4);
-      } catch {
-        // ignore malformed signature image
-      }
-    }
-    doc.setFontSize(8);
-    doc.text(contract.counterpart_signed_by_name ?? employee.full_name, sigX, y + boxHeight + 8);
-    if (contract.counterpart_signed_at) {
-      doc.text(new Date(contract.counterpart_signed_at).toLocaleString("es-CO"), sigX, y + boxHeight + 13);
-    }
-
-    y += boxHeight + 20;
   }
+  doc.setFontSize(8);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "bold");
+  doc.text(company?.legal_rep_name ?? "Representante Legal", 14, y + boxHeight + 8);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  if (company?.legal_name) {
+    doc.text(company.legal_name, 14, y + boxHeight + 13);
+  }
+  if (contract.company_rep_signed_at) {
+    doc.text(new Date(contract.company_rep_signed_at).toLocaleString("es-CO"), 14, y + boxHeight + 18);
+  }
+
+  // Columna derecha: foto del trabajador (si existe) + firma del trabajador.
+  const photoBoxW = 30;
+  const sigBoxW = contractPhotoData ? colWidth - photoBoxW - 4 : colWidth;
+
+  doc.setFontSize(9);
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  doc.text("Firma del empleado:", rightX, y);
+
+  // Foto del trabajador escalada dentro del recuadro (sin recortar).
+  if (contractPhotoData) {
+    doc.setDrawColor(200, 200, 200);
+    doc.rect(rightX, y + 3, photoBoxW, boxHeight);
+    const naturalSig = await getImageNaturalSize(contractPhotoData);
+    const fittedSig = fitWithin(naturalSig.w, naturalSig.h, photoBoxW - 2, boxHeight - 2);
+    const imgSigX = rightX + (photoBoxW - fittedSig.w) / 2;
+    const imgSigY = y + 3 + (boxHeight - fittedSig.h) / 2;
+    try {
+      doc.addImage(
+        contractPhotoData,
+        imageFormatFromDataUrl(contractPhotoData),
+        imgSigX,
+        imgSigY,
+        fittedSig.w,
+        fittedSig.h
+      );
+    } catch {
+      // ignore malformed photo
+    }
+    doc.setFontSize(7);
+    doc.text("Foto", rightX + photoBoxW / 2, y + boxHeight + 7, { align: "center" });
+  }
+
+  // Firma del trabajador al lado de la foto (o en toda la columna si no hay foto).
+  const sigX = rightX + (contractPhotoData ? photoBoxW + 4 : 0);
+  doc.setDrawColor(200, 200, 200);
+  doc.rect(sigX, y + 3, sigBoxW, boxHeight);
+  if (contract.counterpart_signature_data) {
+    try {
+      doc.addImage(contract.counterpart_signature_data, "PNG", sigX + 2, y + 5, sigBoxW - 4, boxHeight - 4);
+    } catch {
+      // ignore malformed signature image
+    }
+  }
+  doc.setFontSize(8);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "bold");
+  doc.text(contract.counterpart_signed_by_name ?? employee.full_name, sigX, y + boxHeight + 8);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  if (contract.counterpart_signed_at) {
+    doc.text(new Date(contract.counterpart_signed_at).toLocaleString("es-CO"), sigX, y + boxHeight + 13);
+  }
+
+  y += boxHeight + 24;
 
   addFooter(doc, company);
   saveDoc(doc, `contrato-${employee.full_name.replace(/\s+/g, "_")}.pdf`);

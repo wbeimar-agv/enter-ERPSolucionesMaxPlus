@@ -1,0 +1,2 @@
+alter table public.employee_contracts
+  add column if not exists schedule_type text check (schedule_type in ('fijo', 'rotativo'));

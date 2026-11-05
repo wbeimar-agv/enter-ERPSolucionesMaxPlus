@@ -30,7 +30,7 @@ import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
 import { amountToWordsCOP } from "@/lib/number-to-words";
 import { copyToClipboard } from "@/lib/utils";
 import { Loader2, PenLine, CheckCircle2, FileText, Link2, Copy } from "lucide-react";
-import { DAYS_OF_WEEK, type BankEntity, type ContractTemplate, type ContractType, type Employee, type EmployeeContract, type JobPosition, type WageRateParameter } from "@/lib/types";
+import { type BankEntity, type ContractTemplate, type ContractType, type Employee, type EmployeeContract, type JobPosition, type WageRateParameter } from "@/lib/types";
 
 const schema = z.object({
   contract_type_id: z.string().min(1, "Selecciona el tipo de contrato"),
@@ -43,8 +43,7 @@ const schema = z.object({
   non_salary_allowance_value: z.string().optional(),
   non_salary_bonus_value: z.string().optional(),
   is_indefinite: z.boolean(),
-  shift_start_time: z.string().optional(),
-  shift_end_time: z.string().optional(),
+  schedule_type: z.enum(["fijo", "rotativo"]).optional(),
   billing_terms: z.string().optional(),
   status: z.enum(["vigente", "vencido", "terminado"]),
   notes: z.string().optional(),
@@ -73,7 +72,6 @@ export function EmployeeContractFormDialog({
 }: EmployeeContractFormDialogProps) {
   const { companyProfile } = useCompanyProfile();
   const [submitting, setSubmitting] = useState(false);
-  const [selectedDays, setSelectedDays] = useState<string[]>(contract?.days_of_week ?? []);
   const [contractTypes, setContractTypes] = useState<ContractType[]>([]);
   const [templates, setTemplates] = useState<ContractTemplate[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
@@ -101,8 +99,7 @@ export function EmployeeContractFormDialog({
       non_salary_allowance_value: contract?.non_salary_allowance_value != null ? String(contract.non_salary_allowance_value) : "",
       non_salary_bonus_value: contract?.non_salary_bonus_value != null ? String(contract.non_salary_bonus_value) : "",
       is_indefinite: contract?.is_indefinite ?? false,
-      shift_start_time: contract?.shift_start_time ?? "",
-      shift_end_time: contract?.shift_end_time ?? "",
+      schedule_type: (contract?.schedule_type as "fijo" | "rotativo" | undefined) ?? undefined,
       billing_terms: contract?.billing_terms ?? "",
       status: contract?.status ?? "vigente",
       notes: contract?.notes ?? "",
@@ -110,10 +107,6 @@ export function EmployeeContractFormDialog({
       has_probation_period: contract?.has_probation_period ?? false,
     },
   });
-
-  useEffect(() => {
-    setSelectedDays(contract?.days_of_week ?? []);
-  }, [contract]);
 
   useEffect(() => {
     if (!open) return;
@@ -187,10 +180,6 @@ export function EmployeeContractFormDialog({
     form.setValue("non_salary_bonus_value", rateValue("bonificacion"));
   }, [open, wageRates, contract, form]);
 
-  const toggleDay = (day: string) => {
-    setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
-  };
-
   const applyTemplate = (templateId: string) => {
     const template = templates.find((t) => t.id === templateId);
     if (!template) return;
@@ -244,9 +233,10 @@ export function EmployeeContractFormDialog({
       non_salary_allowance_value: scope.requires_monthly_rate && values.non_salary_allowance_value ? Number(values.non_salary_allowance_value) : null,
       non_salary_bonus_value: scope.requires_monthly_rate && values.non_salary_bonus_value ? Number(values.non_salary_bonus_value) : null,
       is_indefinite: values.is_indefinite,
-      shift_start_time: scope.requires_shift_times ? values.shift_start_time || null : null,
-      shift_end_time: scope.requires_shift_times ? values.shift_end_time || null : null,
-      days_of_week: scope.requires_days_of_week ? selectedDays : [],
+      schedule_type: values.schedule_type ?? null,
+      shift_start_time: null,
+      shift_end_time: null,
+      days_of_week: [],
       billing_terms: scope.requires_billing_terms ? values.billing_terms || null : null,
       status: values.status,
       notes: values.notes || null,
@@ -415,35 +405,34 @@ export function EmployeeContractFormDialog({
               </Select>
             </div>
             {scope.requires_shift_times && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="shift_start_time">Hora inicio turno</Label>
-                  <Input id="shift_start_time" type="time" {...form.register("shift_start_time")} />
+              <div className="space-y-2">
+                <Label>Tipo de horario</Label>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={form.watch("schedule_type") === "fijo"}
+                      onCheckedChange={(chk) =>
+                        form.setValue("schedule_type", chk ? "fijo" : undefined, { shouldValidate: true })
+                      }
+                    />
+                    Fijo
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={form.watch("schedule_type") === "rotativo"}
+                      onCheckedChange={(chk) =>
+                        form.setValue("schedule_type", chk ? "rotativo" : undefined, { shouldValidate: true })
+                      }
+                    />
+                    Rotativo
+                  </label>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="shift_end_time">Hora fin turno</Label>
-                  <Input id="shift_end_time" type="time" {...form.register("shift_end_time")} />
-                </div>
-              </>
+                <p className="text-xs text-muted-foreground">
+                  Selecciona solo una opción: Fijo o Rotativo.
+                </p>
+              </div>
             )}
           </div>
-
-          {scope.requires_days_of_week && (
-            <div className="space-y-2">
-              <Label>Días de la semana</Label>
-              <div className="flex flex-wrap gap-3">
-                {DAYS_OF_WEEK.map((day) => (
-                  <label key={day.value} className="flex items-center gap-1.5 text-sm">
-                    <Checkbox
-                      checked={selectedDays.includes(day.value)}
-                      onCheckedChange={() => toggleDay(day.value)}
-                    />
-                    {day.label}
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
 
           <div className="space-y-2 rounded-lg border border-border p-3">
             <label className="flex items-center gap-2 text-sm font-medium">

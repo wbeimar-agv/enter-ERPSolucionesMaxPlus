@@ -5355,6 +5355,7 @@ export type Database = {
           renewal_decided_at: string | null
           renewal_decided_by: string | null
           renewal_decision: string | null
+          schedule_type: string | null
           shift_end_time: string | null
           shift_start_time: string | null
           start_date: string
@@ -5398,6 +5399,7 @@ export type Database = {
           renewal_decided_at?: string | null
           renewal_decided_by?: string | null
           renewal_decision?: string | null
+          schedule_type?: string | null
           shift_end_time?: string | null
           shift_start_time?: string | null
           start_date: string
@@ -5441,6 +5443,7 @@ export type Database = {
           renewal_decided_at?: string | null
           renewal_decided_by?: string | null
           renewal_decision?: string | null
+          schedule_type?: string | null
           shift_end_time?: string | null
           shift_start_time?: string | null
           start_date?: string

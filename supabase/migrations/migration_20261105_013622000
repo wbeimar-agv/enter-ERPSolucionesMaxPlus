@@ -1,0 +1,10 @@
+-- Añade schedule_type a employee_contracts para indicar si el contrato es
+-- de horario FIJO o ROTATIVO. Reemplaza la captura manual de
+-- shift_start_time / shift_end_time / days_of_week en el formulario.
+alter table public.employee_contracts
+  add column if not exists schedule_type text check (schedule_type in ('fijo', 'rotativo'));
+
+comment on column public.employee_contracts.schedule_type is
+  'Tipo de horario del contrato: fijo o rotativo. Exclusivo entre las dos opciones.';
+
+notify pgrst, 'reload schema';
