@@ -9525,6 +9525,79 @@ export type Database = {
           },
         ]
       }
+      resignation_acceptances: {
+        Row: {
+          company_id: string
+          created_at: string
+          employee_document: string
+          employee_id: string
+          employee_name: string
+          employee_photo_url: string | null
+          employee_signature_data: string | null
+          exam_decision: string | null
+          id: string
+          job_position_name: string | null
+          link_disabled: boolean
+          public_token: string | null
+          resignation_date: string
+          signed_at: string | null
+          status: string
+          termination_date: string
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          employee_document: string
+          employee_id: string
+          employee_name: string
+          employee_photo_url?: string | null
+          employee_signature_data?: string | null
+          exam_decision?: string | null
+          id?: string
+          job_position_name?: string | null
+          link_disabled?: boolean
+          public_token?: string | null
+          resignation_date: string
+          signed_at?: string | null
+          status?: string
+          termination_date: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          employee_document?: string
+          employee_id?: string
+          employee_name?: string
+          employee_photo_url?: string | null
+          employee_signature_data?: string | null
+          exam_decision?: string | null
+          id?: string
+          job_position_name?: string | null
+          link_disabled?: boolean
+          public_token?: string | null
+          resignation_date?: string
+          signed_at?: string | null
+          status?: string
+          termination_date?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "resignation_acceptances_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "resignation_acceptances_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       resume_bank: {
         Row: {
           city_id: string | null

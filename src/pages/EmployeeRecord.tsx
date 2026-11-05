@@ -31,8 +31,6 @@ import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
-import { SignaturePad } from "@/components/shared/signature-pad";
-import { PhotoUploadField } from "@/components/shared/photo-upload-field";
 import {
   generateEmployeeFullRecordPdf,
   generateMemoCommitmentPdf,
@@ -41,6 +39,7 @@ import {
   generateResignationAcceptancePdf,
   generateEmployeeContractPdf,
 } from "@/lib/pdf";
+import { copyToClipboard } from "@/lib/utils";
 import {
   ArrowLeft,
   Loader2,
@@ -65,6 +64,7 @@ import {
   FileUp,
   Hourglass,
   Shirt,
+  Link2,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { computeTenure, computeAge } from "@/lib/date-utils";
@@ -105,6 +105,7 @@ import {
    type EmployeeUniformSize,
    type GarmentSize,
    type InventoryItemType,
+   type ResignationAcceptance,
    EDUCATION_LEVEL_LABELS,
 } from "@/lib/types";
 
@@ -227,6 +228,8 @@ const EmployeeRecord = () => {
   const [uniformSizes, setUniformSizes] = useState<EmployeeUniformSize[]>([]);
   const [inventoryItemTypes, setInventoryItemTypes] = useState<InventoryItemType[]>([]);
   const [garmentSizes, setGarmentSizes] = useState<GarmentSize[]>([]);
+  // Documentos de aceptación de renuncia (con firma remota).
+  const [resignations, setResignations] = useState<ResignationAcceptance[]>([]);
   const [docTypeId, setDocTypeId] = useState("");
   const [docName, setDocName] = useState("");
   const [docFile, setDocFile] = useState<File | null>(null);
@@ -237,10 +240,9 @@ const EmployeeRecord = () => {
   // Estado para las plantillas de Certificado Laboral y Aceptación de Renuncia.
   const [generatingCertificate, setGeneratingCertificate] = useState(false);
   const [generatingResignation, setGeneratingResignation] = useState(false);
+  const [generatingLink, setGeneratingLink] = useState(false);
   const [resignationDate, setResignationDate] = useState("");
   const [resignationTerminationDate, setResignationTerminationDate] = useState("");
-  const [resignationSignature, setResignationSignature] = useState<string | null>(null);
-  const [resignationPhotoFile, setResignationPhotoFile] = useState<File | null>(null);
   // Estado para la descarga del PDF de contrato desde la hoja de vida.
   const [downloadingContractId, setDownloadingContractId] = useState<string | null>(null);
   // Estado para el diálogo de subir contrato físico digitalizado en PDF.
@@ -292,6 +294,7 @@ const EmployeeRecord = () => {
       uniformSizesRes,
       invTypesRes,
       garmentSizesRes,
+      resignationsRes,
     ] = await Promise.all([
       supabase.from("employees").select("*").eq("id", id).maybeSingle(),
       supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
@@ -316,6 +319,7 @@ const EmployeeRecord = () => {
       supabase.from("employee_uniform_sizes").select("*").eq("employee_id", id),
       supabase.from("inventory_item_types").select("id, name").eq("status", "activo").order("name"),
       supabase.from("garment_sizes").select("id, name").eq("status", "activo").order("name"),
+      supabase.from("resignation_acceptances").select("*").eq("employee_id", id).order("created_at", { ascending: false }),
     ]);
     if (empRes.error || !empRes.data) {
       toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
@@ -356,6 +360,7 @@ const EmployeeRecord = () => {
     setUniformSizes((uniformSizesRes.data ?? []) as EmployeeUniformSize[]);
     setInventoryItemTypes((invTypesRes.data ?? []) as InventoryItemType[]);
     setGarmentSizes((garmentSizesRes.data ?? []) as GarmentSize[]);
+    setResignations((resignationsRes.data ?? []) as ResignationAcceptance[]);
     setLoading(false);
   };
 
@@ -588,25 +593,10 @@ const EmployeeRecord = () => {
     }
   };
 
-  // Sube la foto capturada del trabajador al bucket `employee-documents` y
-  // devuelve su URL pública para insertarla en el PDF.
-  const uploadResignationPhoto = async (): Promise<string | null> => {
-    if (!resignationPhotoFile || !employee) return null;
-    const ext = (resignationPhotoFile.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const path = `renuncia-${employee.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || "png"}`;
-    const { error } = await supabase.storage
-      .from("employee-documents")
-      .upload(path, resignationPhotoFile, { upsert: true });
-    if (error) {
-      toast.error("No se pudo subir la foto", { description: error.message });
-      return null;
-    }
-    return supabase.storage.from("employee-documents").getPublicUrl(path).data.publicUrl;
-  };
-
-  // Genera la "Aceptación de Renuncia" usando las fechas, la firma digital y
-  // la foto capturadas en pantalla.
-  const handleGenerateResignationAcceptance = async () => {
+  // Genera un enlace público para que el empleado diligencie la aceptación de
+  // renuncia remotamente (SÍ/NO, firma digital y foto con cámara). El enlace se
+  // copia al portapapeles y el documento queda registrado para firma.
+  const handleGenerateResignationLink = async () => {
     if (!employee) return;
     if (!resignationDate || !resignationTerminationDate) {
       toast.error("Ingresa la fecha de renuncia y la fecha de terminación de labores");
@@ -616,32 +606,84 @@ const EmployeeRecord = () => {
       toast.error("La fecha de terminación no puede ser anterior a la fecha de renuncia");
       return;
     }
+    setGeneratingLink(true);
+    try {
+      const jobPositionName = employee.job_position_id
+        ? jobPositionsMap.get(employee.job_position_id) ?? null
+        : null;
+      const token = crypto.randomUUID();
+      const { data, error } = await supabase
+        .from("resignation_acceptances")
+        .insert({
+          employee_id: employee.id,
+          resignation_date: resignationDate,
+          termination_date: resignationTerminationDate,
+          employee_name: employee.full_name,
+          employee_document: employee.document_id,
+          job_position_name: jobPositionName,
+          public_token: token,
+          status: "pendiente",
+        })
+        .select("id")
+        .single();
+      if (error || !data) {
+        toast.error("No se pudo generar el enlace", { description: error?.message });
+        return;
+      }
+      const url = `${window.location.origin}/firma-renuncia/${token}`;
+      const ok = await copyToClipboard(url);
+      toast.success(ok ? "Enlace copiado al portapapeles" : "Enlace generado", {
+        description: url,
+      });
+      load();
+    } finally {
+      setGeneratingLink(false);
+    }
+  };
+
+  // Descarga el formato de aceptación de renuncia EN LIMPIO (para imprimir),
+  // dejando vacíos el nombre, la cédula y la decisión SÍ/NO.
+  const handleDownloadBlankResignation = async () => {
+    if (!employee) return;
     setGeneratingResignation(true);
     try {
       const jobPositionName = employee.job_position_id
         ? jobPositionsMap.get(employee.job_position_id) ?? null
         : null;
-      const photoUrl = await uploadResignationPhoto();
       await generateResignationAcceptancePdf({
         employee,
         jobPositionName,
-        resignationDate,
-        terminationDate: resignationTerminationDate,
-        employeeSignatureData: resignationSignature,
-        employeePhotoUrl: photoUrl,
+        resignationDate: resignationDate || new Date().toISOString().slice(0, 10),
+        terminationDate: resignationTerminationDate || new Date().toISOString().slice(0, 10),
+        blankMode: true,
         company: companyProfile,
       });
-      toast.success("Documento de aceptación de renuncia generado");
-
-      // Registrar el documento en la hoja de vida del empleado.
-      await supabase.from("employee_documents").insert({
-        employee_id: employee.id,
-        name: "Aceptación de renuncia",
-        file_url: "aceptacion-renuncia-generada",
-        content_type: "application/pdf",
-        uploaded_by: profile?.id ?? null,
+      toast.success("Formato en limpio descargado");
+    } catch (err) {
+      toast.error("No se pudo generar el formato", {
+        description: err instanceof Error ? err.message : undefined,
       });
-      load();
+    } finally {
+      setGeneratingResignation(false);
+    }
+  };
+
+  // Descarga el documento firmado por el empleado (vía enlace remoto).
+  const handleDownloadSignedResignation = async (r: ResignationAcceptance) => {
+    if (!employee) return;
+    setGeneratingResignation(true);
+    try {
+      await generateResignationAcceptancePdf({
+        employee,
+        jobPositionName: r.job_position_name,
+        resignationDate: r.resignation_date,
+        terminationDate: r.termination_date,
+        employeeSignatureData: r.employee_signature_data,
+        employeePhotoUrl: r.employee_photo_url,
+        examDecision: r.exam_decision as "si" | "no" | null,
+        company: companyProfile,
+      });
+      toast.success("Documento firmado descargado");
     } catch (err) {
       toast.error("No se pudo generar el documento", {
         description: err instanceof Error ? err.message : undefined,
@@ -1483,9 +1525,9 @@ const EmployeeRecord = () => {
                       Aceptación de Renuncia
                     </CardTitle>
                     <p className="text-xs text-muted-foreground">
-                      Diligencia los campos antes de descargar. El documento se firma con la firma
-                      del Coordinador de RRHH y se incluye la firma digital y la foto del trabajador
-                      cuando se capturan abajo.
+                      Ingresa las fechas y genera un enlace para que el empleado diligencie la
+                      manifestación SÍ/NO, firme digitalmente y tome su foto desde cualquier
+                      dispositivo. También puedes descargar el formato en limpio para imprimir.
                     </p>
                   </CardHeader>
                   <CardContent className="mt-auto space-y-4">
@@ -1496,7 +1538,7 @@ const EmployeeRecord = () => {
                           type="date"
                           value={resignationDate}
                           onChange={(e) => setResignationDate(e.target.value)}
-                          disabled={generatingResignation}
+                          disabled={generatingLink || generatingResignation}
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -1507,45 +1549,89 @@ const EmployeeRecord = () => {
                           type="date"
                           value={resignationTerminationDate}
                           onChange={(e) => setResignationTerminationDate(e.target.value)}
-                          disabled={generatingResignation}
+                          disabled={generatingLink || generatingResignation}
                         />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="space-y-1.5">
-                        <Label className="text-xs text-muted-foreground">
-                          Firma del trabajador (digital)
-                        </Label>
-                        <SignaturePad onChange={setResignationSignature} />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label className="text-xs text-muted-foreground">
-                          Foto del trabajador (opcional)
-                        </Label>
-                        <PhotoUploadField
-                          label="Foto del trabajador"
-                          value={null}
-                          previewHeightClass="h-28"
-                          onFileSelected={setResignationPhotoFile}
-                          disabled={generatingResignation}
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Button
+                        onClick={handleGenerateResignationLink}
+                        disabled={generatingLink || generatingResignation}
+                        variant="default"
+                      >
+                        {generatingLink ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Link2 className="h-4 w-4" />
+                        )}
+                        Generar enlace de diligenciamiento
+                      </Button>
+                      <Button
+                        onClick={handleDownloadBlankResignation}
+                        disabled={generatingLink || generatingResignation}
+                        variant="outline"
+                      >
+                        {generatingResignation ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Descargar formato en limpio (imprimir)
+                      </Button>
                     </div>
 
-                    <Button
-                      onClick={handleGenerateResignationAcceptance}
-                      disabled={generatingResignation}
-                      className="w-full"
-                    >
-                      {generatingResignation ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      Descargar Aceptación de Renuncia (PDF)
-                    </Button>
+                    {resignations.length > 0 && (
+                      <div className="space-y-2 rounded-lg border border-border p-3">
+                        <p className="text-xs font-medium text-muted-foreground">
+                          Documentos generados
+                        </p>
+                        {resignations.map((r) => (
+                          <div
+                            key={r.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 p-2"
+                          >
+                            <div className="text-xs text-muted-foreground">
+                              <span className="text-foreground">Renuncia: {r.resignation_date}</span>
+                              {" · "}
+                              <span>Último día: {r.termination_date}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {r.status === "firmado" ? (
+                                <Badge variant="success">Firmado</Badge>
+                              ) : (
+                                <Badge variant="warning">Pendiente</Badge>
+                              )}
+                              {r.status === "firmado" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleDownloadSignedResignation(r)}
+                                  disabled={generatingResignation}
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                  Descargar firmado
+                                </Button>
+                              )}
+                              {r.public_token && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    const url = `${window.location.origin}/firma-renuncia/${r.public_token}`;
+                                    copyToClipboard(url);
+                                    toast.success("Enlace copiado");
+                                  }}
+                                >
+                                  <Link2 className="h-3.5 w-3.5" />
+                                  Copiar enlace
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </div>

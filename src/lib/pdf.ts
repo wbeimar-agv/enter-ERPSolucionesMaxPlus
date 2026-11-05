@@ -4784,6 +4784,11 @@ export interface ResignationAcceptanceInput {
   employeeSignatureData?: string | null;
   /** Foto del empleado/firmante (URL pública o data URL). */
   employeePhotoUrl?: string | null;
+  /** Decisión del trabajador sobre exámenes médicos de retiro: 'si' | 'no' | null. */
+  examDecision?: "si" | "no" | null;
+  /** Cuando es true, genera el formato en limpio para imprimir (nombre, cédula
+   *  y decisión SÍ/NO vacíos; sin firma ni foto del trabajador). */
+  blankMode?: boolean;
   company?: CompanyProfile | null;
 }
 
@@ -4801,7 +4806,11 @@ export interface ResignationAcceptanceInput {
  *   la tabla maestra de la empresa.
  */
 export async function generateResignationAcceptancePdf(input: ResignationAcceptanceInput) {
-  const { employee, jobPositionName, resignationDate, terminationDate, employeeSignatureData, employeePhotoUrl, company } = input;
+  const { employee, jobPositionName, resignationDate, terminationDate, company } = input;
+  const blankMode = input.blankMode ?? false;
+  const examDecision = input.examDecision ?? null;
+  const employeeSignatureData = blankMode ? null : input.employeeSignatureData;
+  const employeePhotoUrl = blankMode ? null : input.employeePhotoUrl;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -4886,20 +4895,24 @@ export async function generateResignationAcceptancePdf(input: ResignationAccepta
   doc.text("MANIFESTACIÓN DEL TRABAJADOR SOBRE LOS EXÁMENES MÉDICOS OCUPACIONALES DE RETIRO", pageWidth / 2, y, { align: "center" });
   y += 8;
 
-  // Párrafo "Yo, ___, identificado(a) con cédula No. ___" — SE DEJA EN BLANCO
-  // para diligenciar a mano.
+  // Párrafo "Yo, [nombre], identificado(a) con cédula No. [documento]".
+  // En modo en limpio (blankMode) se deja vacío para diligenciar a mano al imprimir.
+  // Cuando el empleado ya diligenció vía enlace, se carga con su nombre y cédula.
   doc.setFont("helvetica", "normal");
-  const blankLine1 = "Yo, ____________________________________________, identificado(a) con cédula de ciudadanía No. ____________________, manifiesto que he sido informado(a) sobre la posibilidad de realizarme los exámenes médicos ocupacionales de retiro y expreso libremente mi decisión:";
+  const nameForDoc = blankMode ? "____________________________________________" : employee.full_name;
+  const docForDoc = blankMode ? "____________________" : employee.document_id;
+  const blankLine1 = `Yo, ${nameForDoc}, identificado(a) con cédula de ciudadanía No. ${docForDoc}, manifiesto que he sido informado(a) sobre la posibilidad de realizarme los exámenes médicos ocupacionales de retiro y expreso libremente mi decisión:`;
   const blankLines1 = doc.splitTextToSize(blankLine1, pageWidth - 28);
   doc.text(blankLines1, 14, y);
   y += blankLines1.length * 5 + 6;
 
-  // Opciones SÍ/NO con casilla vacía.
+  // Opciones SÍ/NO — se marca con [X] la seleccionada por el trabajador.
   doc.setFontSize(10);
-  const checkbox = "[  ]";
-  doc.text(`${checkbox}  SÍ DESEO REALIZARME los exámenes médicos ocupacionales de retiro.`, 14, y);
+  const yesBox = examDecision === "si" ? "[X]" : "[  ]";
+  const noBox = examDecision === "no" ? "[X]" : "[  ]";
+  doc.text(`${yesBox}  SÍ DESEO REALIZARME los exámenes médicos ocupacionales de retiro.`, 14, y);
   y += 6;
-  doc.text(`${checkbox}  NO DESEO REALIZARME los exámenes médicos ocupacionales de retiro.`, 14, y);
+  doc.text(`${noBox}  NO DESEO REALIZARME los exámenes médicos ocupacionales de retiro.`, 14, y);
   y += 8;
 
   const closing = "En caso de aceptar su realización, la empresa informará el procedimiento correspondiente para su programación, de acuerdo con los lineamientos establecidos.";
