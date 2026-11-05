@@ -395,13 +395,21 @@ const ResumeBank = () => {
                     </TableCell>
                     <TableCell>
                       {e.resume_url ? (
-                        <a href={e.resume_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+                        <a href={e.resume_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
+                          {/\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(e.resume_url) || /\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(e.resume_name ?? "") ? (
+                            <img
+                              src={e.resume_url}
+                              alt={e.resume_name ?? "Hoja de vida"}
+                              className="h-10 w-10 rounded border border-border object-cover"
+                            />
+                          ) : (
                             <FileText className="h-3.5 w-3.5" />
-                            {e.resume_name ? "Ver PDF" : "Ver"}
-                          </a>
-                        ) : (
-                          <Badge variant="secondary">Sin adjuntar</Badge>
-                        )}
+                          )}
+                          {e.resume_name ? "Ver" : "Ver"}
+                        </a>
+                      ) : (
+                        <Badge variant="secondary">Sin adjuntar</Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-1">

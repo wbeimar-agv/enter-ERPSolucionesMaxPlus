@@ -24,10 +24,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Upload, FileText, X, Plus, Briefcase } from "lucide-react";
+import { Loader2, Upload, FileText, X, Plus, Briefcase, ImageIcon } from "lucide-react";
 import type { ResumeBankEntry } from "@/lib/types";
 
 const NONE = "none";
+
+/** Detecta si un nombre de archivo/URL corresponde a una imagen. */
+function isImageFile(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return /\.(png|jpe?g|gif|webp|bmp|tiff?)$/i.test(name);
+}
 
 const schema = z.object({
   full_name: z.string().min(2, "Ingresa el nombre completo"),
@@ -391,10 +397,18 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
           </div>
 
           <div className="space-y-2">
-            <Label>Hoja de vida (PDF)</Label>
+            <Label>Hoja de vida (PDF o imagen)</Label>
             {entry?.resume_url && !resumeFile && (
               <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 p-2">
-                <FileText className="h-4 w-4 text-primary" />
+                {isImageFile(entry.resume_name) || isImageFile(entry.resume_url) ? (
+                  <img
+                    src={entry.resume_url}
+                    alt={entry.resume_name ?? "Hoja de vida"}
+                    className="h-12 w-12 rounded object-cover"
+                  />
+                ) : (
+                  <FileText className="h-4 w-4 text-primary" />
+                )}
                 <a href={entry.resume_url} target="_blank" rel="noreferrer" className="flex-1 truncate text-sm text-primary hover:underline">
                   {entry.resume_name || "Hoja de vida actual"}
                 </a>
@@ -402,7 +416,15 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
             )}
             {resumeFile ? (
               <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 p-2">
-                <FileText className="h-4 w-4 text-primary" />
+                {isImageFile(resumeFile.name) ? (
+                  <img
+                    src={URL.createObjectURL(resumeFile)}
+                    alt={resumeFile.name}
+                    className="h-12 w-12 rounded object-cover"
+                  />
+                ) : (
+                  <FileText className="h-4 w-4 text-primary" />
+                )}
                 <span className="flex-1 truncate text-sm">{resumeFile.name}</span>
                 <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setResumeFile(null)}>
                   <X className="h-3.5 w-3.5" />
@@ -411,10 +433,10 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
             ) : (
               <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-input p-3 text-sm text-muted-foreground hover:bg-accent">
                 <Upload className="h-4 w-4" />
-                Subir hoja de vida (PDF)
+                Subir hoja de vida (PDF o imagen)
                 <input
                   type="file"
-                  accept="application/pdf"
+                  accept="application/pdf,image/*"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -423,6 +445,10 @@ export function ResumeFormDialog({ open, onOpenChange, entry, onSaved }: ResumeF
                 />
               </label>
             )}
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              <ImageIcon className="h-3 w-3" />
+              Formatos admitidos: PDF, JPG, PNG, GIF y WEBP.
+            </p>
           </div>
 
           <div className="space-y-2">
