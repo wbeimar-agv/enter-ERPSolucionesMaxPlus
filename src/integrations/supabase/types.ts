@@ -3572,6 +3572,46 @@ export type Database = {
           },
         ]
       }
+      arl_risks: {
+        Row: {
+          clase: string
+          company_id: string
+          created_at: string
+          descripcion: string | null
+          id: string
+          nivel: string
+          porcentaje: number
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          clase: string
+          company_id: string
+          created_at?: string
+          descripcion?: string | null
+          id?: string
+          nivel: string
+          porcentaje?: number
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          clase?: string
+          company_id?: string
+          created_at?: string
+          descripcion?: string | null
+          id?: string
+          nivel?: string
+          porcentaje?: number
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arl_risks_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assignments: {
         Row: {
           client_id: string
@@ -5572,6 +5612,7 @@ export type Database = {
         Row: {
           area_id: string | null
           arl_id: string | null
+          arl_risk_id: string | null
           bank_account_number: string | null
           bank_account_type: string | null
           bank_entity_id: string | null
@@ -5603,6 +5644,7 @@ export type Database = {
         Insert: {
           area_id?: string | null
           arl_id?: string | null
+          arl_risk_id?: string | null
           bank_account_number?: string | null
           bank_account_type?: string | null
           bank_entity_id?: string | null
@@ -5634,6 +5676,7 @@ export type Database = {
         Update: {
           area_id?: string | null
           arl_id?: string | null
+          arl_risk_id?: string | null
           bank_account_number?: string | null
           bank_account_type?: string | null
           bank_entity_id?: string | null
@@ -5673,6 +5716,12 @@ export type Database = {
             foreignKeyName: "employees_arl_id_fkey"
             columns: ["arl_id"]
             referencedRelation: "arl_providers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_arl_risk_id_fkey"
+            columns: ["arl_risk_id"]
+            referencedRelation: "arl_risks"
             referencedColumns: ["id"]
           },
           {

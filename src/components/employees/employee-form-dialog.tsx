@@ -29,6 +29,7 @@ import { sanitizeStorageKey } from "@/lib/storage";
 import {
   type Area,
   type ArlProvider,
+  type ArlRisk,
   type BankEntity,
   type Employee,
   type EpsProvider,
@@ -55,6 +56,7 @@ const schema = z.object({
   eps_id: z.string().optional(),
   pension_fund_id: z.string().optional(),
   arl_id: z.string().optional(),
+  arl_risk_id: z.string().optional(),
   severance_fund_id: z.string().optional(),
   wellness_fund_id: z.string().optional(),
   base_salary: z.string().optional(),
@@ -88,6 +90,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   const [epsOptions, setEpsOptions] = useState<EpsProvider[]>([]);
   const [pensionOptions, setPensionOptions] = useState<PensionFund[]>([]);
   const [arlOptions, setArlOptions] = useState<ArlProvider[]>([]);
+  const [arlRisks, setArlRisks] = useState<ArlRisk[]>([]);
   const [severanceOptions, setSeveranceOptions] = useState<SeveranceFund[]>([]);
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [jobPositionOptions, setJobPositionOptions] = useState<JobPosition[]>([]);
@@ -110,10 +113,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     setPhotoFieldKey((k) => k + 1);
     setCatalogLoaded(false);
     const load = async () => {
-      const [eps, pension, arl, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes] = await Promise.all([
+      const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
+        supabase.from("arl_risks").select("*").order("clase"),
         supabase.from("severance_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("wellness_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
@@ -126,6 +130,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
       setArlOptions(arl.data ?? []);
+      setArlRisks((arlRisksRes.data ?? []) as ArlRisk[]);
       setSeveranceOptions(severance.data ?? []);
       setWellnessOptions(wellness.data ?? []);
       setJobPositionOptions(jobPositions.data ?? []);
@@ -154,6 +159,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       eps_id: employee?.eps_id ?? "",
       pension_fund_id: employee?.pension_fund_id ?? "",
       arl_id: employee?.arl_id ?? "",
+      arl_risk_id: employee?.arl_risk_id ?? "",
       severance_fund_id: employee?.severance_fund_id ?? "",
       wellness_fund_id: employee?.wellness_fund_id ?? "",
       base_salary:
@@ -273,6 +279,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       eps_id: values.eps_id || null,
       pension_fund_id: values.pension_fund_id || null,
       arl_id: values.arl_id || null,
+      arl_risk_id: values.arl_risk_id || null,
       severance_fund_id: values.severance_fund_id || null,
       wellness_fund_id: values.wellness_fund_id || null,
       base_salary: values.base_salary ? Number(values.base_salary) : null,
@@ -486,6 +493,28 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Riesgo ARL</Label>
+              <Select
+                value={form.watch("arl_risk_id") || NONE}
+                onValueChange={(v) => form.setValue("arl_risk_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el riesgo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {arlRisks.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.clase} + {r.nivel} + {r.porcentaje != null ? `${Number(r.porcentaje).toLocaleString("es-CO")}%` : "0%"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Concatenado: clase + nivel + porcentaje.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Fondo de pensión</Label>

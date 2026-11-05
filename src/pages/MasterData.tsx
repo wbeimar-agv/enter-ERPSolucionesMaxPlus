@@ -5,6 +5,7 @@ import { InventoryCategoriesPanel } from "@/components/master-data/inventory-cat
 import { InventoryItemTypesPanel } from "@/components/master-data/inventory-item-types-panel";
 import { GarmentSizesPanel } from "@/components/master-data/garment-sizes-panel";
 import { SocialSecurityProviderPanel } from "@/components/master-data/social-security-provider-panel";
+import { ArlRisksPanel } from "@/components/master-data/arl-risks-panel";
 import { JobPositionsPanel } from "@/components/master-data/job-positions-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
 import { PayrollPeriodSettingsPanel } from "@/components/master-data/payroll-period-settings-panel";
@@ -83,12 +84,13 @@ const MasterData = () => {
                     description="Administradoras de fondos de pensión (AFP) disponibles."
                   />
                 </TabsContent>
-                <TabsContent value="arl" className="pt-4">
+                <TabsContent value="arl" className="space-y-6 pt-4">
                   <SocialSecurityProviderPanel
                     table="arl_providers"
                     title="ARL"
                     description="Administradoras de Riesgos Laborales disponibles."
                   />
+                  <ArlRisksPanel />
                 </TabsContent>
                 <TabsContent value="cesantias" className="pt-4">
                   <SocialSecurityProviderPanel

@@ -1,0 +1,37 @@
+create table if not exists public.arl_risks (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  clase text not null,
+  nivel text not null,
+  porcentaje numeric(6,3) not null default 0,
+  descripcion text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+create index if not exists arl_risks_company_idx on public.arl_risks(company_id);
+create trigger trg_set_company_id before insert or update on public.arl_risks
+  for each row execute function public.set_company_id();
+alter table public.arl_risks enable row level security;
+create policy arl_risks_select on public.arl_risks
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+create policy arl_risks_insert on public.arl_risks
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy arl_risks_update on public.arl_risks
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+create policy arl_risks_delete on public.arl_risks
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+alter table public.employees
+  add column if not exists arl_risk_id uuid references public.arl_risks(id) on delete set null;
+create index if not exists employees_arl_risk_idx on public.employees(arl_risk_id);

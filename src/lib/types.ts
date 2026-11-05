@@ -18,6 +18,7 @@ export type Company = Tables<"companies">;
 export type EpsProvider = Tables<"eps_providers">;
 export type PensionFund = Tables<"pension_funds">;
 export type ArlProvider = Tables<"arl_providers">;
+export type ArlRisk = Tables<"arl_risks">;
 export type SeveranceFund = Tables<"severance_funds">;
 export type WellnessFund = Tables<"wellness_funds">;
 
