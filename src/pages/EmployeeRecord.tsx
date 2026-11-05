@@ -40,6 +40,7 @@ import {
   generateResignationAcceptancePdf,
   generateEmployeeContractPdf,
   generateSeveranceWithdrawalAuthPdf,
+  generateProbationTerminationPdf,
 } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
 import {
@@ -244,6 +245,7 @@ const EmployeeRecord = () => {
   // Estado para las plantillas de Certificado Laboral y Aceptación de Renuncia.
   const [generatingCertificate, setGeneratingCertificate] = useState(false);
   const [generatingSeverance, setGeneratingSeverance] = useState(false);
+  const [generatingProbation, setGeneratingProbation] = useState(false);
   const [generatingResignation, setGeneratingResignation] = useState(false);
   const [generatingLink, setGeneratingLink] = useState(false);
   const [resignationDate, setResignationDate] = useState("");
@@ -640,6 +642,53 @@ const EmployeeRecord = () => {
       });
     } finally {
       setGeneratingSeverance(false);
+    }
+  };
+
+  // Genera la carta de "Terminación de contrato por periodo de prueba" con los
+  // datos del empleado (cargo, ciudad, fechas, contrato).
+  const handleGenerateProbationTermination = async () => {
+    if (!employee) return;
+    setGeneratingProbation(true);
+    try {
+      const jobPositionName = employee.job_position_id
+        ? jobPositionsMap.get(employee.job_position_id) ?? null
+        : null;
+      // Ciudad de residencia del empleado.
+      let cityName: string | null = null;
+      if (employee.city_id) {
+        const { data: cityRes } = await supabase
+          .from("cities")
+          .select("name")
+          .eq("id", employee.city_id)
+          .maybeSingle();
+        cityName = cityRes?.name ?? null;
+      }
+      // Fecha de inicio del contrato (último contrato).
+      let contractStartDate: string | null = null;
+      const { data: empContractRes } = await supabase
+        .from("employee_contracts")
+        .select("start_date")
+        .eq("employee_id", employee.id)
+        .order("start_date", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      contractStartDate = empContractRes?.start_date ?? employee.hire_date ?? null;
+
+      await generateProbationTerminationPdf({
+        employee,
+        jobPositionName,
+        cityName,
+        contractStartDate,
+        company: companyProfile,
+      });
+      toast.success("Carta de terminación por periodo de prueba generada");
+    } catch (err) {
+      toast.error("No se pudo generar el documento", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setGeneratingProbation(false);
     }
   };
 
@@ -1675,6 +1724,46 @@ const EmployeeRecord = () => {
                         <Download className="h-4 w-4" />
                       )}
                       Descargar Autorización (PDF)
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                {/* Terminación por periodo de prueba */}
+                <Card className="flex flex-col border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <FileX className="h-4 w-4 text-primary" />
+                      Terminación periodo de prueba
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Carta de terminación unilateral del contrato por no superar el periodo de
+                      prueba (artículo 78 CST). Firmada por el representante legal y el Coordinador
+                      de RRHH, con constancia del trabajador.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="mt-auto space-y-3">
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>• Empleado: <span className="text-foreground">{employee.full_name}</span></li>
+                      <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
+                      <li>
+                        • Cargo:{" "}
+                        <span className="text-foreground">
+                          {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
+                        </span>
+                      </li>
+                      <li>• Ingreso: <span className="text-foreground">{employee.hire_date ?? "—"}</span></li>
+                    </ul>
+                    <Button
+                      onClick={handleGenerateProbationTermination}
+                      disabled={generatingProbation}
+                      className="w-full"
+                    >
+                      {generatingProbation ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      Descargar Carta (PDF)
                     </Button>
                   </CardContent>
                 </Card>

@@ -4918,6 +4918,159 @@ export async function generateSeveranceWithdrawalAuthPdf(input: SeveranceWithdra
 }
 
 // ============================================================
+// Terminación de contrato por periodo de prueba
+// ============================================================
+
+export interface ProbationTerminationInput {
+  employee: Pick<Employee, "full_name" | "document_id" | "hire_date" | "termination_date" | "job_position_id">;
+  jobPositionName: string | null;
+  /** Nombre de la ciudad de residencia del empleado. */
+  cityName: string | null;
+  /** Fecha de inicio del contrato (si difiere de hire_date). */
+  contractStartDate?: string | null;
+  company?: CompanyProfile | null;
+}
+
+/**
+ * Genera la carta de "Terminación unilateral del contrato de trabajo por no
+ * superar el período de prueba", con los datos del empleado y la empresa.
+ * Se firma con el representante legal y el Coordinador de RRHH, e incluye la
+ * constancia del trabajador al final.
+ */
+export async function generateProbationTerminationPdf(input: ProbationTerminationInput) {
+  const { employee, jobPositionName, cityName, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const lineH = 5.5;
+  const maxWidth = pageWidth - 28;
+
+  let y = addHeader(doc, "Terminación periodo de prueba", employee.full_name, colors, company, logo);
+
+  // Lugar y fecha.
+  y += 8;
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  const today = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
+  doc.text(`${cityName ?? "Marinilla"}, Antioquia, ${today}`, 14, y);
+  y += 8;
+
+  // Destinatario.
+  doc.text("Señor(a):", 14, y);
+  y += 5;
+  doc.setFont("helvetica", "bold");
+  doc.text(employee.full_name, 14, y);
+  y += 5;
+  doc.setFont("helvetica", "normal");
+  doc.text(`C.C. ${employee.document_id}`, 14, y);
+  y += 5;
+  doc.text(cityName ?? "—", 14, y);
+  y += 8;
+
+  // Asunto.
+  doc.setFont("helvetica", "bold");
+  doc.text("Asunto: Terminación unilateral del contrato de trabajo por no superar el período de prueba.", 14, y);
+  y += 8;
+
+  const writePara = (text: string, gapAfter = 6) => {
+    const lines = doc.splitTextToSize(text, maxWidth);
+    y = ensureSpace(doc, y, lines.length * lineH + gapAfter);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(20, 20, 20);
+    doc.text(lines, 14, y, { lineHeightFactor: lineH / 5 });
+    y += lines.length * lineH + gapAfter;
+  };
+
+  writePara(`Respetado(a) ${employee.full_name}:`);
+  writePara(
+    `De la manera más atenta, me permito informarle que la empresa ${company?.legal_name ?? ""} identificado con NIT ${company?.nit ?? ""} ha tomado la decisión de dar por terminado de manera unilateral su contrato de trabajo, el cual fue suscrito el ${input.contractStartDate ?? employee.hire_date ?? "—"} para desempeñar el cargo de ${jobPositionName ?? "—"}.`
+  );
+  writePara(
+    "Esta decisión se fundamenta en el artículo 78 del Código Sustantivo del Trabajo de Colombia, el cual faculta a cualquiera de las partes para dar por terminada la relación laboral en cualquier momento durante la vigencia del período de prueba, sin que ello genere el pago de indemnización alguna."
+  );
+  writePara(
+    `Su vinculación laboral tendrá efectos hasta el día de hoy, ${today}. A partir de esta fecha, se procederá a realizar la liquidación de sus salarios, horas extras laboradas (si aplica) y las prestaciones sociales proporcionales a que tiene derecho.`
+  );
+  writePara(
+    "Así mismo, en cumplimiento de las disposiciones legales en materia de Seguridad y Salud en el Trabajo, y de conformidad con lo establecido en el artículo 11 de la Resolución 1843 de 2025 del Ministerio del Trabajo, se le informa que el empleador ha dispuesto la realización de la evaluación médica ocupacional de egreso, cuyo propósito es valorar y registrar sus condiciones de salud al momento de finalizar la relación laboral."
+  );
+  writePara(
+    "Dicha evaluación deberá realizarse dentro de los cinco (5) días hábiles siguientes a la terminación del vínculo laboral, para lo cual se le informará oportunamente el procedimiento, la institución prestadora del servicio y las condiciones de atención, sin costo alguno para usted."
+  );
+  writePara(
+    "La presente comunicación constituye constancia de la información suministrada sobre este procedimiento, sin perjuicio de la respectiva notificación de los datos necesarios para acceder al examen y de las demás obligaciones legales del empleador."
+  );
+  writePara(
+    "Agradecemos el tiempo dedicado a nuestra compañía durante este período y le deseamos éxitos en sus futuros proyectos profesionales."
+  );
+
+  doc.text("Atentamente,", 14, y);
+  y += 10;
+
+  // Bloque de firmas: Representante legal (izquierda) + Coordinador RRHH (derecha).
+  y = ensureSpace(doc, y, 50);
+  const colW = 85;
+  const boxH = 24;
+  const leftX = 14;
+  const rightX = 14 + colW + 8;
+
+  const repSig = company?.legal_rep_signature_url ? await loadImageAsDataUrl(company.legal_rep_signature_url) : null;
+  doc.setFontSize(8);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "normal");
+  doc.text("Representante legal", leftX, y);
+  if (repSig) {
+    try { doc.addImage(repSig, imageFormatFromDataUrl(repSig), leftX, y + 2, 55, boxH - 6); } catch { /* ignore */ }
+  }
+  doc.setDrawColor(200, 200, 200);
+  doc.line(leftX, y + boxH, leftX + colW, y + boxH);
+  doc.setFont("helvetica", "bold");
+  doc.text(company?.legal_rep_name ?? "Representante Legal", leftX, y + boxH + 4);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  doc.text(company?.legal_name ?? "", leftX, y + boxH + 8);
+
+  const rrhhSig = company?.rrhh_coordinator_signature_url ? await loadImageAsDataUrl(company.rrhh_coordinator_signature_url) : null;
+  doc.setTextColor(60, 60, 60);
+  doc.text("Coordinador(a) de Recursos Humanos", rightX, y);
+  if (rrhhSig) {
+    try { doc.addImage(rrhhSig, imageFormatFromDataUrl(rrhhSig), rightX, y + 2, 55, boxH - 6); } catch { /* ignore */ }
+  }
+  doc.setDrawColor(200, 200, 200);
+  doc.line(rightX, y + boxH, rightX + colW, y + boxH);
+  doc.setFont("helvetica", "bold");
+  doc.text(company?.rrhh_coordinator_name ?? "Coordinador(a) RRHH", rightX, y + boxH + 4);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  doc.text(company?.legal_name ?? "", rightX, y + boxH + 8);
+
+  y = y + boxH + 14;
+
+  // Constancia del trabajador.
+  y = ensureSpace(doc, y, 30);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text("Constancia del trabajador", 14, y);
+  y += 8;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text("Firma", 14, y);
+  doc.setDrawColor(200, 200, 200);
+  doc.line(30, y, 120, y);
+  y += 6;
+  doc.text(`C.C. No. ${employee.document_id}`, 14, y);
+  y += 6;
+  doc.text("Fecha:", 14, y);
+  doc.line(30, y, 120, y);
+
+  addFooter(doc, company);
+  saveDoc(doc, `terminacion-periodo-prueba-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+// ============================================================
 // Aceptación de Renuncia — plantilla de Word "2. ACEPTACION RENUNCIA"
 // ============================================================
 
