@@ -41,6 +41,7 @@ import {
   generateEmployeeContractPdf,
   generateSeveranceWithdrawalAuthPdf,
   generateProbationTerminationPdf,
+  generateContractExpirationTerminationPdf,
 } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
 import {
@@ -246,6 +247,7 @@ const EmployeeRecord = () => {
   const [generatingCertificate, setGeneratingCertificate] = useState(false);
   const [generatingSeverance, setGeneratingSeverance] = useState(false);
   const [generatingProbation, setGeneratingProbation] = useState(false);
+  const [generatingExpiration, setGeneratingExpiration] = useState(false);
   const [generatingResignation, setGeneratingResignation] = useState(false);
   const [generatingLink, setGeneratingLink] = useState(false);
   const [resignationDate, setResignationDate] = useState("");
@@ -689,6 +691,55 @@ const EmployeeRecord = () => {
       });
     } finally {
       setGeneratingProbation(false);
+    }
+  };
+
+  // Genera la carta de "Terminación de contrato por vencimiento del término"
+  // con los datos del empleado (cargo, ciudad, fechas de firma y fin del contrato).
+  const handleGenerateExpirationTermination = async () => {
+    if (!employee) return;
+    setGeneratingExpiration(true);
+    try {
+      const jobPositionName = employee.job_position_id
+        ? jobPositionsMap.get(employee.job_position_id) ?? null
+        : null;
+      let cityName: string | null = null;
+      if (employee.city_id) {
+        const { data: cityRes } = await supabase
+          .from("cities")
+          .select("name")
+          .eq("id", employee.city_id)
+          .maybeSingle();
+        cityName = cityRes?.name ?? null;
+      }
+      // Fecha de firma y fecha de fin del contrato (último contrato a término fijo).
+      let contractStartDate: string | null = null;
+      let contractEndDate: string | null = null;
+      const { data: empContractRes } = await supabase
+        .from("employee_contracts")
+        .select("start_date, end_date")
+        .eq("employee_id", employee.id)
+        .order("start_date", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      contractStartDate = empContractRes?.start_date ?? employee.hire_date ?? null;
+      contractEndDate = empContractRes?.end_date ?? employee.termination_date ?? null;
+
+      await generateContractExpirationTerminationPdf({
+        employee,
+        jobPositionName,
+        cityName,
+        contractStartDate,
+        contractEndDate,
+        company: companyProfile,
+      });
+      toast.success("Carta de terminación por vencimiento de término generada");
+    } catch (err) {
+      toast.error("No se pudo generar el documento", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setGeneratingExpiration(false);
     }
   };
 
@@ -1759,6 +1810,46 @@ const EmployeeRecord = () => {
                       className="w-full"
                     >
                       {generatingProbation ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      Descargar Carta (PDF)
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                {/* Terminación por vencimiento del término */}
+                <Card className="flex flex-col border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <FileX className="h-4 w-4 text-primary" />
+                      Vencimiento de término
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Notificación de terminación de contrato por vencimiento del término (artículo
+                      61 CST). Firmada por el representante legal y el Coordinador de RRHH, con
+                      constancia del trabajador.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="mt-auto space-y-3">
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>• Empleado: <span className="text-foreground">{employee.full_name}</span></li>
+                      <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
+                      <li>
+                        • Cargo:{" "}
+                        <span className="text-foreground">
+                          {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
+                        </span>
+                      </li>
+                      <li>• Ingreso: <span className="text-foreground">{employee.hire_date ?? "—"}</span></li>
+                    </ul>
+                    <Button
+                      onClick={handleGenerateExpirationTermination}
+                      disabled={generatingExpiration}
+                      className="w-full"
+                    >
+                      {generatingExpiration ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
                         <Download className="h-4 w-4" />
