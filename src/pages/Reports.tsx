@@ -483,6 +483,14 @@ const Reports = () => {
         ? Math.floor((Date.now() - new Date(d.scheduled_date).getTime()) / 86400000)
         : 0,
     }));
+    const fileName =
+      deliveryFilter === "overdue"
+        ? "dotacion-pendiente-vencidas"
+        : deliveryFilter === "dueSoon"
+          ? "dotacion-pendiente-por-vencer"
+          : deliveryFilter === "onTrack"
+            ? "dotacion-pendiente-al-dia"
+            : "dotacion-pendiente";
     exportToExcel(
       "Dotación pendiente",
       [
@@ -494,7 +502,7 @@ const Reports = () => {
         { header: "Días de atraso", key: "dias_atraso", width: 14 },
       ],
       rows,
-      "dotacion-pendiente",
+      fileName,
       companyProfile
     );
   };
@@ -1015,7 +1023,7 @@ const Reports = () => {
                       </div>
                     </button>
                   </div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-muted-foreground">
                       {deliveryFilter === "all"
                         ? `Mostrando todas las entregas pendientes (${filteredDeliveries.length})`
@@ -1023,13 +1031,24 @@ const Reports = () => {
                         ? `Filtrando: vencidas (${filteredDeliveries.length})`
                         : deliveryFilter === "dueSoon"
                         ? `Filtrando: por vencer (${filteredDeliveries.length})`
-                        : `Filtrando: al día (${filteredDeliveries.length})`}
+                        : `Filtrando: al día (${filteredDeliveries.length})}`}
                     </p>
-                    {deliveryFilter !== "all" && (
-                      <Button size="sm" variant="ghost" onClick={() => setDeliveryFilter("all")}>
-                        Quitar filtro
+                    <div className="flex items-center gap-2">
+                      {deliveryFilter !== "all" && (
+                        <Button size="sm" variant="ghost" onClick={() => setDeliveryFilter("all")}>
+                          Quitar filtro
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={exportPendingDeliveries}
+                        disabled={filteredDeliveries.length === 0}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Descargar Excel
                       </Button>
-                    )}
+                    </div>
                   </div>
                   {filteredDeliveries.length === 0 ? (
                     <p className="py-6 text-center text-sm text-muted-foreground">No hay entregas en este filtro.</p>
