@@ -31,6 +31,7 @@ import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
+import { DeleteWithPasswordDialog } from "@/components/shared/delete-with-password-dialog";
 import {
   generateEmployeeFullRecordPdf,
   generateMemoCommitmentPdf,
@@ -236,6 +237,8 @@ const EmployeeRecord = () => {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [generatingLetter, setGeneratingLetter] = useState(false);
   const [presentationLetterOpen, setPresentationLetterOpen] = useState(false);
+  // Diálogo de borrado con clave para documentos de renuncia.
+  const [deleteResignation, setDeleteResignation] = useState<ResignationAcceptance | null>(null);
 
   // Estado para las plantillas de Certificado Laboral y Aceptación de Renuncia.
   const [generatingCertificate, setGeneratingCertificate] = useState(false);
@@ -477,6 +480,20 @@ const EmployeeRecord = () => {
     }
     toast.success("Documento eliminado");
     load();
+  };
+
+  // Borra una aceptación de renuncia (tras validar la clave en el diálogo).
+  const handleDeleteResignation = async (): Promise<boolean> => {
+    if (!deleteResignation) return false;
+    const { error } = await supabase
+      .from("resignation_acceptances")
+      .delete()
+      .eq("id", deleteResignation.id);
+    if (error) {
+      toast.error("No se pudo eliminar el documento", { description: error.message });
+      return false;
+    }
+    return true;
   };
 
   const handleGeneratePayrollLetter = async () => {
@@ -1364,6 +1381,53 @@ const EmployeeRecord = () => {
                   </TableBody>
                 </Table>
               )}
+
+              {/* Documentos de aceptación de renuncia */}
+              {resignations.length > 0 && (
+                <div className="mt-6 space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Aceptaciones de renuncia
+                  </p>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Fecha renuncia</TableHead>
+                        <TableHead>Último día</TableHead>
+                        <TableHead>Decisión</TableHead>
+                        <TableHead>Estado</TableHead>
+                        <TableHead className="w-20" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {resignations.map((r) => (
+                        <TableRow key={r.id}>
+                          <TableCell className="font-medium">{r.resignation_date}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{r.termination_date}</TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {r.exam_decision === "si" ? "Sí desea exámenes" : r.exam_decision === "no" ? "No desea exámenes" : "Sin diligenciar"}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={r.status === "firmado" ? "success" : "warning"}>
+                              {r.status === "firmado" ? "Firmado" : "Pendiente"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => setDeleteResignation(r)}
+                              title="Eliminar documento"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="templates" className="pt-4">
@@ -1691,6 +1755,17 @@ const EmployeeRecord = () => {
         jobPositions={jobPositions}
         areas={areas}
         company={companyProfile}
+      />
+
+      <DeleteWithPasswordDialog
+        open={!!deleteResignation}
+        onOpenChange={(open) => !open && setDeleteResignation(null)}
+        itemDescription="la aceptación de renuncia"
+        auditTable="resignation_acceptances"
+        recordId={deleteResignation?.id ?? ""}
+        recordData={deleteResignation ? { ...deleteResignation } : null}
+        onDelete={handleDeleteResignation}
+        onDeleted={load}
       />
     </div>
   );

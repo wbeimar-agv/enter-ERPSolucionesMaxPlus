@@ -1,0 +1,10 @@
+-- Clave de borrado por usuario. Cada usuario con rol coordinador_rrhh,
+-- director_operativo o supervisor debe definir su propia clave, que se pedirá
+-- al borrar cualquier documento o registro. El borrado se registra en audit_logs.
+alter table public.profiles
+  add column if not exists deletion_password text;
+
+comment on column public.profiles.deletion_password is
+  'Clave personal que el usuario debe ingresar para autorizar borrados. Obligatoria para coordinador_rrhh, director_operativo y supervisor.';
+
+notify pgrst, 'reload schema';

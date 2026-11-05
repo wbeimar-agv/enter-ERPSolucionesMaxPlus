@@ -9148,6 +9148,7 @@ export type Database = {
           access_profile_id: string | null
           company_id: string
           created_at: string
+          deletion_password: string | null
           employee_id: string | null
           full_name: string
           id: string
@@ -9160,6 +9161,7 @@ export type Database = {
           access_profile_id?: string | null
           company_id?: string
           created_at?: string
+          deletion_password?: string | null
           employee_id?: string | null
           full_name: string
           id: string
@@ -9172,6 +9174,7 @@ export type Database = {
           access_profile_id?: string | null
           company_id?: string
           created_at?: string
+          deletion_password?: string | null
           employee_id?: string | null
           full_name?: string
           id?: string
