@@ -1026,12 +1026,12 @@ const Reports = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm text-muted-foreground">
                       {deliveryFilter === "all"
-                        ? `Mostrando todas las entregas pendientes (${filteredDeliveries.length})`
+                        ? `Entregas pendientes: ${filteredDeliveries.length}`
                         : deliveryFilter === "overdue"
-                        ? `Filtrando: vencidas (${filteredDeliveries.length})`
+                        ? `Vencidas: ${filteredDeliveries.length}`
                         : deliveryFilter === "dueSoon"
-                        ? `Filtrando: por vencer (${filteredDeliveries.length})`
-                        : `Filtrando: al día (${filteredDeliveries.length})}`}
+                        ? `Por vencer: ${filteredDeliveries.length}`
+                        : `Al día: ${filteredDeliveries.length}`}
                     </p>
                     <div className="flex items-center gap-2">
                       {deliveryFilter !== "all" && (
@@ -1050,38 +1050,6 @@ const Reports = () => {
                       </Button>
                     </div>
                   </div>
-                  {filteredDeliveries.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">No hay entregas en este filtro.</p>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Empleado</TableHead>
-                          <TableHead>Periodo</TableHead>
-                          <TableHead>Fecha programada</TableHead>
-                          <TableHead>Estado</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {filteredDeliveries.map((d) => {
-                          const isOverdue = d.scheduled_date < today;
-                          const isDueSoon = !isOverdue && d.scheduled_date <= in15Days;
-                          return (
-                            <TableRow key={d.id}>
-                              <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
-                              <TableCell>{d.period_label}</TableCell>
-                              <TableCell className="text-sm text-muted-foreground">{d.scheduled_date}</TableCell>
-                              <TableCell>
-                                <Badge variant={isOverdue ? "destructive" : isDueSoon ? "warning" : "secondary"}>
-                                  {isOverdue ? "Vencida" : isDueSoon ? "Por vencer" : "Al día"}
-                                </Badge>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  )}
                 </CardContent>
               </Card>
 
