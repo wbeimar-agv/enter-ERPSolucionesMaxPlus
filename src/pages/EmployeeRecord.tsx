@@ -1922,58 +1922,6 @@ const EmployeeRecord = () => {
                         Descargar formato en limpio (imprimir)
                       </Button>
                     </div>
-
-                    {resignations.length > 0 && (
-                      <div className="space-y-2 rounded-lg border border-border p-3">
-                        <p className="text-xs font-medium text-muted-foreground">
-                          Documentos generados
-                        </p>
-                        {resignations.map((r) => (
-                          <div
-                            key={r.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 p-2"
-                          >
-                            <div className="text-xs text-muted-foreground">
-                              <span className="text-foreground">Renuncia: {r.resignation_date}</span>
-                              {" · "}
-                              <span>Último día: {r.termination_date}</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {r.status === "firmado" ? (
-                                <Badge variant="success">Firmado</Badge>
-                              ) : (
-                                <Badge variant="warning">Pendiente</Badge>
-                              )}
-                              {r.status === "firmado" && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleDownloadSignedResignation(r)}
-                                  disabled={generatingResignation}
-                                >
-                                  <Download className="h-3.5 w-3.5" />
-                                  Descargar firmado
-                                </Button>
-                              )}
-                              {r.public_token && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => {
-                                    const url = `${window.location.origin}/firma-renuncia/${r.public_token}`;
-                                    copyToClipboard(url);
-                                    toast.success("Enlace copiado");
-                                  }}
-                                >
-                                  <Link2 className="h-3.5 w-3.5" />
-                                  Copiar enlace
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </CardContent>
                 </Card>
               </div>
