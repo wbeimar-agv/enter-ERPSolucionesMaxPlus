@@ -3081,48 +3081,58 @@ function drawPayslip(
 
   y += 6;
   y = addSectionTitle(doc, "Devengados", y, colors);
+  // Días de incapacidad calculados desde el valor pagado y la tarifa diaria al
+  // % paramétrico (incapacidad_pct_empleador). Los conceptos por horas van en
+  // la columna "Horas"; los conceptos por días (incapacidad) en "Días".
+  const incapPct = wageParams?.["incapacidad_pct_empleador"] ?? 66.67;
+  const dailySalary = line.base_salary > 0 ? line.base_salary / 30 : 0;
+  const incapDays = (dailySalary > 0 && (line.incapacidad_pay ?? 0) > 0)
+    ? String(Math.round(((line.incapacidad_pay ?? 0) / (dailySalary * incapPct / 100)) * 10) / 10)
+    : "";
+
   const devengadosBody: string[][] = [
-    ["Ordinarias", String(line.ordinary_hours), moneyPdf(line.ordinary_pay)],
-    [conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), moneyPdf(line.extra_diurna_pay)],
-    [conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), moneyPdf(line.extra_nocturna_pay)],
-    [conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), moneyPdf(line.recargo_nocturno_pay)],
-    [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), moneyPdf(line.dominical_festivo_pay)],
-    [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), moneyPdf(line.extra_dominical_diurna_pay)],
-    [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), moneyPdf(line.extra_dominical_nocturna_pay)],
+    ["Ordinarias", String(line.ordinary_hours), "", moneyPdf(line.ordinary_pay)],
+    [conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), "", moneyPdf(line.extra_diurna_pay)],
+    [conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), "", moneyPdf(line.extra_nocturna_pay)],
+    [conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), "", moneyPdf(line.recargo_nocturno_pay)],
+    [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), "", moneyPdf(line.dominical_festivo_pay)],
+    [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), "", moneyPdf(line.extra_dominical_diurna_pay)],
+    [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), "", moneyPdf(line.extra_dominical_nocturna_pay)],
   ];
   if ((line.incapacidad_pay ?? 0) > 0) {
     devengadosBody.push([
       conceptWithPct("Incapacidad (EPS/ARL)", "incapacidad", wageParams),
       "",
+      incapDays,
       moneyPdf(line.incapacidad_pay),
     ]);
   }
-  devengadosBody.push(["Novedades (bonos)", "", moneyPdf(line.novedades_bonuses)]);
-  devengadosBody.push(["Auxilio de transporte", "", moneyPdf(line.transport_allowance)]);
-  // Sub-bloque "Bonos y auxilios no salariales": no llevan horas/recargo
-  // asociado y no afectan seguridad social ni prestaciones. Se muestra solo
-  // cuando el empleado tiene al menos un bono configurado, antes del total.
+  devengadosBody.push(["Novedades (bonos)", "", "", moneyPdf(line.novedades_bonuses)]);
+  devengadosBody.push(["Auxilio de transporte", "", "", moneyPdf(line.transport_allowance)]);
+  // Sub-bloque "Bonos y auxilios no salariales": no llevan horas/días asociado
+  // y no afectan seguridad social ni prestaciones. Se muestra solo cuando el
+  // empleado tiene al menos un bono configurado, antes del total.
   let subHeaderIdx = -1;
   if ((line.non_salary_bonuses_total ?? 0) > 0) {
     subHeaderIdx = devengadosBody.length;
-    devengadosBody.push(["Bonos y auxilios no salariales", "", ""]);
+    devengadosBody.push(["Bonos y auxilios no salariales", "", "", ""]);
     devengadosBody.push(
-      ["Bono de alimentación", "", moneyPdf(line.food_allowance ?? 0)],
-      ["Bono de cumplimiento de metas", "", moneyPdf(line.performance_bonus ?? 0)],
-      ["Bono de fechas especiales", "", moneyPdf(line.special_dates_bonus ?? 0)],
-      ["Auxilios/subsidio extralegal", "", moneyPdf(line.extralegal_allowance ?? 0)],
+      ["Bono de alimentación", "", "", moneyPdf(line.food_allowance ?? 0)],
+      ["Bono de cumplimiento de metas", "", "", moneyPdf(line.performance_bonus ?? 0)],
+      ["Bono de fechas especiales", "", "", moneyPdf(line.special_dates_bonus ?? 0)],
+      ["Auxilios/subsidio extralegal", "", "", moneyPdf(line.extralegal_allowance ?? 0)],
     );
   }
-  devengadosBody.push(["Total devengado", "", moneyPdf(line.gross_total)]);
+  devengadosBody.push(["Total devengado", "", "", moneyPdf(line.gross_total)]);
   const totalDevengadoIdx = devengadosBody.length - 1;
   autoTable(doc, {
     startY: y,
-    head: [["Concepto", "Horas", "Valor"]],
+    head: [["Concepto", "Horas", "Días", "Valor"]],
     body: devengadosBody,
     theme: "grid",
     styles: { fontSize: 9, cellPadding: 2, lineColor: [225, 225, 225], lineWidth: 0.2 },
     headStyles: { fillColor: colors.brand, textColor: [255, 255, 255] },
-    columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
+    columnStyles: { 1: { halign: "right", cellWidth: 18 }, 2: { halign: "right", cellWidth: 18 }, 3: { halign: "right" } },
     didParseCell: (data) => {
       if (data.section !== "body") return;
       if (data.row.index === totalDevengadoIdx) {
