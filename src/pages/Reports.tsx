@@ -545,7 +545,11 @@ const Reports = () => {
         { header: "Salario estimado", key: "salario_base", width: 14 },
       ],
       rows,
-      status === "activo" ? "empleados-activos" : status === "inactivo" ? "empleados-retirados" : "empleados-todos",
+      status === "activo"
+        ? "empleados-activos-(base-de-personal)"
+        : status === "inactivo"
+          ? "empleados-retirados"
+          : "empleados-todos",
       companyProfile
     );
   };
