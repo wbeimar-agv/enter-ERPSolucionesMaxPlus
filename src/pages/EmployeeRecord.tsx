@@ -63,8 +63,10 @@ import {
   FileX,
   Image as ImageIcon,
   FileUp,
+  Hourglass,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { computeTenure } from "@/lib/date-utils";
 import {
   CAN_MANAGE_EMPLOYEE_CONTRACTS,
   CAN_MANAGE_EMPLOYEES,
@@ -692,6 +694,9 @@ const EmployeeRecord = () => {
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <IdCard className="h-4 w-4" /> Área: {employee.area_id ? areasMap.get(employee.area_id) ?? "—" : "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground" title="Tiempo en la empresa desde la fecha de ingreso">
+            <Hourglass className="h-4 w-4" /> Tiempo en la empresa: <span className="text-foreground">{computeTenure(employee.hire_date)}</span>
           </div>
         </CardContent>
       </Card>

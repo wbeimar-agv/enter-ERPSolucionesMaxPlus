@@ -30,6 +30,7 @@ import {
 } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { exportToExcel } from "@/lib/excel";
+import { computeTenure } from "@/lib/date-utils";
 import {
   generateAllContractsPdf,
   generateAllPayrollPdf,
@@ -530,6 +531,7 @@ const Reports = () => {
         fondo_cesantias: e.severance_fund_id ? severanceMap.get(e.severance_fund_id) ?? "" : "",
         fondo_bienestar: e.wellness_fund_id ? wellnessMap.get(e.wellness_fund_id) ?? "" : "",
         salario_base: e.base_salary ?? "",
+        tiempo_empresa: computeTenure(e.hire_date),
       };
     });
     exportToExcel(
@@ -544,6 +546,7 @@ const Reports = () => {
         { header: "Usuario", key: "usuario", width: 24 },
         { header: "Clave", key: "clave", width: 14 },
         { header: "Fecha ingreso", key: "fecha_ingreso", width: 14 },
+        { header: "Tiempo en la empresa", key: "tiempo_empresa", width: 26 },
         { header: "Estado", key: "estado", width: 12 },
         { header: "EPS", key: "eps", width: 18 },
         { header: "ARL", key: "arl", width: 18 },
