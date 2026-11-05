@@ -1170,7 +1170,7 @@ const Reports = () => {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("activo")}>
                       <Download className="h-4 w-4" />
-                      Empleados activos
+                      Empleados activos (Base de Personal)
                     </Button>
                     <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("inactivo")}>
                       <Download className="h-4 w-4" />
