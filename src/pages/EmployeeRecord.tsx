@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
+import { UploadContractDialog } from "@/components/employees/upload-contract-dialog";
 import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
@@ -61,6 +62,7 @@ import {
   Award,
   FileX,
   Image as ImageIcon,
+  FileUp,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -230,6 +232,8 @@ const EmployeeRecord = () => {
   const [resignationPhotoFile, setResignationPhotoFile] = useState<File | null>(null);
   // Estado para la descarga del PDF de contrato desde la hoja de vida.
   const [downloadingContractId, setDownloadingContractId] = useState<string | null>(null);
+  // Estado para el diálogo de subir contrato físico digitalizado en PDF.
+  const [uploadContractOpen, setUploadContractOpen] = useState(false);
 
   const canManageContracts = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false);
   const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
@@ -899,7 +903,17 @@ const EmployeeRecord = () => {
             </TabsContent>
 
             <TabsContent value="contracts" className="pt-4">
-              <div className="mb-3 flex justify-end">
+              <div className="mb-3 flex flex-wrap justify-end gap-2">
+                {canManageContracts && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setUploadContractOpen(true)}
+                  >
+                    <FileUp className="h-4 w-4" />
+                    Subir contrato (PDF)
+                  </Button>
+                )}
                 {canManageContracts && (
                   <Button
                     size="sm"
@@ -928,9 +942,18 @@ const EmployeeRecord = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {contracts.map((c) => (
+                    {contracts.map((c) => {
+                      const isDigitized = !!c.uploaded_pdf_url;
+                      return (
                       <TableRow key={c.id}>
-                        <TableCell className="font-medium">{c.contract_number || "Sin número"}</TableCell>
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-2">
+                            {c.contract_number || "Sin número"}
+                            {isDigitized && (
+                              <Badge variant="secondary" className="font-normal">Digitalizado</Badge>
+                            )}
+                          </div>
+                        </TableCell>
                         <TableCell className="text-sm text-muted-foreground">{c.position_title ?? "—"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {c.start_date} {c.end_date ? `→ ${c.end_date}` : ""}
@@ -941,7 +964,12 @@ const EmployeeRecord = () => {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          {c.company_rep_signature_data || c.counterpart_signature_data ? (
+                          {isDigitized ? (
+                            <Badge variant="secondary" className="gap-1 font-normal">
+                              <FileUp className="h-3 w-3" />
+                              PDF adjunto
+                            </Badge>
+                          ) : c.company_rep_signature_data || c.counterpart_signature_data ? (
                             <Badge variant="success">
                               <CheckCircle2 className="mr-1 h-3 w-3" />
                               Firmado
@@ -954,40 +982,56 @@ const EmployeeRecord = () => {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingContract(c);
-                                setContractFormOpen(true);
-                              }}
-                              title="Editar contrato"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-primary hover:text-primary"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDownloadContract(c);
-                              }}
-                              disabled={downloadingContractId === c.id}
-                              title="Descargar contrato (PDF)"
-                            >
-                              {downloadingContractId === c.id ? (
+                            {!isDigitized && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingContract(c);
+                                  setContractFormOpen(true);
+                                }}
+                                title="Editar contrato"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {isDigitized ? (
+                              <a
+                                href={c.uploaded_pdf_url ?? "#"}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-primary hover:bg-accent"
+                                title="Ver PDF del contrato"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                              </a>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-primary hover:text-primary"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDownloadContract(c);
+                                }}
+                                disabled={downloadingContractId === c.id}
+                                title="Descargar contrato (PDF)"
+                              >
+                                {downloadingContractId === c.id ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               ) : (
                                 <Download className="h-3.5 w-3.5" />
                               )}
                             </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}
@@ -1446,6 +1490,13 @@ const EmployeeRecord = () => {
         onOpenChange={setContractFormOpen}
         employee={employee}
         contract={editingContract}
+        onSaved={load}
+      />
+
+      <UploadContractDialog
+        open={uploadContractOpen}
+        onOpenChange={setUploadContractOpen}
+        employee={employee}
         onSaved={load}
       />
 

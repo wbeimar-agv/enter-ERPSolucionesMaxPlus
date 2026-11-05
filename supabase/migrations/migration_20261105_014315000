@@ -1,0 +1,16 @@
+-- Permite subir/importar contratos físicos digitalizados en PDF.
+-- Cuando uploaded_pdf_url está presente, el contrato se considera un documento
+-- físico digitalizado y se muestra el PDF subido en lugar del PDF generado.
+alter table public.employee_contracts
+  add column if not exists uploaded_pdf_url text;
+
+alter table public.employee_contracts
+  add column if not exists uploaded_pdf_name text;
+
+comment on column public.employee_contracts.uploaded_pdf_url is
+  'URL pública del PDF del contrato físico digitalizado. Si está presente, se muestra este PDF en lugar del generado automáticamente.';
+
+comment on column public.employee_contracts.uploaded_pdf_name is
+  'Nombre original del archivo PDF subido del contrato físico.';
+
+notify pgrst, 'reload schema';

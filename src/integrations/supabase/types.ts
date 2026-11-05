@@ -5363,6 +5363,8 @@ export type Database = {
           termination_notified_at: string | null
           termination_reason: string | null
           transport_allowance_value: number | null
+          uploaded_pdf_name: string | null
+          uploaded_pdf_url: string | null
         }
         Insert: {
           billing_terms?: string | null
@@ -5407,6 +5409,8 @@ export type Database = {
           termination_notified_at?: string | null
           termination_reason?: string | null
           transport_allowance_value?: number | null
+          uploaded_pdf_name?: string | null
+          uploaded_pdf_url?: string | null
         }
         Update: {
           billing_terms?: string | null
@@ -5451,6 +5455,8 @@ export type Database = {
           termination_notified_at?: string | null
           termination_reason?: string | null
           transport_allowance_value?: number | null
+          uploaded_pdf_name?: string | null
+          uploaded_pdf_url?: string | null
         }
         Relationships: [
           {
