@@ -4781,6 +4781,143 @@ export async function generateLaborCertificatePdf(input: LaborCertificateInput) 
 }
 
 // ============================================================
+// Autorización de retiro de cesantías por terminación de contrato
+// ============================================================
+
+export interface SeveranceWithdrawalAuthInput {
+  employee: Pick<Employee, "full_name" | "document_id" | "hire_date" | "termination_date" | "job_position_id" | "severance_fund_id">;
+  jobPositionName: string | null;
+  /** Nombre del fondo de cesantías del empleado (ej. "Protección"). */
+  severanceFundName: string | null;
+  /** Etiqueta del tipo de contrato (ej. "indefinido", "fijo"). */
+  contractTypeLabel: string | null;
+  company?: CompanyProfile | null;
+}
+
+/**
+ * Genera la "Autorización de retiro de cesantías por terminación de contrato"
+ * con los datos del empleado y la empresa. Se firma con el representante legal
+ * y el Coordinador de RRHH.
+ */
+export async function generateSeveranceWithdrawalAuthPdf(input: SeveranceWithdrawalAuthInput) {
+  const { employee, jobPositionName, severanceFundName, contractTypeLabel, company } = input;
+  const colors = resolveColors(company);
+  const doc = new jsPDF();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const lineH = 6;
+
+  let y = addHeader(doc, "Autorización retiro de cesantías", employee.full_name, colors, company, logo);
+
+  // Encabezado: razón social y NIT.
+  y += 8;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.setTextColor(...colors.brand);
+  doc.text(company?.legal_name ?? "", pageWidth / 2, y, { align: "center" });
+  y += 6;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(20, 20, 20);
+  doc.text(`NIT. ${company?.nit ?? ""}`, pageWidth / 2, y, { align: "center" });
+  y += 8;
+
+  doc.setFont("helvetica", "bold");
+  doc.text("EL DEPARTAMENTO DE GERENCIA", pageWidth / 2, y, { align: "center" });
+  y += 5;
+  doc.text(company?.legal_name ?? "", pageWidth / 2, y, { align: "center" });
+  y += 8;
+
+  // Lugar y fecha.
+  doc.setFont("helvetica", "normal");
+  const place = "Marinilla";
+  const today = new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
+  doc.text(`${place}, ${today}`, pageWidth / 2, y, { align: "center" });
+  y += 10;
+
+  // Destinatario: Señores {fondo de cesantías}.
+  doc.text(`SEÑORES: ${severanceFundName ?? "________________"}`, 14, y);
+  y += 8;
+
+  doc.setFont("helvetica", "bold");
+  doc.text("REF: Autorización de retiro de cesantías por terminación de contrato", 14, y);
+  y += 8;
+
+  doc.setFont("helvetica", "normal");
+  doc.text("Cordial saludo,", 14, y);
+  y += 8;
+
+  // Cuerpo con datos del empleado.
+  const hireDate = employee.hire_date ?? "—";
+  const terminationDate = employee.termination_date ?? "—";
+  const contractLabel = contractTypeLabel ?? "indefinido";
+  const body = `Por medio de la presente ${company?.legal_name ?? ""} con NIT ${company?.nit ?? ""} autoriza a ${employee.full_name} identificada con C.C. ${employee.document_id} quien laboró en nuestra empresa desde el ${hireDate} hasta el día ${terminationDate} desempeñando el cargo de ${jobPositionName ?? "—"} bajo un contrato ${contractLabel}, se autoriza a que realice el retiro de las cesantías; el motivo de la terminación del contrato.`;
+  const bodyLines = doc.splitTextToSize(body, pageWidth - 28);
+  doc.text(bodyLines, 14, y, { lineHeightFactor: lineH / 5 });
+  y += bodyLines.length * lineH + 6;
+
+  const peace = "La persona antes mencionada se encuentra a paz y salvo de todo concepto con la empresa";
+  const peaceLines = doc.splitTextToSize(peace, pageWidth - 28);
+  doc.text(peaceLines, 14, y, { lineHeightFactor: lineH / 5 });
+  y += peaceLines.length * lineH + 6;
+
+  const signLine = `Para constancia se firma en el municipio de Marinilla – Antioquia a los ${new Date().toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" })}`;
+  const signLines = doc.splitTextToSize(signLine, pageWidth - 28);
+  doc.text(signLines, 14, y, { lineHeightFactor: lineH / 5 });
+  y += signLines.length * lineH + 8;
+
+  doc.text("Atentamente,", 14, y);
+  y += 10;
+
+  // Bloque de firmas: Representante legal (izquierda) + Coordinador RRHH (derecha).
+  y = ensureSpace(doc, y, 55);
+  const colW = 85;
+  const boxH = 26;
+  const leftX = 14;
+  const rightX = 14 + colW + 8;
+
+  // Representante legal.
+  const repSig = company?.legal_rep_signature_url ? await loadImageAsDataUrl(company.legal_rep_signature_url) : null;
+  doc.setFontSize(8);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("helvetica", "normal");
+  doc.text("Representante legal", leftX, y);
+  if (repSig) {
+    try {
+      doc.addImage(repSig, imageFormatFromDataUrl(repSig), leftX, y + 2, 55, boxH - 6);
+    } catch { /* ignore */ }
+  }
+  doc.setDrawColor(200, 200, 200);
+  doc.line(leftX, y + boxH, leftX + colW, y + boxH);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.text(company?.legal_rep_name ?? "Representante Legal", leftX, y + boxH + 4);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  doc.text(company?.legal_name ?? "", leftX, y + boxH + 8);
+
+  // Coordinador RRHH.
+  const rrhhSig = company?.rrhh_coordinator_signature_url ? await loadImageAsDataUrl(company.rrhh_coordinator_signature_url) : null;
+  doc.setTextColor(60, 60, 60);
+  doc.text("Coordinador(a) de Recursos Humanos", rightX, y);
+  if (rrhhSig) {
+    try {
+      doc.addImage(rrhhSig, imageFormatFromDataUrl(rrhhSig), rightX, y + 2, 55, boxH - 6);
+    } catch { /* ignore */ }
+  }
+  doc.setDrawColor(200, 200, 200);
+  doc.line(rightX, y + boxH, rightX + colW, y + boxH);
+  doc.setFont("helvetica", "bold");
+  doc.text(company?.rrhh_coordinator_name ?? "Coordinador(a) RRHH", rightX, y + boxH + 4);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(110, 110, 110);
+  doc.text(company?.legal_name ?? "", rightX, y + boxH + 8);
+
+  addFooter(doc, company);
+  saveDoc(doc, `autorizacion-retiro-cesantias-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+}
+
+// ============================================================
 // Aceptación de Renuncia — plantilla de Word "2. ACEPTACION RENUNCIA"
 // ============================================================
 

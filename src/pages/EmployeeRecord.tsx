@@ -39,6 +39,7 @@ import {
   generateLaborCertificatePdf,
   generateResignationAcceptancePdf,
   generateEmployeeContractPdf,
+  generateSeveranceWithdrawalAuthPdf,
 } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
 import {
@@ -242,6 +243,7 @@ const EmployeeRecord = () => {
 
   // Estado para las plantillas de Certificado Laboral y Aceptación de Renuncia.
   const [generatingCertificate, setGeneratingCertificate] = useState(false);
+  const [generatingSeverance, setGeneratingSeverance] = useState(false);
   const [generatingResignation, setGeneratingResignation] = useState(false);
   const [generatingLink, setGeneratingLink] = useState(false);
   const [resignationDate, setResignationDate] = useState("");
@@ -589,6 +591,55 @@ const EmployeeRecord = () => {
       });
     } finally {
       setGeneratingCertificate(false);
+    }
+  };
+
+  // Genera la "Autorización de retiro de cesantías por terminación de contrato"
+  // con los datos del empleado (cargo, fechas, fondo de cesantías, tipo de contrato).
+  const handleGenerateSeveranceWithdrawal = async () => {
+    if (!employee) return;
+    setGeneratingSeverance(true);
+    try {
+      const jobPositionName = employee.job_position_id
+        ? jobPositionsMap.get(employee.job_position_id) ?? null
+        : null;
+      const severanceFundName = employee.severance_fund_id
+        ? severanceMap.get(employee.severance_fund_id) ?? null
+        : null;
+      // Determinar el tipo de contrato (último contrato del empleado).
+      let contractTypeLabel: string | null = null;
+      const { data: empContractRes } = await supabase
+        .from("employee_contracts")
+        .select("is_indefinite, contract_type_id")
+        .eq("employee_id", employee.id)
+        .order("start_date", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (empContractRes?.contract_type_id) {
+        const { data: ctRes } = await supabase
+          .from("contract_types")
+          .select("name")
+          .eq("id", empContractRes.contract_type_id)
+          .maybeSingle();
+        contractTypeLabel = ctRes?.name ?? (empContractRes.is_indefinite ? "indefinido" : "fijo");
+      } else if (empContractRes) {
+        contractTypeLabel = empContractRes.is_indefinite ? "indefinido" : "fijo";
+      }
+
+      await generateSeveranceWithdrawalAuthPdf({
+        employee,
+        jobPositionName,
+        severanceFundName,
+        contractTypeLabel,
+        company: companyProfile,
+      });
+      toast.success("Autorización de retiro de cesantías generada");
+    } catch (err) {
+      toast.error("No se pudo generar el documento", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setGeneratingSeverance(false);
     }
   };
 
@@ -1577,6 +1628,53 @@ const EmployeeRecord = () => {
                         <Download className="h-4 w-4" />
                       )}
                       Descargar Certificado (PDF)
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                {/* Autorización de retiro de cesantías */}
+                <Card className="flex flex-col border border-module-border">
+                  <CardHeader className="gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Landmark className="h-4 w-4 text-primary" />
+                      Autorización retiro de cesantías
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                      Autorización de retiro de cesantías por terminación de contrato, dirigida al
+                      fondo de cesantías del empleado. Firmada por el representante legal y el
+                      Coordinador de RRHH.
+                    </p>
+                  </CardHeader>
+                  <CardContent className="mt-auto space-y-3">
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>• Empleado: <span className="text-foreground">{employee.full_name}</span></li>
+                      <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
+                      <li>
+                        • Cargo:{" "}
+                        <span className="text-foreground">
+                          {employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—"}
+                        </span>
+                      </li>
+                      <li>
+                        • Fondo de cesantías:{" "}
+                        <span className="text-foreground">
+                          {employee.severance_fund_id ? severanceMap.get(employee.severance_fund_id) ?? "—" : "—"}
+                        </span>
+                      </li>
+                      <li>• Ingreso: <span className="text-foreground">{employee.hire_date ?? "—"}</span></li>
+                      <li>• Retiro: <span className="text-foreground">{employee.termination_date ?? "—"}</span></li>
+                    </ul>
+                    <Button
+                      onClick={handleGenerateSeveranceWithdrawal}
+                      disabled={generatingSeverance}
+                      className="w-full"
+                    >
+                      {generatingSeverance ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      Descargar Autorización (PDF)
                     </Button>
                   </CardContent>
                 </Card>
