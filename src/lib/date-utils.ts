@@ -34,3 +34,34 @@ export function computeTenure(hireDateStr: string | null | undefined): string {
 
   return `${years} ${years === 1 ? "año" : "años"}, ${days} días, ${hours} horas`;
 }
+
+/**
+ * Calcula la edad a partir de la fecha de nacimiento hasta ahora, desglosada
+ * en años, días y horas (por aniversario, igual que computeTenure).
+ *
+ * @param birthDateStr Fecha de nacimiento (ISO "YYYY-MM-DD" o timestamp).
+ * @returns Texto "X años, Y días, Z horas" o "—" si no hay fecha válida.
+ */
+export function computeAge(birthDateStr: string | null | undefined): string {
+  if (!birthDateStr) return "—";
+  const birth = new Date(birthDateStr);
+  if (isNaN(birth.getTime())) return "—";
+  const now = new Date();
+  if (now.getTime() < birth.getTime()) return "0 años, 0 días, 0 horas";
+
+  let years = now.getFullYear() - birth.getFullYear();
+  const anniversary = new Date(birth);
+  anniversary.setFullYear(birth.getFullYear() + years);
+  if (anniversary.getTime() > now.getTime()) {
+    years -= 1;
+    anniversary.setFullYear(birth.getFullYear() + years);
+  }
+
+  const msPerDay = 86400000;
+  const msPerHour = 3600000;
+  const remainingMs = now.getTime() - anniversary.getTime();
+  const days = Math.floor(remainingMs / msPerDay);
+  const hours = Math.floor((remainingMs % msPerDay) / msPerHour);
+
+  return `${years} ${years === 1 ? "año" : "años"}, ${days} días, ${hours} horas`;
+}

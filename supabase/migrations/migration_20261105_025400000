@@ -1,0 +1,68 @@
+-- Nuevos campos demográficos y de contacto en employees.
+alter table public.employees
+  add column if not exists birth_date date;
+
+alter table public.employees
+  add column if not exists address text;
+
+alter table public.employees
+  add column if not exists emergency_contact text;
+
+alter table public.employees
+  add column if not exists education_level text check (education_level in ('ninguno','bachiller','tecnico','tecnologo','profesional','especialista','magister','doctorado'));
+
+alter table public.employees
+  add column if not exists gender text check (gender in ('masculino','femenino','otro'));
+
+comment on column public.employees.birth_date is 'Fecha de nacimiento del empleado. Se usa para calcular la edad de forma automática.';
+comment on column public.employees.address is 'Dirección de residencia del empleado.';
+comment on column public.employees.emergency_contact is 'Contacto de emergencia (nombre y teléfono).';
+comment on column public.employees.education_level is 'Nivel de escolaridad: ninguno, bachiller, tecnico, tecnologo, profesional, especialista, magister, doctorado.';
+comment on column public.employees.gender is 'Género: masculino, femenino, otro.';
+
+-- Tabla de tallas/referencias de dotación por empleado y tipo de inventario.
+-- Asocia a cada empleado una talla (garment_sizes) por cada tipo de inventario
+-- (inventory_item_types), gestionada desde el formulario de creación de empleado.
+create table if not exists public.employee_uniform_sizes (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  inventory_item_type_id uuid not null references public.inventory_item_types(id) on delete cascade,
+  garment_size_id uuid references public.garment_sizes(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (employee_id, inventory_item_type_id)
+);
+
+create index if not exists employee_uniform_sizes_employee_idx on public.employee_uniform_sizes(employee_id);
+create index if not exists employee_uniform_sizes_company_idx on public.employee_uniform_sizes(company_id);
+
+create trigger trg_set_company_id before insert or update on public.employee_uniform_sizes
+  for each row execute function public.set_company_id();
+
+alter table public.employee_uniform_sizes enable row level security;
+
+create policy employee_uniform_sizes_select on public.employee_uniform_sizes
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy employee_uniform_sizes_insert on public.employee_uniform_sizes
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+create policy employee_uniform_sizes_update on public.employee_uniform_sizes
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+create policy employee_uniform_sizes_delete on public.employee_uniform_sizes
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+notify pgrst, 'reload schema';

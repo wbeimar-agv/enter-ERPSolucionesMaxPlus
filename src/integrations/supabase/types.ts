@@ -5577,6 +5577,58 @@ export type Database = {
           },
         ]
       }
+      employee_uniform_sizes: {
+        Row: {
+          company_id: string
+          created_at: string
+          employee_id: string
+          garment_size_id: string | null
+          id: string
+          inventory_item_type_id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          employee_id: string
+          garment_size_id?: string | null
+          id?: string
+          inventory_item_type_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          employee_id?: string
+          garment_size_id?: string | null
+          id?: string
+          inventory_item_type_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_uniform_sizes_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_uniform_sizes_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_uniform_sizes_garment_size_id_fkey"
+            columns: ["garment_size_id"]
+            referencedRelation: "garment_sizes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_uniform_sizes_inventory_item_type_id_fkey"
+            columns: ["inventory_item_type_id"]
+            referencedRelation: "inventory_item_types"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employee_wage_selections: {
         Row: {
           applies: boolean
@@ -5619,6 +5671,7 @@ export type Database = {
       }
       employees: {
         Row: {
+          address: string | null
           area_id: string | null
           arl_id: string | null
           arl_risk_id: string | null
@@ -5626,14 +5679,18 @@ export type Database = {
           bank_account_type: string | null
           bank_entity_id: string | null
           base_salary: number | null
+          birth_date: string | null
           company_id: string
           created_at: string
           document_id: string
+          education_level: string | null
           email: string | null
+          emergency_contact: string | null
           eps_id: string | null
           extralegal_allowance: number | null
           food_allowance: number | null
           full_name: string
+          gender: string | null
           hire_date: string | null
           id: string
           job_position_id: string | null
@@ -5651,6 +5708,7 @@ export type Database = {
           wellness_fund_id: string | null
         }
         Insert: {
+          address?: string | null
           area_id?: string | null
           arl_id?: string | null
           arl_risk_id?: string | null
@@ -5658,14 +5716,18 @@ export type Database = {
           bank_account_type?: string | null
           bank_entity_id?: string | null
           base_salary?: number | null
+          birth_date?: string | null
           company_id?: string
           created_at?: string
           document_id: string
+          education_level?: string | null
           email?: string | null
+          emergency_contact?: string | null
           eps_id?: string | null
           extralegal_allowance?: number | null
           food_allowance?: number | null
           full_name: string
+          gender?: string | null
           hire_date?: string | null
           id?: string
           job_position_id?: string | null
@@ -5683,6 +5745,7 @@ export type Database = {
           wellness_fund_id?: string | null
         }
         Update: {
+          address?: string | null
           area_id?: string | null
           arl_id?: string | null
           arl_risk_id?: string | null
@@ -5690,14 +5753,18 @@ export type Database = {
           bank_account_type?: string | null
           bank_entity_id?: string | null
           base_salary?: number | null
+          birth_date?: string | null
           company_id?: string
           created_at?: string
           document_id?: string
+          education_level?: string | null
           email?: string | null
+          emergency_contact?: string | null
           eps_id?: string | null
           extralegal_allowance?: number | null
           food_allowance?: number | null
           full_name?: string
+          gender?: string | null
           hire_date?: string | null
           id?: string
           job_position_id?: string | null

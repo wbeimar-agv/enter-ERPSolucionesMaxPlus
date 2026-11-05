@@ -50,6 +50,13 @@ import {
   type SgsstEmployeeSurveySummary,
   SGSST_QUESTION_TYPE_LABELS,
 } from "@/lib/types";
+import { computeAge, computeTenure } from "@/lib/date-utils";
+
+/** Traduce el valor interno de education_level a su etiqueta legible. */
+function educationLevelLabel(level: string | null | undefined): string {
+  if (!level) return "—";
+  return EDUCATION_LEVEL_LABELS[level as keyof typeof EDUCATION_LEVEL_LABELS] ?? level;
+}
 
 type RGB = [number, number, number];
 
@@ -1167,6 +1174,12 @@ export interface EmployeeFullRecordInput {
   commitmentsByMemo?: Map<string, MemoCommitment>;
   documents?: { name: string; typeName: string | null; uploadedAt: string | null }[];
   sgsstSurveys?: SgsstEmployeeSurveySummary[];
+  /** Tallas de dotación del empleado (por tipo de inventario). */
+  uniformSizes?: { inventory_item_type_id: string; garment_size_id: string | null }[];
+  /** Mapa de tipos de inventario (id -> nombre) para las tallas de dotación. */
+  inventoryTypesMap?: Map<string, string>;
+  /** Mapa de tallas/referencias (id -> nombre) para las tallas de dotación. */
+  garmentSizesMap?: Map<string, string>;
   company?: CompanyProfile | null;
 }
 
@@ -1244,7 +1257,14 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
       ["Estado", employee.status === "activo" ? "Activo" : "Retirado"],
       ["Teléfono", employee.phone ?? "—"],
       ["Correo", employee.email ?? "—"],
+      ["Fecha de nacimiento", (employee as Employee).birth_date ?? "—"],
+      ["Edad", computeAge((employee as Employee).birth_date)],
+      ["Género", (employee as Employee).gender ?? "—"],
+      ["Escolaridad", educationLevelLabel((employee as Employee).education_level)],
+      ["Dirección", (employee as Employee).address ?? "—"],
+      ["Contacto emergencia", (employee as Employee).emergency_contact ?? "—"],
       ["Fecha de ingreso", employee.hire_date ?? "—"],
+      ["Tiempo en la empresa", computeTenure(employee.hire_date)],
       ["Salario estimado", employee.base_salary != null ? `$ ${employee.base_salary.toLocaleString("es-CO")}` : "—"],
       ["EPS", employee.eps_id ? epsMap.get(employee.eps_id) ?? "—" : "—"],
       ["ARL", employee.arl_id ? arlMap.get(employee.arl_id) ?? "—" : "—"],
@@ -1260,6 +1280,24 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
     ],
     colors
   );
+
+  // Tallas de dotación del empleado (por tipo de inventario).
+  const uniformSizes = (input as EmployeeFullRecordInput & { uniformSizes?: { inventory_item_type_id: string; garment_size_id: string | null }[] }).uniformSizes ?? [];
+  if (uniformSizes.length > 0) {
+    y = ensureSpace(doc, y + 8, 20);
+    y = addSectionTitle(doc, "Tallas de dotación", y, colors);
+    const invTypesMap = (input as EmployeeFullRecordInput & { inventoryTypesMap?: Map<string, string> }).inventoryTypesMap;
+    const sizesMap = (input as EmployeeFullRecordInput & { garmentSizesMap?: Map<string, string> }).garmentSizesMap;
+    y = drawMatrix(
+      doc,
+      y,
+      uniformSizes.map((u) => [
+        invTypesMap?.get(u.inventory_item_type_id) ?? "Tipo",
+        u.garment_size_id ? sizesMap?.get(u.garment_size_id) ?? "—" : "Sin talla",
+      ]),
+      colors
+    );
+  }
 
   // ---------- Asignaciones ----------
   y = ensureSpace(doc, y + 10, 30);

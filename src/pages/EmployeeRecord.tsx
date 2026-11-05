@@ -64,9 +64,10 @@ import {
   Image as ImageIcon,
   FileUp,
   Hourglass,
+  Shirt,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { computeTenure } from "@/lib/date-utils";
+import { computeTenure, computeAge } from "@/lib/date-utils";
 import {
   CAN_MANAGE_EMPLOYEE_CONTRACTS,
   CAN_MANAGE_EMPLOYEES,
@@ -101,6 +102,10 @@ import {
    type UniformDelivery,
    type UniformIssueType,
    type WellnessFund,
+   type EmployeeUniformSize,
+   type GarmentSize,
+   type InventoryItemType,
+   EDUCATION_LEVEL_LABELS,
 } from "@/lib/types";
 
 const dayLabel = (value: string) => DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
@@ -218,6 +223,10 @@ const EmployeeRecord = () => {
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [documentTypes, setDocumentTypes] = useState<EmployeeDocumentType[]>([]);
   const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
+  // Tallas de dotación del empleado + catálogos maestros.
+  const [uniformSizes, setUniformSizes] = useState<EmployeeUniformSize[]>([]);
+  const [inventoryItemTypes, setInventoryItemTypes] = useState<InventoryItemType[]>([]);
+  const [garmentSizes, setGarmentSizes] = useState<GarmentSize[]>([]);
   const [docTypeId, setDocTypeId] = useState("");
   const [docName, setDocName] = useState("");
   const [docFile, setDocFile] = useState<File | null>(null);
@@ -253,6 +262,8 @@ const EmployeeRecord = () => {
   const issueTypesMap = useMemo(() => new Map(issueTypes.map((t) => [t.id, t.name])), [issueTypes]);
   const documentTypesMap = useMemo(() => new Map(documentTypes.map((t) => [t.id, t.name])), [documentTypes]);
   const commitmentsByMemo = useMemo(() => new Map(commitments.map((c) => [c.memo_id, c])), [commitments]);
+  const inventoryTypesMap = useMemo(() => new Map(inventoryItemTypes.map((t) => [t.id, t.name])), [inventoryItemTypes]);
+  const garmentSizesMap = useMemo(() => new Map(garmentSizes.map((s) => [s.id, s.name])), [garmentSizes]);
 
   const load = async () => {
     if (!id) return;
@@ -278,6 +289,9 @@ const EmployeeRecord = () => {
       issueTypesRes,
       docTypesRes,
       documentsRes,
+      uniformSizesRes,
+      invTypesRes,
+      garmentSizesRes,
     ] = await Promise.all([
       supabase.from("employees").select("*").eq("id", id).maybeSingle(),
       supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
@@ -299,6 +313,9 @@ const EmployeeRecord = () => {
       supabase.from("uniform_issue_types").select("*"),
       supabase.from("employee_document_types").select("*").eq("status", "activo").order("name"),
       supabase.from("employee_documents").select("*").eq("employee_id", id).order("uploaded_at", { ascending: false }),
+      supabase.from("employee_uniform_sizes").select("*").eq("employee_id", id),
+      supabase.from("inventory_item_types").select("id, name").eq("status", "activo").order("name"),
+      supabase.from("garment_sizes").select("id, name").eq("status", "activo").order("name"),
     ]);
     if (empRes.error || !empRes.data) {
       toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
@@ -336,6 +353,9 @@ const EmployeeRecord = () => {
     setIssueTypes(issueTypesRes.data ?? []);
     setDocumentTypes(docTypesRes.data ?? []);
     setDocuments(documentsRes.data ?? []);
+    setUniformSizes((uniformSizesRes.data ?? []) as EmployeeUniformSize[]);
+    setInventoryItemTypes((invTypesRes.data ?? []) as InventoryItemType[]);
+    setGarmentSizes((garmentSizesRes.data ?? []) as GarmentSize[]);
     setLoading(false);
   };
 
@@ -372,6 +392,9 @@ const EmployeeRecord = () => {
           uploadedAt: d.uploaded_at,
         })),
         sgsstSurveys,
+        uniformSizes,
+        inventoryTypesMap,
+        garmentSizesMap,
         company: companyProfile,
       });
     } finally {
@@ -698,6 +721,47 @@ const EmployeeRecord = () => {
           <div className="flex items-center gap-2 text-sm text-muted-foreground" title="Tiempo en la empresa desde la fecha de ingreso">
             <Hourglass className="h-4 w-4" /> Tiempo en la empresa: <span className="text-foreground">{computeTenure(employee.hire_date)}</span>
           </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground" title="Edad calculada desde la fecha de nacimiento">
+            <CalendarDays className="h-4 w-4" /> Edad: <span className="text-foreground">{computeAge(employee.birth_date)}</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <IdCard className="h-4 w-4" /> Género: <span className="text-foreground">{employee.gender ?? "—"}</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <IdCard className="h-4 w-4" /> Escolaridad: <span className="text-foreground">{employee.education_level ? EDUCATION_LEVEL_LABELS[employee.education_level as keyof typeof EDUCATION_LEVEL_LABELS] ?? "—" : "—"}</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Phone className="h-4 w-4" /> Emergencia: <span className="text-foreground">{employee.emergency_contact ?? "—"}</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <IdCard className="h-4 w-4" /> Dirección: <span className="text-foreground">{employee.address ?? "—"}</span>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Shirt className="h-4 w-4 text-primary" />
+            Tallas de dotación
+          </CardTitle>
+          <CardDescription>
+            Talla/referencia del empleado por tipo de inventario.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {uniformSizes.length === 0 ? (
+            <p className="py-3 text-center text-sm text-muted-foreground">Sin tallas registradas.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {uniformSizes.map((u) => (
+                <Badge key={u.id} variant="secondary" className="gap-1.5 font-normal">
+                  <span className="text-muted-foreground">{inventoryTypesMap.get(u.inventory_item_type_id) ?? "—"}</span>
+                  <span className="text-foreground">{u.garment_size_id ? garmentSizesMap.get(u.garment_size_id) ?? "—" : "Sin talla"}</span>
+                </Badge>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 

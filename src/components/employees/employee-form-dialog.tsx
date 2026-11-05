@@ -23,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { PhotoUploadField } from "@/components/shared/photo-upload-field";
 import { sanitizeStorageKey } from "@/lib/storage";
 import {
@@ -33,6 +33,8 @@ import {
   type BankEntity,
   type Employee,
   type EpsProvider,
+  type GarmentSize,
+  type InventoryItemType,
   type Interview,
   type JobPosition,
   type JobPositionServiceType,
@@ -41,7 +43,9 @@ import {
   type ServiceCosting,
   type ServiceType,
   type WellnessFund,
+  EDUCATION_LEVEL_LABELS,
 } from "@/lib/types";
+import { computeAge } from "@/lib/date-utils";
 
 const schema = z.object({
   full_name: z.string().min(2, "Ingresa el nombre completo"),
@@ -68,6 +72,11 @@ const schema = z.object({
   bank_account_type: z.enum(["ahorros", "corriente"]).optional().or(z.literal("")),
   bank_entity_id: z.string().optional(),
   notes: z.string().optional(),
+  birth_date: z.string().optional(),
+  address: z.string().optional(),
+  emergency_contact: z.string().optional(),
+  education_level: z.string().optional(),
+  gender: z.string().optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -100,6 +109,10 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   const [positionLinks, setPositionLinks] = useState<JobPositionServiceType[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [bankEntities, setBankEntities] = useState<BankEntity[]>([]);
+  const [inventoryItemTypes, setInventoryItemTypes] = useState<InventoryItemType[]>([]);
+  const [garmentSizes, setGarmentSizes] = useState<GarmentSize[]>([]);
+  // Filas de talla/referencia de dotación por tipo de inventario.
+  const [uniformRows, setUniformRows] = useState<{ key: string; inventory_item_type_id: string; garment_size_id: string }[]>([]);
   const areasMap = new Map(areas.map((a) => [a.id, a.name]));
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -113,7 +126,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     setPhotoFieldKey((k) => k + 1);
     setCatalogLoaded(false);
     const load = async () => {
-      const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes] = await Promise.all([
+      const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes, invTypesRes, sizesRes, empUniformRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
@@ -126,6 +139,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         supabase.from("bank_entities").select("*").eq("status", "activo").order("name"),
         supabase.from("service_types").select("*").order("name"),
         supabase.from("job_position_service_types").select("*"),
+        supabase.from("inventory_item_types").select("id, name").eq("status", "activo").order("name"),
+        supabase.from("garment_sizes").select("id, name").eq("status", "activo").order("name"),
+        employee
+          ? supabase.from("employee_uniform_sizes").select("id, inventory_item_type_id, garment_size_id").eq("employee_id", employee.id)
+          : Promise.resolve({ data: [] as { id: string; inventory_item_type_id: string; garment_size_id: string | null }[], error: null }),
       ]);
       setEpsOptions(eps.data ?? []);
       setPensionOptions(pension.data ?? []);
@@ -139,6 +157,14 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       setBankEntities(bankEntitiesRes.data ?? []);
       setServiceTypes(serviceTypesRes.data ?? []);
       setPositionLinks(positionLinksRes.data ?? []);
+      setInventoryItemTypes((invTypesRes.data ?? []) as InventoryItemType[]);
+      setGarmentSizes((sizesRes.data ?? []) as GarmentSize[]);
+      const existingUniform = (empUniformRes.data ?? []).map((r) => ({
+        key: crypto.randomUUID(),
+        inventory_item_type_id: r.inventory_item_type_id,
+        garment_size_id: r.garment_size_id ?? "",
+      }));
+      setUniformRows(existingUniform.length > 0 ? existingUniform : []);
       setCatalogLoaded(true);
     };
     load();
@@ -176,6 +202,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       bank_account_type: (employee?.bank_account_type ?? "") as "ahorros" | "corriente" | "",
       bank_entity_id: employee?.bank_entity_id ?? "",
       notes: employee?.notes ?? "",
+      birth_date: employee?.birth_date ?? "",
+      address: employee?.address ?? "",
+      emergency_contact: employee?.emergency_contact ?? "",
+      education_level: employee?.education_level ?? "",
+      gender: employee?.gender ?? "",
     },
   });
 
@@ -292,6 +323,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       bank_entity_id: values.bank_entity_id || null,
       notes: values.notes || null,
       photo_url: photoUrl,
+      birth_date: values.birth_date || null,
+      address: values.address || null,
+      emergency_contact: values.emergency_contact || null,
+      education_level: values.education_level || null,
+      gender: values.gender || null,
     };
 
     const { data: savedEmployee, error } = isEdit
@@ -302,6 +338,20 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       setSubmitting(false);
       toast.error("No se pudo guardar el empleado", { description: error?.message });
       return;
+    }
+
+    // Sincronizar las tallas de dotación por tipo de inventario.
+    const empId = savedEmployee.id;
+    const validRows = uniformRows.filter((r) => r.inventory_item_type_id);
+    // Borrar las existentes y reinsertar las seleccionadas.
+    await supabase.from("employee_uniform_sizes").delete().eq("employee_id", empId);
+    if (validRows.length > 0) {
+      const inserts = validRows.map((r) => ({
+        employee_id: empId,
+        inventory_item_type_id: r.inventory_item_type_id,
+        garment_size_id: r.garment_size_id || null,
+      }));
+      await supabase.from("employee_uniform_sizes").insert(inserts);
     }
 
     setSubmitting(false);
@@ -573,6 +623,144 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          {/* Datos demográficos y de contacto */}
+          <div className="space-y-4 rounded-lg border border-border p-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Datos personales y contacto</p>
+              <p className="text-xs text-muted-foreground">
+                Fecha de nacimiento, dirección, contacto de emergencia, escolaridad y género.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="birth_date">Fecha de nacimiento</Label>
+                <Input id="birth_date" type="date" {...form.register("birth_date")} />
+                {form.watch("birth_date") && (
+                  <p className="text-xs text-muted-foreground">
+                    Edad: <span className="font-medium text-foreground">{computeAge(form.watch("birth_date"))}</span>
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label>Género</Label>
+                <Select
+                  value={form.watch("gender") || NONE}
+                  onValueChange={(v) => form.setValue("gender", v === NONE ? "" : v)}
+                >
+                  <SelectTrigger><SelectValue placeholder="Selecciona el género" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    <SelectItem value="masculino">Masculino</SelectItem>
+                    <SelectItem value="femenino">Femenino</SelectItem>
+                    <SelectItem value="otro">Otro</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Escolaridad</Label>
+                <Select
+                  value={form.watch("education_level") || NONE}
+                  onValueChange={(v) => form.setValue("education_level", v === NONE ? "" : v)}
+                >
+                  <SelectTrigger><SelectValue placeholder="Selecciona el nivel" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {(Object.keys(EDUCATION_LEVEL_LABELS) as (keyof typeof EDUCATION_LEVEL_LABELS)[]).map((k) => (
+                      <SelectItem key={k} value={k}>{EDUCATION_LEVEL_LABELS[k]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="emergency_contact">Contacto de emergencia</Label>
+                <Input id="emergency_contact" placeholder="Nombre y teléfono" {...form.register("emergency_contact")} />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="address">Dirección de residencia</Label>
+                <Input id="address" placeholder="Dirección completa" {...form.register("address")} />
+              </div>
+            </div>
+          </div>
+
+          {/* Cuadrante de Dotación — tallas/referencias por tipo de inventario */}
+          <div className="space-y-4 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Dotación</p>
+                <p className="text-xs text-muted-foreground">
+                  Registra la talla/referencia del empleado por cada tipo de inventario.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setUniformRows((rows) => [
+                    ...rows,
+                    { key: crypto.randomUUID(), inventory_item_type_id: "", garment_size_id: "" },
+                  ])
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Agregar
+              </Button>
+            </div>
+            {uniformRows.length === 0 ? (
+              <p className="py-3 text-center text-xs text-muted-foreground">
+                Sin tallas registradas. Presiona "Agregar" para registrar una.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {uniformRows.map((row) => (
+                  <div key={row.key} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                    <Select
+                      value={row.inventory_item_type_id || NONE}
+                      onValueChange={(v) =>
+                        setUniformRows((rows) =>
+                          rows.map((r) => (r.key === row.key ? { ...r, inventory_item_type_id: v === NONE ? "" : v } : r))
+                        )
+                      }
+                    >
+                      <SelectTrigger><SelectValue placeholder="Tipo de inventario" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Sin definir</SelectItem>
+                        {inventoryItemTypes.map((t) => (
+                          <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select
+                      value={row.garment_size_id || NONE}
+                      onValueChange={(v) =>
+                        setUniformRows((rows) =>
+                          rows.map((r) => (r.key === row.key ? { ...r, garment_size_id: v === NONE ? "" : v } : r))
+                        )
+                      }
+                    >
+                      <SelectTrigger><SelectValue placeholder="Talla / referencia" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Sin definir</SelectItem>
+                        {garmentSizes.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-9 w-9 text-destructive hover:text-destructive"
+                      onClick={() => setUniformRows((rows) => rows.filter((r) => r.key !== row.key))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-4 rounded-lg border border-border p-3">
