@@ -24,6 +24,7 @@ import Payroll from "./pages/Payroll";
 import ShiftSchedule from "./pages/ShiftSchedule";
 import Attendance from "./pages/Attendance";
 import PayrollRuns from "./pages/PayrollRuns";
+import ReportePagoBanco from "./pages/ReportePagoBanco";
 import UniformDeliveries from "./pages/UniformDeliveries";
 import Memos from "./pages/Memos";
 import PermissionRequests from "./pages/PermissionRequests";
@@ -310,6 +311,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "coordinador_rrhh"]} moduleKey="nomina" submoduleKey="liquidacion">
             <PayrollRuns />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "nomina/reporte-pago-banco",
+        name: "reporte-pago-banco",
+        element: (
+          <RoleGuard allow={["admin", "coordinador_rrhh", "director_operativo"]} moduleKey="nomina" submoduleKey="reporte_pago_banco">
+            <ReportePagoBanco />
           </RoleGuard>
         ),
       },

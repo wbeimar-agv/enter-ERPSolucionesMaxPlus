@@ -300,6 +300,14 @@ const NAV_ENTRIES: NavEntry[] = [
         icon: Calculator,
         roles: ["admin", "coordinador_rrhh"],
       },
+      {
+        type: "link",
+        key: "reporte_pago_banco",
+        to: "/nomina/reporte-pago-banco",
+        label: "Reporte pago/banco",
+        icon: Wallet,
+        roles: ["admin", "coordinador_rrhh", "director_operativo"],
+      },
     ],
   },
   {
