@@ -220,6 +220,7 @@ const PayrollRuns = () => {
           start_time: s.start_time,
           end_time: s.end_time,
           counts_as_work: s.counts_as_work,
+          counts_as_worked_day: s.counts_as_worked_day ?? false,
           applies_night_surcharge: s.applies_night_surcharge,
           applies_sunday_holiday_surcharge: s.applies_sunday_holiday_surcharge,
           applies_overtime_surcharge: s.applies_overtime_surcharge,
