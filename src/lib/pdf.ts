@@ -3196,6 +3196,80 @@ function drawPayslip(
     headStyles: { fillColor: colors.brand, textColor: [255, 255, 255] },
     columnStyles: { 1: { halign: "right" } },
   });
+
+  // Cuadrícula de turnos del período: muestra el código/nombre del turno aplicado
+  // cada día, en una grilla tipo calendario (7 columnas = días de la semana).
+  const detail = (line.detail as unknown as { date: string; shift: string; note: string }[] | null) ?? [];
+  if (detail.length > 0) {
+    const pageWidth = doc.internal.pageSize.getWidth();
+    y = ensureSpace(doc, (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10, 40);
+    y += 6;
+    y = addSectionTitle(doc, "Turnos aplicados en el período", y, colors);
+
+    // Mapa fecha -> nombre corto del turno (código o primera palabra del nombre).
+    const shiftByDate = new Map<string, string>();
+    for (const d of detail) {
+      const code = d.shift.split(/\s+/)[0]?.slice(0, 6) ?? "—";
+      shiftByDate.set(d.date, code);
+    }
+
+    // Construir la grilla: filas = semanas, columnas = Lun..Dom.
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const cellW = (pageWidth - 28) / 7;
+    const cellH = 12;
+    const dayLabels = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+    // Encabezado de días.
+    doc.setFontSize(6.5);
+    doc.setTextColor(255, 255, 255);
+    for (let c = 0; c < 7; c++) {
+      doc.setFillColor(...colors.brand);
+      doc.rect(14 + c * cellW, y, cellW, 6, "F");
+      doc.text(dayLabels[c], 14 + c * cellW + cellW / 2, y + 4, { align: "center" });
+    }
+    y += 6;
+
+    // Primera fila: puede empezar en un día distinto a lunes.
+    const firstDay = new Date(year, month - 1, 1);
+    let startWeekday = firstDay.getDay(); // 0=Dom..6=Sab
+    startWeekday = startWeekday === 0 ? 6 : startWeekday - 1; // convertir a 0=Lun
+
+    let col = startWeekday;
+    let dayNum = 1;
+    doc.setFontSize(6);
+    doc.setTextColor(60, 60, 60);
+
+    while (dayNum <= daysInMonth) {
+      if (col === 7) { col = 0; y += cellH; }
+      // Celda del día.
+      const x = 14 + col * cellW;
+      const dateIso = `${year}-${String(month).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+      const shiftCode = shiftByDate.get(dateIso);
+
+      doc.setDrawColor(220, 220, 220);
+      doc.setFillColor(250, 250, 250);
+      doc.rect(x, y, cellW, cellH, "FD");
+
+      // Número del día.
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(120, 120, 120);
+      doc.text(String(dayNum), x + 1.5, y + 4);
+
+      // Código del turno (si hay).
+      if (shiftCode) {
+        doc.setFont("helvetica", "bold");
+        doc.setTextColor(...colors.brand);
+        doc.text(shiftCode, x + cellW / 2, y + 8, { align: "center" });
+      }
+      dayNum++;
+      col++;
+    }
+    y += cellH + 4;
+    doc.setTextColor(20, 20, 20);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+  }
+
   return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
 }
 
