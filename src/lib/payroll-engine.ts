@@ -30,6 +30,8 @@ export interface EngineShiftType {
   start_time: string | null; // "HH:MM"
   end_time: string | null;
   counts_as_work: boolean;
+  /** Si es true, el turno se cuenta como un día trabajado completo (no por horas). */
+  counts_as_worked_day: boolean;
   /** Aplica recargo nocturno sobre horas ordinarias nocturnas. */
   applies_night_surcharge: boolean;
   /** Aplica recargo dominical/festivo cuando el día cae en domingo o festivo. */
@@ -106,6 +108,8 @@ export interface PayrollRunLineResult {
   special_dates_bonus: number;
   extralegal_allowance: number;
   non_salary_bonuses_total: number;
+  /** Días trabajados (turnos con counts_as_worked_day = true). */
+  worked_days: number;
   ordinary_hours: number;
   ordinary_pay: number;
   extra_diurna_hours: number;
@@ -473,6 +477,7 @@ export function buildPayrollRunLine(input: {
     special_dates_bonus,
     extralegal_allowance,
     non_salary_bonuses_total,
+    worked_days: 0,
     ordinary_hours: 0,
     ordinary_pay: 0,
     extra_diurna_hours: 0,
@@ -565,6 +570,35 @@ export function buildPayrollRunLine(input: {
     }
 
     const split = computeDaySplit(shift, period);
+
+    // Si el turno se cuenta como día trabajado completo (counts_as_worked_day),
+    // se acumula como día trabajado y se paga el salario diario base sin
+    // desglose por horas. Los recargos aplican sobre el salario diario.
+    if (shift?.counts_as_worked_day) {
+      line.worked_days += 1;
+      const dayPay = dailySalary;
+      line.ordinary_pay += dayPay;
+      line.ordinary_hours += split.total_hours; // solo informativo
+      // Recargo dominical/festivo sobre el día completo.
+      const isHolidayOrSunday = holiday || isSunday(dateIso);
+      if (isHolidayOrSunday && (shift?.applies_sunday_holiday_surcharge ?? true)) {
+        const dominicalPct = rates.dominical_festivo ?? 75;
+        const dominicalPay = round2(dayPay * (dominicalPct / 100));
+        line.dominical_festivo_pay += dominicalPay;
+        line.dominical_festivo_hours += split.total_hours; // informativo
+      }
+      line.detail.push({
+        date: dateIso,
+        shift: shift.name,
+        day_hours: split.day_hours,
+        night_hours: split.night_hours,
+        recargo_pct: isHolidayOrSunday ? (rates.dominical_festivo ?? 75) : 0,
+        value: dayPay + (isHolidayOrSunday ? round2(dayPay * ((rates.dominical_festivo ?? 75) / 100)) : 0),
+        note: isHolidayOrSunday ? "Día trabajado (festivo)" : "Día trabajado",
+      });
+      continue;
+    }
+
     // El recargo dominical/festivo aplica en domingos además de festivos
     // (alineado con la vista previa de Turnos).
     const isHolidayOrSunday = holiday || isSunday(dateIso);

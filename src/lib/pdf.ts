@@ -3075,6 +3075,7 @@ function drawPayslip(
       ["Documento", employee.document_id],
       ["Salario base", moneyPdf(line.base_salary)],
       ["Auxilio de transporte", moneyPdf(line.transport_allowance)],
+      ["Días trabajados", String(line.worked_days ?? 0)],
     ],
     colors
   );
@@ -3090,15 +3091,19 @@ function drawPayslip(
     ? String(Math.round(((line.incapacidad_pay ?? 0) / (dailySalary * incapPct / 100)) * 10) / 10)
     : "";
 
-  const devengadosBody: string[][] = [
-    ["Ordinarias", String(line.ordinary_hours), "", moneyPdf(line.ordinary_pay)],
-    [conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), "", moneyPdf(line.extra_diurna_pay)],
-    [conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), "", moneyPdf(line.extra_nocturna_pay)],
-    [conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), "", moneyPdf(line.recargo_nocturno_pay)],
-    [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), "", moneyPdf(line.dominical_festivo_pay)],
-    [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), "", moneyPdf(line.extra_dominical_diurna_pay)],
-    [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), "", moneyPdf(line.extra_dominical_nocturna_pay)],
-  ];
+  const devengadosBody: string[][] = [];
+  // Días trabajados (turnos con counts_as_worked_day = true).
+  if ((line.worked_days ?? 0) > 0) {
+    devengadosBody.push(["Días trabajados", "", String(line.worked_days), moneyPdf(line.ordinary_pay)]);
+  } else {
+    devengadosBody.push(["Ordinarias", String(line.ordinary_hours), "", moneyPdf(line.ordinary_pay)]);
+  }
+  devengadosBody.push([conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), "", moneyPdf(line.extra_diurna_pay)]);
+  devengadosBody.push([conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), "", moneyPdf(line.extra_nocturna_pay)]);
+  devengadosBody.push([conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), "", moneyPdf(line.recargo_nocturno_pay)]);
+  devengadosBody.push([conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), "", moneyPdf(line.dominical_festivo_pay)]);
+  devengadosBody.push([conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), "", moneyPdf(line.extra_dominical_diurna_pay)]);
+  devengadosBody.push([conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), "", moneyPdf(line.extra_dominical_nocturna_pay)]);
   if ((line.incapacidad_pay ?? 0) > 0) {
     devengadosBody.push([
       conceptWithPct("Incapacidad (EPS/ARL)", "incapacidad", wageParams),
@@ -3116,12 +3121,14 @@ function drawPayslip(
   if ((line.non_salary_bonuses_total ?? 0) > 0) {
     subHeaderIdx = devengadosBody.length;
     devengadosBody.push(["Bonos y auxilios no salariales", "", "", ""]);
-    devengadosBody.push(
-      ["Bono de alimentación", "", "", moneyPdf(line.food_allowance ?? 0)],
-      ["Bono de cumplimiento de metas", "", "", moneyPdf(line.performance_bonus ?? 0)],
-      ["Bono de fechas especiales", "", "", moneyPdf(line.special_dates_bonus ?? 0)],
-      ["Auxilios/subsidio extralegal", "", "", moneyPdf(line.extralegal_allowance ?? 0)],
-    );
+  devengadosBody.push(
+    [conceptWithPct("Extra diurna", "extra_diurna", wageParams), String(line.extra_diurna_hours), "", moneyPdf(line.extra_diurna_pay)],
+    [conceptWithPct("Extra nocturna", "extra_nocturna", wageParams), String(line.extra_nocturna_hours), "", moneyPdf(line.extra_nocturna_pay)],
+    [conceptWithPct("Recargo nocturno", "recargo_nocturno", wageParams), String(line.recargo_nocturno_hours), "", moneyPdf(line.recargo_nocturno_pay)],
+    [conceptWithPct("Dominical/festivo", "dominical_festivo", wageParams), String(line.dominical_festivo_hours), "", moneyPdf(line.dominical_festivo_pay)],
+    [conceptWithPct("Extra dominical diurna", "extra_dominical_diurna", wageParams), String(line.extra_dominical_diurna_hours), "", moneyPdf(line.extra_dominical_diurna_pay)],
+    [conceptWithPct("Extra dominical nocturna", "extra_dominical_nocturna", wageParams), String(line.extra_dominical_nocturna_hours), "", moneyPdf(line.extra_dominical_nocturna_pay)],
+  );
   }
   devengadosBody.push(["Total devengado", "", "", moneyPdf(line.gross_total)]);
   const totalDevengadoIdx = devengadosBody.length - 1;

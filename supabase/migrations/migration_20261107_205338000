@@ -1,0 +1,18 @@
+-- Añade counts_as_worked_day a shift_types: cuando es true, el turno se cuenta
+-- como un día trabajado completo en la liquidación de nómina (sin importar las
+-- horas), y se muestra en la colilla como días trabajados. Cuando es false,
+-- el cálculo se hace en horas como hasta ahora.
+alter table public.shift_types
+  add column if not exists counts_as_worked_day boolean not null default false;
+
+comment on column public.shift_types.counts_as_worked_day is
+  'Si es true, el turno se cuenta como un día trabajado completo en la liquidación de nómina y se muestra en la colilla como días. Si es false, el cálculo se hace en horas.';
+
+-- Columna en payroll_run_lines para almacenar los días trabajados.
+alter table public.payroll_run_lines
+  add column if not exists worked_days numeric(4,1) not null default 0;
+
+comment on column public.payroll_run_lines.worked_days is
+  'Cantidad de días trabajados en el periodo (turnos con counts_as_worked_day = true).';
+
+notify pgrst, 'reload schema';

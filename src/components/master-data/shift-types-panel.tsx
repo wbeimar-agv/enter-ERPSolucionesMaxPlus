@@ -59,6 +59,7 @@ export function ShiftTypesPanel({
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [countsAsWork, setCountsAsWork] = useState(true);
+  const [countsAsWorkedDay, setCountsAsWorkedDay] = useState(false);
   const [appliesNight, setAppliesNight] = useState(true);
   const [appliesSundayHoliday, setAppliesSundayHoliday] = useState(true);
   const [appliesOvertime, setAppliesOvertime] = useState(true);
@@ -96,6 +97,7 @@ export function ShiftTypesPanel({
     setStartTime("");
     setEndTime("");
     setCountsAsWork(true);
+    setCountsAsWorkedDay(false);
     setAppliesNight(true);
     setAppliesSundayHoliday(true);
     setAppliesOvertime(true);
@@ -111,6 +113,7 @@ export function ShiftTypesPanel({
     setStartTime(row.start_time?.slice(0, 5) ?? "");
     setEndTime(row.end_time?.slice(0, 5) ?? "");
     setCountsAsWork(row.counts_as_work);
+    setCountsAsWorkedDay(row.counts_as_worked_day ?? false);
     setAppliesNight(row.applies_night_surcharge);
     setAppliesSundayHoliday(row.applies_sunday_holiday_surcharge);
     setAppliesOvertime(row.applies_overtime_surcharge);
@@ -128,6 +131,7 @@ export function ShiftTypesPanel({
       start_time: startTime || null,
       end_time: endTime || null,
       counts_as_work: countsAsWork,
+      counts_as_worked_day: countsAsWorkedDay,
       applies_night_surcharge: appliesNight,
       applies_sunday_holiday_surcharge: appliesSundayHoliday,
       applies_overtime_surcharge: appliesOvertime,
@@ -304,6 +308,19 @@ export function ShiftTypesPanel({
                 onCheckedChange={(v) => setCountsAsWork(v === true)}
               />
               <Label htmlFor="st-counts">Cuenta como tiempo trabajado</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="st-counts-day"
+                checked={countsAsWorkedDay}
+                onCheckedChange={(v) => setCountsAsWorkedDay(v === true)}
+              />
+              <Label htmlFor="st-counts-day">Calcular como día trabajado (no por horas)</Label>
+              <p className="text-xs text-muted-foreground">
+                Si marcas esta opción, cada día con este turno se cuenta como un día trabajado
+                completo en la liquidación de nómina y se muestra en la colilla como días trabajados.
+                Si no se marca, el cálculo se hace en horas.
+              </p>
             </div>
             <div className="space-y-2 rounded-md border border-border p-3">
               <p className="text-sm font-medium">Recargos aplicables</p>

@@ -1,0 +1,4 @@
+alter table public.shift_types
+  add column if not exists counts_as_worked_day boolean not null default false;
+alter table public.payroll_run_lines
+  add column if not exists worked_days numeric(4,1) not null default 0;

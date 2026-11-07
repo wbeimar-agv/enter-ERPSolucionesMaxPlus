@@ -8510,6 +8510,7 @@ export type Database = {
           special_dates_bonus: number
           transport_allowance: number
           vacaciones_prov: number
+          worked_days: number
         }
         Insert: {
           base_salary?: number
@@ -8549,6 +8550,7 @@ export type Database = {
           special_dates_bonus?: number
           transport_allowance?: number
           vacaciones_prov?: number
+          worked_days?: number
         }
         Update: {
           base_salary?: number
@@ -8588,6 +8590,7 @@ export type Database = {
           special_dates_bonus?: number
           transport_allowance?: number
           vacaciones_prov?: number
+          worked_days?: number
         }
         Relationships: [
           {
@@ -10408,6 +10411,7 @@ export type Database = {
           color: string
           company_id: string
           counts_as_work: boolean
+          counts_as_worked_day: boolean
           created_at: string
           end_time: string | null
           id: string
@@ -10423,6 +10427,7 @@ export type Database = {
           color?: string
           company_id?: string
           counts_as_work?: boolean
+          counts_as_worked_day?: boolean
           created_at?: string
           end_time?: string | null
           id?: string
@@ -10438,6 +10443,7 @@ export type Database = {
           color?: string
           company_id?: string
           counts_as_work?: boolean
+          counts_as_worked_day?: boolean
           created_at?: string
           end_time?: string | null
           id?: string
