@@ -31,6 +31,7 @@ import PermissionRequests from "./pages/PermissionRequests";
 import PersonnelRequests from "./pages/PersonnelRequests";
 import MasterData from "./pages/MasterData";
 import Reports from "./pages/Reports";
+import BalancedScorecard from "./pages/BalancedScorecard";
 import Interviews from "./pages/Interviews";
 import InterviewDetail from "./pages/InterviewDetail";
 import EmployeeContracts from "./pages/EmployeeContracts";
@@ -402,6 +403,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="reportes">
             <Reports />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "balanced-scorecard",
+        name: "balanced-scorecard",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="scorecard">
+            <BalancedScorecard />
           </RoleGuard>
         ),
       },

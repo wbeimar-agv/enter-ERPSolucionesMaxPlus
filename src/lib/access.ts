@@ -80,6 +80,7 @@ export const ACCESS_TREE: ModuleNode[] = [
     ],
   },
   { key: "reportes", label: "Reportes", submodules: [] },
+  { key: "scorecard", label: "Balanced Scorecard", submodules: [] },
   {
     key: "tablas_maestras",
     label: "Tablas maestras",

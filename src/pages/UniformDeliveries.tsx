@@ -49,6 +49,9 @@ import {
   CAN_MANAGE_UNIFORMS,
   DELIVERY_STATUS_LABELS,
   UNIFORM_PERIODS,
+  daysBetween,
+  todayLocalISO,
+  uniformCutDate,
   type Area,
   type Employee,
   type JobPosition,
@@ -57,7 +60,7 @@ import {
 } from "@/lib/types";
 import { can, roleAllows } from "@/lib/access";
 import { copyToClipboard } from "@/lib/utils";
-import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2, PackagePlus } from "lucide-react";
+import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2, PackagePlus, CalendarDays, CircleSlash } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 const NONE = "none";
@@ -83,6 +86,11 @@ const UniformDeliveries = () => {
   const [manualOpen, setManualOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UniformDelivery | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+  const yearOptions = useMemo(
+    () => [currentYear - 2, currentYear - 1, currentYear, currentYear + 1],
+    []
+  );
 
   const canManage = profile ? roleAllows(profile, CAN_MANAGE_UNIFORMS) && can(profile, "personal", "dotacion", "create") : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "personal", "dotacion", "delete") : false;
@@ -90,6 +98,29 @@ const UniformDeliveries = () => {
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
   const issueTypesMap = useMemo(() => new Map(issueTypes.map((t) => [t.id, t.name])), [issueTypes]);
+
+  /** Entregas indexadas por `employee_id__period_label` para la matriz de vigencia. */
+  const deliveriesByEmployeePeriod = useMemo(() => {
+    const m = new Map<string, UniformDelivery>();
+    for (const d of deliveries) m.set(`${d.employee_id}__${d.period_label}`, d);
+    return m;
+  }, [deliveries]);
+
+  /** Empleados activos filtrados (buscador + área + cargo) para la matriz. */
+  const filteredEmployees = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return employees.filter((e) => {
+      if (e.status !== "activo") return false;
+      if (areaFilter && e.area_id !== areaFilter) return false;
+      if (jobPositionFilter && e.job_position_id !== jobPositionFilter) return false;
+      if (query) {
+        const name = (e.full_name ?? "").toLowerCase();
+        const doc = (e.document_id ?? "").toLowerCase();
+        if (!name.includes(query) && !doc.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [employees, areaFilter, jobPositionFilter, searchQuery]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -135,7 +166,7 @@ const UniformDeliveries = () => {
     });
   }, [deliveries, statusFilter, issueTypeFilter, areaFilter, jobPositionFilter, searchQuery, employeesMap]);
 
-  const handleGenerateSchedule = async () => {
+  const handleGenerateSchedule = async (year: number) => {
     setGenerating(true);
     const activeEmployees = employees.filter((e) => e.status === "activo");
     const existingKeys = new Set(
@@ -143,23 +174,26 @@ const UniformDeliveries = () => {
     );
 
     const rows = [];
-    let skippedByHireDate = 0;
+    let skippedBy90Days = 0;
     for (const emp of activeEmployees) {
-      for (const period of UNIFORM_PERIODS) {
-        const periodLabel = `${period.label} ${currentYear}`;
+      for (let i = 0; i < UNIFORM_PERIODS.length; i++) {
+        const period = UNIFORM_PERIODS[i];
+        const periodLabel = `${period.label} ${year}`;
         const key = `${emp.id}__${periodLabel}`;
         if (existingKeys.has(key)) continue;
-        const scheduledDate = new Date(currentYear, period.startMonth, 5).toISOString().slice(0, 10);
-        // No se programa dotación para periodos anteriores a la fecha de ingreso del
-        // empleado: solo se generan las entregas futuras a partir de su ingreso.
-        if (emp.hire_date && scheduledDate < emp.hire_date) {
-          skippedByHireDate++;
+        const cutDate = uniformCutDate(year, i);
+        // Regla de 90 días: no se programa el cuatrimestre si el empleado lleva
+        // 90 días o menos desde su fecha de ingreso hasta la fecha de corte del
+        // cuatrimestre (incluye el caso en que aún no ha ingresado). Empieza a
+        // partir del siguiente cuatrimestre válido.
+        if (emp.hire_date && daysBetween(emp.hire_date, cutDate) <= 90) {
+          skippedBy90Days++;
           continue;
         }
         rows.push({
           employee_id: emp.id,
           period_label: periodLabel,
-          scheduled_date: scheduledDate,
+          scheduled_date: cutDate,
           items_description: "Uniforme completo y elementos de protección personal según especialidad",
           status: "pendiente" as const,
           created_by: profile?.id,
@@ -169,9 +203,9 @@ const UniformDeliveries = () => {
 
     if (rows.length === 0) {
       toast.info(
-        skippedByHireDate > 0
-          ? "No hay nuevas entregas por programar: los periodos restantes son anteriores a la fecha de ingreso de cada empleado"
-          : "La programación del año ya está generada para todos los empleados activos"
+        skippedBy90Days > 0
+          ? "No hay nuevas entregas por programar: los cuatrimestres restantes no cumplen la regla de 90 días desde el ingreso"
+          : "La programación de la vigencia ya está generada para todos los empleados activos"
       );
       setGenerating(false);
       return;
@@ -183,12 +217,39 @@ const UniformDeliveries = () => {
       toast.error("No se pudo generar la programación", { description: error.message });
       return;
     }
-    toast.success(`Se programaron ${rows.length} entregas de dotación para ${currentYear}`, {
+    toast.success(`Se programaron ${rows.length} entregas de dotación para ${year}`, {
       description:
-        skippedByHireDate > 0
-          ? `Se omitieron ${skippedByHireDate} periodo(s) anteriores a la fecha de ingreso de algunos empleados.`
+        skippedBy90Days > 0
+          ? `Se omitieron ${skippedBy90Days} cuatrimestre(s) por la regla de 90 días desde la fecha de ingreso.`
           : undefined,
     });
+    fetchData();
+  };
+
+  /** Programa una única entrega pendiente para un empleado/cuatrimestre de la vigencia. */
+  const handleQuickSchedule = async (emp: Employee, periodIndex: number) => {
+    const period = UNIFORM_PERIODS[periodIndex];
+    const periodLabel = `${period.label} ${selectedYear}`;
+    const cutDate = uniformCutDate(selectedYear, periodIndex);
+    if (emp.hire_date && daysBetween(emp.hire_date, cutDate) <= 90) {
+      toast.error("No se puede programar este cuatrimestre", {
+        description: "El empleado no cumple la regla de 90 días desde su fecha de ingreso.",
+      });
+      return;
+    }
+    const { error } = await supabase.from("uniform_deliveries").insert({
+      employee_id: emp.id,
+      period_label: periodLabel,
+      scheduled_date: cutDate,
+      items_description: "Uniforme completo y elementos de protección personal según especialidad",
+      status: "pendiente",
+      created_by: profile?.id,
+    });
+    if (error) {
+      toast.error("No se pudo programar la entrega", { description: error.message });
+      return;
+    }
+    toast.success("Entrega programada", { description: `${periodLabel} · corte ${cutDate}` });
     fetchData();
   };
 
@@ -432,6 +493,275 @@ const UniformDeliveries = () => {
     </Card>
   );
 
+  const today = todayLocalISO();
+
+  /** Estado semáforo de una celda de la matriz: verde / amarillo / rojo / gris. */
+  const cellTone = (emp: Employee, periodIndex: number): "success" | "warning" | "destructive" | "neutral" => {
+    const cutDate = uniformCutDate(selectedYear, periodIndex);
+    if (emp.hire_date && daysBetween(emp.hire_date, cutDate) <= 90) return "neutral";
+    const periodLabel = `${UNIFORM_PERIODS[periodIndex].label} ${selectedYear}`;
+    const delivery = deliveriesByEmployeePeriod.get(`${emp.id}__${periodLabel}`);
+    if (!delivery) return "neutral";
+    if (delivery.status === "entregada") return "success";
+    return cutDate < today ? "destructive" : "warning";
+  };
+
+  const renderMatrixCell = (emp: Employee, periodIndex: number) => {
+    const period = UNIFORM_PERIODS[periodIndex];
+    const cutDate = uniformCutDate(selectedYear, periodIndex);
+    const periodLabel = `${period.label} ${selectedYear}`;
+    const eligible = !emp.hire_date || daysBetween(emp.hire_date, cutDate) > 90;
+    const delivery = deliveriesByEmployeePeriod.get(`${emp.id}__${periodLabel}`);
+    const tone = cellTone(emp, periodIndex);
+    const toneBg =
+      tone === "success"
+        ? "bg-success/5"
+        : tone === "warning"
+        ? "bg-warning/5"
+        : tone === "destructive"
+        ? "bg-destructive/5"
+        : "bg-muted/40";
+
+    return (
+      <TableCell key={periodIndex} className={`align-top ${toneBg}`}>
+        <div className="flex min-w-[150px] flex-col gap-1.5 py-1">
+          {!eligible ? (
+            <>
+              <Badge variant="secondary" className="w-fit">
+                <CircleSlash className="mr-1 h-3 w-3" />
+                No aplica
+              </Badge>
+              <span className="text-[11px] leading-tight text-muted-foreground">
+                ≤90 días desde el ingreso
+              </span>
+            </>
+          ) : !delivery ? (
+            <>
+              <Badge variant="outline" className="w-fit">
+                Sin programar
+              </Badge>
+              <span className="text-[11px] leading-tight text-muted-foreground">
+                Corte: {cutDate}
+              </span>
+              {canManage && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 w-fit border-module-border px-2 text-module hover:bg-module-soft"
+                  onClick={() => handleQuickSchedule(emp, periodIndex)}
+                >
+                  <Plus className="h-3 w-3" />
+                  Programar
+                </Button>
+              )}
+            </>
+          ) : delivery.status === "entregada" ? (
+            <>
+              <Badge variant="success" className="w-fit">
+                {DELIVERY_STATUS_LABELS[delivery.status]}
+              </Badge>
+              <span className="text-[11px] leading-tight text-muted-foreground">
+                Entregada: {delivery.delivered_date ?? delivery.scheduled_date}
+              </span>
+              {delivery.signed_at ? (
+                <span className="text-[11px] leading-tight text-success">
+                  Acuse: {delivery.signed_by_name ?? "Firmado"}
+                </span>
+              ) : (
+                <span className="text-[11px] leading-tight text-muted-foreground">
+                  Sin acuse de recibo
+                </span>
+              )}
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2"
+                  onClick={() => {
+                    const employee = employeesMap.get(delivery.employee_id);
+                    if (employee) generateDeliveryPdf(delivery, employee, companyProfile);
+                  }}
+                >
+                  <Download className="h-3 w-3" />
+                  PDF
+                </Button>
+                {canDelete && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 w-7 text-destructive hover:text-destructive"
+                    onClick={() => setDeleteTarget(delivery)}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <Badge variant={cutDate < today ? "destructive" : "warning"} className="w-fit">
+                {cutDate < today ? "Vencida" : DELIVERY_STATUS_LABELS[delivery.status]}
+              </Badge>
+              <span className="text-[11px] leading-tight text-muted-foreground">
+                Próxima entrega: {cutDate}
+              </span>
+              {delivery.signed_at ? (
+                <span className="text-[11px] leading-tight text-success">
+                  Acuse: {delivery.signed_by_name ?? "Firmado"}
+                </span>
+              ) : (
+                <span className="text-[11px] leading-tight text-muted-foreground">
+                  Sin acuse de recibo
+                </span>
+              )}
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {(isEmployee || canManage) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 border-module-border px-2 text-module hover:bg-module-soft"
+                    onClick={() => setSignTarget(delivery)}
+                  >
+                    <PenLine className="h-3 w-3" />
+                    Firmar
+                  </Button>
+                )}
+                {canManage && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 border-module-border text-module hover:bg-module-soft"
+                      title="Asignar ítem de inventario"
+                      onClick={() => setAssignTarget(delivery)}
+                    >
+                      <PackagePlus className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 border-module-border text-module hover:bg-module-soft"
+                      title="Enviar enlace de firma"
+                      onClick={() => handleShareLink(delivery)}
+                    >
+                      <Link2 className="h-3 w-3" />
+                    </Button>
+                    {canDelete && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 w-7 text-destructive hover:text-destructive"
+                        onClick={() => setDeleteTarget(delivery)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </TableCell>
+    );
+  };
+
+  const matrixTab = (
+    <Card className="border-module-border">
+      <CardHeader className="gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CalendarDays className="h-4 w-4 text-module" />
+              Matriz de entrega por vigencia
+            </CardTitle>
+            <CardDescription>
+              {filteredEmployees.length} empleado(s) activo(s) · cortes gubernamentales 30 abr · 31 ago · 31 dic
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {yearOptions.map((y) => (
+                  <SelectItem key={y} value={String(y)}>
+                    Vigencia {y}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {canManage && (
+              <Button
+                onClick={() => handleGenerateSchedule(selectedYear)}
+                disabled={generating}
+                className="bg-module text-module-foreground hover:bg-module/90"
+              >
+                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                Generar vigencia
+              </Button>
+            )}
+          </div>
+        </div>
+        {filterBar}
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-success" /> Entregada</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-warning" /> Pendiente</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-destructive" /> Vencida</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full bg-muted-foreground/40" /> No aplica (regla 90 días)</span>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          </div>
+        ) : filteredEmployees.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">
+            No hay empleados activos para mostrar en la matriz.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="min-w-[200px]">Empleado</TableHead>
+                  {UNIFORM_PERIODS.map((p) => (
+                    <TableHead key={p.label} className="min-w-[160px]">
+                      <div className="flex flex-col">
+                        <span>{p.label}</span>
+                        <span className="text-[11px] font-normal text-muted-foreground">
+                          Corte {p.shortLabel} {selectedYear}
+                        </span>
+                      </div>
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredEmployees.map((emp) => (
+                  <TableRow key={emp.id}>
+                    <TableCell className="font-medium">
+                      <div className="flex flex-col">
+                        <span>{emp.full_name}</span>
+                        <span className="text-[11px] font-normal text-muted-foreground">
+                          {emp.document_id}
+                          {emp.hire_date ? ` · ingreso ${emp.hire_date}` : ""}
+                        </span>
+                      </div>
+                    </TableCell>
+                    {UNIFORM_PERIODS.map((_, i) => renderMatrixCell(emp, i))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -452,7 +782,7 @@ const UniformDeliveries = () => {
               <Plus className="h-4 w-4" />
               Nueva entrega manual
             </Button>
-            <Button onClick={handleGenerateSchedule} disabled={generating} className="bg-module text-module-foreground hover:bg-module/90">
+            <Button onClick={() => handleGenerateSchedule(currentYear)} disabled={generating} className="bg-module text-module-foreground hover:bg-module/90">
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
               Generar programación del año
             </Button>
@@ -467,6 +797,7 @@ const UniformDeliveries = () => {
           <TabsList>
             <TabsTrigger value="inventario">Inventario</TabsTrigger>
             <TabsTrigger value="entregas">Entregas</TabsTrigger>
+            <TabsTrigger value="matriz">Matriz de vigencia</TabsTrigger>
           </TabsList>
           <TabsContent value="inventario" className="pt-4">
             <Card className="border-module-border">
@@ -477,6 +808,9 @@ const UniformDeliveries = () => {
           </TabsContent>
           <TabsContent value="entregas" className="pt-4">
             {deliveriesTab}
+          </TabsContent>
+          <TabsContent value="matriz" className="pt-4">
+            {matrixTab}
           </TabsContent>
         </Tabs>
       )}

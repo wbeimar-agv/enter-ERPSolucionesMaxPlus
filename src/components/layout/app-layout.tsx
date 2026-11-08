@@ -32,6 +32,7 @@ import {
   HardHat,
   FolderOpen,
   Receipt,
+  Gauge,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -316,6 +317,14 @@ const NAV_ENTRIES: NavEntry[] = [
     to: "/reportes",
     label: "Reportes",
     icon: BarChart3,
+    roles: ["admin", "director_operativo", "coordinador_rrhh"],
+  },
+  {
+    type: "link",
+    moduleKey: "scorecard",
+    to: "/balanced-scorecard",
+    label: "Balanced Scorecard",
+    icon: Gauge,
     roles: ["admin", "director_operativo", "coordinador_rrhh"],
   },
   {

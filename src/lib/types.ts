@@ -224,6 +224,7 @@ export type ModuleKey =
   | "operacion"
   | "nomina"
   | "reportes"
+  | "scorecard"
   | "tablas_maestras"
   | "usuarios";
 export type ModulePermissions = Record<ModuleKey, boolean>;
@@ -456,6 +457,7 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   personal: "Personal",
   nomina: "Nómina",
   reportes: "Reportes",
+  scorecard: "Balanced Scorecard",
   tablas_maestras: "Tablas maestras",
   usuarios: "Usuarios y accesos",
 };
@@ -522,8 +524,40 @@ export const STAFF_ROLES: AppRole[] = ["admin", "director_operativo", "coordinad
 /** Only the system administrator (superuser) can permanently delete records, across every module. */
 export const CAN_DELETE_RECORDS: AppRole[] = ["admin"];
 
+/**
+ * Vigencias cuatrimestrales de dotación según las fechas de corte del gobierno
+ * colombiano: 30 de abril, 31 de agosto y 31 de diciembre. `startMonth` indica
+ * el mes de inicio del cuatrimestre (para etiquetas/periodos pasados) y
+ * `cutMonth`/`cutDay` la fecha límite de entrega del cuatrimestre.
+ */
 export const UNIFORM_PERIODS = [
-  { label: "Enero - Abril", startMonth: 0 },
-  { label: "Mayo - Agosto", startMonth: 4 },
-  { label: "Septiembre - Diciembre", startMonth: 8 },
+  { label: "Enero - Abril", shortLabel: "30 abr", startMonth: 0, cutMonth: 3, cutDay: 30 },
+  { label: "Mayo - Agosto", shortLabel: "31 ago", startMonth: 4, cutMonth: 7, cutDay: 31 },
+  { label: "Septiembre - Diciembre", shortLabel: "31 dic", startMonth: 8, cutMonth: 11, cutDay: 31 },
 ] as const;
+
+/** Fecha de corte gubernamental (YYYY-MM-DD) para una vigencia y cuatrimestre. */
+export function uniformCutDate(year: number, periodIndex: number): string {
+  const p = UNIFORM_PERIODS[periodIndex];
+  const d = new Date(year, p.cutMonth, p.cutDay);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Días calendareo entre dos fechas 'YYYY-MM-DD' (to - from), sin desfase UTC. */
+export function daysBetween(from: string, to: string): number {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  const a = new Date(fy, fm - 1, fd).getTime();
+  const b = new Date(ty, tm - 1, td).getTime();
+  return Math.round((b - a) / 86_400_000);
+}
+
+/** Fecha local actual en formato 'YYYY-MM-DD' (sin desfase UTC). */
+export function todayLocalISO(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
