@@ -374,7 +374,7 @@ const ReportePagoBanco = () => {
                       <TableCell className="font-medium">{emp?.full_name ?? "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{emp?.document_id ?? "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {emp?.bank_entity_id ? bankMap.get(emp.bank_entity_id) ?? "—" : "—"}
+                        {emp?.bank_entity_id ? bankMap.get(emp.bank_entity_id)?.name ?? "—" : "—"}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground capitalize">{emp?.bank_account_type ?? "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{emp?.bank_account_number ?? "—"}</TableCell>
