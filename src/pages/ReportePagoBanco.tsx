@@ -39,7 +39,7 @@ interface PayrollRun {
   id: string;
   year: number;
   month: number;
-  period_label: string | null;
+  pay_period: string | null;
   status: string;
 }
 
@@ -76,7 +76,7 @@ const ReportePagoBanco = () => {
 
   useEffect(() => {
     Promise.all([
-      supabase.from("payroll_runs").select("id, year, month, period_label, status").order("created_at", { ascending: false }),
+      supabase.from("payroll_runs").select("id, year, month, pay_period, status").order("created_at", { ascending: false }),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("bank_entities").select("id, name, code").eq("status", "activo").order("name"),
       supabase.from("document_types").select("id, code, name").eq("status", "activo").order("code"),
@@ -163,7 +163,7 @@ const ReportePagoBanco = () => {
       const selectedRun = runs.find((r) => r.id === selectedRunId);
       const year = selectedRun?.year ?? new Date().getFullYear();
       const month = selectedRun?.month ?? new Date().getMonth() + 1;
-      const periodLabel = selectedRun?.period_label ?? "";
+      const periodLabel = selectedRun?.pay_period ?? "";
       // Descripción del pago: NOM + MMDD (mes/día de aplicación).
       const monthStr = String(month).padStart(2, "0");
       const descPago = `NOM${monthStr}${periodLabel.includes("Primera") ? "01" : periodLabel.includes("Segunda") ? "15" : "00"}`;
@@ -311,7 +311,7 @@ const ReportePagoBanco = () => {
                   <SelectItem value={NONE}>Sin seleccionar</SelectItem>
                   {runs.map((r) => (
                     <SelectItem key={r.id} value={r.id}>
-                      {MONTH_LABELS[r.month - 1]} {r.year} {r.period_label ? `— ${r.period_label}` : ""} ({r.status})
+                      {MONTH_LABELS[r.month - 1]} {r.year} {r.pay_period ? `— ${r.pay_period}` : ""} ({r.status})
                     </SelectItem>
                   ))}
                 </SelectContent>
