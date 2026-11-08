@@ -463,20 +463,20 @@ const UniformDeliveries = () => {
       {isEmployee ? (
         deliveriesTab
       ) : (
-        <Tabs defaultValue="entregas">
+        <Tabs defaultValue="inventario">
           <TabsList>
-            <TabsTrigger value="entregas">Entregas</TabsTrigger>
             <TabsTrigger value="inventario">Inventario</TabsTrigger>
+            <TabsTrigger value="entregas">Entregas</TabsTrigger>
           </TabsList>
-          <TabsContent value="entregas" className="pt-4">
-            {deliveriesTab}
-          </TabsContent>
           <TabsContent value="inventario" className="pt-4">
             <Card className="border-module-border">
               <CardContent className="p-6">
                 <InventoryPanel />
               </CardContent>
             </Card>
+          </TabsContent>
+          <TabsContent value="entregas" className="pt-4">
+            {deliveriesTab}
           </TabsContent>
         </Tabs>
       )}
