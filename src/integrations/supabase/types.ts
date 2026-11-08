@@ -3897,6 +3897,7 @@ export type Database = {
       }
       bank_entities: {
         Row: {
+          code: string | null
           company_id: string
           created_at: string
           id: string
@@ -3904,6 +3905,7 @@ export type Database = {
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
+          code?: string | null
           company_id?: string
           created_at?: string
           id?: string
@@ -3911,6 +3913,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
+          code?: string | null
           company_id?: string
           created_at?: string
           id?: string

@@ -213,8 +213,8 @@ const MasterData = () => {
                     table="bank_entities"
                     submoduleKey="empleados"
                     title="Entidades bancarias"
-                    description="Bancos disponibles para asignar como banco de pago a los empleados."
-                    hasCode={false}
+                    description="Bancos disponibles para asignar como banco de pago a los empleados. Incluye código ACH."
+                    hasCode={true}
                   />
                 </TabsContent>
                 <TabsContent value="tipos-documento" className="pt-4">
