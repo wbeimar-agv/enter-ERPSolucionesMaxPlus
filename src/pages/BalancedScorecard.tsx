@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
 import { supabase } from "@/integrations/supabase/client";
-import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,6 +56,7 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
+  FileText,
 } from "lucide-react";
 import {
   PAYROLL_TYPE_LABELS,
@@ -158,9 +161,10 @@ function monthOf(dateStr: string | null | undefined): string | null {
 }
 
 const BalancedScorecard = () => {
-  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -568,6 +572,50 @@ const BalancedScorecard = () => {
     }
   };
 
+  /** Captura el tablero visible en pantalla y lo descarga como PDF multipágina. */
+  const handleExportPdf = async () => {
+    if (!printRef.current) return;
+    setCapturing(true);
+    const toastId = toast.loading("Generando PDF del tablero…");
+    try {
+      // Deja que el DOM oculte los botones de exportación antes de capturar.
+      await new Promise((r) => setTimeout(r, 80));
+      const canvas = await html2canvas(printRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+      });
+      const imgData = canvas.toDataURL("image/jpeg", 0.92);
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const imgW = pageW - margin * 2;
+      const imgH = (canvas.height * imgW) / canvas.width;
+      const usableH = pageH - margin * 2;
+      let heightLeft = imgH;
+      let position = margin;
+      pdf.addImage(imgData, "JPEG", margin, position, imgW, imgH, undefined, "FAST");
+      heightLeft -= usableH;
+      while (heightLeft > 0) {
+        pdf.addPage();
+        position = margin - (imgH - heightLeft);
+        pdf.addImage(imgData, "JPEG", margin, position, imgW, imgH, undefined, "FAST");
+        heightLeft -= usableH;
+      }
+      pdf.save("balanced-scorecard.pdf");
+      toast.success("PDF generado", { id: toastId });
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", {
+        id: toastId,
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setCapturing(false);
+    }
+  };
+
   const TrendIcon = ({ value }: { value: number }) => {
     if (value > 0) return <TrendingUp className="h-3.5 w-3.5 text-success" />;
     if (value < 0) return <TrendingDown className="h-3.5 w-3.5 text-destructive" />;
@@ -583,7 +631,7 @@ const BalancedScorecard = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div ref={printRef} className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="flex items-center gap-2 font-display text-2xl font-semibold text-foreground">
@@ -594,10 +642,18 @@ const BalancedScorecard = () => {
             Tablero de control KPI del personal en misión. Datos al {today}.
           </p>
         </div>
-        <Button onClick={handleExportExcel} disabled={exporting} className="bg-primary text-primary-foreground hover:bg-primary/90">
-          {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-          Exportar a Excel
-        </Button>
+        {!capturing && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={handleExportPdf} className="border-border">
+              <FileText className="h-4 w-4" />
+              Descargar PDF
+            </Button>
+            <Button onClick={handleExportExcel} disabled={exporting} className="bg-primary text-primary-foreground hover:bg-primary/90">
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Exportar a Excel
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* KPI cards */}
