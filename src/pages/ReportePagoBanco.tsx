@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import ExcelJS from "exceljs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { can, roleAllows } from "@/lib/access";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -29,7 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { exportToExcel } from "@/lib/excel";
-import { Loader2, Wallet, Download, FileDown } from "lucide-react";
+import { Loader2, Wallet, Download, FileDown, Building } from "lucide-react";
 import { type Employee, type PayrollRunLine, CAN_MANAGE_PAYROLL_RUNS } from "@/lib/types";
 
 const NONE = "none";
@@ -42,6 +43,18 @@ interface PayrollRun {
   status: string;
 }
 
+interface BankEntityWithCode {
+  id: string;
+  name: string;
+  code: string | null;
+}
+
+interface DocumentTypeRow {
+  id: string;
+  code: string;
+  name: string;
+}
+
 const MONTH_LABELS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
@@ -49,12 +62,15 @@ const MONTH_LABELS = [
 
 const ReportePagoBanco = () => {
   const { profile } = useAuth();
+  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [runs, setRuns] = useState<PayrollRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
   const [lines, setLines] = useState<PayrollRunLine[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [bankEntities, setBankEntities] = useState<{ id: string; name: string }[]>([]);
+  const [bankEntities, setBankEntities] = useState<BankEntityWithCode[]>([]);
+  const [documentTypes, setDocumentTypes] = useState<DocumentTypeRow[]>([]);
+  const [exportingBancolombia, setExportingBancolombia] = useState(false);
 
   const canManage = !!profile && roleAllows(profile, CAN_MANAGE_PAYROLL_RUNS) && can(profile, "nomina", "reporte_pago_banco", "create");
 
@@ -62,16 +78,17 @@ const ReportePagoBanco = () => {
     Promise.all([
       supabase.from("payroll_runs").select("id, year, month, period_label, status").order("created_at", { ascending: false }),
       supabase.from("employees").select("*").order("full_name"),
-      supabase.from("bank_entities").select("id, name").eq("status", "activo").order("name"),
-    ]).then(([runsRes, empRes, bankRes]) => {
+      supabase.from("bank_entities").select("id, name, code").eq("status", "activo").order("name"),
+      supabase.from("document_types").select("id, code, name").eq("status", "activo").order("code"),
+    ]).then(([runsRes, empRes, bankRes, docTypesRes]) => {
       setRuns((runsRes.data ?? []) as PayrollRun[]);
       setEmployees((empRes.data ?? []) as Employee[]);
-      setBankEntities(bankRes.data ?? []);
+      setBankEntities((bankRes.data ?? []) as BankEntityWithCode[]);
+      setDocumentTypes((docTypesRes.data ?? []) as DocumentTypeRow[]);
       setLoading(false);
     });
   }, []);
 
-  // Cargar líneas cuando se selecciona una liquidación.
   useEffect(() => {
     if (!selectedRunId) {
       setLines([]);
@@ -92,7 +109,8 @@ const ReportePagoBanco = () => {
   }, [selectedRunId]);
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
-  const bankMap = useMemo(() => new Map(bankEntities.map((b) => [b.id, b.name])), [bankEntities]);
+  const bankMap = useMemo(() => new Map(bankEntities.map((b) => [b.id, b])), [bankEntities]);
+  const docTypeMap = useMemo(() => new Map(documentTypes.map((d) => [d.id, d])), [documentTypes]);
 
   const handleExportExcel = () => {
     if (lines.length === 0) {
@@ -101,10 +119,11 @@ const ReportePagoBanco = () => {
     }
     const rows = lines.map((l) => {
       const emp = employeesMap.get(l.employee_id);
+      const bank = emp?.bank_entity_id ? bankMap.get(emp.bank_entity_id) : null;
       return {
         empleado: emp?.full_name ?? "—",
         documento: emp?.document_id ?? "—",
-        banco: emp?.bank_entity_id ? bankMap.get(emp.bank_entity_id) ?? "—" : "—",
+        banco: bank?.name ?? "—",
         tipo_cuenta: emp?.bank_account_type ?? "—",
         numero_cuenta: emp?.bank_account_number ?? "—",
         neto_pagar: l.net_total,
@@ -129,6 +148,134 @@ const ReportePagoBanco = () => {
       undefined
     );
     toast.success("Reporte de pago/banco exportado");
+  };
+
+  // Exporta el archivo con la estructura del formato ACH de Bancolombia.
+  // Estructura: fila 3 = header del pagador, fila 4 = datos del pagador,
+  // fila 5 = header de beneficiarios, filas 6+ = un beneficiario por fila.
+  const handleExportBancolombia = async () => {
+    if (lines.length === 0) {
+      toast.error("No hay datos para exportar");
+      return;
+    }
+    setExportingBancolombia(true);
+    try {
+      const selectedRun = runs.find((r) => r.id === selectedRunId);
+      const year = selectedRun?.year ?? new Date().getFullYear();
+      const month = selectedRun?.month ?? new Date().getMonth() + 1;
+      const periodLabel = selectedRun?.period_label ?? "";
+      // Descripción del pago: NOM + MMDD (mes/día de aplicación).
+      const monthStr = String(month).padStart(2, "0");
+      const descPago = `NOM${monthStr}${periodLabel.includes("Primera") ? "01" : periodLabel.includes("Segunda") ? "15" : "00"}`;
+      const fechaApp = `${year}${monthStr}${periodLabel.includes("Primera") ? "15" : periodLabel.includes("Segunda") ? String(new Date(year, month, 0).getDate()).padStart(2, "0") : "01"}`;
+
+      const companyNIT = (companyProfile?.nit ?? "").replace(/\D/g, "");
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "Personal en Misión";
+      const sheet = workbook.addWorksheet("FORMATOPAB");
+
+      // Fila 1: vacía (título opcional).
+      sheet.getCell("A1").value = "FORMATO PAGO ACH BANCOLOMBIA";
+
+      // Fila 3: Header del pagador.
+      const headerRow = sheet.getRow(3);
+      headerRow.values = [
+        "NIT PAGADOR",
+        "TIPO DE PAGO",
+        "APLICACIÓN",
+        "SECUENCIA DE ENVÍO",
+        "NRO CUENTA A DEBITAR",
+        "TIPO DE CUENTA A DEBITAR",
+        "DESCRIPCIÓN DEL PAGO",
+      ];
+      headerRow.font = { bold: true };
+
+      // Fila 4: Datos del pagador (valores fijos de la empresa).
+      const pagadorRow = sheet.getRow(4);
+      pagadorRow.values = [
+        companyNIT,           // NIT Pagador
+        "225",                // Tipo de pago (ACH)
+        "I",                  // Aplicación (Inmediata)
+        "A1",                 // Secuencia de envío
+        companyProfile?.address ?? "", // Nro cuenta a debitar (parametrizable)
+        "S",                  // Tipo cuenta a debitar (S = Ahorros)
+        descPago,             // Descripción del pago
+      ];
+
+      // Fila 5: Header de beneficiarios.
+      const benHeaderRow = sheet.getRow(5);
+      benHeaderRow.values = [
+        "Tipo Documento Beneficiario",
+        "Nit Beneficiario cedula o documento",
+        "Nombre Beneficiario",
+        "Tipo Transaccion",
+        "Código Banco",
+        "No Cuenta Beneficiario",
+        "Email",
+        "Documento Autorizado",
+        "Referencia",
+        "Celular Beneficiario",
+        "ValorTransaccion",
+        "Fecha de aplicación",
+      ];
+      benHeaderRow.font = { bold: true };
+
+      // Filas 6+: Un beneficiario por cada línea de nómina.
+      let rowIdx = 6;
+      for (const l of lines) {
+        const emp = employeesMap.get(l.employee_id);
+        if (!emp) continue;
+        const bank = emp.bank_entity_id ? bankMap.get(emp.bank_entity_id) : null;
+        const docType = emp.document_type_id ? docTypeMap.get(emp.document_type_id) : null;
+        // Tipo de documento: código del tipo (1=CC, 2=CE, 3=NIT, 4=TI, 5=Pasaporte).
+        const tipoDoc = docType?.code ?? "1";
+        // Tipo de transacción: 37 = pago a tercero (ACH).
+        const tipoTrans = "37";
+        // Código del banco: del bank_entities.code (ACH).
+        const codBanco = bank?.code ?? "";
+        // Tipo de cuenta: S=Ahorros, D=Corriente.
+        const tipoCuenta = emp.bank_account_type === "corriente" ? "D" : "S";
+
+        const row = sheet.getRow(rowIdx);
+        row.values = [
+          tipoDoc,
+          emp.document_id ?? "",
+          emp.full_name ?? "",
+          tipoTrans,
+          codBanco,
+          emp.bank_account_number ?? "",
+          emp.email ?? "",
+          "",
+          descPago,
+          emp.phone ?? "",
+          l.net_total,
+          fechaApp,
+        ];
+        // Formato numérico para el valor.
+        row.getCell(11).numFmt = "#,##0.00";
+        rowIdx++;
+      }
+
+      // Ajustar anchos de columna.
+      sheet.columns.forEach((col) => {
+        col.width = 22;
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `bancolombia-ACH-${monthStr}-${year}.xlsx`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      toast.success("Archivo Bancolombia generado");
+    } catch (err) {
+      toast.error("No se pudo generar el archivo", { description: String(err) });
+    } finally {
+      setExportingBancolombia(false);
+    }
   };
 
   const totalNeto = lines.reduce((sum, l) => sum + l.net_total, 0);
@@ -171,10 +318,20 @@ const ReportePagoBanco = () => {
               </Select>
             </div>
             {canManage && (
-              <Button variant="outline" onClick={handleExportExcel} disabled={lines.length === 0}>
-                <Download className="h-4 w-4" />
-                Exportar Excel
-              </Button>
+              <>
+                <Button variant="outline" onClick={handleExportExcel} disabled={lines.length === 0}>
+                  <Download className="h-4 w-4" />
+                  Exportar Excel
+                </Button>
+                <Button variant="default" onClick={handleExportBancolombia} disabled={lines.length === 0 || exportingBancolombia}>
+                  {exportingBancolombia ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Building className="h-4 w-4" />
+                  )}
+                  Bancolombia (ACH)
+                </Button>
+              </>
             )}
           </div>
         </CardContent>
