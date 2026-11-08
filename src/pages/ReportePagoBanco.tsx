@@ -71,6 +71,7 @@ const ReportePagoBanco = () => {
   const [bankEntities, setBankEntities] = useState<BankEntityWithCode[]>([]);
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeRow[]>([]);
   const [exportingBancolombia, setExportingBancolombia] = useState(false);
+  const [exportingAvVillas, setExportingAvVillas] = useState(false);
 
   const canManage = !!profile && roleAllows(profile, CAN_MANAGE_PAYROLL_RUNS) && can(profile, "nomina", "reporte_pago_banco", "create");
 
@@ -278,6 +279,114 @@ const ReportePagoBanco = () => {
     }
   };
 
+  // Exporta el archivo con la estructura del formato ACH de AV Villas.
+  // Estructura: filas 1-7 = info del pagador, fila 8 = header de beneficiarios,
+  // filas 9+ = un beneficiario por fila.
+  const handleExportAvVillas = async () => {
+    if (lines.length === 0) {
+      toast.error("No hay datos para exportar");
+      return;
+    }
+    setExportingAvVillas(true);
+    try {
+      const selectedRun = runs.find((r) => r.id === selectedRunId);
+      const year = selectedRun?.year ?? new Date().getFullYear();
+      const month = selectedRun?.month ?? new Date().getMonth() + 1;
+      const periodLabel = selectedRun?.pay_period ?? "";
+      const monthStr = String(month).padStart(2, "0");
+      const dayStr = periodLabel.includes("Primera") ? "15" : periodLabel.includes("Segunda") ? String(new Date(year, month, 0).getDate()).padStart(2, "0") : "01";
+      const fechaApp = `${year}${monthStr}${dayStr}`;
+      const companyNIT = (companyProfile?.nit ?? "").replace(/\D/g, "");
+
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "Personal en Misión";
+      const sheet = workbook.addWorksheet("PAGOS");
+
+      // Filas 1-7: Información del pagador (estructura AV Villas).
+      sheet.getCell("A1").value = "FORMATO PAGO ACH AV VILLAS";
+      sheet.getCell("A3").value = "NIT Pagador:";
+      sheet.getCell("B3").value = companyNIT;
+      sheet.getCell("A4").value = "Tipo de Pago:";
+      sheet.getCell("B4").value = "ACH";
+      sheet.getCell("A5").value = "Fecha de Aplicación:";
+      sheet.getCell("B5").value = fechaApp;
+      sheet.getCell("A6").value = "Cuenta a Debitar:";
+      sheet.getCell("B6").value = companyProfile?.address ?? "";
+      sheet.getCell("A7").value = "Total a Pagar:";
+      const totalPagar = lines.reduce((sum, l) => sum + l.net_total, 0);
+      sheet.getCell("B7").value = totalPagar;
+      sheet.getCell("B7").numFmt = "#,##0.00";
+
+      // Fila 8: Header de beneficiarios (estructura AV Villas).
+      const headerRow = sheet.getRow(8);
+      headerRow.values = [
+        "Tipo Documento",
+        "Número Documento",
+        "Nombre Beneficiario",
+        "Código Banco",
+        "Tipo Cuenta",
+        "Número Cuenta",
+        "Valor a Pagar",
+        "Concepto",
+        "Email",
+        "Teléfono",
+        "Fecha Aplicación",
+      ];
+      headerRow.font = { bold: true };
+      headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1B4332" } };
+      headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+
+      // Filas 9+: Un beneficiario por cada línea de nómina.
+      let rowIdx = 9;
+      for (const l of lines) {
+        const emp = employeesMap.get(l.employee_id);
+        if (!emp) continue;
+        const bank = emp.bank_entity_id ? bankMap.get(emp.bank_entity_id) : null;
+        const docType = emp.document_type_id ? docTypeMap.get(emp.document_type_id) : null;
+        const tipoDoc = docType?.code ?? "1";
+        const codBanco = bank?.code ?? "";
+        const tipoCuenta = emp.bank_account_type === "corriente" ? "D" : "S";
+
+        const row = sheet.getRow(rowIdx);
+        row.values = [
+          tipoDoc,
+          emp.document_id ?? "",
+          emp.full_name ?? "",
+          codBanco,
+          tipoCuenta,
+          emp.bank_account_number ?? "",
+          l.net_total,
+          `NOMINA ${monthStr}/${year}`,
+          emp.email ?? "",
+          emp.phone ?? "",
+          fechaApp,
+        ];
+        row.getCell(7).numFmt = "#,##0.00";
+        rowIdx++;
+      }
+
+      // Ajustar anchos de columna.
+      sheet.columns.forEach((col, i) => {
+        col.width = [12, 18, 30, 12, 10, 20, 16, 22, 25, 15, 14][i] ?? 18;
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `av-villas-ACH-${monthStr}-${year}.xlsx`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      toast.success("Archivo AV Villas generado");
+    } catch (err) {
+      toast.error("No se pudo generar el archivo", { description: String(err) });
+    } finally {
+      setExportingAvVillas(false);
+    }
+  };
+
   const totalNeto = lines.reduce((sum, l) => sum + l.net_total, 0);
 
   return (
@@ -330,6 +439,14 @@ const ReportePagoBanco = () => {
                     <Building className="h-4 w-4" />
                   )}
                   Bancolombia (ACH)
+                </Button>
+                <Button variant="default" onClick={handleExportAvVillas} disabled={lines.length === 0 || exportingAvVillas}>
+                  {exportingAvVillas ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Building className="h-4 w-4" />
+                  )}
+                  AV Villas (ACH)
                 </Button>
               </>
             )}
