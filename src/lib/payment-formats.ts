@@ -22,6 +22,8 @@ export interface PaymentFormatConfig {
   label: string;
   sheetName: string;
   filePrefix: string;
+  /** Indica si el formato incluye una sección pagador (fila de datos del pagador). */
+  hasPayerSection: boolean;
   /** Fila del título (opcional). */
   titleRow?: number;
   /** Fila del encabezado de la sección pagador (opcional). */
@@ -32,6 +34,16 @@ export interface PaymentFormatConfig {
   beneficiaryHeaderRow: number;
   /** Primera fila de datos de beneficiarios. */
   beneficiaryDataStartRow: number;
+}
+
+/** Fila de la tabla maestra `payment_formats` (formatos creados por la empresa). */
+export interface PaymentFormatRow {
+  id: string;
+  code: string;
+  label: string;
+  sheet_name: string;
+  file_prefix: string;
+  has_payer_section: boolean;
 }
 
 /**
@@ -45,6 +57,7 @@ export const PAYMENT_FORMATS: PaymentFormatConfig[] = [
     label: "Bancolombia (ACH)",
     sheetName: "FORMATOPAB",
     filePrefix: "bancolombia-ACH",
+    hasPayerSection: true,
     titleRow: 1,
     payerHeaderRow: 3,
     payerDataRow: 4,
@@ -56,6 +69,7 @@ export const PAYMENT_FORMATS: PaymentFormatConfig[] = [
     label: "AV Villas (ACH)",
     sheetName: "Hoja1",
     filePrefix: "av-villas-ACH",
+    hasPayerSection: false,
     beneficiaryHeaderRow: 1,
     beneficiaryDataStartRow: 2,
   },
@@ -63,6 +77,39 @@ export const PAYMENT_FORMATS: PaymentFormatConfig[] = [
 
 export function getPaymentFormatConfig(code: string): PaymentFormatConfig | undefined {
   return PAYMENT_FORMATS.find((f) => f.code === code);
+}
+
+/**
+ * Construye la configuración de un formato a partir de una fila de `payment_formats`.
+ * El layout de filas se deriva de `has_payer_section`:
+ *  - con sección pagador: título en fila 1, pagador (header fila 3 / datos fila 4),
+ *    beneficiarios (header fila 5 / datos fila 6+).
+ *  - sin sección pagador: beneficiarios (header fila 1 / datos fila 2+).
+ */
+export function buildConfigFromRow(row: PaymentFormatRow): PaymentFormatConfig {
+  if (row.has_payer_section) {
+    return {
+      code: row.code,
+      label: row.label,
+      sheetName: row.sheet_name || "Hoja1",
+      filePrefix: row.file_prefix || "pago",
+      hasPayerSection: true,
+      titleRow: 1,
+      payerHeaderRow: 3,
+      payerDataRow: 4,
+      beneficiaryHeaderRow: 5,
+      beneficiaryDataStartRow: 6,
+    };
+  }
+  return {
+    code: row.code,
+    label: row.label,
+    sheetName: row.sheet_name || "Hoja1",
+    filePrefix: row.file_prefix || "pago",
+    hasPayerSection: false,
+    beneficiaryHeaderRow: 1,
+    beneficiaryDataStartRow: 2,
+  };
 }
 
 export const PAYMENT_FIELD_ORIGIN_LABELS: Record<PaymentFieldOrigin, string> = {

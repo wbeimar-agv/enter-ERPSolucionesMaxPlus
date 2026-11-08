@@ -29,13 +29,14 @@ import {
 } from "@/components/ui/select";
 import { exportToExcel } from "@/lib/excel";
 import {
+  buildConfigFromRow,
   buildPaymentFormatFile,
   getPaymentFormatConfig,
-  PAYMENT_FORMATS,
   type PaymentBankAccount,
   type PaymentFormatField,
   type PaymentResolveDeps,
 } from "@/lib/payment-formats";
+import { usePaymentFormats } from "@/hooks/use-payment-formats";
 import { Loader2, Wallet, Download, Building } from "lucide-react";
 import { type Employee, type PayrollRunLine, CAN_MANAGE_PAYROLL_RUNS } from "@/lib/types";
 
@@ -69,6 +70,7 @@ const MONTH_LABELS = [
 const ReportePagoBanco = () => {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
+  const { formats: paymentFormats } = usePaymentFormats();
   const [loading, setLoading] = useState(true);
   const [runs, setRuns] = useState<PayrollRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState("");
@@ -172,7 +174,8 @@ const ReportePagoBanco = () => {
       toast.error("No hay datos para exportar");
       return;
     }
-    const config = getPaymentFormatConfig(formatCode);
+    const row = paymentFormats.find((f) => f.code === formatCode);
+    const config = row ? buildConfigFromRow(row) : getPaymentFormatConfig(formatCode);
     if (!config) {
       toast.error("Formato no configurado");
       return;
@@ -289,8 +292,8 @@ const ReportePagoBanco = () => {
                   <SelectContent>
                     <SelectItem value={NONE}>Automática (por formato)</SelectItem>
                     {paymentAccounts.map((a) => {
-                      const fmt = PAYMENT_FORMATS.find((f) => f.code === a.payment_format_code);
-                      const fmtLabel = fmt ? fmt.label.replace(/\s*\(ACH\)\s*$/, "") : "Sin formato";
+                      const fmt = paymentFormats.find((f) => f.code === a.payment_format_code);
+                      const fmtLabel = fmt?.label ?? "Sin formato";
                       return (
                         <SelectItem key={a.id} value={a.id}>
                           {a.bank_name} · {a.account_number} ({fmtLabel})
@@ -307,9 +310,9 @@ const ReportePagoBanco = () => {
                   <Download className="h-4 w-4" />
                   Exportar Excel
                 </Button>
-                {PAYMENT_FORMATS.map((f) => (
+                {paymentFormats.map((f) => (
                   <Button
-                    key={f.code}
+                    key={f.id}
                     variant="default"
                     onClick={() => handleExportFormat(f.code)}
                     disabled={lines.length === 0 || exportingFormat !== null}

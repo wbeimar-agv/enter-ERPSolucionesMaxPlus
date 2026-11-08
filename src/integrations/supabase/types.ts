@@ -8410,6 +8410,46 @@ export type Database = {
           },
         ]
       }
+      payment_formats: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          file_prefix: string
+          has_payer_section: boolean
+          id: string
+          label: string
+          sheet_name: string
+        }
+        Insert: {
+          code: string
+          company_id?: string
+          created_at?: string
+          file_prefix?: string
+          has_payer_section?: boolean
+          id?: string
+          label: string
+          sheet_name?: string
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          file_prefix?: string
+          has_payer_section?: boolean
+          id?: string
+          label?: string
+          sheet_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_formats_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payroll_event_types: {
         Row: {
           affects_prestacional: boolean

@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { usePaymentFormats } from "@/hooks/use-payment-formats";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardContent,
@@ -52,17 +54,16 @@ import {
   PAYMENT_DATA_FORMAT_LABELS,
   PAYMENT_FIELD_ORIGIN_LABELS,
   PAYMENT_FIELD_SECTION_LABELS,
-  PAYMENT_FORMATS,
   PAYMENT_SOURCE_FIELDS,
   type PaymentDataFormat,
   type PaymentFieldOrigin,
   type PaymentFieldSection,
   type PaymentFormatField,
+  type PaymentFormatRow,
 } from "@/lib/payment-formats";
 import { Loader2, Plus, Pencil, Trash2, FileSpreadsheet } from "lucide-react";
 
 const NONE = "none";
-const DEFAULT_FORMAT = PAYMENT_FORMATS[0]?.code ?? "";
 
 interface FieldFormState {
   section: PaymentFieldSection;
@@ -104,16 +105,43 @@ export function PaymentFormatFieldsPanel({
     ["admin"]
   );
 
-  const [formatCode, setFormatCode] = useState(DEFAULT_FORMAT);
+  const { formats, reload: reloadFormats } = usePaymentFormats();
+  const [formatCode, setFormatCode] = useState("");
   const [fields, setFields] = useState<PaymentFormatField[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Estado del diálogo de campos.
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<PaymentFormatField | null>(null);
   const [form, setForm] = useState<FieldFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PaymentFormatField | null>(null);
 
+  // Estado del diálogo de formatos (crear/editar/eliminar formato).
+  const [formatDialogOpen, setFormatDialogOpen] = useState(false);
+  const [editingFormat, setEditingFormat] = useState<PaymentFormatRow | null>(null);
+  const [fmtCode, setFmtCode] = useState("");
+  const [fmtLabel, setFmtLabel] = useState("");
+  const [fmtSheet, setFmtSheet] = useState("Hoja1");
+  const [fmtPrefix, setFmtPrefix] = useState("pago");
+  const [fmtHasPayer, setFmtHasPayer] = useState(false);
+  const [savingFormat, setSavingFormat] = useState(false);
+  const [deleteFormatTarget, setDeleteFormatTarget] = useState<PaymentFormatRow | null>(null);
+
+  // Selecciona automáticamente el primer formato disponible.
+  useEffect(() => {
+    if (formats.length === 0) return;
+    if (!formatCode || !formats.some((f) => f.code === formatCode)) {
+      setFormatCode(formats[0].code);
+    }
+  }, [formats, formatCode]);
+
   const fetchFields = async (code: string) => {
+    if (!code) {
+      setFields([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const { data, error } = await supabase
       .from("payment_format_fields")
@@ -142,6 +170,76 @@ export function PaymentFormatFieldsPanel({
     () => fields.filter((f) => f.section === "beneficiario"),
     [fields]
   );
+
+  const selectedFormat = formats.find((f) => f.code === formatCode) ?? null;
+
+  const openCreateFormat = () => {
+    setEditingFormat(null);
+    setFmtCode("");
+    setFmtLabel("");
+    setFmtSheet("Hoja1");
+    setFmtPrefix("pago");
+    setFmtHasPayer(false);
+    setFormatDialogOpen(true);
+  };
+
+  const openEditFormat = (fmt: PaymentFormatRow) => {
+    setEditingFormat(fmt);
+    setFmtCode(fmt.code);
+    setFmtLabel(fmt.label);
+    setFmtSheet(fmt.sheet_name ?? "Hoja1");
+    setFmtPrefix(fmt.file_prefix ?? "pago");
+    setFmtHasPayer(!!fmt.has_payer_section);
+    setFormatDialogOpen(true);
+  };
+
+  const handleSaveFormat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = fmtLabel.trim();
+    if (!label) {
+      toast.error("El nombre del formato es obligatorio");
+      return;
+    }
+    if (!editingFormat && !/^[a-z0-9_]+$/.test(fmtCode.trim())) {
+      toast.error("El código solo puede tener letras minúsculas, números y guion bajo");
+      return;
+    }
+    setSavingFormat(true);
+    const payload = {
+      label,
+      sheet_name: fmtSheet.trim() || "Hoja1",
+      file_prefix: fmtPrefix.trim() || "pago",
+      has_payer_section: fmtHasPayer,
+    };
+    const { error } = editingFormat
+      ? await supabase.from("payment_formats").update(payload).eq("id", editingFormat.id)
+      : await supabase.from("payment_formats").insert({ ...payload, code: fmtCode.trim() });
+    setSavingFormat(false);
+    if (error) {
+      toast.error("No se pudo guardar el formato", { description: error.message });
+      return;
+    }
+    toast.success(editingFormat ? "Formato actualizado" : "Formato creado");
+    if (!editingFormat) setFormatCode(fmtCode.trim());
+    setFormatDialogOpen(false);
+    reloadFormats();
+  };
+
+  const handleDeleteFormat = async () => {
+    if (!deleteFormatTarget) return;
+    const code = deleteFormatTarget.code;
+    // Elimina primero los campos del formato (no hay FK, se limpia manualmente).
+    await supabase.from("payment_format_fields").delete().eq("format_code", code);
+    const { error } = await supabase.from("payment_formats").delete().eq("id", deleteFormatTarget.id);
+    if (error) {
+      toast.error("No se pudo eliminar el formato", { description: error.message });
+      return;
+    }
+    toast.success("Formato eliminado");
+    setDeleteFormatTarget(null);
+    if (formatCode === code) setFormatCode("");
+    reloadFormats();
+  };
 
   const openCreate = (section: PaymentFieldSection) => {
     setEditing(null);
@@ -301,48 +399,89 @@ export function PaymentFormatFieldsPanel({
             Formatos de pago bancario
           </CardTitle>
           <CardDescription>
-            Parametriza los campos del archivo generado para cada formato (Bancolombia, AV Villas).
-            Indica el origen de cada campo y el orden en que aparece.
+            Crea y parametriza los formatos del archivo de pago. Cada formato creado aquí se muestra
+            automáticamente en Reporte pago/banco.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="max-w-xs space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Formato</Label>
-            <Select value={formatCode} onValueChange={setFormatCode}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PAYMENT_FORMATS.map((f) => (
-                  <SelectItem key={f.code} value={f.code}>{f.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-[240px] flex-1 space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Formato</Label>
+              <Select value={formatCode || NONE} onValueChange={(v) => setFormatCode(v === NONE ? "" : v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona un formato" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE} disabled>
+                    {formats.length === 0 ? "Sin formatos" : "Selecciona un formato"}
+                  </SelectItem>
+                  {formats.map((f) => (
+                    <SelectItem key={f.id} value={f.code}>{f.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {canCreate && (
+              <Button onClick={openCreateFormat}>
+                <Plus className="h-4 w-4" />
+                Nuevo formato
+              </Button>
+            )}
+            {selectedFormat && canManage && (
+              <Button variant="outline" onClick={() => openEditFormat(selectedFormat)}>
+                <Pencil className="h-4 w-4" />
+                Editar formato
+              </Button>
+            )}
+            {selectedFormat && canDelete && (
+              <Button
+                variant="outline"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDeleteFormatTarget(selectedFormat)}
+              >
+                <Trash2 className="h-4 w-4" />
+                Eliminar formato
+              </Button>
+            )}
           </div>
 
-          {loading ? (
+          {selectedFormat && (
+            <p className="text-xs text-muted-foreground">
+              Hoja: <span className="font-medium text-foreground">{selectedFormat.sheet_name}</span>
+              {" · "}Prefijo archivo: <span className="font-medium text-foreground">{selectedFormat.file_prefix}-MM-AAAA.xlsx</span>
+              {" · "}{selectedFormat.has_payer_section ? "Con sección pagador" : "Solo beneficiarios"}
+            </p>
+          )}
+
+          {!formatCode ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              Selecciona o crea un formato para parametrizar sus campos.
+            </p>
+          ) : loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-5 w-5 animate-spin text-primary" />
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {PAYMENT_FIELD_SECTION_LABELS.pagador}
-                  </h3>
-                  {canCreate && (
-                    <Button size="sm" variant="outline" onClick={() => openCreate("pagador")}>
-                      <Plus className="h-4 w-4" />
-                      Agregar campo
-                    </Button>
-                  )}
+              {selectedFormat?.has_payer_section && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {PAYMENT_FIELD_SECTION_LABELS.pagador}
+                    </h3>
+                    {canCreate && (
+                      <Button size="sm" variant="outline" onClick={() => openCreate("pagador")}>
+                        <Plus className="h-4 w-4" />
+                        Agregar campo
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Datos del pagador (una sola fila con los valores de la empresa y la cuenta origen).
+                  </p>
+                  {renderRows(pagadorFields)}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Datos del pagador (una sola fila con los valores de la empresa y la cuenta origen).
-                </p>
-                {renderRows(pagadorFields)}
-              </div>
+              )}
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -366,6 +505,7 @@ export function PaymentFormatFieldsPanel({
         </CardContent>
       </Card>
 
+      {/* Diálogo de campo */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
@@ -493,6 +633,77 @@ export function PaymentFormatFieldsPanel({
         </DialogContent>
       </Dialog>
 
+      {/* Diálogo de formato (crear/editar) */}
+      <Dialog open={formatDialogOpen} onOpenChange={setFormatDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingFormat ? "Editar formato" : "Nuevo formato de pago"}</DialogTitle>
+            <DialogDescription>
+              {editingFormat
+                ? "Ajusta el nombre y la estructura del formato."
+                : "Define el formato. Una vez creado, agrégale campos y asócialo a una cuenta para pago."}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveFormat} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Código</Label>
+              <Input
+                required
+                disabled={!!editingFormat}
+                placeholder="ej. bogota_ach"
+                value={fmtCode}
+                onChange={(e) => setFmtCode(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Identificador único (letras minúsculas, números y guion bajo). No se puede cambiar luego.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>Nombre del formato</Label>
+              <Input
+                required
+                placeholder="ej. Banco de Bogotá (ACH)"
+                value={fmtLabel}
+                onChange={(e) => setFmtLabel(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label>Nombre de la hoja</Label>
+                <Input value={fmtSheet} onChange={(e) => setFmtSheet(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>Prefijo del archivo</Label>
+                <Input value={fmtPrefix} onChange={(e) => setFmtPrefix(e.target.value)} />
+              </div>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox
+                checked={fmtHasPayer}
+                onCheckedChange={(chk) => setFmtHasPayer(!!chk)}
+              />
+              <span>
+                Incluir sección pagador
+                <span className="block text-xs text-muted-foreground">
+                  Estructura tipo Bancolombia (fila de datos del pagador + beneficiarios). Si no se marca,
+                  el archivo solo tiene beneficiarios (estructura tipo AV Villas).
+                </span>
+              </span>
+            </label>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setFormatDialogOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={savingFormat}>
+                {savingFormat && <Loader2 className="h-4 w-4 animate-spin" />}
+                {editingFormat ? "Guardar formato" : "Crear formato"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmar eliminación de campo */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -504,6 +715,23 @@ export function PaymentFormatFieldsPanel({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete}>Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Confirmar eliminación de formato */}
+      <AlertDialog open={!!deleteFormatTarget} onOpenChange={(open) => !open && setDeleteFormatTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar el formato "{deleteFormatTarget?.label}"?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se eliminarán también todos los campos parametrizados de este formato. Las cuentas bancarias
+              asociadas quedarán sin formato asignado.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteFormat}>Eliminar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

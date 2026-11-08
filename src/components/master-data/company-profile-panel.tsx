@@ -54,7 +54,7 @@ import {
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
-import { PAYMENT_FORMATS } from "@/lib/payment-formats";
+import { usePaymentFormats } from "@/hooks/use-payment-formats";
 import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon, Pencil, FileText } from "lucide-react";
 
 const NONE = "none";
@@ -209,6 +209,7 @@ export function CompanyProfilePanel({
     submoduleKey,
     CAN_MANAGE_COMPANY_PROFILE
   );
+  const { formats: paymentFormats } = usePaymentFormats();
 
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -697,8 +698,7 @@ export function CompanyProfilePanel({
                     <Checkbox checked={!!acc.is_payment_account} disabled />
                     {acc.is_payment_account && acc.payment_format_code && (
                       <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        {(PAYMENT_FORMATS.find((f) => f.code === acc.payment_format_code)?.label ?? acc.payment_format_code)
-                          .replace(/\s*\(ACH\)\s*$/, "")}
+                        {paymentFormats.find((f) => f.code === acc.payment_format_code)?.label ?? acc.payment_format_code}
                       </span>
                     )}
                   </div>
@@ -829,12 +829,12 @@ export function CompanyProfilePanel({
                       <SelectTrigger>
                         <SelectValue placeholder="Selecciona un formato" />
                       </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Sin formato</SelectItem>
-                        {PAYMENT_FORMATS.map((f) => (
-                          <SelectItem key={f.code} value={f.code}>{f.label}</SelectItem>
-                        ))}
-                      </SelectContent>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Sin formato</SelectItem>
+                      {paymentFormats.map((f) => (
+                        <SelectItem key={f.id} value={f.code}>{f.label}</SelectItem>
+                      ))}
+                    </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">

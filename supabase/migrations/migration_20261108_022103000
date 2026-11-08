@@ -1,0 +1,57 @@
+-- Tabla maestra de formatos de pago bancario (define los formatos parametrizables).
+-- Permite crear formatos nuevos desde Tablas maestras -> Formatos de pago y usarlos en Reporte pago/banco.
+create table if not exists public.payment_formats (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  label text not null,
+  sheet_name text not null default 'Hoja1',
+  file_prefix text not null default 'pago',
+  has_payer_section boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (company_id, code)
+);
+
+drop trigger if exists trg_set_company_id on public.payment_formats;
+create trigger trg_set_company_id before insert or update on public.payment_formats
+  for each row execute function public.set_company_id();
+
+create index if not exists payment_formats_company_idx on public.payment_formats(company_id);
+
+alter table public.payment_formats enable row level security;
+drop policy if exists payment_formats_select on public.payment_formats;
+create policy payment_formats_select on public.payment_formats
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+drop policy if exists payment_formats_insert on public.payment_formats;
+create policy payment_formats_insert on public.payment_formats
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+drop policy if exists payment_formats_update on public.payment_formats;
+create policy payment_formats_update on public.payment_formats
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+drop policy if exists payment_formats_delete_admin on public.payment_formats;
+create policy payment_formats_delete_admin on public.payment_formats
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and public.has_role(auth.uid(),'admin')
+  );
+
+-- Semilla de los formatos built-in (Bancolombia, AV Villas) por empresa.
+insert into public.payment_formats (company_id, code, label, sheet_name, file_prefix, has_payer_section)
+select c.id, v.code, v.label, v.sheet_name, v.file_prefix, v.has_payer_section
+from public.companies c
+cross join (values
+  ('bancolombia','Bancolombia (ACH)','FORMATOPAB','bancolombia-ACH',true),
+  ('av_villas','AV Villas (ACH)','Hoja1','av-villas-ACH',false)
+) as v(code, label, sheet_name, file_prefix, has_payer_section)
+where not exists (
+  select 1 from public.payment_formats pf where pf.company_id = c.id and pf.code = v.code
+);
