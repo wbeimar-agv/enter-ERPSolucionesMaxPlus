@@ -79,7 +79,6 @@ const ReportePagoBanco = () => {
   const [bankEntities, setBankEntities] = useState<BankEntityWithCode[]>([]);
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeRow[]>([]);
   const [paymentAccounts, setPaymentAccounts] = useState<PaymentBankAccount[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState("");
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
 
   const canManage = !!profile && roleAllows(profile, CAN_MANAGE_PAYROLL_RUNS) && can(profile, "nomina", "reporte_pago_banco", "create");
@@ -127,6 +126,16 @@ const ReportePagoBanco = () => {
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
   const bankMap = useMemo(() => new Map(bankEntities.map((b) => [b.id, b])), [bankEntities]);
   const docTypeMap = useMemo(() => new Map(documentTypes.map((d) => [d.id, d])), [documentTypes]);
+  const paymentAccountMap = useMemo(() => new Map(paymentAccounts.map((a) => [a.id, a])), [paymentAccounts]);
+  const unassignedCount = useMemo(
+    () =>
+      lines.filter((l) => {
+        const emp = employeesMap.get(l.employee_id);
+        const accId = emp?.payment_bank_account_id;
+        return !accId || !paymentAccountMap.has(accId);
+      }).length,
+    [lines, employeesMap, paymentAccountMap]
+  );
 
   const handleExportExcel = () => {
     if (lines.length === 0) {
@@ -166,9 +175,10 @@ const ReportePagoBanco = () => {
     toast.success("Reporte de pago/banco exportado");
   };
 
-  // Genera el archivo de un formato bancario (Bancolombia, AV Villas) usando los
-  // campos parametrizados en `payment_format_fields` y la cuenta origen seleccionada
-  // (o la asociada al formato si no se eligió una específica).
+  // Genera el archivo de un formato bancario según la parametrización de cada empleado:
+  // agrupa las líneas por la cuenta bancaria asignada al empleado (cuyo formato coincide con
+  // el formato solicitado) y genera un archivo por cuenta origen, usando los campos
+  // parametrizados en `payment_format_fields`.
   const handleExportFormat = async (formatCode: string) => {
     if (lines.length === 0) {
       toast.error("No hay datos para exportar");
@@ -181,17 +191,22 @@ const ReportePagoBanco = () => {
       return;
     }
 
-    const selected = selectedAccountId
-      ? paymentAccounts.find((a) => a.id === selectedAccountId) ?? null
-      : null;
-    const account =
-      selected && selected.payment_format_code === formatCode
-        ? selected
-        : paymentAccounts.find((a) => a.payment_format_code === formatCode) ?? selected;
-    if (!account) {
-      toast.error("No hay cuenta para pago asociada a este formato", {
+    // Agrupa las líneas por la cuenta bancaria asignada al empleado cuyo formato coincide.
+    const groups = new Map<string, { account: PaymentBankAccount; lines: PayrollRunLine[] }>();
+    for (const line of lines) {
+      const emp = employeesMap.get(line.employee_id);
+      const accId = emp?.payment_bank_account_id;
+      const acc = accId ? paymentAccountMap.get(accId) ?? null : null;
+      if (!acc || acc.payment_format_code !== formatCode) continue;
+      const g = groups.get(acc.id);
+      if (g) g.lines.push(line);
+      else groups.set(acc.id, { account: acc, lines: [line] });
+    }
+
+    if (groups.size === 0) {
+      toast.error(`No hay empleados asignados al formato ${config.label}`, {
         description:
-          "En Mi empresa → Cuentas bancarias, marca una cuenta como 'Cuenta para pago' y asíóciala al formato.",
+          "Asigna a cada empleado el banco por el que se genera el pago (en su hoja de vida → Banco para reporte pago/banco).",
       });
       return;
     }
@@ -213,31 +228,39 @@ const ReportePagoBanco = () => {
       const selectedRun = runs.find((r) => r.id === selectedRunId);
       const year = selectedRun?.year ?? new Date().getFullYear();
       const month = selectedRun?.month ?? new Date().getMonth() + 1;
-      const deps: PaymentResolveDeps = {
-        companyProfile,
-        bankAccount: account,
-        bankEntities: bankMap,
-        documentTypes: docTypeMap,
-        year,
-        month,
-        payPeriod: selectedRun?.pay_period ?? null,
-      };
 
-      const { blob, fileName } = await buildPaymentFormatFile({
-        config,
-        fields,
-        lines,
-        employeesMap,
-        deps,
+      let fileCount = 0;
+      let empCount = 0;
+      for (const g of groups.values()) {
+        const deps: PaymentResolveDeps = {
+          companyProfile,
+          bankAccount: g.account,
+          bankEntities: bankMap,
+          documentTypes: docTypeMap,
+          year,
+          month,
+          payPeriod: selectedRun?.pay_period ?? null,
+        };
+        const { blob, fileName } = await buildPaymentFormatFile({
+          config,
+          fields,
+          lines: g.lines,
+          employeesMap,
+          deps,
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        link.click();
+        URL.revokeObjectURL(url);
+        fileCount++;
+        empCount += g.lines.length;
+      }
+
+      toast.success(`${config.label} generado`, {
+        description: `${fileCount} archivo(s) · ${empCount} empleado(s).`,
       });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      link.click();
-      URL.revokeObjectURL(url);
-
-      toast.success(`Archivo ${config.label} generado`);
     } catch (err) {
       toast.error("No se pudo generar el archivo", { description: String(err) });
     } finally {
@@ -284,26 +307,6 @@ const ReportePagoBanco = () => {
                 </SelectContent>
               </Select>
             </div>
-            {canManage && paymentAccounts.length > 0 && (
-              <div className="min-w-[240px] space-y-1.5">
-                <label className="text-xs text-muted-foreground">Cuenta origen</label>
-                <Select value={selectedAccountId || NONE} onValueChange={(v) => setSelectedAccountId(v === NONE ? "" : v)}>
-                  <SelectTrigger><SelectValue placeholder="Automática (por formato)" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>Automática (por formato)</SelectItem>
-                    {paymentAccounts.map((a) => {
-                      const fmt = paymentFormats.find((f) => f.code === a.payment_format_code);
-                      const fmtLabel = fmt?.label ?? "Sin formato";
-                      return (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.bank_name} · {a.account_number} ({fmtLabel})
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
             {canManage && (
               <>
                 <Button variant="outline" onClick={handleExportExcel} disabled={lines.length === 0}>
@@ -328,6 +331,12 @@ const ReportePagoBanco = () => {
               </>
             )}
           </div>
+          {canManage && lines.length > 0 && unassignedCount > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {unassignedCount} empleado(s) sin banco asignado: no se incluyen en los archivos bancarios.
+              Asígnales un banco en su hoja de vida (campo "Banco para reporte pago/banco").
+            </p>
+          )}
           {canManage && paymentAccounts.length === 0 && (
             <p className="text-xs text-muted-foreground">
               No hay cuentas marcadas como "Cuenta para pago". Configúralas en Mi empresa → Cuentas bancarias
@@ -362,6 +371,7 @@ const ReportePagoBanco = () => {
                   <TableHead>Banco</TableHead>
                   <TableHead>Tipo cuenta</TableHead>
                   <TableHead>Número cuenta</TableHead>
+                  <TableHead>Banco pago</TableHead>
                   <TableHead className="text-right">Días trab.</TableHead>
                   <TableHead className="text-right">Neto a pagar</TableHead>
                 </TableRow>
@@ -378,6 +388,18 @@ const ReportePagoBanco = () => {
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground capitalize">{emp?.bank_account_type ?? "—"}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{emp?.bank_account_number ?? "—"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {(() => {
+                          const acc = emp?.payment_bank_account_id
+                            ? paymentAccountMap.get(emp.payment_bank_account_id) ?? null
+                            : null;
+                          const fmt = acc?.payment_format_code
+                            ? paymentFormats.find((f) => f.code === acc.payment_format_code)
+                            : null;
+                          if (!acc) return <span className="text-destructive">Sin asignar</span>;
+                          return `${acc.bank_name}${fmt ? ` · ${fmt.label}` : ""}`;
+                        })()}
+                      </TableCell>
                       <TableCell className="text-right text-sm text-muted-foreground">{l.worked_days ?? 0}</TableCell>
                       <TableCell className="text-right font-medium">${l.net_total.toLocaleString("es-CO")}</TableCell>
                     </TableRow>

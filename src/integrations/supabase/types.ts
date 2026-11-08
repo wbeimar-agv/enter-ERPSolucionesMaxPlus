@@ -5748,6 +5748,7 @@ export type Database = {
           id: string
           job_position_id: string | null
           notes: string | null
+          payment_bank_account_id: string | null
           pension_fund_id: string | null
           performance_bonus: number | null
           phone: string | null
@@ -5786,6 +5787,7 @@ export type Database = {
           id?: string
           job_position_id?: string | null
           notes?: string | null
+          payment_bank_account_id?: string | null
           pension_fund_id?: string | null
           performance_bonus?: number | null
           phone?: string | null
@@ -5824,6 +5826,7 @@ export type Database = {
           id?: string
           job_position_id?: string | null
           notes?: string | null
+          payment_bank_account_id?: string | null
           pension_fund_id?: string | null
           performance_bonus?: number | null
           phone?: string | null
@@ -5883,6 +5886,12 @@ export type Database = {
             foreignKeyName: "employees_job_position_id_fkey"
             columns: ["job_position_id"]
             referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_payment_bank_account_id_fkey"
+            columns: ["payment_bank_account_id"]
+            referencedRelation: "company_bank_accounts"
             referencedColumns: ["id"]
           },
           {

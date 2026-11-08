@@ -47,6 +47,7 @@ import {
   EDUCATION_LEVEL_LABELS,
 } from "@/lib/types";
 import { computeAge } from "@/lib/date-utils";
+import { type PaymentBankAccount } from "@/lib/payment-formats";
 
 const schema = z.object({
   full_name: z.string().min(2, "Ingresa el nombre completo"),
@@ -73,6 +74,7 @@ const schema = z.object({
   bank_account_number: z.string().optional(),
   bank_account_type: z.enum(["ahorros", "corriente"]).optional().or(z.literal("")),
   bank_entity_id: z.string().optional(),
+  payment_bank_account_id: z.string().optional(),
   notes: z.string().optional(),
   birth_date: z.string().optional(),
   address: z.string().optional(),
@@ -111,6 +113,8 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   const [positionLinks, setPositionLinks] = useState<JobPositionServiceType[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [bankEntities, setBankEntities] = useState<BankEntity[]>([]);
+  const [paymentAccounts, setPaymentAccounts] = useState<PaymentBankAccount[]>([]);
+  const [paymentFormats, setPaymentFormats] = useState<{ code: string; label: string }[]>([]);
   const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
   const [inventoryItemTypes, setInventoryItemTypes] = useState<InventoryItemType[]>([]);
   const [garmentSizes, setGarmentSizes] = useState<GarmentSize[]>([]);
@@ -129,7 +133,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     setPhotoFieldKey((k) => k + 1);
     setCatalogLoaded(false);
     const load = async () => {
-      const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes, invTypesRes, sizesRes, docTypesRes, empUniformRes] = await Promise.all([
+      const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes, invTypesRes, sizesRes, docTypesRes, payAccountsRes, payFormatsRes, empUniformRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
@@ -145,6 +149,8 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         supabase.from("inventory_item_types").select("id, name").eq("status", "activo").order("name"),
         supabase.from("garment_sizes").select("id, name").eq("status", "activo").order("name"),
         supabase.from("document_types").select("*").eq("status", "activo").order("code"),
+        supabase.from("company_bank_accounts").select("id, bank_name, account_type, account_number, payment_format_code, bank_entity_id, is_payment_account").eq("is_payment_account", true).order("bank_name"),
+        supabase.from("payment_formats").select("code, label").order("label"),
         employee
           ? supabase.from("employee_uniform_sizes").select("id, inventory_item_type_id, garment_size_id").eq("employee_id", employee.id)
           : Promise.resolve({ data: [] as { id: string; inventory_item_type_id: string; garment_size_id: string | null }[], error: null }),
@@ -164,6 +170,8 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       setInventoryItemTypes((invTypesRes.data ?? []) as InventoryItemType[]);
       setGarmentSizes((sizesRes.data ?? []) as GarmentSize[]);
       setDocumentTypes((docTypesRes.data ?? []) as DocumentType[]);
+      setPaymentAccounts((payAccountsRes.data ?? []) as PaymentBankAccount[]);
+      setPaymentFormats((payFormatsRes.data ?? []) as { code: string; label: string }[]);
       const existingUniform = (empUniformRes.data ?? []).map((r) => ({
         key: crypto.randomUUID(),
         inventory_item_type_id: r.inventory_item_type_id,
@@ -207,6 +215,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       bank_account_number: employee?.bank_account_number ?? "",
       bank_account_type: (employee?.bank_account_type ?? "") as "ahorros" | "corriente" | "",
       bank_entity_id: employee?.bank_entity_id ?? "",
+      payment_bank_account_id: employee?.payment_bank_account_id ?? "",
       notes: employee?.notes ?? "",
       birth_date: employee?.birth_date ?? "",
       address: employee?.address ?? "",
@@ -328,6 +337,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       bank_account_number: values.bank_account_number || null,
       bank_account_type: values.bank_account_type || null,
       bank_entity_id: values.bank_entity_id || null,
+      payment_bank_account_id: values.payment_bank_account_id || null,
       notes: values.notes || null,
       photo_url: photoUrl,
       birth_date: values.birth_date || null,
@@ -833,6 +843,32 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>Banco para reporte pago/banco</Label>
+                <Select
+                  value={form.watch("payment_bank_account_id") || NONE}
+                  onValueChange={(v) => form.setValue("payment_bank_account_id", v === NONE ? "" : v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Sin definir" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    {paymentAccounts.map((a) => {
+                      const fmt = paymentFormats.find((f) => f.code === a.payment_format_code);
+                      return (
+                        <SelectItem key={a.id} value={a.id}>
+                          {a.bank_name} · {a.account_number}{fmt ? ` (${fmt.label})` : ""}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Indica por qué banco de la empresa se genera el reporte de pago/banco del empleado,
+                  según el formato asociado a la cuenta.
+                </p>
               </div>
             </div>
           </div>

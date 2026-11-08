@@ -1,0 +1,5 @@
+-- Banco por el que se genera el reporte pago/banco para el empleado.
+-- Referencia una cuenta bancaria de la empresa marcada como cuenta para pago (is_payment_account).
+alter table public.employees
+  add column if not exists payment_bank_account_id uuid references public.company_bank_accounts(id) on delete set null;
+create index if not exists employees_payment_bank_account_idx on public.employees(payment_bank_account_id);
