@@ -44,6 +44,7 @@ import { ManualDeliveryDialog } from "@/components/uniform/manual-delivery-dialo
 import { AssignInventoryItemDialog } from "@/components/uniform/assign-inventory-item-dialog";
 import { InventoryPanel } from "@/components/uniform/inventory-panel";
 import { generateDeliveryPdf } from "@/lib/pdf";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_UNIFORMS,
@@ -64,6 +65,10 @@ import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link
 
 const currentYear = new Date().getFullYear();
 const NONE = "none";
+
+const initialsOf = (name: string) =>
+  name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
+
 const PROGRAMADAS = "programadas";
 
 const UniformDeliveries = () => {
@@ -743,12 +748,20 @@ const UniformDeliveries = () => {
                 {filteredEmployees.map((emp) => (
                   <TableRow key={emp.id}>
                     <TableCell className="font-medium">
-                      <div className="flex flex-col">
-                        <span>{emp.full_name}</span>
-                        <span className="text-[11px] font-normal text-muted-foreground">
-                          {emp.document_id}
-                          {emp.hire_date ? ` · ingreso ${emp.hire_date}` : ""}
-                        </span>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-9 w-9 shrink-0">
+                          {emp.photo_url && <AvatarImage src={emp.photo_url} alt={emp.full_name} />}
+                          <AvatarFallback className="bg-muted text-xs text-muted-foreground">
+                            {initialsOf(emp.full_name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex min-w-0 flex-col">
+                          <span className="truncate">{emp.full_name}</span>
+                          <span className="text-[11px] font-normal text-muted-foreground">
+                            {emp.document_id}
+                            {emp.hire_date ? ` · ingreso ${emp.hire_date}` : ""}
+                          </span>
+                        </div>
                       </div>
                     </TableCell>
                     {UNIFORM_PERIODS.map((_, i) => renderMatrixCell(emp, i))}
