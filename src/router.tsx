@@ -160,7 +160,7 @@ export const routers = [
         path: "empleados/solicitudes-personal",
         name: "personnel-requests",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="operacion" submoduleKey="solicitudes_personal">
             <PersonnelRequests />
           </RoleGuard>
         ),
