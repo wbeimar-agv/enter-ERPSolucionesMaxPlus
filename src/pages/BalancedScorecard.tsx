@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import { supabase } from "@/integrations/supabase/client";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,7 @@ import {
   PieChart,
   Pie,
   Cell,
+  LabelList,
 } from "recharts";
 import {
   Gauge,
@@ -161,10 +164,20 @@ function monthOf(dateStr: string | null | undefined): string | null {
 }
 
 const BalancedScorecard = () => {
+  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
+  /** Refs a cada contenedor de gráfica para capturarlas individualmente en el PDF. */
+  const chartRefs = {
+    activos: useRef<HTMLDivElement>(null),
+    novedades: useRef<HTMLDivElement>(null),
+    memorandos: useRef<HTMLDivElement>(null),
+    dotacion: useRef<HTMLDivElement>(null),
+    marcaciones: useRef<HTMLDivElement>(null),
+    cotizaciones: useRef<HTMLDivElement>(null),
+  };
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -572,38 +585,216 @@ const BalancedScorecard = () => {
     }
   };
 
-  /** Captura el tablero visible en pantalla y lo descarga como PDF multipágina. */
+  /** Descarga un logo (si existe) como data URL para el encabezado del PDF. */
+  const loadLogo = async (): Promise<string | null> => {
+    if (!companyProfile?.logo_url) return null;
+    try {
+      const res = await fetch(companyProfile.logo_url);
+      const blob = await res.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Genera un PDF estructurado del tablero: encabezado con marca, sección de
+   * KPIs en tabla, y cada gráfica como imagen de alta resolución seguida de su
+   * tabla de datos (para que los valores siempre sean legibles, sin depender
+   * del hover). Las gráficas se capturan individualmente y se colocan en su
+   * propia página cuando es necesario, evitando el sobremontado del export
+   * anterior que cortaba una sola imagen gigante.
+   */
   const handleExportPdf = async () => {
-    if (!printRef.current) return;
     setCapturing(true);
     const toastId = toast.loading("Generando PDF del tablero…");
     try {
       // Deja que el DOM oculte los botones de exportación antes de capturar.
-      await new Promise((r) => setTimeout(r, 80));
-      const canvas = await html2canvas(printRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-      });
-      const imgData = canvas.toDataURL("image/jpeg", 0.92);
+      await new Promise((r) => setTimeout(r, 120));
+
       const pdf = new jsPDF("p", "mm", "a4");
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 8;
-      const imgW = pageW - margin * 2;
-      const imgH = (canvas.height * imgW) / canvas.width;
-      const usableH = pageH - margin * 2;
-      let heightLeft = imgH;
-      let position = margin;
-      pdf.addImage(imgData, "JPEG", margin, position, imgW, imgH, undefined, "FAST");
-      heightLeft -= usableH;
-      while (heightLeft > 0) {
-        pdf.addPage();
-        position = margin - (imgH - heightLeft);
-        pdf.addImage(imgData, "JPEG", margin, position, imgW, imgH, undefined, "FAST");
-        heightLeft -= usableH;
+      const margin = 14;
+      const contentW = pageW - margin * 2;
+      let y = 0;
+
+      const logo = await loadLogo();
+
+      // --- Encabezado de marca (banda verde) ---
+      pdf.setFillColor(18, 67, 63);
+      pdf.rect(0, 0, pageW, 28, "F");
+      let textX = margin;
+      if (logo) {
+        try {
+          pdf.addImage(logo, "PNG", margin, 4, 18, 18);
+          textX = margin + 22;
+        } catch {
+          /* logo mal formado */
+        }
       }
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFontSize(14);
+      pdf.setFont("helvetica", "bold");
+      pdf.text(companyProfile?.legal_name ?? "Balanced Scorecard", textX, 11);
+      pdf.setFontSize(9);
+      pdf.setFont("helvetica", "normal");
+      pdf.text("Tablero de control KPI — Balanced Scorecard", textX, 17);
+      const subParts = [
+        companyProfile?.nit ? `NIT ${companyProfile.nit}` : null,
+        `Datos al ${today}`,
+      ].filter(Boolean);
+      pdf.text(subParts.join("   ·   "), textX, 23);
+      pdf.setTextColor(20, 20, 20);
+      y = 36;
+
+      // --- Sección de KPIs ---
+      y = drawSectionTitle(pdf, "Indicadores clave (KPI)", margin, y);
+      autoTable(pdf, {
+        startY: y,
+        head: [["Indicador", "Valor", "Detalle"]],
+        body: kpiCards.map((k) => [
+          k.label,
+          String(k.value),
+          k.sub ?? (k.trend !== undefined ? `Variación mes: ${k.trend >= 0 ? "+" : ""}${k.trend}` : "—"),
+        ]),
+        theme: "striped",
+        headStyles: { fillColor: [18, 67, 63], textColor: 255, fontStyle: "bold", fontSize: 9 },
+        bodyStyles: { fontSize: 9, textColor: [40, 40, 40] },
+        alternateRowStyles: { fillColor: [243, 244, 241] },
+        margin: { left: margin, right: margin },
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      y = (pdf as any).lastAutoTable.finalY + 10;
+
+      // --- Helper: dibuja una sección con gráfica + tabla de datos ---
+      const drawChartSection = async (
+        title: string,
+        ref: React.RefObject<HTMLDivElement | null>,
+        tableHead: string[],
+        tableBody: (string | number)[][]
+      ) => {
+        // Si no cabe el título + imagen mínima, nueva página.
+        if (y > pageH - 90) {
+          pdf.addPage();
+          y = margin;
+        }
+        y = drawSectionTitle(pdf, title, margin, y);
+
+        if (ref.current) {
+          const canvas = await html2canvas(ref.current, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            logging: false,
+          });
+          const imgW = contentW;
+          const imgH = (canvas.height * imgW) / canvas.width;
+          const maxImgH = pageH - y - 8;
+          let drawW = imgW;
+          let drawH = imgH;
+          if (imgH > maxImgH) {
+            // Si la gráfica no cabe, la reducimos proporcionalmente.
+            const ratio = maxImgH / imgH;
+            drawH = imgH * ratio;
+            drawW = imgW * ratio;
+            // Si sigue sin caber razonablemente, va en página nueva.
+            if (drawH < 40) {
+              pdf.addPage();
+              y = margin;
+              drawH = Math.min(imgH, pageH - y - 8);
+              drawW = (canvas.width * drawH) / canvas.height;
+            }
+          }
+          const x = margin + (contentW - drawW) / 2;
+          pdf.addImage(canvas.toDataURL("image/png"), "PNG", x, y, drawW, drawH, undefined, "FAST");
+          y += drawH + 6;
+        }
+
+        // Tabla de datos debajo de la gráfica (garantiza que los valores se vean).
+        autoTable(pdf, {
+          startY: y,
+          head: [tableHead],
+          body: tableBody,
+          theme: "grid",
+          headStyles: { fillColor: [18, 67, 63], textColor: 255, fontStyle: "bold", fontSize: 8 },
+          bodyStyles: { fontSize: 8, textColor: [40, 40, 40] },
+          alternateRowStyles: { fillColor: [243, 244, 241] },
+          margin: { left: margin, right: margin },
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        y = (pdf as any).lastAutoTable.finalY + 10;
+      };
+
+      await drawChartSection(
+        "Empleados activos mes a mes",
+        chartRefs.activos,
+        ["Mes", "Activos", "Variación"],
+        activePerMonth.map((m) => [m.label, m.activos, m.variacion >= 0 ? `+${m.variacion}` : `${m.variacion}`])
+      );
+
+      await drawChartSection(
+        "Novedades de nómina por tipo",
+        chartRefs.novedades,
+        ["Tipo de novedad", "Cantidad"],
+        payrollByType.length
+          ? payrollByType.map((p) => [p.name, p.total])
+          : [["Sin datos", 0]]
+      );
+
+      await drawChartSection(
+        "Memorandos por tipo",
+        chartRefs.memorandos,
+        ["Tipo de memorando", "Cantidad"],
+        memosByType.length ? memosByType.map((p) => [p.name, p.total]) : [["Sin datos", 0]]
+      );
+
+      await drawChartSection(
+        "Dotación entregada por mes y tipo de servicio",
+        chartRefs.dotacion,
+        ["Mes", ...deliveryServiceKeys],
+        deliveryByMonthService.length
+          ? deliveryByMonthService.map((r) => [r.month, ...deliveryServiceKeys.map((k) => r[k] ?? 0)])
+          : [["Sin datos"]]
+      );
+
+      await drawChartSection(
+        "Marcaciones diarias (últimos 14 días)",
+        chartRefs.marcaciones,
+        ["Fecha", "Registros", "Esperado (2×activos)"],
+        attendanceDaily.length
+          ? attendanceDaily.map((d) => [d.date, d.registros, d.esperado])
+          : [["Sin datos", 0, currentActiveEmployees * 2]]
+      );
+
+      await drawChartSection(
+        "Cotizaciones por estado",
+        chartRefs.cotizaciones,
+        ["Estado", "Cantidad"],
+        quotesByStatus.length ? quotesByStatus.map((q) => [q.name, q.value]) : [["Sin datos", 0]]
+      );
+
+      // --- Pie de página en todas las páginas ---
+      const pageCount = pdf.getNumberOfPages();
+      for (let i = 1; i <= pageCount; i++) {
+        pdf.setPage(i);
+        pdf.setDrawColor(220, 220, 220);
+        pdf.line(margin, pageH - 12, pageW - margin, pageH - 12);
+        pdf.setFontSize(8);
+        pdf.setTextColor(120, 120, 120);
+        pdf.text(
+          `Generado el ${new Date().toLocaleDateString("es-CO")} · Balanced Scorecard`,
+          margin,
+          pageH - 7
+        );
+        pdf.text(`Página ${i} de ${pageCount}`, pageW - margin, pageH - 7, { align: "right" });
+      }
+
       pdf.save("balanced-scorecard.pdf");
       toast.success("PDF generado", { id: toastId });
     } catch (err) {
@@ -690,9 +881,9 @@ const BalancedScorecard = () => {
           <CardDescription>Variación mensual del headcount (sube / mantiene / baja)</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="h-64 w-full">
+          <div ref={chartRefs.activos} className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={activePerMonth} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+              <AreaChart data={activePerMonth} margin={{ top: 20, right: 10, left: -10, bottom: 0 }}>
                 <defs>
                   <linearGradient id="gradActivos" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#0d9488" stopOpacity={0.4} />
@@ -703,7 +894,9 @@ const BalancedScorecard = () => {
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Area type="monotone" dataKey="activos" name="Activos" stroke="#0d9488" fill="url(#gradActivos)" />
+                <Area type="monotone" dataKey="activos" name="Activos" stroke="#0d9488" fill="url(#gradActivos)">
+                  <LabelList dataKey="activos" position="top" style={{ fontSize: 10, fill: "#0d9488", fontWeight: 600 }} />
+                </Area>
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -720,17 +913,19 @@ const BalancedScorecard = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-56 w-full">
+            <div ref={chartRefs.novedades} className="h-56 w-full">
               {payrollByType.length === 0 ? (
                 <EmptyChart />
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={payrollByType} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                  <BarChart data={payrollByType} margin={{ top: 20, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
                     <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={50} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Bar dataKey="total" name="Novedades" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="total" name="Novedades" fill="#f59e0b" radius={[4, 4, 0, 0]}>
+                      <LabelList dataKey="total" position="top" style={{ fontSize: 11, fill: "#7c5300", fontWeight: 600 }} />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -746,17 +941,19 @@ const BalancedScorecard = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-56 w-full">
+            <div ref={chartRefs.memorandos} className="h-56 w-full">
               {memosByType.length === 0 ? (
                 <EmptyChart />
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={memosByType} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                  <BarChart data={memosByType} margin={{ top: 20, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
                     <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={50} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Bar dataKey="total" name="Memorandos" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="total" name="Memorandos" fill="#8b5cf6" radius={[4, 4, 0, 0]}>
+                      <LabelList dataKey="total" position="top" style={{ fontSize: 11, fill: "#5b21b6", fontWeight: 600 }} />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -775,12 +972,12 @@ const BalancedScorecard = () => {
           <CardDescription>Entregas firmadas (entregadas) agrupadas por mes y especialidad</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="h-64 w-full">
+          <div ref={chartRefs.dotacion} className="h-64 w-full">
             {deliveryByMonthService.length === 0 ? (
               <EmptyChart />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={deliveryByMonthService} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                <BarChart data={deliveryByMonthService} margin={{ top: 20, right: 10, left: -10, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
@@ -808,18 +1005,20 @@ const BalancedScorecard = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="h-56 w-full">
+          <div ref={chartRefs.marcaciones} className="h-56 w-full">
             {attendanceDaily.length === 0 ? (
               <EmptyChart />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={attendanceDaily} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                <LineChart data={attendanceDaily} margin={{ top: 20, right: 10, left: -10, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                   <Tooltip />
                   <Legend />
-                  <Line type="monotone" dataKey="registros" name="Registros" stroke="#0d9488" strokeWidth={2} />
+                  <Line type="monotone" dataKey="registros" name="Registros" stroke="#0d9488" strokeWidth={2}>
+                    <LabelList dataKey="registros" position="top" style={{ fontSize: 9, fill: "#0d9488", fontWeight: 600 }} />
+                  </Line>
                   <Line type="monotone" dataKey="esperado" name="Esperado" stroke="#ef4444" strokeDasharray="4 4" strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
@@ -838,13 +1037,22 @@ const BalancedScorecard = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-56 w-full">
+            <div ref={chartRefs.cotizaciones} className="h-56 w-full">
               {quotesByStatus.length === 0 ? (
                 <EmptyChart />
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={quotesByStatus} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+                    <Pie
+                      data={quotesByStatus}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={70}
+                      label={(entry: { name?: string; value?: number }) => `${entry.name ?? ""}: ${entry.value ?? 0}`}
+                      labelLine={{ stroke: "#94a3b8" }}
+                    >
                       {quotesByStatus.map((_, i) => (
                         <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
                       ))}
@@ -974,6 +1182,28 @@ const EmptyChart = () => (
     Sin datos para mostrar
   </div>
 );
+
+/**
+ * Dibuja el título de una sección en el PDF (texto + línea separadora) y
+ * devuelve la coordenada Y donde debe continuar el contenido. Cambia de página
+ * si no cabe.
+ */
+function drawSectionTitle(doc: jsPDF, title: string, margin: number, y: number): number {
+  const pageH = doc.internal.pageSize.getHeight();
+  if (y > pageH - 50) {
+    doc.addPage();
+    y = margin;
+  }
+  doc.setFontSize(11);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(18, 67, 63);
+  doc.text(title, margin, y + 4);
+  doc.setDrawColor(220, 220, 220);
+  doc.line(margin, y + 7, doc.internal.pageSize.getWidth() - margin, y + 7);
+  doc.setTextColor(20, 20, 20);
+  doc.setFont("helvetica", "normal");
+  return y + 12;
+}
 
 interface BreakdownItem {
   label: string;
