@@ -279,9 +279,12 @@ const ReportePagoBanco = () => {
     }
   };
 
-  // Exporta el archivo con la estructura del formato ACH de AV Villas.
-  // Estructura: filas 1-7 = info del pagador, fila 8 = header de beneficiarios,
-  // filas 9+ = un beneficiario por fila.
+  // Exporta el archivo con la estructura exacta del formato AV Villas.
+  // Estructura: fila 1 = header, fila 2+ = un beneficiario por fila.
+  // Columnas: Tipo de Transaccion, Cuenta Origen, Numero Cuenta Origen,
+  // Producto Destino, Numero Producto Destino, Valor a Pagar,
+  // Nombre del Beneficiario, NIT o Cedula del Beneficiario,
+  // Numero de Factura, Referencia 1, Referencia 2, Valor Retencion Contingente AFC
   const handleExportAvVillas = async () => {
     if (lines.length === 0) {
       toast.error("No hay datos para exportar");
@@ -292,82 +295,64 @@ const ReportePagoBanco = () => {
       const selectedRun = runs.find((r) => r.id === selectedRunId);
       const year = selectedRun?.year ?? new Date().getFullYear();
       const month = selectedRun?.month ?? new Date().getMonth() + 1;
-      const periodLabel = selectedRun?.pay_period ?? "";
       const monthStr = String(month).padStart(2, "0");
-      const dayStr = periodLabel.includes("Primera") ? "15" : periodLabel.includes("Segunda") ? String(new Date(year, month, 0).getDate()).padStart(2, "0") : "01";
-      const fechaApp = `${year}${monthStr}${dayStr}`;
-      const companyNIT = (companyProfile?.nit ?? "").replace(/\D/g, "");
 
       const workbook = new ExcelJS.Workbook();
       workbook.creator = "Personal en Misión";
-      const sheet = workbook.addWorksheet("PAGOS");
+      const sheet = workbook.addWorksheet("Hoja1");
 
-      // Filas 1-7: Información del pagador (estructura AV Villas).
-      sheet.getCell("A1").value = "FORMATO PAGO ACH AV VILLAS";
-      sheet.getCell("A3").value = "NIT Pagador:";
-      sheet.getCell("B3").value = companyNIT;
-      sheet.getCell("A4").value = "Tipo de Pago:";
-      sheet.getCell("B4").value = "ACH";
-      sheet.getCell("A5").value = "Fecha de Aplicación:";
-      sheet.getCell("B5").value = fechaApp;
-      sheet.getCell("A6").value = "Cuenta a Debitar:";
-      sheet.getCell("B6").value = companyProfile?.address ?? "";
-      sheet.getCell("A7").value = "Total a Pagar:";
-      const totalPagar = lines.reduce((sum, l) => sum + l.net_total, 0);
-      sheet.getCell("B7").value = totalPagar;
-      sheet.getCell("B7").numFmt = "#,##0.00";
-
-      // Fila 8: Header de beneficiarios (estructura AV Villas).
-      const headerRow = sheet.getRow(8);
+      // Fila 1: Header con las columnas exactas del formato AV Villas.
+      const headerRow = sheet.getRow(1);
       headerRow.values = [
-        "Tipo Documento",
-        "Número Documento",
-        "Nombre Beneficiario",
-        "Código Banco",
-        "Tipo Cuenta",
-        "Número Cuenta",
+        "Tipo de Transaccion",
+        "Cuenta Origen",
+        "Numero Cuenta Origen",
+        "Producto Destino",
+        "Numero Producto Destino",
         "Valor a Pagar",
-        "Concepto",
-        "Email",
-        "Teléfono",
-        "Fecha Aplicación",
+        "Nombre del Beneficiario",
+        "NIT o Cedula del Beneficiario",
+        "Numero de Factura",
+        "Referencia 1",
+        "Referencia 2",
+        "Valor Retencion Contingente AFC",
       ];
       headerRow.font = { bold: true };
-      headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1B4332" } };
-      headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
 
-      // Filas 9+: Un beneficiario por cada línea de nómina.
-      let rowIdx = 9;
+      // Filas 2+: Un beneficiario por cada línea de nómina.
+      // Datos del pagador (cuenta origen) se toman de company_profile.
+      const cuentaOrigenTipo = "CTA AHORROS";
+      const cuentaOrigenNumero = companyProfile?.address ?? "";
+
+      let rowIdx = 2;
       for (const l of lines) {
         const emp = employeesMap.get(l.employee_id);
         if (!emp) continue;
-        const bank = emp.bank_entity_id ? bankMap.get(emp.bank_entity_id) : null;
-        const docType = emp.document_type_id ? docTypeMap.get(emp.document_type_id) : null;
-        const tipoDoc = docType?.code ?? "1";
-        const codBanco = bank?.code ?? "";
-        const tipoCuenta = emp.bank_account_type === "corriente" ? "D" : "S";
+        const tipoCuentaDest = emp.bank_account_type === "corriente" ? "CTA CORRIENTE" : "CTA AHORROS";
 
         const row = sheet.getRow(rowIdx);
         row.values = [
-          tipoDoc,
-          emp.document_id ?? "",
-          emp.full_name ?? "",
-          codBanco,
-          tipoCuenta,
-          emp.bank_account_number ?? "",
-          l.net_total,
-          `NOMINA ${monthStr}/${year}`,
-          emp.email ?? "",
-          emp.phone ?? "",
-          fechaApp,
+          "Pago Nomina",                          // Tipo de Transaccion (fijo)
+          cuentaOrigenTipo,                       // Cuenta Origen
+          cuentaOrigenNumero,                     // Numero Cuenta Origen
+          tipoCuentaDest,                         // Producto Destino
+          emp.bank_account_number ?? "",          // Numero Producto Destino
+          l.net_total,                            // Valor a Pagar
+          emp.full_name?.toUpperCase() ?? "",     // Nombre del Beneficiario
+          emp.document_id ?? "",                  // NIT o Cedula del Beneficiario
+          "",                                     // Numero de Factura
+          `NOMINA ${monthStr}/${year}`,           // Referencia 1
+          "",                                     // Referencia 2
+          "",                                     // Valor Retencion Contingente AFC
         ];
-        row.getCell(7).numFmt = "#,##0.00";
+        row.getCell(6).numFmt = "#,##0.00";
         rowIdx++;
       }
 
       // Ajustar anchos de columna.
+      const widths = [20, 16, 22, 16, 22, 16, 30, 22, 16, 20, 20, 22];
       sheet.columns.forEach((col, i) => {
-        col.width = [12, 18, 30, 12, 10, 20, 16, 22, 25, 15, 14][i] ?? 18;
+        col.width = widths[i] ?? 18;
       });
 
       const buffer = await workbook.xlsx.writeBuffer();
