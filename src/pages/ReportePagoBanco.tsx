@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import ExcelJS from "exceljs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { can, roleAllows } from "@/lib/access";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -30,7 +28,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { exportToExcel } from "@/lib/excel";
-import { Loader2, Wallet, Download, FileDown, Building } from "lucide-react";
+import {
+  buildPaymentFormatFile,
+  getPaymentFormatConfig,
+  PAYMENT_FORMATS,
+  type PaymentBankAccount,
+  type PaymentFormatField,
+  type PaymentResolveDeps,
+} from "@/lib/payment-formats";
+import { Loader2, Wallet, Download, Building } from "lucide-react";
 import { type Employee, type PayrollRunLine, CAN_MANAGE_PAYROLL_RUNS } from "@/lib/types";
 
 const NONE = "none";
@@ -70,8 +76,9 @@ const ReportePagoBanco = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [bankEntities, setBankEntities] = useState<BankEntityWithCode[]>([]);
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeRow[]>([]);
-  const [exportingBancolombia, setExportingBancolombia] = useState(false);
-  const [exportingAvVillas, setExportingAvVillas] = useState(false);
+  const [paymentAccounts, setPaymentAccounts] = useState<PaymentBankAccount[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState("");
+  const [exportingFormat, setExportingFormat] = useState<string | null>(null);
 
   const canManage = !!profile && roleAllows(profile, CAN_MANAGE_PAYROLL_RUNS) && can(profile, "nomina", "reporte_pago_banco", "create");
 
@@ -81,11 +88,17 @@ const ReportePagoBanco = () => {
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("bank_entities").select("id, name, code").eq("status", "activo").order("name"),
       supabase.from("document_types").select("id, code, name").eq("status", "activo").order("code"),
-    ]).then(([runsRes, empRes, bankRes, docTypesRes]) => {
+      supabase
+        .from("company_bank_accounts")
+        .select("id, bank_name, account_type, account_number, payment_format_code, bank_entity_id, is_payment_account")
+        .eq("is_payment_account", true)
+        .order("bank_name"),
+    ]).then(([runsRes, empRes, bankRes, docTypesRes, accountsRes]) => {
       setRuns((runsRes.data ?? []) as PayrollRun[]);
       setEmployees((empRes.data ?? []) as Employee[]);
       setBankEntities((bankRes.data ?? []) as BankEntityWithCode[]);
       setDocumentTypes((docTypesRes.data ?? []) as DocumentTypeRow[]);
+      setPaymentAccounts((accountsRes.data ?? []) as PaymentBankAccount[]);
       setLoading(false);
     });
   }, []);
@@ -151,224 +164,81 @@ const ReportePagoBanco = () => {
     toast.success("Reporte de pago/banco exportado");
   };
 
-  // Exporta el archivo con la estructura del formato ACH de Bancolombia.
-  // Estructura: fila 3 = header del pagador, fila 4 = datos del pagador,
-  // fila 5 = header de beneficiarios, filas 6+ = un beneficiario por fila.
-  const handleExportBancolombia = async () => {
+  // Genera el archivo de un formato bancario (Bancolombia, AV Villas) usando los
+  // campos parametrizados en `payment_format_fields` y la cuenta origen seleccionada
+  // (o la asociada al formato si no se eligió una específica).
+  const handleExportFormat = async (formatCode: string) => {
     if (lines.length === 0) {
       toast.error("No hay datos para exportar");
       return;
     }
-    setExportingBancolombia(true);
-    try {
-      const selectedRun = runs.find((r) => r.id === selectedRunId);
-      const year = selectedRun?.year ?? new Date().getFullYear();
-      const month = selectedRun?.month ?? new Date().getMonth() + 1;
-      const periodLabel = selectedRun?.pay_period ?? "";
-      // Descripción del pago: NOM + MMDD (mes/día de aplicación).
-      const monthStr = String(month).padStart(2, "0");
-      const descPago = `NOM${monthStr}${periodLabel.includes("Primera") ? "01" : periodLabel.includes("Segunda") ? "15" : "00"}`;
-      const fechaApp = `${year}${monthStr}${periodLabel.includes("Primera") ? "15" : periodLabel.includes("Segunda") ? String(new Date(year, month, 0).getDate()).padStart(2, "0") : "01"}`;
-
-      const companyNIT = (companyProfile?.nit ?? "").replace(/\D/g, "");
-      const workbook = new ExcelJS.Workbook();
-      workbook.creator = "Personal en Misión";
-      const sheet = workbook.addWorksheet("FORMATOPAB");
-
-      // Fila 1: vacía (título opcional).
-      sheet.getCell("A1").value = "FORMATO PAGO ACH BANCOLOMBIA";
-
-      // Fila 3: Header del pagador.
-      const headerRow = sheet.getRow(3);
-      headerRow.values = [
-        "NIT PAGADOR",
-        "TIPO DE PAGO",
-        "APLICACIÓN",
-        "SECUENCIA DE ENVÍO",
-        "NRO CUENTA A DEBITAR",
-        "TIPO DE CUENTA A DEBITAR",
-        "DESCRIPCIÓN DEL PAGO",
-      ];
-      headerRow.font = { bold: true };
-
-      // Fila 4: Datos del pagador (valores fijos de la empresa).
-      const pagadorRow = sheet.getRow(4);
-      pagadorRow.values = [
-        companyNIT,           // NIT Pagador
-        "225",                // Tipo de pago (ACH)
-        "I",                  // Aplicación (Inmediata)
-        "A1",                 // Secuencia de envío
-        companyProfile?.address ?? "", // Nro cuenta a debitar (parametrizable)
-        "S",                  // Tipo cuenta a debitar (S = Ahorros)
-        descPago,             // Descripción del pago
-      ];
-
-      // Fila 5: Header de beneficiarios.
-      const benHeaderRow = sheet.getRow(5);
-      benHeaderRow.values = [
-        "Tipo Documento Beneficiario",
-        "Nit Beneficiario cedula o documento",
-        "Nombre Beneficiario",
-        "Tipo Transaccion",
-        "Código Banco",
-        "No Cuenta Beneficiario",
-        "Email",
-        "Documento Autorizado",
-        "Referencia",
-        "Celular Beneficiario",
-        "ValorTransaccion",
-        "Fecha de aplicación",
-      ];
-      benHeaderRow.font = { bold: true };
-
-      // Filas 6+: Un beneficiario por cada línea de nómina.
-      let rowIdx = 6;
-      for (const l of lines) {
-        const emp = employeesMap.get(l.employee_id);
-        if (!emp) continue;
-        const bank = emp.bank_entity_id ? bankMap.get(emp.bank_entity_id) : null;
-        const docType = emp.document_type_id ? docTypeMap.get(emp.document_type_id) : null;
-        // Tipo de documento: código del tipo (1=CC, 2=CE, 3=NIT, 4=TI, 5=Pasaporte).
-        const tipoDoc = docType?.code ?? "1";
-        // Tipo de transacción: 37 = pago a tercero (ACH).
-        const tipoTrans = "37";
-        // Código del banco: del bank_entities.code (ACH).
-        const codBanco = bank?.code ?? "";
-        // Tipo de cuenta: S=Ahorros, D=Corriente.
-        const tipoCuenta = emp.bank_account_type === "corriente" ? "D" : "S";
-
-        const row = sheet.getRow(rowIdx);
-        row.values = [
-          tipoDoc,
-          emp.document_id ?? "",
-          emp.full_name ?? "",
-          tipoTrans,
-          codBanco,
-          emp.bank_account_number ?? "",
-          emp.email ?? "",
-          "",
-          descPago,
-          emp.phone ?? "",
-          l.net_total,
-          fechaApp,
-        ];
-        // Formato numérico para el valor.
-        row.getCell(11).numFmt = "#,##0.00";
-        rowIdx++;
-      }
-
-      // Ajustar anchos de columna.
-      sheet.columns.forEach((col) => {
-        col.width = 22;
-      });
-
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `bancolombia-ACH-${monthStr}-${year}.xlsx`;
-      link.click();
-      URL.revokeObjectURL(url);
-
-      toast.success("Archivo Bancolombia generado");
-    } catch (err) {
-      toast.error("No se pudo generar el archivo", { description: String(err) });
-    } finally {
-      setExportingBancolombia(false);
-    }
-  };
-
-  // Exporta el archivo con la estructura exacta del formato AV Villas.
-  // Estructura: fila 1 = header, fila 2+ = un beneficiario por fila.
-  // Columnas: Tipo de Transaccion, Cuenta Origen, Numero Cuenta Origen,
-  // Producto Destino, Numero Producto Destino, Valor a Pagar,
-  // Nombre del Beneficiario, NIT o Cedula del Beneficiario,
-  // Numero de Factura, Referencia 1, Referencia 2, Valor Retencion Contingente AFC
-  const handleExportAvVillas = async () => {
-    if (lines.length === 0) {
-      toast.error("No hay datos para exportar");
+    const config = getPaymentFormatConfig(formatCode);
+    if (!config) {
+      toast.error("Formato no configurado");
       return;
     }
-    setExportingAvVillas(true);
+
+    const selected = selectedAccountId
+      ? paymentAccounts.find((a) => a.id === selectedAccountId) ?? null
+      : null;
+    const account =
+      selected && selected.payment_format_code === formatCode
+        ? selected
+        : paymentAccounts.find((a) => a.payment_format_code === formatCode) ?? selected;
+    if (!account) {
+      toast.error("No hay cuenta para pago asociada a este formato", {
+        description:
+          "En Mi empresa → Cuentas bancarias, marca una cuenta como 'Cuenta para pago' y asíóciala al formato.",
+      });
+      return;
+    }
+
+    setExportingFormat(formatCode);
     try {
+      const { data, error } = await supabase
+        .from("payment_format_fields")
+        .select("*")
+        .eq("format_code", formatCode)
+        .order("section")
+        .order("field_order");
+      if (error) throw error;
+      const fields = (data ?? []) as PaymentFormatField[];
+      if (fields.length === 0) {
+        throw new Error("El formato no tiene campos parametrizados. Configúralos en Tablas maestras → Formatos de pago.");
+      }
+
       const selectedRun = runs.find((r) => r.id === selectedRunId);
       const year = selectedRun?.year ?? new Date().getFullYear();
       const month = selectedRun?.month ?? new Date().getMonth() + 1;
-      const monthStr = String(month).padStart(2, "0");
+      const deps: PaymentResolveDeps = {
+        companyProfile,
+        bankAccount: account,
+        bankEntities: bankMap,
+        documentTypes: docTypeMap,
+        year,
+        month,
+        payPeriod: selectedRun?.pay_period ?? null,
+      };
 
-      const workbook = new ExcelJS.Workbook();
-      workbook.creator = "Personal en Misión";
-      const sheet = workbook.addWorksheet("Hoja1");
-
-      // Fila 1: Header con las columnas exactas del formato AV Villas.
-      const headerRow = sheet.getRow(1);
-      headerRow.values = [
-        "Tipo de Transaccion",
-        "Cuenta Origen",
-        "Numero Cuenta Origen",
-        "Producto Destino",
-        "Numero Producto Destino",
-        "Valor a Pagar",
-        "Nombre del Beneficiario",
-        "NIT o Cedula del Beneficiario",
-        "Numero de Factura",
-        "Referencia 1",
-        "Referencia 2",
-        "Valor Retencion Contingente AFC",
-      ];
-      headerRow.font = { bold: true };
-
-      // Filas 2+: Un beneficiario por cada línea de nómina.
-      // Datos del pagador (cuenta origen) se toman de company_profile.
-      const cuentaOrigenTipo = "CTA AHORROS";
-      const cuentaOrigenNumero = companyProfile?.address ?? "";
-
-      let rowIdx = 2;
-      for (const l of lines) {
-        const emp = employeesMap.get(l.employee_id);
-        if (!emp) continue;
-        const tipoCuentaDest = emp.bank_account_type === "corriente" ? "CTA CORRIENTE" : "CTA AHORROS";
-
-        const row = sheet.getRow(rowIdx);
-        row.values = [
-          "Pago Nomina",                          // Tipo de Transaccion (fijo)
-          cuentaOrigenTipo,                       // Cuenta Origen
-          cuentaOrigenNumero,                     // Numero Cuenta Origen
-          tipoCuentaDest,                         // Producto Destino
-          emp.bank_account_number ?? "",          // Numero Producto Destino
-          l.net_total,                            // Valor a Pagar
-          emp.full_name?.toUpperCase() ?? "",     // Nombre del Beneficiario
-          emp.document_id ?? "",                  // NIT o Cedula del Beneficiario
-          "",                                     // Numero de Factura
-          `NOMINA ${monthStr}/${year}`,           // Referencia 1
-          "",                                     // Referencia 2
-          "",                                     // Valor Retencion Contingente AFC
-        ];
-        row.getCell(6).numFmt = "#,##0.00";
-        rowIdx++;
-      }
-
-      // Ajustar anchos de columna.
-      const widths = [20, 16, 22, 16, 22, 16, 30, 22, 16, 20, 20, 22];
-      sheet.columns.forEach((col, i) => {
-        col.width = widths[i] ?? 18;
+      const { blob, fileName } = await buildPaymentFormatFile({
+        config,
+        fields,
+        lines,
+        employeesMap,
+        deps,
       });
-
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `av-villas-ACH-${monthStr}-${year}.xlsx`;
+      link.download = fileName;
       link.click();
       URL.revokeObjectURL(url);
 
-      toast.success("Archivo AV Villas generado");
+      toast.success(`Archivo ${config.label} generado`);
     } catch (err) {
       toast.error("No se pudo generar el archivo", { description: String(err) });
     } finally {
-      setExportingAvVillas(false);
+      setExportingFormat(null);
     }
   };
 
@@ -411,31 +281,56 @@ const ReportePagoBanco = () => {
                 </SelectContent>
               </Select>
             </div>
+            {canManage && paymentAccounts.length > 0 && (
+              <div className="min-w-[240px] space-y-1.5">
+                <label className="text-xs text-muted-foreground">Cuenta origen</label>
+                <Select value={selectedAccountId || NONE} onValueChange={(v) => setSelectedAccountId(v === NONE ? "" : v)}>
+                  <SelectTrigger><SelectValue placeholder="Automática (por formato)" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Automática (por formato)</SelectItem>
+                    {paymentAccounts.map((a) => {
+                      const fmt = PAYMENT_FORMATS.find((f) => f.code === a.payment_format_code);
+                      const fmtLabel = fmt ? fmt.label.replace(/\s*\(ACH\)\s*$/, "") : "Sin formato";
+                      return (
+                        <SelectItem key={a.id} value={a.id}>
+                          {a.bank_name} · {a.account_number} ({fmtLabel})
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             {canManage && (
               <>
                 <Button variant="outline" onClick={handleExportExcel} disabled={lines.length === 0}>
                   <Download className="h-4 w-4" />
                   Exportar Excel
                 </Button>
-                <Button variant="default" onClick={handleExportBancolombia} disabled={lines.length === 0 || exportingBancolombia}>
-                  {exportingBancolombia ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Building className="h-4 w-4" />
-                  )}
-                  Bancolombia (ACH)
-                </Button>
-                <Button variant="default" onClick={handleExportAvVillas} disabled={lines.length === 0 || exportingAvVillas}>
-                  {exportingAvVillas ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Building className="h-4 w-4" />
-                  )}
-                  AV Villas (ACH)
-                </Button>
+                {PAYMENT_FORMATS.map((f) => (
+                  <Button
+                    key={f.code}
+                    variant="default"
+                    onClick={() => handleExportFormat(f.code)}
+                    disabled={lines.length === 0 || exportingFormat !== null}
+                  >
+                    {exportingFormat === f.code ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Building className="h-4 w-4" />
+                    )}
+                    {f.label}
+                  </Button>
+                ))}
               </>
             )}
           </div>
+          {canManage && paymentAccounts.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              No hay cuentas marcadas como "Cuenta para pago". Configúralas en Mi empresa → Cuentas bancarias
+              y asócialas a un formato para generar los archivos bancarios.
+            </p>
+          )}
         </CardContent>
       </Card>
 

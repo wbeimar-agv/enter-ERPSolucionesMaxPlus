@@ -13,6 +13,7 @@ import { PayrollEventTypesPanel } from "@/components/master-data/payroll-event-t
 import { ShiftTypesPanel } from "@/components/master-data/shift-types-panel";
 import { ShiftScheduleTemplatesPanel } from "@/components/master-data/shift-schedule-templates-panel";
 import { SpecialDatesPanel } from "@/components/master-data/special-dates-panel";
+import { PaymentFormatFieldsPanel } from "@/components/master-data/payment-format-fields-panel";
 import { CompanyProfilePanel } from "@/components/master-data/company-profile-panel";
 import { ContractTypesPanel } from "@/components/master-data/contract-types-panel";
 import { ContractTemplatesPanel } from "@/components/master-data/contract-templates-panel";
@@ -333,6 +334,7 @@ const MasterData = () => {
                   <TabsTrigger value="plantillas-turno">Plantillas de turno</TabsTrigger>
                   <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
                   <TabsTrigger value="dias-especiales">Días especiales</TabsTrigger>
+                  <TabsTrigger value="formatos-pago">Formatos de pago</TabsTrigger>
                 </TabsList>
                 <TabsContent value="tarifas" className="pt-4">
                   <WageRatePanel />
@@ -365,6 +367,9 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="dias-especiales" className="pt-4">
                   <SpecialDatesPanel />
+                </TabsContent>
+                <TabsContent value="formatos-pago" className="pt-4">
+                  <PaymentFormatFieldsPanel moduleKey="tablas_maestras" submoduleKey="nomina" />
                 </TabsContent>
               </Tabs>
             </TabsContent>

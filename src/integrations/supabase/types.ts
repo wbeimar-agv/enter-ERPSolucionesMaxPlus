@@ -4769,37 +4769,52 @@ export type Database = {
         Row: {
           account_number: string
           account_type: string
+          bank_entity_id: string | null
           bank_name: string
           company_id: string
           created_at: string
           id: string
+          is_payment_account: boolean
           is_payroll_account: boolean
+          payment_format_code: string | null
           payroll_account_number: string | null
           qr_data: string | null
         }
         Insert: {
           account_number: string
           account_type?: string
+          bank_entity_id?: string | null
           bank_name: string
           company_id?: string
           created_at?: string
           id?: string
+          is_payment_account?: boolean
           is_payroll_account?: boolean
+          payment_format_code?: string | null
           payroll_account_number?: string | null
           qr_data?: string | null
         }
         Update: {
           account_number?: string
           account_type?: string
+          bank_entity_id?: string | null
           bank_name?: string
           company_id?: string
           created_at?: string
           id?: string
+          is_payment_account?: boolean
           is_payroll_account?: boolean
+          payment_format_code?: string | null
           payroll_account_number?: string | null
           qr_data?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "company_bank_accounts_bank_entity_id_fkey"
+            columns: ["bank_entity_id"]
+            referencedRelation: "bank_entities"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "company_bank_accounts_company_id_fkey"
             columns: ["company_id"]
@@ -8339,6 +8354,58 @@ export type Database = {
             foreignKeyName: "pagos_reserva_id_fkey"
             columns: ["reserva_id"]
             referencedRelation: "reservas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_format_fields: {
+        Row: {
+          column_label: string
+          column_width: number
+          company_id: string
+          created_at: string
+          data_format: string
+          field_order: number
+          fixed_value: string | null
+          format_code: string
+          id: string
+          section: Database["public"]["Enums"]["payment_field_section"]
+          source_field: string | null
+          source_origin: Database["public"]["Enums"]["payment_field_origin"]
+        }
+        Insert: {
+          column_label: string
+          column_width?: number
+          company_id?: string
+          created_at?: string
+          data_format?: string
+          field_order?: number
+          fixed_value?: string | null
+          format_code: string
+          id?: string
+          section?: Database["public"]["Enums"]["payment_field_section"]
+          source_field?: string | null
+          source_origin?: Database["public"]["Enums"]["payment_field_origin"]
+        }
+        Update: {
+          column_label?: string
+          column_width?: number
+          company_id?: string
+          created_at?: string
+          data_format?: string
+          field_order?: number
+          fixed_value?: string | null
+          format_code?: string
+          id?: string
+          section?: Database["public"]["Enums"]["payment_field_section"]
+          source_field?: string | null
+          source_origin?: Database["public"]["Enums"]["payment_field_origin"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_format_fields_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -11888,6 +11955,14 @@ export type Database = {
         | "firmado"
         | "con_descargos"
         | "cerrado"
+      payment_field_origin:
+        | "empleado"
+        | "nomina"
+        | "empresa"
+        | "cuenta_bancaria"
+        | "fijo"
+        | "calculado"
+      payment_field_section: "pagador" | "beneficiario"
       payroll_event_status: "pendiente" | "aprobada" | "rechazada"
       payroll_event_type:
         | "ausencia_injustificada"
@@ -13171,6 +13246,15 @@ export const Constants = {
         "con_descargos",
         "cerrado",
       ],
+      payment_field_origin: [
+        "empleado",
+        "nomina",
+        "empresa",
+        "cuenta_bancaria",
+        "fijo",
+        "calculado",
+      ],
+      payment_field_section: ["pagador", "beneficiario"],
       payroll_event_status: ["pendiente", "aprobada", "rechazada"],
       payroll_event_type: [
         "ausencia_injustificada",

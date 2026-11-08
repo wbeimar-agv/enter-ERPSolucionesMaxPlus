@@ -54,7 +54,10 @@ import {
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
+import { PAYMENT_FORMATS } from "@/lib/payment-formats";
 import { Loader2, Upload, Plus, Trash2, QrCode, Building2, ImageIcon, Pencil, FileText } from "lucide-react";
+
+const NONE = "none";
 
 /** Storage object keys must be ASCII-safe: strip accents/diacritics and any other unsafe chars. */
 function sanitizeStorageKey(value: string): string {
@@ -242,16 +245,22 @@ export function CompanyProfilePanel({
   const [payrollAccountNumber, setPayrollAccountNumber] = useState("");
   const [qrData, setQrData] = useState("");
   const [isPayrollAccount, setIsPayrollAccount] = useState(false);
+  const [isPaymentAccount, setIsPaymentAccount] = useState(false);
+  const [paymentFormatCode, setPaymentFormatCode] = useState("");
+  const [bankEntityId, setBankEntityId] = useState("");
+  const [bankEntities, setBankEntities] = useState<{ id: string; name: string }[]>([]);
   const [editingAccount, setEditingAccount] = useState<CompanyBankAccount | null>(null);
   const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
   const [deleteAccountTarget, setDeleteAccountTarget] = useState<CompanyBankAccount | null>(null);
 
   const fetchAll = async () => {
     setLoading(true);
-    const [profileRes, accountsRes] = await Promise.all([
+    const [profileRes, accountsRes, bankRes] = await Promise.all([
       supabase.from("company_profile").select("*").maybeSingle(),
       supabase.from("company_bank_accounts").select("*").order("created_at"),
+      supabase.from("bank_entities").select("id, name").eq("status", "activo").order("name"),
     ]);
+    setBankEntities((bankRes.data ?? []) as { id: string; name: string }[]);
     if (profileRes.data) {
       setCompanyProfile(profileRes.data);
       setForm({
@@ -346,6 +355,9 @@ export function CompanyProfilePanel({
     setPayrollAccountNumber("");
     setQrData("");
     setIsPayrollAccount(false);
+    setIsPaymentAccount(false);
+    setPaymentFormatCode("");
+    setBankEntityId("");
     setAccountFormOpen(true);
   };
 
@@ -357,6 +369,9 @@ export function CompanyProfilePanel({
     setPayrollAccountNumber(acc.payroll_account_number ?? "");
     setQrData(acc.qr_data ?? "");
     setIsPayrollAccount(!!acc.is_payroll_account);
+    setIsPaymentAccount(!!acc.is_payment_account);
+    setPaymentFormatCode(acc.payment_format_code ?? "");
+    setBankEntityId(acc.bank_entity_id ?? "");
     setAccountFormOpen(true);
   };
 
@@ -369,6 +384,9 @@ export function CompanyProfilePanel({
       payroll_account_number: payrollAccountNumber || null,
       qr_data: qrData || null,
       is_payroll_account: isPayrollAccount,
+      is_payment_account: isPaymentAccount,
+      payment_format_code: isPaymentAccount ? paymentFormatCode || null : null,
+      bank_entity_id: bankEntityId || null,
     };
     const { error } = editingAccount
       ? await supabase.from("company_bank_accounts").update(payload).eq("id", editingAccount.id)
@@ -384,6 +402,9 @@ export function CompanyProfilePanel({
     setPayrollAccountNumber("");
     setQrData("");
     setIsPayrollAccount(false);
+    setIsPaymentAccount(false);
+    setPaymentFormatCode("");
+    setBankEntityId("");
     setEditingAccount(null);
     setAccountFormOpen(false);
     fetchAll();
@@ -657,6 +678,7 @@ export function CompanyProfilePanel({
                   <TableHead>Tipo</TableHead>
                   <TableHead>Número</TableHead>
                   <TableHead className="text-center">Matriz nómina</TableHead>
+                  <TableHead className="text-center">Cuenta para pago</TableHead>
                   <TableHead>QR</TableHead>
                   {(canManage || canDelete) && <TableHead className="w-16" />}
                 </TableRow>
@@ -669,6 +691,17 @@ export function CompanyProfilePanel({
                 <TableCell className="text-sm text-muted-foreground">{acc.account_number}</TableCell>
                 <TableCell className="text-center">
                   <Checkbox checked={!!acc.is_payroll_account} disabled />
+                </TableCell>
+                <TableCell className="text-center">
+                  <div className="flex flex-col items-center gap-1">
+                    <Checkbox checked={!!acc.is_payment_account} disabled />
+                    {acc.is_payment_account && acc.payment_format_code && (
+                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {(PAYMENT_FORMATS.find((f) => f.code === acc.payment_format_code)?.label ?? acc.payment_format_code)
+                          .replace(/\s*\(ACH\)\s*$/, "")}
+                      </span>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell>
                       {qrPreviews[acc.id] ? (
@@ -775,6 +808,53 @@ export function CompanyProfilePanel({
               de apertura de cuenta de nómina del empleado, con la firma automática del representante
               legal. Se guarda en la hoja de vida del empleado.
             </p>
+
+            <div className="space-y-3 rounded-md border border-border p-3">
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={isPaymentAccount}
+                  onCheckedChange={(chk) => setIsPaymentAccount(!!chk)}
+                />
+                Cuenta para pago (reporte bancario)
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Si marcas esta opción, la cuenta se podrá usar como cuenta origen al generar el
+                reporte de pago/banco. Asóciala al formato bancario correspondiente.
+              </p>
+              {isPaymentAccount && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Formato de pago</Label>
+                    <Select value={paymentFormatCode || NONE} onValueChange={(v) => setPaymentFormatCode(v === NONE ? "" : v)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecciona un formato" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Sin formato</SelectItem>
+                        {PAYMENT_FORMATS.map((f) => (
+                          <SelectItem key={f.code} value={f.code}>{f.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Entidad bancaria (opcional)</Label>
+                    <Select value={bankEntityId || NONE} onValueChange={(v) => setBankEntityId(v === NONE ? "" : v)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sin entidad" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Sin entidad</SelectItem>
+                        {bankEntities.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAccountFormOpen(false)}>
                 Cancelar

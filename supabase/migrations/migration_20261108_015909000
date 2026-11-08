@@ -1,0 +1,125 @@
+-- ============================================================
+-- Parametrizacion de formatos de pago bancario (ACH).
+-- 1) Marca "cuenta para pago" + asociacion a un formato en company_bank_accounts.
+-- 2) Tabla maestra payment_format_fields para parametrizar los campos de cada formato.
+-- ============================================================
+
+-- 1) Cuentas bancarias de la empresa: marca de cuenta para pago y formato asociado.
+alter table public.company_bank_accounts
+  add column if not exists is_payment_account boolean not null default false,
+  add column if not exists payment_format_code text,
+  add column if not exists bank_entity_id uuid references public.bank_entities(id) on delete set null;
+
+create index if not exists company_bank_accounts_payment_idx
+  on public.company_bank_accounts(company_id) where is_payment_account;
+
+-- 2) Enumerados de origen y seccion de los campos parametrizables.
+do $$ begin
+  if not exists (select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+                 where t.typname = 'payment_field_origin' and n.nspname = 'public') then
+    create type public.payment_field_origin as enum
+      ('empleado','nomina','empresa','cuenta_bancaria','fijo','calculado');
+  end if;
+  if not exists (select 1 from pg_type t join pg_namespace n on n.oid = t.typnamespace
+                 where t.typname = 'payment_field_section' and n.nspname = 'public') then
+    create type public.payment_field_section as enum ('pagador','beneficiario');
+  end if;
+end $$;
+
+-- 3) Tabla maestra de campos por formato.
+create table if not exists public.payment_format_fields (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  format_code text not null,
+  section public.payment_field_section not null default 'beneficiario',
+  field_order int not null default 0,
+  column_label text not null,
+  source_origin public.payment_field_origin not null default 'fijo',
+  source_field text,
+  fixed_value text,
+  data_format text not null default 'text',
+  column_width int not null default 22,
+  created_at timestamptz not null default now(),
+  unique (company_id, format_code, section, field_order)
+);
+
+drop trigger if exists trg_set_company_id on public.payment_format_fields;
+create trigger trg_set_company_id before insert or update on public.payment_format_fields
+  for each row execute function public.set_company_id();
+
+create index if not exists payment_format_fields_company_idx on public.payment_format_fields(company_id);
+create index if not exists payment_format_fields_format_idx on public.payment_format_fields(company_id, format_code, section, field_order);
+
+alter table public.payment_format_fields enable row level security;
+drop policy if exists payment_format_fields_select on public.payment_format_fields;
+create policy payment_format_fields_select on public.payment_format_fields
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+drop policy if exists payment_format_fields_insert on public.payment_format_fields;
+create policy payment_format_fields_insert on public.payment_format_fields
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+drop policy if exists payment_format_fields_update on public.payment_format_fields;
+create policy payment_format_fields_update on public.payment_format_fields
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+drop policy if exists payment_format_fields_delete_admin on public.payment_format_fields;
+create policy payment_format_fields_delete_admin on public.payment_format_fields
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and public.has_role(auth.uid(),'admin')
+  );
+
+-- 4) Semilla de campos por defecto para Bancolombia y AV Villas (solo si la empresa no los tiene).
+insert into public.payment_format_fields
+  (company_id, format_code, section, field_order, column_label, source_origin, source_field, fixed_value, data_format, column_width)
+select c.id, v.format_code, v.section::public.payment_field_section, v.field_order, v.column_label,
+       v.source_origin::public.payment_field_origin, v.source_field, v.fixed_value, v.data_format, v.column_width
+from public.companies c
+cross join (values
+  -- Bancolombia: seccion pagador (fila de datos del pagador)
+  ('bancolombia','pagador',1,'NIT PAGADOR','empresa','nit_digits',null,'text',22),
+  ('bancolombia','pagador',2,'TIPO DE PAGO','fijo',null,'225','text',22),
+  ('bancolombia','pagador',3,'APLICACION','fijo',null,'I','text',22),
+  ('bancolombia','pagador',4,'SECUENCIA DE ENVIO','fijo',null,'A1','text',22),
+  ('bancolombia','pagador',5,'NRO CUENTA A DEBITAR','cuenta_bancaria','account_number',null,'text',22),
+  ('bancolombia','pagador',6,'TIPO DE CUENTA A DEBITAR','cuenta_bancaria','account_type_code',null,'text',22),
+  ('bancolombia','pagador',7,'DESCRIPCION DEL PAGO','calculado','desc_pago',null,'text',22),
+  -- Bancolombia: seccion beneficiario (una fila por empleado)
+  ('bancolombia','beneficiario',1,'Tipo Documento Beneficiario','empleado','document_type_code',null,'text',22),
+  ('bancolombia','beneficiario',2,'Nit Beneficiario cedula o documento','empleado','document_id',null,'text',22),
+  ('bancolombia','beneficiario',3,'Nombre Beneficiario','empleado','full_name',null,'text',22),
+  ('bancolombia','beneficiario',4,'Tipo Transaccion','fijo',null,'37','text',22),
+  ('bancolombia','beneficiario',5,'Codigo Banco','empleado','bank_entity_code',null,'text',22),
+  ('bancolombia','beneficiario',6,'No Cuenta Beneficiario','empleado','bank_account_number',null,'text',22),
+  ('bancolombia','beneficiario',7,'Email','empleado','email',null,'text',22),
+  ('bancolombia','beneficiario',8,'Documento Autorizado','fijo',null,'','text',22),
+  ('bancolombia','beneficiario',9,'Referencia','calculado','desc_pago',null,'text',22),
+  ('bancolombia','beneficiario',10,'Celular Beneficiario','empleado','phone',null,'text',22),
+  ('bancolombia','beneficiario',11,'ValorTransaccion','nomina','net_total',null,'number',22),
+  ('bancolombia','beneficiario',12,'Fecha de aplicacion','calculado','fecha_aplicacion',null,'text',22),
+  -- AV Villas: seccion beneficiario (una fila por empleado, sin seccion pagador)
+  ('av_villas','beneficiario',1,'Tipo de Transaccion','fijo',null,'Pago Nomina','text',20),
+  ('av_villas','beneficiario',2,'Cuenta Origen','cuenta_bancaria','account_type_label',null,'text',16),
+  ('av_villas','beneficiario',3,'Numero Cuenta Origen','cuenta_bancaria','account_number',null,'text',22),
+  ('av_villas','beneficiario',4,'Producto Destino','empleado','bank_account_type_label',null,'text',16),
+  ('av_villas','beneficiario',5,'Numero Producto Destino','empleado','bank_account_number',null,'text',22),
+  ('av_villas','beneficiario',6,'Valor a Pagar','nomina','net_total',null,'number',16),
+  ('av_villas','beneficiario',7,'Nombre del Beneficiario','empleado','full_name',null,'uppercase',30),
+  ('av_villas','beneficiario',8,'NIT o Cedula del Beneficiario','empleado','document_id',null,'text',22),
+  ('av_villas','beneficiario',9,'Numero de Factura','fijo',null,'','text',16),
+  ('av_villas','beneficiario',10,'Referencia 1','calculado','referencia_nomina_periodo',null,'text',20),
+  ('av_villas','beneficiario',11,'Referencia 2','fijo',null,'','text',20),
+  ('av_villas','beneficiario',12,'Valor Retencion Contingente AFC','fijo',null,'','text',22)
+) as v(format_code, section, field_order, column_label, source_origin, source_field, fixed_value, data_format, column_width)
+where not exists (
+  select 1 from public.payment_format_fields p
+  where p.company_id = c.id and p.format_code = v.format_code
+    and p.section = v.section::public.payment_field_section and p.field_order = v.field_order
+);
