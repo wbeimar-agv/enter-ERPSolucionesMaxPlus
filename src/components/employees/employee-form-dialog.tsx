@@ -31,6 +31,7 @@ import {
   type ArlProvider,
   type ArlRisk,
   type BankEntity,
+  type DocumentType,
   type Employee,
   type EpsProvider,
   type GarmentSize,
@@ -50,6 +51,7 @@ import { computeAge } from "@/lib/date-utils";
 const schema = z.object({
   full_name: z.string().min(2, "Ingresa el nombre completo"),
   document_id: z.string().min(3, "Ingresa el número de documento"),
+  document_type_id: z.string().optional(),
   phone: z.string().optional(),
   email: z.string().email("Correo inválido").optional().or(z.literal("")),
   job_position_id: z.string().min(1, "Selecciona el cargo"),
@@ -109,6 +111,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   const [positionLinks, setPositionLinks] = useState<JobPositionServiceType[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [bankEntities, setBankEntities] = useState<BankEntity[]>([]);
+  const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
   const [inventoryItemTypes, setInventoryItemTypes] = useState<InventoryItemType[]>([]);
   const [garmentSizes, setGarmentSizes] = useState<GarmentSize[]>([]);
   // Filas de talla/referencia de dotación por tipo de inventario.
@@ -126,7 +129,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     setPhotoFieldKey((k) => k + 1);
     setCatalogLoaded(false);
     const load = async () => {
-      const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes, invTypesRes, sizesRes, empUniformRes] = await Promise.all([
+      const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes, invTypesRes, sizesRes, docTypesRes, empUniformRes] = await Promise.all([
         supabase.from("eps_providers").select("*").eq("status", "activo").order("name"),
         supabase.from("pension_funds").select("*").eq("status", "activo").order("name"),
         supabase.from("arl_providers").select("*").eq("status", "activo").order("name"),
@@ -141,6 +144,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         supabase.from("job_position_service_types").select("*"),
         supabase.from("inventory_item_types").select("id, name").eq("status", "activo").order("name"),
         supabase.from("garment_sizes").select("id, name").eq("status", "activo").order("name"),
+        supabase.from("document_types").select("*").eq("status", "activo").order("code"),
         employee
           ? supabase.from("employee_uniform_sizes").select("id, inventory_item_type_id, garment_size_id").eq("employee_id", employee.id)
           : Promise.resolve({ data: [] as { id: string; inventory_item_type_id: string; garment_size_id: string | null }[], error: null }),
@@ -159,6 +163,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       setPositionLinks(positionLinksRes.data ?? []);
       setInventoryItemTypes((invTypesRes.data ?? []) as InventoryItemType[]);
       setGarmentSizes((sizesRes.data ?? []) as GarmentSize[]);
+      setDocumentTypes((docTypesRes.data ?? []) as DocumentType[]);
       const existingUniform = (empUniformRes.data ?? []).map((r) => ({
         key: crypto.randomUUID(),
         inventory_item_type_id: r.inventory_item_type_id,
@@ -175,6 +180,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     values: {
       full_name: employee?.full_name ?? prefillFromInterview?.candidate_name ?? "",
       document_id: employee?.document_id ?? prefillFromInterview?.candidate_document ?? "",
+      document_type_id: employee?.document_type_id ?? "",
       phone: employee?.phone ?? prefillFromInterview?.candidate_phone ?? "",
       email: employee?.email ?? "",
       job_position_id: employee?.job_position_id ?? prefillFromInterview?.job_position_id ?? "",
@@ -299,6 +305,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     const payload = {
       full_name: values.full_name,
       document_id: values.document_id,
+      document_type_id: values.document_type_id || null,
       phone: values.phone || null,
       email: values.email || null,
       job_position_id: values.job_position_id,
@@ -396,6 +403,21 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               {form.formState.errors.document_id && (
                 <p className="text-xs text-destructive">{form.formState.errors.document_id.message}</p>
               )}
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de identificación</Label>
+              <Select
+                value={form.watch("document_type_id") || NONE}
+                onValueChange={(v) => form.setValue("document_type_id", v === NONE ? "" : v)}
+              >
+                <SelectTrigger><SelectValue placeholder="Selecciona el tipo" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {documentTypes.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>{t.code} — {t.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="phone">Teléfono</Label>

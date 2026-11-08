@@ -181,6 +181,7 @@ const MasterData = () => {
                   <TabsTrigger value="permisos">Permisos</TabsTrigger>
                   <TabsTrigger value="solicitudes-personal">Solicitudes de personal</TabsTrigger>
                   <TabsTrigger value="entidades-bancarias">Entidades bancarias</TabsTrigger>
+                  <TabsTrigger value="tipos-identificacion">Tipos de identificación</TabsTrigger>
                   <TabsTrigger value="tipos-documento">Tipos de documento</TabsTrigger>
                 </TabsList>
                 <TabsContent value="lista-cargos" className="pt-4">
@@ -214,6 +215,15 @@ const MasterData = () => {
                     submoduleKey="empleados"
                     title="Entidades bancarias"
                     description="Bancos disponibles para asignar como banco de pago a los empleados. Incluye código ACH."
+                    hasCode={true}
+                  />
+                </TabsContent>
+                <TabsContent value="tipos-identificacion" className="pt-4">
+                  <MasterCatalogPanel
+                    table="document_types"
+                    submoduleKey="empleados"
+                    title="Tipos de identificación"
+                    description="Tipos de documento de identidad del empleado (ej. Cédula, Cédula de extranjería, NIT, Tarjeta de Identidad, Pasaporte)."
                     hasCode={true}
                   />
                 </TabsContent>

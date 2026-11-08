@@ -5267,6 +5267,40 @@ export type Database = {
           },
         ]
       }
+      document_types: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code: string
+          company_id: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_types_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dotaciones: {
         Row: {
           activo: boolean
@@ -5686,6 +5720,7 @@ export type Database = {
           company_id: string
           created_at: string
           document_id: string
+          document_type_id: string | null
           education_level: string | null
           email: string | null
           emergency_contact: string | null
@@ -5723,6 +5758,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           document_id: string
+          document_type_id?: string | null
           education_level?: string | null
           email?: string | null
           emergency_contact?: string | null
@@ -5760,6 +5796,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           document_id?: string
+          document_type_id?: string | null
           education_level?: string | null
           email?: string | null
           emergency_contact?: string | null
@@ -5813,6 +5850,12 @@ export type Database = {
             foreignKeyName: "employees_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_document_type_id_fkey"
+            columns: ["document_type_id"]
+            referencedRelation: "document_types"
             referencedColumns: ["id"]
           },
           {

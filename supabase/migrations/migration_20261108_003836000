@@ -1,0 +1,63 @@
+-- Tabla maestra de tipos de documento.
+create table if not exists public.document_types (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists document_types_company_idx on public.document_types(company_id);
+
+create trigger trg_set_company_id before insert or update on public.document_types
+  for each row execute function public.set_company_id();
+
+alter table public.document_types enable row level security;
+
+create policy document_types_select on public.document_types
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy document_types_insert on public.document_types
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+create policy document_types_update on public.document_types
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+create policy document_types_delete on public.document_types
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'coordinador_rrhh'))
+  );
+
+-- Campo en employees para el tipo de documento.
+alter table public.employees
+  add column if not exists document_type_id uuid references public.document_types(id) on delete set null;
+
+create index if not exists employees_document_type_idx on public.employees(document_type_id);
+
+-- Insertar los tipos de documento precargados para cada empresa.
+insert into public.document_types (company_id, code, name, status)
+select c.id, v.code, v.name, 'activo'
+from public.companies c
+cross join (values
+  ('1', 'Cédula'),
+  ('2', 'Cédula de extranjería'),
+  ('3', 'Nit'),
+  ('4', 'Tarjeta de Identidad'),
+  ('5', 'Pasaporte')
+) as v(code, name)
+where not exists (
+  select 1 from public.document_types dt where dt.company_id = c.id and dt.code = v.code
+);
+
+notify pgrst, 'reload schema';

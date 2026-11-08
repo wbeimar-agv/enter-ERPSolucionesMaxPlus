@@ -58,6 +58,7 @@ export type InventoryCategory = Tables<"inventory_categories">;
 export type InventoryItemType = Tables<"inventory_item_types">;
 export type InventoryResponsible = Tables<"inventory_responsibles">;
 export type GarmentSize = Tables<"garment_sizes">;
+export type DocumentType = Tables<"document_types">;
 export type EmployeeUniformSize = Tables<"employee_uniform_sizes">;
 export type ResignationAcceptance = Tables<"resignation_acceptances">;
 export type InventoryItem = Tables<"inventory_items">;
