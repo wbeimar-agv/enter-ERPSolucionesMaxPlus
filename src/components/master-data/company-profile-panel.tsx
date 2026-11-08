@@ -378,6 +378,10 @@ export function CompanyProfilePanel({
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!bankName.trim()) {
+      toast.error("Selecciona el banco");
+      return;
+    }
     const payload = {
       bank_name: bankName,
       account_type: accountType,
@@ -759,7 +763,32 @@ export function CompanyProfilePanel({
           <form onSubmit={handleSaveAccount} className="space-y-4">
             <div className="space-y-2">
               <Label>Banco</Label>
-              <Input required value={bankName} onChange={(e) => setBankName(e.target.value)} />
+              <Select
+                value={bankEntityId || (bankName ? bankEntities.find((b) => b.name === bankName)?.id ?? NONE : NONE)}
+                onValueChange={(v) => {
+                  if (v === NONE) {
+                    setBankEntityId("");
+                    setBankName("");
+                  } else {
+                    const ent = bankEntities.find((b) => b.id === v);
+                    setBankEntityId(v);
+                    setBankName(ent?.name ?? "");
+                  }
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecciona el banco" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Sin definir</SelectItem>
+                  {bankEntities.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Selecciona el banco desde la tabla maestra de entidades bancarias.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Tipo de cuenta</Label>
@@ -822,35 +851,19 @@ export function CompanyProfilePanel({
                 reporte de pago/banco. Asóciala al formato bancario correspondiente.
               </p>
               {isPaymentAccount && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Formato de pago</Label>
-                    <Select value={paymentFormatCode || NONE} onValueChange={(v) => setPaymentFormatCode(v === NONE ? "" : v)}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecciona un formato" />
-                      </SelectTrigger>
+                <div className="space-y-2">
+                  <Label>Formato de pago</Label>
+                  <Select value={paymentFormatCode || NONE} onValueChange={(v) => setPaymentFormatCode(v === NONE ? "" : v)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecciona un formato" />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Sin formato</SelectItem>
                       {paymentFormats.map((f) => (
                         <SelectItem key={f.id} value={f.code}>{f.label}</SelectItem>
                       ))}
                     </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Entidad bancaria (opcional)</Label>
-                    <Select value={bankEntityId || NONE} onValueChange={(v) => setBankEntityId(v === NONE ? "" : v)}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sin entidad" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Sin entidad</SelectItem>
-                        {bankEntities.map((b) => (
-                          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  </Select>
                 </div>
               )}
             </div>
