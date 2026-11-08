@@ -1,0 +1,46 @@
+-- Sincroniza las entidades bancarias (bank_entities) en todas las empresas segun el
+-- catalogo maestro (nombre + codigo ACH). No elimina ni sobrescribe registros existentes:
+--  - Si el banco no existe en la empresa (por nombre) -> lo inserta con su codigo.
+--  - Si ya existe y le falta el codigo ACH -> lo completa.
+--  - Si ya existe con codigo -> no lo modifica (preserva el dato existente).
+with canonical(name, code) as (
+  values
+    ('ASOPAGOS S.A.S','1086'),
+    ('BANCO AGRARIO','1040'),
+    ('BANCO AV VILLAS','1052'),
+    ('BANCO CAJA SOCIAL BCSC SA','1032'),
+    ('BANCO COOPERATIVO COOPCENTRAL','1066'),
+    ('BANCO DAVIVIENDA SA','1051'),
+    ('BANCO DE BOGOTA','1001'),
+    ('BANCO DE LAS MICROFINANZAS - BANCAMIA S.A.','1059'),
+    ('BANCO DE OCCIDENTE','1023'),
+    ('BANCO FALABELLA S.A.','1062'),
+    ('BANCO FINANDINA S.A.','1063'),
+    ('BANCO GNB SUDAMERIS','1012'),
+    ('BANCO J.P. MORGAN COLOMBIA S.A.','1071'),
+    ('BANCOLDEX S.A.','1031'),
+    ('BANCOLOMBIA','1007'),
+    ('BANCO MUNDO MUJER','1047'),
+    ('BANCOOMEVA','1061'),
+    ('BANCO PICHINCHA','1060'),
+    ('BANCO POPULAR','1002'),
+    ('BANCO SANTANDER DE NEGOCIOS COLOMBIA S.A','1065'),
+    ('BANCO SERFINANZA S.A','1069'),
+    ('BANCO W','1053'),
+    ('BBVA COLOMBIA','1013'),
+    ('CITIBANK','1009'),
+    ('COOPERATIVA FINANCIERA DE ANTIOQUIA','1283'),
+    ('DAVIBANK S.A','1019'),
+    ('FINANCIERA JURISCOOP S.A. COMPAÑIA DE FINANCIA','1121'),
+    ('ITAU','1014'),
+    ('ITAU ANTES CORPBANCA','1006'),
+    ('LULO BANK S.A.','1070'),
+    ('MIBANCO S.A.','1067')
+)
+insert into public.bank_entities (company_id, name, code, status)
+select c.id, canon.name, canon.code, 'activo'
+from public.companies c
+cross join canonical canon
+on conflict (company_id, name) do update
+  set code = excluded.code
+  where public.bank_entities.code is null or public.bank_entities.code = '';
