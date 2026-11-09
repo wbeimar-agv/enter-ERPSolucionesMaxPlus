@@ -6,6 +6,7 @@ import { can, roleAllows } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import {
   Card,
   CardContent,
@@ -211,8 +212,17 @@ const PermissionRequests = () => {
                   return (
                     <TableRow key={r.id}>
                       {!isEmployee && (
-                        <TableCell className="font-medium">
-                          {employeesMap.get(r.employee_id)?.full_name ?? "—"}
+                        <TableCell>
+                          {(() => {
+                            const emp = employeesMap.get(r.employee_id);
+                            return (
+                              <EmployeeAvatar
+                                name={emp?.full_name ?? "—"}
+                                photoUrl={emp?.photo_url}
+                                subtitle={emp?.document_id}
+                              />
+                            );
+                          })()}
                         </TableCell>
                       )}
                       <TableCell>{type?.name ?? "—"}</TableCell>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import {
   Card,
   CardContent,
@@ -865,6 +866,7 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
                     <ReportEmployeeRows
                       key={emp.id}
                       name={emp.full_name}
+                      photoUrl={emp.photo_url}
                       clientName={employeeClientNames[emp.id] ?? "—"}
                       wRow={wRow}
                       sRow={sRow}
@@ -886,6 +888,7 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
 
 function ReportEmployeeRows({
   name,
+  photoUrl,
   clientName,
   wRow,
   sRow,
@@ -895,6 +898,7 @@ function ReportEmployeeRows({
   totals,
 }: {
   name: string;
+  photoUrl?: string | null;
   clientName: string;
   wRow: Record<string, number>;
   sRow: Record<string, number>;
@@ -919,7 +923,7 @@ function ReportEmployeeRows({
       {rows.map((r, idx) => (
         <TableRow key={`${name}-${r.concepto}`} className={r.rowClass}>
           <TableCell className="sticky left-0 z-10 bg-card text-sm">
-            {idx === 0 ? name : ""}
+            {idx === 0 ? <EmployeeAvatar name={name} photoUrl={photoUrl} /> : ""}
           </TableCell>
           <TableCell className="text-sm text-muted-foreground">{idx === 0 ? clientName : ""}</TableCell>
           <TableCell className="text-xs text-muted-foreground">{r.concepto}</TableCell>
@@ -989,6 +993,7 @@ function MonthPicker({
 type Alert = {
   employeeId: string;
   employeeName: string;
+  photoUrl: string | null;
   documentId: string | null;
   jobPositionName: string | null;
   clientSite: string;
@@ -1020,7 +1025,7 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
   const fetchAlerts = useCallback(async () => {
     setLoading(true);
     const [empRes, posRes, schedRes, assignRes, ingresoRes] = await Promise.all([
-      supabase.from("employees").select("id, full_name, document_id, job_position_id").order("full_name"),
+      supabase.from("employees").select("id, full_name, document_id, job_position_id, photo_url").order("full_name"),
       supabase.from("job_positions").select("id, name"),
       supabase
         .from("monthly_shift_schedules")
@@ -1095,6 +1100,7 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
       list.push({
         employeeId: emp.id,
         employeeName: emp.full_name,
+        photoUrl: emp.photo_url ?? null,
         documentId: emp.document_id ?? null,
         jobPositionName: emp.job_position_id ? positionById.get(emp.job_position_id) ?? null : null,
         clientSite,
@@ -1209,7 +1215,9 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
             <TableBody>
               {alerts.map((a) => (
                 <TableRow key={a.employeeId}>
-                  <TableCell className="font-medium">{a.employeeName}</TableCell>
+                  <TableCell>
+                    <EmployeeAvatar name={a.employeeName} photoUrl={a.photoUrl} />
+                  </TableCell>
                   <TableCell className="text-sm text-muted-foreground">{a.documentId ?? "—"}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{a.jobPositionName ?? "—"}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">

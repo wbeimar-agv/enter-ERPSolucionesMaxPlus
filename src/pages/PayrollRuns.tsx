@@ -5,6 +5,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import {
   Card,
   CardContent,
@@ -41,6 +43,8 @@ import { PayrollTraceDialog, type PayrollTraceDay } from "@/components/payroll/p
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_PAYROLL_RUNS,
+  type Assignment,
+  type Client,
   type Employee,
   type PayrollEvent,
   type PayrollEventTypeCatalog,
@@ -64,7 +68,7 @@ import {
 } from "@/lib/pdf";
 import { exportPayrollRunExcel } from "@/lib/excel";
 import { can } from "@/lib/access";
-import { Calculator, Loader2, FileDown, FileText, Eye, Trash2, Layers } from "lucide-react";
+import { Calculator, Loader2, FileDown, FileText, Eye, Trash2, Layers, Search } from "lucide-react";
 
 const money = (n: number) => `$ ${Number(n || 0).toLocaleString("es-CO")}`;
 const isoOf = (y: number, m: number, d: number) =>
@@ -102,6 +106,10 @@ const PayrollRuns = () => {
   const [run, setRun] = useState<PayrollRun | null>(null);
   const [lines, setLines] = useState<PayrollRunLine[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [clientFilter, setClientFilter] = useState<string>("");
   const [wageParams, setWageParams] = useState<WageParams>({});
   const [trace, setTrace] = useState<{ name: string; detail: PayrollTraceDay[] } | null>(null);
 
@@ -122,13 +130,30 @@ const PayrollRuns = () => {
   const periodLabel = PAY_PERIOD_LABELS[payPeriod];
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+  /** employee_id → cliente activo (última asignación activa). */
+  const employeeClientMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of assignments) {
+      if (a.status === "activa") m.set(a.employee_id, a.client_id);
+    }
+    return m;
+  }, [assignments]);
+  /** Clientes que tienen al menos un empleado en la liquidación, para el filtro. */
+  const clientOptions = useMemo(() => {
+    const ids = new Set<string>();
+    for (const line of lines) ids.add(employeeClientMap.get(line.employee_id) ?? "");
+    return clients.filter((c) => ids.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
+  }, [clients, lines, employeeClientMap]);
 
   const fetchRun = async () => {
     setLoading(true);
-    const [runRes, empRes, wageRes] = await Promise.all([
+    const [runRes, empRes, wageRes, cliRes, asgRes] = await Promise.all([
       supabase.from("payroll_runs").select("*").eq("year", year).eq("month", month).eq("pay_period", payPeriod).maybeSingle(),
       supabase.from("employees").select("*").order("full_name"),
       supabase.from("wage_rate_parameters").select("code, value").eq("vigencia_year", year),
+      supabase.from("clients").select("*").order("name"),
+      supabase.from("assignments").select("*"),
     ]);
     const currentRun = (runRes.data ?? null) as PayrollRun | null;
     let linesData: PayrollRunLine[] = [];
@@ -145,6 +170,8 @@ const PayrollRuns = () => {
     setRun(currentRun);
     setLines(linesData);
     setEmployees(empRes.data ?? []);
+    setClients(cliRes.data ?? []);
+    setAssignments(asgRes.data ?? []);
     setLoading(false);
   };
 
@@ -454,6 +481,24 @@ const PayrollRuns = () => {
     return (line.detail as unknown as PayrollTraceDay[]) ?? [];
   };
 
+  /** Líneas filtradas por nombre/documento del empleado y/o cliente asignado. */
+  const filteredLines = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return lines.filter((line) => {
+      const emp = employeesMap.get(line.employee_id);
+      if (clientFilter) {
+        const cid = employeeClientMap.get(line.employee_id);
+        if (cid !== clientFilter) return false;
+      }
+      if (q && emp) {
+        const name = (emp.full_name ?? "").toLowerCase();
+        const doc = (emp.document_id ?? "").toLowerCase();
+        if (!name.includes(q) && !doc.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [lines, searchQuery, clientFilter, employeesMap, employeeClientMap]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -562,7 +607,33 @@ const PayrollRuns = () => {
               No hay liquidación para este periodo. Pulsa "Liquidar" para generarla.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Buscar por nombre o documento"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-8"
+                  />
+                </div>
+                <Select value={clientFilter || "none"} onValueChange={(v) => setClientFilter(v === "none" ? "" : v)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Todos los clientes" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Todos los clientes</SelectItem>
+                    {clientOptions.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="self-center text-xs text-muted-foreground">
+                  {filteredLines.length} de {lines.length} empleado(s)
+                </p>
+              </div>
+              <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -581,12 +652,27 @@ const PayrollRuns = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {lines.map((line) => {
+                  {filteredLines.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={12} className="py-10 text-center text-sm text-muted-foreground">
+                        Ningún empleado coincide con la búsqueda.
+                      </TableCell>
+                    </TableRow>
+                  ) : filteredLines.map((line) => {
                     const emp = employeesMap.get(line.employee_id);
                     const nov = line.novedades_bonuses - line.novedades_deductions;
+                    const clientName = employeeClientMap.get(line.employee_id)
+                      ? clientsMap.get(employeeClientMap.get(line.employee_id)!)?.name ?? null
+                      : null;
                     return (
                       <TableRow key={line.id}>
-                        <TableCell className="font-medium">{emp?.full_name ?? "—"}</TableCell>
+                        <TableCell>
+                          <EmployeeAvatar
+                            name={emp?.full_name ?? "—"}
+                            photoUrl={emp?.photo_url}
+                            subtitle={[emp?.document_id, clientName].filter(Boolean).join(" · ") || undefined}
+                          />
+                        </TableCell>
                         <TableCell className="text-right text-sm">{money(line.base_salary)}</TableCell>
                         <TableCell className="text-right text-sm">
                           {line.ordinary_hours}h<br />
@@ -637,6 +723,7 @@ const PayrollRuns = () => {
                   })}
                 </TableBody>
               </Table>
+              </div>
             </div>
           )}
         </CardContent>

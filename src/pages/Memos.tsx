@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { can } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import {
   Card,
   CardContent,
@@ -140,7 +141,18 @@ const Memos = () => {
               {memos.map((m) => (
                 <TableRow key={m.id}>
                   {!isEmployee && (
-                    <TableCell className="font-medium">{employeesMap.get(m.employee_id)?.full_name ?? "—"}</TableCell>
+                    <TableCell>
+                      {(() => {
+                        const emp = employeesMap.get(m.employee_id);
+                        return (
+                          <EmployeeAvatar
+                            name={emp?.full_name ?? "—"}
+                            photoUrl={emp?.photo_url}
+                            subtitle={emp?.document_id}
+                          />
+                        );
+                      })()}
+                    </TableCell>
                   )}
                   <TableCell>{m.subject}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">

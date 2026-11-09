@@ -45,6 +45,7 @@ import { AssignInventoryItemDialog } from "@/components/uniform/assign-inventory
 import { InventoryPanel } from "@/components/uniform/inventory-panel";
 import { generateDeliveryPdf } from "@/lib/pdf";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_UNIFORMS,
@@ -393,7 +394,18 @@ const UniformDeliveries = () => {
               {filtered.map((d) => (
                 <TableRow key={d.id}>
                   {!isEmployee && (
-                    <TableCell className="font-medium">{employeesMap.get(d.employee_id)?.full_name ?? "—"}</TableCell>
+                    <TableCell>
+                      {(() => {
+                        const emp = employeesMap.get(d.employee_id);
+                        return (
+                          <EmployeeAvatar
+                            name={emp?.full_name ?? "—"}
+                            photoUrl={emp?.photo_url}
+                            subtitle={emp?.document_id}
+                          />
+                        );
+                      })()}
+                    </TableCell>
                   )}
                   <TableCell>{d.period_label}</TableCell>
                   <TableCell>

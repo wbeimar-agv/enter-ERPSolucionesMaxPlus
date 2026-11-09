@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import {
   Card,
   CardContent,
@@ -240,8 +241,17 @@ const Payroll = () => {
                 {filtered.map((e) => (
                   <TableRow key={e.id}>
                     {!isEmployee && (
-                      <TableCell className="font-medium">
-                        {employeesMap.get(e.employee_id)?.full_name ?? "—"}
+                      <TableCell>
+                        {(() => {
+                          const emp = employeesMap.get(e.employee_id);
+                          return (
+                            <EmployeeAvatar
+                              name={emp?.full_name ?? "—"}
+                              photoUrl={emp?.photo_url}
+                              subtitle={emp?.document_id}
+                            />
+                          );
+                        })()}
                       </TableCell>
                     )}
                     <TableCell>{resolveEventLabel(e)}</TableCell>

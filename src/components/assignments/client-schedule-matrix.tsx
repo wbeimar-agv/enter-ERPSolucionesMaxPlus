@@ -1,5 +1,6 @@
 import { DAYS_OF_WEEK, type Assignment, type Employee } from "@/lib/types";
-import { Clock, User } from "lucide-react";
+import { Clock } from "lucide-react";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 
 interface ClientScheduleMatrixProps {
   assignments: Assignment[];
@@ -18,7 +19,7 @@ function activityLabel(notes: string | null): string {
 const fmtTime = (value: string | null | undefined) => (value ? value.slice(0, 5) : "—");
 
 export function ClientScheduleMatrix({ assignments, employees }: ClientScheduleMatrixProps) {
-  const employeesMap = new Map(employees.map((e) => [e.id, e.full_name]));
+  const employeesMap = new Map(employees.map((e) => [e.id, e]));
 
   const tasksByDay: Record<string, Assignment[]> = {};
   for (const day of DAYS_OF_WEEK) tasksByDay[day.value] = [];
@@ -62,8 +63,15 @@ export function ClientScheduleMatrix({ assignments, employees }: ClientScheduleM
                       {activityLabel(a.notes)}
                     </span>
                     <span className="flex items-center gap-1 text-[11px] text-foreground">
-                      <User className="h-3 w-3 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{employeesMap.get(a.employee_id) ?? "—"}</span>
+                      {(() => {
+                        const emp = employeesMap.get(a.employee_id);
+                        return (
+                          <EmployeeAvatar
+                            name={emp?.full_name ?? "—"}
+                            photoUrl={emp?.photo_url}
+                          />
+                        );
+                      })()}
                     </span>
                     <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
                       <Clock className="h-3 w-3 shrink-0" />
