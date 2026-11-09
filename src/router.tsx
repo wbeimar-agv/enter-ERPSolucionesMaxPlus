@@ -16,6 +16,7 @@ import PublicEmployeeContractSign from "./pages/PublicEmployeeContractSign";
 import PublicResignationSign from "./pages/PublicResignationSign";
 import PublicClientContractSign from "./pages/PublicClientContractSign";
 import PublicUniformDeliverySign from "./pages/PublicUniformDeliverySign";
+import { PublicWorkPlanSign } from "./pages/PublicWorkPlanSign";
 import PublicSGSTSurveyAnswer from "./pages/PublicSGSTSurveyAnswer";
 import Loyalty from "./pages/Loyalty";
 import LoyaltyPlanDetail from "./pages/LoyaltyPlanDetail";
@@ -76,6 +77,16 @@ export const routers = [
     path: "/firma-dotacion/:token",
     name: "public-uniform-delivery-sign",
     element: <PublicUniformDeliverySign />,
+  },
+  {
+    path: "/firma-plan-cliente/:token",
+    name: "public-work-plan-client-sign",
+    element: <PublicWorkPlanSign mode="client" />,
+  },
+  {
+    path: "/firma-plan-empleado/:token",
+    name: "public-work-plan-employee-sign",
+    element: <PublicWorkPlanSign mode="employee" />,
   },
   {
     path: "/encuesta/:token",

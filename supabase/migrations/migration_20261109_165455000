@@ -1,0 +1,52 @@
+create table if not exists public.work_plan_versions (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  work_plan_id uuid not null references public.work_plans(id) on delete cascade,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  client_id uuid references public.clients(id) on delete set null,
+  version_number integer not null default 1,
+  recommendations text,
+  activities_snapshot jsonb not null default '[]'::jsonb,
+  instructions_text text,
+  document_url text,
+  client_token text unique,
+  employee_token text unique,
+  client_signed_at timestamptz,
+  client_signed_by_name text,
+  client_signature_data text,
+  employee_signed_at timestamptz,
+  employee_signed_by_name text,
+  employee_signature_data text,
+  status text not null default 'pendiente' check (status in ('pendiente','firmada_cliente','firmada_empleado','completada')),
+  employee_document_id uuid references public.employee_documents(id) on delete set null,
+  published_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (work_plan_id, version_number)
+);
+
+create trigger trg_set_company_id before insert or update on public.work_plan_versions
+  for each row execute function public.set_company_id();
+
+alter table public.work_plan_versions enable row level security;
+
+create policy work_plan_versions_select on public.work_plan_versions
+  for select using (
+    company_id = public.get_current_company_id(auth.uid())
+    or client_token is not null
+    or employee_token is not null
+  );
+
+create policy work_plan_versions_insert on public.work_plan_versions
+  for insert with check (company_id = public.get_current_company_id(auth.uid()));
+
+create policy work_plan_versions_update on public.work_plan_versions
+  for update using (company_id = public.get_current_company_id(auth.uid()))
+  with check (company_id = public.get_current_company_id(auth.uid()));
+
+create policy work_plan_versions_delete on public.work_plan_versions
+  for delete using (company_id = public.get_current_company_id(auth.uid()) and public.has_role(auth.uid(), 'admin'));
+
+create policy work_plan_versions_public_update on public.work_plan_versions
+  for update using (client_token is not null or employee_token is not null)
+  with check (client_token is not null or employee_token is not null);

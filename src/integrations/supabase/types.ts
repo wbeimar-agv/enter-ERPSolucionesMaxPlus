@@ -11827,6 +11827,118 @@ export type Database = {
           },
         ]
       }
+      work_plan_versions: {
+        Row: {
+          activities_snapshot: Json
+          client_id: string | null
+          client_signature_data: string | null
+          client_signed_at: string | null
+          client_signed_by_name: string | null
+          client_token: string | null
+          company_id: string
+          created_at: string
+          document_url: string | null
+          employee_document_id: string | null
+          employee_id: string
+          employee_signature_data: string | null
+          employee_signed_at: string | null
+          employee_signed_by_name: string | null
+          employee_token: string | null
+          id: string
+          instructions_text: string | null
+          published_at: string
+          recommendations: string | null
+          snapshot_meta: Json
+          status: string
+          updated_at: string
+          version_number: number
+          work_plan_id: string
+        }
+        Insert: {
+          activities_snapshot?: Json
+          client_id?: string | null
+          client_signature_data?: string | null
+          client_signed_at?: string | null
+          client_signed_by_name?: string | null
+          client_token?: string | null
+          company_id?: string
+          created_at?: string
+          document_url?: string | null
+          employee_document_id?: string | null
+          employee_id: string
+          employee_signature_data?: string | null
+          employee_signed_at?: string | null
+          employee_signed_by_name?: string | null
+          employee_token?: string | null
+          id?: string
+          instructions_text?: string | null
+          published_at?: string
+          recommendations?: string | null
+          snapshot_meta?: Json
+          status?: string
+          updated_at?: string
+          version_number?: number
+          work_plan_id: string
+        }
+        Update: {
+          activities_snapshot?: Json
+          client_id?: string | null
+          client_signature_data?: string | null
+          client_signed_at?: string | null
+          client_signed_by_name?: string | null
+          client_token?: string | null
+          company_id?: string
+          created_at?: string
+          document_url?: string | null
+          employee_document_id?: string | null
+          employee_id?: string
+          employee_signature_data?: string | null
+          employee_signed_at?: string | null
+          employee_signed_by_name?: string | null
+          employee_token?: string | null
+          id?: string
+          instructions_text?: string | null
+          published_at?: string
+          recommendations?: string | null
+          snapshot_meta?: Json
+          status?: string
+          updated_at?: string
+          version_number?: number
+          work_plan_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_plan_versions_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_plan_versions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_plan_versions_employee_document_id_fkey"
+            columns: ["employee_document_id"]
+            referencedRelation: "employee_documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_plan_versions_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_plan_versions_work_plan_id_fkey"
+            columns: ["work_plan_id"]
+            referencedRelation: "work_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       work_plans: {
         Row: {
           client_id: string | null

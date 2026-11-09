@@ -197,6 +197,8 @@ export type Activity = Tables<"activities">;
 export type ScheduleEntry = Tables<"schedule_entries">;
 export type WorkPlan = Tables<"work_plans">;
 export type WorkPlanActivity = Tables<"work_plan_activities">;
+export type WorkPlanVersion = Tables<"work_plan_versions">;
+export type WorkPlanVersionStatus = WorkPlanVersion["status"];
 
 export type PersonnelRequestType = Tables<"personnel_request_types">;
 export type PersonnelRequest = Tables<"personnel_requests">;

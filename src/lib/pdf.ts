@@ -2695,13 +2695,32 @@ export async function generateWorkPlanPdf(
     daysOfWeek: string[];
     startTime: string | null;
     endTime: string | null;
+    instructions?: string | null;
   }[],
-  company?: CompanyProfile | null
-) {
+  company?: CompanyProfile | null,
+  client?: {
+    name?: string | null;
+    contact_name?: string | null;
+    contact_phone?: string | null;
+    address?: string | null;
+  } | null,
+  returnDoc = false
+): Promise<jsPDF | void> {
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
   let y = addHeader(doc, "Plan de Trabajo", employee.full_name, colors, company, logo);
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  // Foto del empleado en la esquina superior derecha del bloque de datos.
+  const empPhoto = employee.photo_url ? await loadImageAsDataUrl(employee.photo_url) : null;
+  if (empPhoto) {
+    try {
+      doc.addImage(empPhoto, imageFormatFromDataUrl(empPhoto), pageWidth - 40, 40, 28, 28);
+    } catch {
+      /* foto mal formada */
+    }
+  }
 
   y = addSectionTitle(doc, "Datos del empleado", y + 2, colors);
   y = drawMatrix(
@@ -2710,10 +2729,28 @@ export async function generateWorkPlanPdf(
     [
       ["Empleado", employee.full_name],
       ["Documento", employee.document_id],
+      ["Celular", employee.phone ?? "—"],
       ["Cargo", jobPositionName ?? "—"],
     ],
     colors
   );
+
+  if (client && (client.name || client.contact_name || client.contact_phone || client.address)) {
+    y = ensureSpace(doc, y, 24);
+    y += 6;
+    y = addSectionTitle(doc, "Datos del cliente", y, colors);
+    y = drawMatrix(
+      doc,
+      y,
+      [
+        ["Cliente", client.name ?? "—"],
+        ["Contacto", client.contact_name ?? "—"],
+        ["Teléfono", client.contact_phone ?? "—"],
+        ...(client.address ? ([["Dirección", client.address]] as [string, string][]) : []),
+      ],
+      colors
+    );
+  }
 
   y += 8;
   y = addSectionTitle(doc, "Cronograma de actividades", y, colors);
@@ -2723,6 +2760,28 @@ export async function generateWorkPlanPdf(
     y += 10;
   } else {
     y = drawWeeklyScheduleGrid(doc, y, colors, lines) + 10;
+  }
+
+  // Instrucciones concatenadas de cada actividad del plan.
+  const instructionLines = lines.filter((l) => l.instructions && l.instructions.trim());
+  if (instructionLines.length > 0) {
+    y = ensureSpace(doc, y, 20);
+    y += 2;
+    y = addSectionTitle(doc, "Instrucciones de las actividades", y, colors);
+    for (const l of instructionLines) {
+      y = ensureSpace(doc, y, 16);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(60, 60, 60);
+      doc.text(l.activityName, 14, y);
+      y += 5;
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(90, 90, 90);
+      const wrapped = doc.splitTextToSize(l.instructions!.trim(), 180);
+      doc.text(wrapped, 14, y);
+      y += wrapped.length * 4 + 4;
+    }
+    doc.setTextColor(20, 20, 20);
   }
 
   if (recommendations) {
@@ -2736,7 +2795,6 @@ export async function generateWorkPlanPdf(
   // Sección de firma del representante legal.
   y = ensureSpace(doc, y, 40);
   y += 15;
-  const pageWidth = doc.internal.pageSize.getWidth();
   const sigX = pageWidth / 2;
 
   // Imagen de la firma si está configurada.
@@ -2776,6 +2834,7 @@ export async function generateWorkPlanPdf(
   doc.setTextColor(20, 20, 20);
 
   addFooter(doc, company);
+  if (returnDoc) return doc;
   saveDoc(doc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
 

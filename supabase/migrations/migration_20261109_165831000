@@ -1,0 +1,2 @@
+alter table public.work_plan_versions
+  add column if not exists snapshot_meta jsonb not null default '{}'::jsonb;

@@ -38,18 +38,29 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { WorkPlanEditorDialog } from "@/components/employees/work-plan-editor-dialog";
 import { ClientScheduleMatrix } from "@/components/assignments/client-schedule-matrix";
+import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import { generateWorkPlanPdf } from "@/lib/pdf";
-import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2, List, Building2 } from "lucide-react";
+import { copyToClipboard } from "@/lib/utils";
+import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2, List, Building2, Send, Link2, History as HistoryIcon, CheckCircle2, Clock, Download } from "lucide-react";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_WORK_PLANS,
   type Assignment,
+  type Client,
   type Employee,
   type JobPosition,
   type WorkPlan,
   type WorkPlanActivity,
+  type WorkPlanVersion,
 } from "@/lib/types";
 
 const WorkPlans = () => {
@@ -61,6 +72,7 @@ const WorkPlans = () => {
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [employeeClientIds, setEmployeeClientIds] = useState<Record<string, string>>({});
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [versions, setVersions] = useState<WorkPlanVersion[]>([]);
   const [viewMode, setViewMode] = useState<"lista" | "calendario">("lista");
   const [matrixClientId, setMatrixClientId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -68,8 +80,10 @@ const WorkPlans = () => {
   const [editorEmployee, setEditorEmployee] = useState<Employee | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [printingId, setPrintingId] = useState<string | null>(null);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
   const [deletePlan, setDeletePlan] = useState<WorkPlan | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [historyPlan, setHistoryPlan] = useState<{ employee: Employee; plan: WorkPlan } | null>(null);
 
   const canManage = profile ? CAN_MANAGE_WORK_PLANS.includes(profile.role) : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
@@ -90,12 +104,13 @@ const WorkPlans = () => {
 
   const load = async () => {
     setLoading(true);
-    const [employeesRes, positionsRes, workPlansRes, clientsRes, assignRes] = await Promise.all([
+    const [employeesRes, positionsRes, workPlansRes, clientsRes, assignRes, versionsRes] = await Promise.all([
       supabase.from("employees").select("*").eq("status", "activo").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("work_plans").select("*"),
       supabase.from("clients").select("id, name").eq("status", "activo").order("name"),
       supabase.from("assignments").select("*").eq("status", "activa").order("created_at", { ascending: false }),
+      supabase.from("work_plan_versions").select("*").order("version_number", { ascending: false }),
     ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
@@ -105,6 +120,7 @@ const WorkPlans = () => {
     setWorkPlans(workPlansRes.data ?? []);
     setClients(clientsRes.data ?? []);
     setAssignments(assignRes.data ?? []);
+    setVersions(versionsRes.data ?? []);
     // Mapa empId → client_id (toma la asignación más reciente).
     const assignMap: Record<string, string> = {};
     for (const a of assignRes.data ?? []) {
@@ -131,6 +147,164 @@ const WorkPlans = () => {
     () => assignments.filter((a) => a.client_id === matrixClientId && a.status === "activa"),
     [assignments, matrixClientId]
   );
+
+  /** Versiones publicadas por plan, ordenadas desc (la primera es la más reciente). */
+  const versionsByWorkPlan = useMemo(() => {
+    const m = new Map<string, WorkPlanVersion[]>();
+    for (const v of versions) {
+      const list = m.get(v.work_plan_id) ?? [];
+      list.push(v);
+      m.set(v.work_plan_id, list);
+    }
+    return m;
+  }, [versions]);
+
+  const versionStatusInfo = (v?: WorkPlanVersion): { label: string; variant: "secondary" | "warning" | "success" | "destructive" } => {
+    if (!v) return { label: "Sin publicar", variant: "secondary" };
+    switch (v.status) {
+      case "completada": return { label: "Firmado", variant: "success" };
+      case "firmada_cliente": return { label: "Firmó cliente", variant: "warning" };
+      case "firmada_empleado": return { label: "Firmó empleado", variant: "warning" };
+      default: return { label: "Pendiente firma", variant: "warning" };
+    }
+  };
+
+  const handleCopyLink = async (v: WorkPlanVersion, who: "client" | "employee") => {
+    const token = who === "client" ? v.client_token : v.employee_token;
+    if (!token) {
+      toast.error("Esta versión no tiene enlace de firma");
+      return;
+    }
+    const url = `${window.location.origin}/firma-plan-${who}/${token}`;
+    const ok = await copyToClipboard(url);
+    if (ok) toast.success(`Enlace para el ${who === "client" ? "cliente" : "empleado"} copiado`);
+    else toast.error("No se pudo copiar el enlace", { description: url });
+  };
+
+  /** Publica el plan para firma: arma el documento con instrucciones, lo sube y crea una versión. */
+  const handlePublish = async (employee: Employee, plan: WorkPlan) => {
+    setPublishingId(employee.id);
+    try {
+      const [{ data: planActivities }, { data: activitiesData }] = await Promise.all([
+        supabase.from("work_plan_activities").select("*").eq("work_plan_id", plan.id),
+        supabase.from("activities").select("id, name, description"),
+      ]);
+      const rows = (planActivities ?? []) as WorkPlanActivity[];
+      const actMap = new Map<string, { name: string; description: string | null }>(
+        (activitiesData ?? []).map((a) => [a.id, { name: a.name, description: a.description }])
+      );
+      const lines = rows.map((r) => {
+        const a = actMap.get(r.activity_id);
+        return {
+          activityName: a?.name ?? "Actividad",
+          daysOfWeek: r.days_of_week ?? [],
+          startTime: r.start_time ?? null,
+          endTime: r.end_time ?? null,
+          instructions: a?.description ?? null,
+        };
+      });
+      const instructionsText = lines
+        .filter((l) => l.instructions && l.instructions.trim())
+        .map((l) => `${l.activityName}:\n${l.instructions!.trim()}`)
+        .join("\n\n");
+      const activitiesSnapshot = lines.map((l) => ({
+        activityName: l.activityName,
+        daysOfWeek: l.daysOfWeek,
+        startTime: l.startTime,
+        endTime: l.endTime,
+        instructions: l.instructions,
+      }));
+      const snapshotSig = JSON.stringify({ r: plan.recommendations ?? null, a: activitiesSnapshot });
+
+      const existing = (versionsByWorkPlan.get(plan.id) ?? []).sort((a, b) => b.version_number - a.version_number);
+      const latest = existing[0];
+      const latestSig = latest ? JSON.stringify({ r: latest.recommendations ?? null, a: latest.activities_snapshot }) : null;
+      if (latest && snapshotSig === latestSig) {
+        toast.info("El plan no ha cambiado desde la última versión publicada", {
+          description: "Se conservan los enlaces de firma existentes.",
+        });
+        setPublishingId(null);
+        return;
+      }
+
+      const clientId = plan.client_id ?? employeeClientIds[employee.id] ?? null;
+      let client: Client | null = null;
+      if (clientId) {
+        const { data: c } = await supabase.from("clients").select("*").eq("id", clientId).maybeSingle();
+        client = (c as Client | null) ?? null;
+      }
+      const jobPositionName = employee.job_position_id ? positionsMap.get(employee.job_position_id) ?? null : null;
+
+      const versionNumber = (latest?.version_number ?? 0) + 1;
+      const clientToken = crypto.randomUUID();
+      const employeeToken = crypto.randomUUID();
+
+      const doc = (await generateWorkPlanPdf(
+        employee,
+        jobPositionName,
+        plan.recommendations ?? null,
+        lines,
+        companyProfile,
+        client ? { name: client.name, contact_name: client.contact_name, contact_phone: client.contact_phone ?? client.contact_mobile, address: client.address } : null,
+        true
+      )) as unknown as { output: (type: string) => Blob };
+      const blob = doc.output("blob");
+      const filePath = `work-plans/${employee.id}-v${versionNumber}-${Date.now()}.pdf`;
+      const { error: upErr } = await supabase.storage
+        .from("employee-documents")
+        .upload(filePath, blob, { contentType: "application/pdf", upsert: true });
+      if (upErr) throw new Error(upErr.message);
+      const { data: pub } = supabase.storage.from("employee-documents").getPublicUrl(filePath);
+      const documentUrl = pub.publicUrl;
+
+      const meta = {
+        employee: { name: employee.full_name, document: employee.document_id, phone: employee.phone ?? null, photo_url: employee.photo_url ?? null },
+        client: client ? { name: client.name, contact_name: client.contact_name ?? null, contact_phone: client.contact_phone ?? client.contact_mobile ?? null } : null,
+        jobPosition: jobPositionName,
+      };
+
+      // Guarda el documento del plan en los documentos del empleado (mismo PDF referenciado por la versión).
+      const { data: empDoc, error: docErr } = await supabase
+        .from("employee_documents")
+        .insert({
+          employee_id: employee.id,
+          name: `Plan de trabajo v${versionNumber} - ${employee.full_name}`,
+          file_url: documentUrl,
+          content_type: "application/pdf",
+        })
+        .select("id")
+        .single();
+      if (docErr) throw new Error(docErr.message);
+
+      const { error: insErr } = await supabase.from("work_plan_versions").insert({
+        work_plan_id: plan.id,
+        employee_id: employee.id,
+        client_id: clientId,
+        version_number: versionNumber,
+        recommendations: plan.recommendations ?? null,
+        activities_snapshot: activitiesSnapshot,
+        instructions_text: instructionsText || null,
+        document_url: documentUrl,
+        client_token: clientToken,
+        employee_token: employeeToken,
+        status: "pendiente",
+        snapshot_meta: meta,
+        employee_document_id: empDoc.id,
+      });
+      if (insErr) throw new Error(insErr.message);
+
+      toast.success(`Plan publicado para firma (versión ${versionNumber})`, {
+        description: "Copia los enlaces para enviarlos al cliente y al empleado.",
+      });
+      load();
+    } catch (err) {
+      toast.error("No se pudo publicar el plan para firma", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setPublishingId(null);
+    }
+  };
 
   const openEditor = (employee: Employee) => {
     setEditorEmployee(employee);
@@ -284,15 +458,25 @@ const WorkPlans = () => {
                   <TableHead>Cliente</TableHead>
                   <TableHead>Cargo</TableHead>
                   <TableHead>Plan de trabajo</TableHead>
+                  <TableHead>Estado firma</TableHead>
                   {canManage && <TableHead className="w-10" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredEmployees.map((employee) => {
                   const plan = workPlansByEmployee.get(employee.id);
+                  const planVersions = plan ? (versionsByWorkPlan.get(plan.id) ?? []) : [];
+                  const latestVersion = planVersions[0];
+                  const statusInfo = versionStatusInfo(latestVersion);
                   return (
                     <TableRow key={employee.id}>
-                      <TableCell className="font-medium">{employee.full_name}</TableCell>
+                      <TableCell>
+                        <EmployeeAvatar
+                          name={employee.full_name}
+                          photoUrl={employee.photo_url}
+                          subtitle={employee.document_id}
+                        />
+                      </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {(() => {
                           const cid = getEffectiveClientId(employee.id);
@@ -307,6 +491,16 @@ const WorkPlans = () => {
                           {plan ? "Con plan" : "Sin plan"}
                         </Badge>
                       </TableCell>
+                      <TableCell>
+                        <Badge variant={statusInfo.variant}>
+                          {latestVersion ? (
+                            <span className="flex items-center gap-1">
+                              {statusInfo.variant === "success" ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                              {statusInfo.label}
+                            </span>
+                          ) : statusInfo.label}
+                        </Badge>
+                      </TableCell>
                       {canManage && (
                         <TableCell>
                           <DropdownMenu>
@@ -315,9 +509,9 @@ const WorkPlans = () => {
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8"
-                                disabled={printingId === employee.id}
+                                disabled={printingId === employee.id || publishingId === employee.id}
                               >
-                                {printingId === employee.id ? (
+                                {printingId === employee.id || publishingId === employee.id ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
                                 ) : (
                                   <MoreVertical className="h-4 w-4" />
@@ -331,12 +525,37 @@ const WorkPlans = () => {
                               </DropdownMenuItem>
                               {plan && (
                                 <DropdownMenuItem
+                                  disabled={printingId === employee.id || publishingId === employee.id}
+                                  onClick={() => handlePublish(employee, plan)}
+                                >
+                                  <Send className="h-4 w-4" />
+                                  Publicar para firma
+                                </DropdownMenuItem>
+                              )}
+                              {plan && (
+                                <DropdownMenuItem
                                   disabled={printingId === employee.id}
                                   onClick={() => handlePrint(employee, plan)}
                                 >
                                   <Printer className="h-4 w-4" />
                                   Imprimir PDF
                                 </DropdownMenuItem>
+                              )}
+                              {latestVersion && (
+                                <>
+                                  <DropdownMenuItem onClick={() => handleCopyLink(latestVersion, "client")}>
+                                    <Link2 className="h-4 w-4" />
+                                    Enlace cliente
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleCopyLink(latestVersion, "employee")}>
+                                    <Link2 className="h-4 w-4" />
+                                    Enlace empleado
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => setHistoryPlan({ employee, plan })}>
+                                    <HistoryIcon className="h-4 w-4" />
+                                    Historial de versiones
+                                  </DropdownMenuItem>
+                                </>
                               )}
                               {plan && canDelete && (
                                 <DropdownMenuItem
@@ -380,6 +599,60 @@ const WorkPlans = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={!!historyPlan} onOpenChange={(open) => !open && setHistoryPlan(null)}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <HistoryIcon className="h-4 w-4 text-primary" />
+              Historial de planes de trabajo
+            </DialogTitle>
+            <DialogDescription>
+              {historyPlan?.employee.full_name} — versiones publicadas para firma, ordenadas de la más reciente a la más antigua.
+            </DialogDescription>
+          </DialogHeader>
+          {(() => {
+            if (!historyPlan) return null;
+            const list = (versionsByWorkPlan.get(historyPlan.plan.id) ?? []).slice().sort((a, b) => b.version_number - a.version_number);
+            if (list.length === 0) {
+              return <p className="py-8 text-center text-sm text-muted-foreground">Aún no se han publicado versiones de este plan.</p>;
+            }
+            return (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Versión</TableHead>
+                    <TableHead>Publicada</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead className="text-right">Documento</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.map((v) => {
+                    const info = versionStatusInfo(v);
+                    return (
+                      <TableRow key={v.id}>
+                        <TableCell className="font-medium">v{v.version_number}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {new Date(v.published_at).toLocaleDateString("es-CO")}
+                        </TableCell>
+                        <TableCell><Badge variant={info.variant}>{info.label}</Badge></TableCell>
+                        <TableCell className="text-right">
+                          {v.document_url ? (
+                            <a href={v.document_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+                              <Download className="h-3.5 w-3.5" /> PDF
+                            </a>
+                          ) : "—"}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
