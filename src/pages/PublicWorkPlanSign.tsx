@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,11 @@ async function rotatedPhotoFile(file: File, rotation: number): Promise<File> {
 }
 
 export function PublicWorkPlanSign({ mode }: { mode: "client" | "employee" }) {
-  const { token = "" } = useParams();
+  const params = useParams();
+  const location = useLocation();
+  // Resuelve el token: primero del parámetro de ruta (:token), y si no existe
+  // (p. ej. cuando se renderiza como fallback desde el NotFound), lo extrae del path.
+  const token = params.token ?? location.pathname.split("/").pop() ?? "";
   const tokenField = mode === "client" ? "client_token" : "employee_token";
   const [version, setVersion] = useState<WorkPlanVersion | null>(null);
   const [loading, setLoading] = useState(true);

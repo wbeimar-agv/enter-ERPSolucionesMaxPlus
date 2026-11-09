@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
+import { PublicWorkPlanSign } from "@/pages/PublicWorkPlanSign";
 
 const NotFound = () => {
   const location = useLocation();
@@ -12,6 +13,14 @@ const NotFound = () => {
       location.pathname
     );
   }, [location.pathname]);
+
+  // Fallback: si la ruta de firma de plan de trabajo llegó al catch-all (p. ej.
+  // por una versión desplegada sin las rutas registradas), renderiza la página
+  // de firma directamente en lugar del 404.
+  const pathMatch = location.pathname.match(/^\/firma-plan-(cliente|empleado)\/(.+)$/);
+  if (pathMatch) {
+    return <PublicWorkPlanSign mode={pathMatch[1] as "client" | "employee"} />;
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gray-100">
