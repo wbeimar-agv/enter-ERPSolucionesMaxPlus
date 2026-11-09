@@ -148,7 +148,7 @@ export function AnnexFormDialog({
 
   const isSigned = !!currentAnnex?.company_rep_signature_data || !!currentAnnex?.counterpart_signature_data;
   const signUrl = currentAnnex?.public_token
-    ? `${window.location.origin}/firma-anexo/${currentAnnex.public_token}`
+    ? `${window.location.origin}/#/firma-anexo/${currentAnnex.public_token}`
     : "";
 
   return (

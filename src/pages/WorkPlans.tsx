@@ -176,7 +176,7 @@ const WorkPlans = () => {
       toast.error("Esta versión no tiene enlace de firma");
       return;
     }
-    const url = `${window.location.origin}/firma-plan-${who}/${token}`;
+    const url = `${window.location.origin}/#/firma-plan-${who}/${token}`;
     // Abre un diálogo con el enlace visible (copia fiable + respaldo manual).
     setShareLink({ who, url });
     const ok = await copyToClipboard(url);

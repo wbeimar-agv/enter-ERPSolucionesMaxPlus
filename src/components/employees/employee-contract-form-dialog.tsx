@@ -280,7 +280,7 @@ export function EmployeeContractFormDialog({
       }
       setCurrentContract({ ...currentContract, public_token: token });
     }
-    const url = `${window.location.origin}/firma-contrato/${token}`;
+    const url = `${window.location.origin}/#/firma-contrato/${token}`;
     const ok = await copyToClipboard(url);
     setLinkGenerating(false);
     if (ok) toast.success("Enlace copiado", { description: url });

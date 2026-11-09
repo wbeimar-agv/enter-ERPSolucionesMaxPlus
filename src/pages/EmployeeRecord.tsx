@@ -798,7 +798,7 @@ const EmployeeRecord = () => {
         toast.error("No se pudo generar el enlace", { description: error?.message });
         return;
       }
-      const url = `${window.location.origin}/firma-renuncia/${token}`;
+      const url = `${window.location.origin}/#/firma-renuncia/${token}`;
       const ok = await copyToClipboard(url);
       toast.success(ok ? "Enlace copiado al portapapeles" : "Enlace generado", {
         description: url,

@@ -286,7 +286,7 @@ const UniformDeliveries = () => {
         return;
       }
     }
-    const url = `${window.location.origin}/firma-dotacion/${token}`;
+    const url = `${window.location.origin}/#/firma-dotacion/${token}`;
     const ok = await copyToClipboard(url);
     if (ok) toast.success("Enlace de firma copiado", { description: "Envíaselo al colaborador para que firme." });
     else toast.error("No se pudo copiar el enlace", { description: url });

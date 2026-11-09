@@ -514,7 +514,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       }
       setCurrentContract({ ...currentContract, public_token: token });
     }
-    const url = `${window.location.origin}/firma-cliente/${token}`;
+    const url = `${window.location.origin}/#/firma-cliente/${token}`;
     const ok = await copyToClipboard(url);
     setLinkGenerating(false);
     if (ok) toast.success("Enlace copiado", { description: url });
