@@ -84,6 +84,7 @@ const WorkPlans = () => {
   const [deletePlan, setDeletePlan] = useState<WorkPlan | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [historyPlan, setHistoryPlan] = useState<{ employee: Employee; plan: WorkPlan } | null>(null);
+  const [shareLink, setShareLink] = useState<{ who: "client" | "employee"; url: string } | null>(null);
 
   const canManage = profile ? CAN_MANAGE_WORK_PLANS.includes(profile.role) : false;
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
@@ -176,9 +177,18 @@ const WorkPlans = () => {
       return;
     }
     const url = `${window.location.origin}/firma-plan-${who}/${token}`;
+    // Abre un diálogo con el enlace visible (copia fiable + respaldo manual).
+    setShareLink({ who, url });
     const ok = await copyToClipboard(url);
     if (ok) toast.success(`Enlace para el ${who === "client" ? "cliente" : "empleado"} copiado`);
-    else toast.error("No se pudo copiar el enlace", { description: url });
+    else toast.error("No se pudo copiar automáticamente", { description: "Cópialo desde el cuadro del diálogo." });
+  };
+
+  const copyShareLink = async () => {
+    if (!shareLink) return;
+    const ok = await copyToClipboard(shareLink.url);
+    if (ok) toast.success("Enlace copiado");
+    else toast.error("No se pudo copiar", { description: "Selecciona el texto del cuadro y cópialo manualmente." });
   };
 
   /** Publica el plan para firma: arma el documento con instrucciones, lo sube y crea una versión. */
@@ -651,6 +661,27 @@ const WorkPlans = () => {
               </Table>
             );
           })()}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!shareLink} onOpenChange={(open) => !open && setShareLink(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Enlace de firma — {shareLink?.who === "client" ? "Cliente" : "Empleado"}</DialogTitle>
+            <DialogDescription>
+              Envía este enlace por correo o WhatsApp. Quien lo reciba podrá firmar y tomar/subir su foto sin iniciar sesión.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input readOnly value={shareLink?.url ?? ""} onFocus={(e) => e.currentTarget.select()} className="text-sm" />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setShareLink(null)}>Cerrar</Button>
+              <Button onClick={copyShareLink} className="bg-primary text-primary-foreground hover:bg-primary/90">
+                <Link2 className="h-4 w-4" />
+                Copiar enlace
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

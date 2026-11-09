@@ -2712,11 +2712,12 @@ export async function generateWorkPlanPdf(
   let y = addHeader(doc, "Plan de Trabajo", employee.full_name, colors, company, logo);
   const pageWidth = doc.internal.pageSize.getWidth();
 
-  // Foto del empleado en la esquina superior derecha del bloque de datos.
+  // Foto del empleado en la esquina superior derecha de la banda del encabezado
+  // (no choca con la matriz de datos, que ocupa casi todo el ancho).
   const empPhoto = employee.photo_url ? await loadImageAsDataUrl(employee.photo_url) : null;
   if (empPhoto) {
     try {
-      doc.addImage(empPhoto, imageFormatFromDataUrl(empPhoto), pageWidth - 40, 40, 28, 28);
+      doc.addImage(empPhoto, imageFormatFromDataUrl(empPhoto), pageWidth - 26, 2, 22, 22);
     } catch {
       /* foto mal formada */
     }

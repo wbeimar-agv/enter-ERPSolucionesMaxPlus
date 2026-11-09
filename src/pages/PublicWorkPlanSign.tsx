@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SignaturePad } from "@/components/shared/signature-pad";
-import { Loader2, ShieldCheck, CheckCircle2, Download, Building2, User, Clock } from "lucide-react";
+import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
+import { Loader2, ShieldCheck, CheckCircle2, Download, Building2, User, Clock, Upload, RotateCw, X } from "lucide-react";
 import type { WorkPlanVersion } from "@/lib/types";
 
 interface SnapshotMeta {
@@ -39,6 +40,45 @@ const DAYS_ES: Record<string, string> = {
 const initialsOf = (name: string) =>
   name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
+/** Carga un File en un HTMLImageElement. */
+function loadImageEl(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = (e) => {
+      URL.revokeObjectURL(url);
+      reject(e);
+    };
+    img.src = url;
+  });
+}
+
+/** Rota un archivo de imagen `rotation` grados (0/90/180/270) y devuelve un JPEG File. */
+async function rotatedPhotoFile(file: File, rotation: number): Promise<File> {
+  if (rotation % 360 === 0) return file;
+  const img = await loadImageEl(file);
+  const canvas = document.createElement("canvas");
+  if (rotation % 180 === 0) {
+    canvas.width = img.width;
+    canvas.height = img.height;
+  } else {
+    canvas.width = img.height;
+    canvas.height = img.width;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.drawImage(img, -img.width / 2, -img.height / 2);
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), "image/jpeg", 0.85));
+  if (!blob) return file;
+  return new File([blob], "firma-foto.jpg", { type: "image/jpeg" });
+}
+
 export function PublicWorkPlanSign({ mode }: { mode: "client" | "employee" }) {
   const { token = "" } = useParams();
   const tokenField = mode === "client" ? "client_token" : "employee_token";
@@ -48,6 +88,9 @@ export function PublicWorkPlanSign({ mode }: { mode: "client" | "employee" }) {
   const [signed, setSigned] = useState(false);
   const [name, setName] = useState("");
   const [signature, setSignature] = useState<string | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoRotation, setPhotoRotation] = useState(0);
 
   useEffect(() => {
     supabase
@@ -82,33 +125,52 @@ export function PublicWorkPlanSign({ mode }: { mode: "client" | "employee" }) {
       toast.error("Ingresa tu nombre");
       return;
     }
-    setSubmitting(true);
-    const nowIso = new Date().toISOString();
-    const patch =
-      mode === "client"
-        ? { client_signature_data: signature, client_signed_at: nowIso, client_signed_by_name: name.trim() }
-        : { employee_signature_data: signature, employee_signed_at: nowIso, employee_signed_by_name: name.trim() };
-
-    // Calcular nuevo estado combinando la firma existente de la otra parte.
-    const clientSigned = mode === "client" ? true : !!version.client_signed_at;
-    const employeeSigned = mode === "employee" ? true : !!version.employee_signed_at;
-    const newStatus = clientSigned && employeeSigned ? "completada" : clientSigned ? "firmada_cliente" : "firmada_empleado";
-
-    const { error } = await supabase
-      .from("work_plan_versions")
-      .update({ ...patch, status: newStatus })
-      .eq("id", version.id);
-    setSubmitting(false);
-    if (error) {
-      toast.error("No se pudo registrar la firma", { description: error.message });
+    if (!photoFile) {
+      toast.error("Debes tomar o cargar una foto para completar la firma");
       return;
     }
-    setSigned(true);
-    toast.success(
-      mode === "client" ? "Plan aceptado y firmado por el cliente" : "Plan firmado por el empleado (conocimiento)",
-      { description: newStatus === "completada" ? "Ambas firmas completadas. El plan queda formalizado." : undefined }
-    );
-    setVersion({ ...version, ...patch, status: newStatus } as WorkPlanVersion);
+    setSubmitting(true);
+    try {
+      // Subir la foto (con rotación aplicada) al almacenamiento público.
+      const rotated = await rotatedPhotoFile(photoFile, photoRotation);
+      const filePath = `work-plans-sign-photos/${version.id}-${mode}-${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage
+        .from("employee-documents")
+        .upload(filePath, rotated, { contentType: "image/jpeg", upsert: true });
+      if (upErr) throw new Error(upErr.message);
+      const { data: pub } = supabase.storage.from("employee-documents").getPublicUrl(filePath);
+      const photoUrl = pub.publicUrl;
+
+      const nowIso = new Date().toISOString();
+      const patch =
+        mode === "client"
+          ? { client_signature_data: signature, client_signed_at: nowIso, client_signed_by_name: name.trim(), client_photo_url: photoUrl }
+          : { employee_signature_data: signature, employee_signed_at: nowIso, employee_signed_by_name: name.trim(), employee_photo_url: photoUrl };
+
+      // Calcular nuevo estado combinando la firma existente de la otra parte.
+      const clientSigned = mode === "client" ? true : !!version.client_signed_at;
+      const employeeSigned = mode === "employee" ? true : !!version.employee_signed_at;
+      const newStatus = clientSigned && employeeSigned ? "completada" : clientSigned ? "firmada_cliente" : "firmada_empleado";
+
+      const { error } = await supabase
+        .from("work_plan_versions")
+        .update({ ...patch, status: newStatus })
+        .eq("id", version.id);
+      if (error) throw new Error(error.message);
+
+      setSigned(true);
+      toast.success(
+        mode === "client" ? "Plan aceptado y firmado por el cliente" : "Plan firmado por el empleado (conocimiento)",
+        { description: newStatus === "completada" ? "Ambas firmas completadas. El plan queda formalizado." : undefined }
+      );
+      setVersion({ ...version, ...patch, status: newStatus } as WorkPlanVersion);
+    } catch (err) {
+      toast.error("No se pudo registrar la firma", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading) {
@@ -306,6 +368,58 @@ export function PublicWorkPlanSign({ mode }: { mode: "client" | "employee" }) {
                   <Label htmlFor="signer-name">Nombre de quien firma</Label>
                   <Input id="signer-name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre completo" />
                 </div>
+
+                {/* Foto: tomar con cámara o cargar desde el dispositivo, con rotación. */}
+                <div className="space-y-2">
+                  <Label>Foto (quien firma)</Label>
+                  {photoPreview ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-center rounded-lg border border-border bg-muted/30 p-3">
+                        <img
+                          src={photoPreview}
+                          alt="Foto de la firma"
+                          className="h-44 w-auto max-w-full rounded-md border border-border object-contain"
+                          style={{ transform: `rotate(${photoRotation}deg)` }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setPhotoRotation((r) => (r + 90) % 360)}>
+                          <RotateCw className="h-3.5 w-3.5" />
+                          Girar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => { setPhotoFile(null); setPhotoPreview(null); setPhotoRotation(0); }}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Quitar
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <CameraCaptureButton onCapture={(file) => { setPhotoFile(file); setPhotoPreview(URL.createObjectURL(file)); setPhotoRotation(0); }} label="Tomar foto" />
+                      <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground hover:bg-muted/40">
+                        <Upload className="h-4 w-4" />
+                        Cargar desde el dispositivo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) { setPhotoFile(f); setPhotoPreview(URL.createObjectURL(f)); setPhotoRotation(0); }
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">Puedes girar la foto con el botón “Girar” antes de confirmar.</p>
+                </div>
+
                 <div className="space-y-2">
                   <Label>Firma</Label>
                   <SignaturePad onChange={setSignature} />

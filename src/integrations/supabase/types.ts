@@ -11831,6 +11831,7 @@ export type Database = {
         Row: {
           activities_snapshot: Json
           client_id: string | null
+          client_photo_url: string | null
           client_signature_data: string | null
           client_signed_at: string | null
           client_signed_by_name: string | null
@@ -11840,6 +11841,7 @@ export type Database = {
           document_url: string | null
           employee_document_id: string | null
           employee_id: string
+          employee_photo_url: string | null
           employee_signature_data: string | null
           employee_signed_at: string | null
           employee_signed_by_name: string | null
@@ -11857,6 +11859,7 @@ export type Database = {
         Insert: {
           activities_snapshot?: Json
           client_id?: string | null
+          client_photo_url?: string | null
           client_signature_data?: string | null
           client_signed_at?: string | null
           client_signed_by_name?: string | null
@@ -11866,6 +11869,7 @@ export type Database = {
           document_url?: string | null
           employee_document_id?: string | null
           employee_id: string
+          employee_photo_url?: string | null
           employee_signature_data?: string | null
           employee_signed_at?: string | null
           employee_signed_by_name?: string | null
@@ -11883,6 +11887,7 @@ export type Database = {
         Update: {
           activities_snapshot?: Json
           client_id?: string | null
+          client_photo_url?: string | null
           client_signature_data?: string | null
           client_signed_at?: string | null
           client_signed_by_name?: string | null
@@ -11892,6 +11897,7 @@ export type Database = {
           document_url?: string | null
           employee_document_id?: string | null
           employee_id?: string
+          employee_photo_url?: string | null
           employee_signature_data?: string | null
           employee_signed_at?: string | null
           employee_signed_by_name?: string | null
