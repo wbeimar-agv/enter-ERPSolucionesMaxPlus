@@ -637,6 +637,7 @@ const PayrollRuns = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-24">Acciones</TableHead>
                     <TableHead>Empleado</TableHead>
                     <TableHead className="text-right">Salario base</TableHead>
                     <TableHead className="text-right">Ordinaria</TableHead>
@@ -648,7 +649,6 @@ const PayrollRuns = () => {
                     <TableHead className="text-right">Salud</TableHead>
                     <TableHead className="text-right">Pensión</TableHead>
                     <TableHead className="text-right">Neto</TableHead>
-                    <TableHead className="text-right">Acciones</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -667,30 +667,7 @@ const PayrollRuns = () => {
                     return (
                       <TableRow key={line.id}>
                         <TableCell>
-                          <EmployeeAvatar
-                            name={emp?.full_name ?? "—"}
-                            photoUrl={emp?.photo_url}
-                            subtitle={[emp?.document_id, clientName].filter(Boolean).join(" · ") || undefined}
-                          />
-                        </TableCell>
-                        <TableCell className="text-right text-sm">{money(line.base_salary)}</TableCell>
-                        <TableCell className="text-right text-sm">
-                          {line.ordinary_hours}h<br />
-                          <span className="text-xs text-muted-foreground">{money(line.ordinary_pay)}</span>
-                        </TableCell>
-                        <TableCell className="text-right text-sm">
-                          {money(line.extra_diurna_pay + line.extra_nocturna_pay +
-                            line.extra_dominical_diurna_pay + line.extra_dominical_nocturna_pay)}
-                        </TableCell>
-                        <TableCell className="text-right text-sm">{money(line.recargo_nocturno_pay)}</TableCell>
-                        <TableCell className="text-right text-sm">{money(line.dominical_festivo_pay)}</TableCell>
-                        <TableCell className="text-right text-sm">{money(line.incapacidad_pay ?? 0)}</TableCell>
-                        <TableCell className="text-right text-sm">{money(nov)}</TableCell>
-                        <TableCell className="text-right text-sm text-destructive">-{money(line.health_deduction)}</TableCell>
-                        <TableCell className="text-right text-sm text-destructive">-{money(line.pension_deduction)}</TableCell>
-                        <TableCell className="text-right font-medium">{money(line.net_total)}</TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
+                          <div className="flex gap-1">
                             <Button
                               variant="ghost"
                               size="icon"
@@ -718,6 +695,29 @@ const PayrollRuns = () => {
                             </Button>
                           </div>
                         </TableCell>
+                        <TableCell>
+                          <EmployeeAvatar
+                            name={emp?.full_name ?? "—"}
+                            photoUrl={emp?.photo_url}
+                            subtitle={[emp?.document_id, clientName].filter(Boolean).join(" · ") || undefined}
+                          />
+                        </TableCell>
+                        <TableCell className="text-right text-sm">{money(line.base_salary)}</TableCell>
+                        <TableCell className="text-right text-sm">
+                          {line.ordinary_hours}h<br />
+                          <span className="text-xs text-muted-foreground">{money(line.ordinary_pay)}</span>
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {money(line.extra_diurna_pay + line.extra_nocturna_pay +
+                            line.extra_dominical_diurna_pay + line.extra_dominical_nocturna_pay)}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">{money(line.recargo_nocturno_pay)}</TableCell>
+                        <TableCell className="text-right text-sm">{money(line.dominical_festivo_pay)}</TableCell>
+                        <TableCell className="text-right text-sm">{money(line.incapacidad_pay ?? 0)}</TableCell>
+                        <TableCell className="text-right text-sm">{money(nov)}</TableCell>
+                        <TableCell className="text-right text-sm text-destructive">-{money(line.health_deduction)}</TableCell>
+                        <TableCell className="text-right text-sm text-destructive">-{money(line.pension_deduction)}</TableCell>
+                        <TableCell className="text-right font-medium">{money(line.net_total)}</TableCell>
                       </TableRow>
                     );
                   })}

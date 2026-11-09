@@ -511,7 +511,7 @@ export const CAN_MANAGE_SERVICE_COSTING: AppRole[] = ["admin", "director_operati
 export const CAN_MANAGE_QUOTES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_PERMISSION_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_ACTIVITIES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
-export const CAN_MANAGE_WORK_PLANS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor"];
+export const CAN_MANAGE_WORK_PLANS: AppRole[] = ["admin", "coordinador_rrhh", "supervisor", "director_operativo"];
 export const CAN_MANAGE_ATTENDANCE_CHECKPOINTS: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_VIEW_ATTENDANCE_REPORT: AppRole[] = [
   "admin",
