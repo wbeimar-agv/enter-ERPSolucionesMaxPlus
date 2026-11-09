@@ -950,7 +950,8 @@ const ShiftSchedule = () => {
               <Table className="border-separate" style={{ borderSpacing: 0 }}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="sticky left-0 top-0 z-20 min-w-[180px] bg-card">Empleado</TableHead>
+                    {(canManage || canDelete) && <TableHead className="sticky left-0 top-0 z-20 w-10 bg-card" />}
+                    <TableHead className="sticky left-10 top-0 z-20 min-w-[180px] bg-card">Empleado</TableHead>
                     <TableHead className="sticky top-0 z-10 min-w-[140px] bg-card">Cliente</TableHead>
                     {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
                       const dayIso = isoDay(year, month, d);
@@ -972,7 +973,6 @@ const ShiftSchedule = () => {
                       );
                     })}
                     <TableHead className="sticky top-0 z-10 bg-card text-center">Total h</TableHead>
-                    {(canManage || canDelete) && <TableHead className="sticky top-0 z-10 w-10 bg-card" />}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -980,7 +980,48 @@ const ShiftSchedule = () => {
                     const row = entries[emp.id] ?? {};
                     return (
                       <TableRow key={emp.id}>
-                        <TableCell className="sticky left-0 z-10 bg-card font-medium">
+                        {(canManage || canDelete) && (
+                          <TableCell className="sticky left-0 z-20 bg-card">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8">
+                                  <MoreVertical className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="start">
+                                {canManage && (
+                                  <>
+                                    <DropdownMenuItem
+                                      disabled={saving === `reuse|${emp.id}`}
+                                      onClick={() => reuseEmployeeNextMonth(emp)}
+                                    >
+                                      <Copy className="h-4 w-4" />
+                                      Reutilizar en mes siguiente
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      disabled={saving === `tpl|${emp.id}`}
+                                      onClick={() => saveEmployeeAsTemplate(emp)}
+                                    >
+                                      <Save className="h-4 w-4" />
+                                      Guardar como plantilla
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                                {canDelete && (
+                                  <DropdownMenuItem
+                                    className="text-destructive focus:text-destructive"
+                                    disabled={saving === `del|${emp.id}`}
+                                    onClick={() => setDeleteTarget(emp)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                    Eliminar programación del mes
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        )}
+                        <TableCell className="sticky left-10 z-10 bg-card font-medium">
                           <div className="flex flex-col leading-tight">
                             <span>{emp.full_name}</span>
                             {employeeClientNames[emp.id] && (
@@ -1120,52 +1161,12 @@ const ShiftSchedule = () => {
                         <TableCell className="text-center text-sm font-medium">
                           {hourTotalsByEmployee[emp.id] || ""}
                         </TableCell>
-                        {(canManage || canDelete) && (
-                          <TableCell>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8">
-                                  <MoreVertical className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {canManage && (
-                                  <>
-                                    <DropdownMenuItem
-                                      disabled={saving === `reuse|${emp.id}`}
-                                      onClick={() => reuseEmployeeNextMonth(emp)}
-                                    >
-                                      <Copy className="h-4 w-4" />
-                                      Reutilizar en mes siguiente
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                      disabled={saving === `tpl|${emp.id}`}
-                                      onClick={() => saveEmployeeAsTemplate(emp)}
-                                    >
-                                      <Save className="h-4 w-4" />
-                                      Guardar como plantilla
-                                    </DropdownMenuItem>
-                                  </>
-                                )}
-                                {canDelete && (
-                                  <DropdownMenuItem
-                                    className="text-destructive focus:text-destructive"
-                                    disabled={saving === `del|${emp.id}`}
-                                    onClick={() => setDeleteTarget(emp)}
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                    Eliminar programación del mes
-                                  </DropdownMenuItem>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </TableCell>
-                        )}
                       </TableRow>
                     );
                   })}
                   <TableRow className="bg-muted/40 font-medium">
-                    <TableCell className="sticky left-0 z-10 bg-muted/40 text-xs">
+                    {(canManage || canDelete) && <TableCell className="sticky left-0 z-20 bg-muted/40" />}
+                    <TableCell className="sticky left-10 z-10 bg-muted/40 text-xs">
                       Total horas/día
                     </TableCell>
                     <TableCell />
@@ -1178,7 +1179,6 @@ const ShiftSchedule = () => {
                       );
                     })}
                     <TableCell />
-                    {(canManage || canDelete) && <TableCell />}
                   </TableRow>
                 </TableBody>
               </Table>

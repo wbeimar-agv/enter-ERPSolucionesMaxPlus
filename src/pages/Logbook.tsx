@@ -519,11 +519,11 @@ const Logbook = () => {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-10" />
               <TableHead className="w-[40%]">Descripción</TableHead>
               <TableHead>Cliente</TableHead>
               <TableHead>Reportada</TableHead>
               <TableHead>Estado</TableHead>
-              <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -542,29 +542,13 @@ const Logbook = () => {
                   return (
                     <TableRow key={entry.id}>
                       <TableCell>
-                        <p className="line-clamp-2 text-sm">
-                          {entry.description || entry.title || "Sin descripción"}
-                        </p>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {clientsMap.get(entry.client_id) ?? entry.clients?.name ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {new Date(entry.reported_at).toLocaleDateString("es-CO")}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusVariant[entry.status as LogbookEntryStatus] ?? "secondary"}>
-                          {statusLabel(entry)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" className="h-8 w-8">
                               <MoreVertical className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
+                          <DropdownMenuContent align="start">
                             <DropdownMenuItem onClick={() => openDetail(entry)}>
                               <Eye className="h-4 w-4" />
                               Ver detalle
@@ -608,6 +592,22 @@ const Logbook = () => {
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>
+                      </TableCell>
+                      <TableCell>
+                        <p className="line-clamp-2 text-sm">
+                          {entry.description || entry.title || "Sin descripción"}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {clientsMap.get(entry.client_id) ?? entry.clients?.name ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {new Date(entry.reported_at).toLocaleDateString("es-CO")}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusVariant[entry.status as LogbookEntryStatus] ?? "secondary"}>
+                          {statusLabel(entry)}
+                        </Badge>
                       </TableCell>
                     </TableRow>
                   );

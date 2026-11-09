@@ -403,35 +403,7 @@ const Clients = () => {
                 const isOpen = !!expanded[client.id];
                 return (
                   <Collapsible key={client.id} open={isOpen} onOpenChange={(v) => setExpanded((s) => ({ ...s, [client.id]: v }))}>
-                    <div className="flex items-center justify-between gap-3 py-3">
-                      <button
-                        className="flex flex-1 items-center gap-3 text-left"
-                        onClick={() => setExpanded((s) => ({ ...s, [client.id]: !isOpen }))}
-                      >
-                        {isOpen ? (
-                          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        )}
-                        <Avatar className="h-9 w-9 shrink-0">
-                          {client.photo_url && <AvatarImage src={client.photo_url} alt={client.name} />}
-                          <AvatarFallback className="bg-secondary text-secondary-foreground">
-                            <Building2 className="h-4 w-4" />
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate font-medium text-foreground">{client.name}</span>
-                            <Badge variant={client.status === "activo" ? "success" : "secondary"}>
-                              {client.status === "activo" ? "Activo" : "Inactivo"}
-                            </Badge>
-                          </div>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {citiesMap.get(client.city_id ?? "")?.name ?? "Sin ciudad"} · {clientSites.length} sede(s)
-                            {client.contact_name ? ` · ${client.contact_name}` : ""}
-                          </p>
-                        </div>
-                      </button>
+                    <div className="flex items-center gap-3 py-3">
                       {canEdit && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -439,7 +411,7 @@ const Clients = () => {
                               <MoreVertical className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
+                          <DropdownMenuContent align="start">
                             <DropdownMenuItem onClick={() => navigate(`/clientes/${client.id}`)}>
                               <FileClock className="h-4 w-4" />
                               Ver hoja de vida
@@ -478,6 +450,34 @@ const Clients = () => {
                           </DropdownMenuContent>
                         </DropdownMenu>
                       )}
+                      <button
+                        className="flex flex-1 items-center gap-3 text-left"
+                        onClick={() => setExpanded((s) => ({ ...s, [client.id]: !isOpen }))}
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        )}
+                        <Avatar className="h-9 w-9 shrink-0">
+                          {client.photo_url && <AvatarImage src={client.photo_url} alt={client.name} />}
+                          <AvatarFallback className="bg-secondary text-secondary-foreground">
+                            <Building2 className="h-4 w-4" />
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium text-foreground">{client.name}</span>
+                            <Badge variant={client.status === "activo" ? "success" : "secondary"}>
+                              {client.status === "activo" ? "Activo" : "Inactivo"}
+                            </Badge>
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {citiesMap.get(client.city_id ?? "")?.name ?? "Sin ciudad"} · {clientSites.length} sede(s)
+                            {client.contact_name ? ` · ${client.contact_name}` : ""}
+                          </p>
+                        </div>
+                      </button>
                     </div>
                     <CollapsibleContent>
                       <div className="ml-16 mb-3 space-y-3">

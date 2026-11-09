@@ -487,6 +487,7 @@ const Employees = () => {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {(canEdit || canDelete) && <TableHead className="w-10" />}
                   <TableHead className="w-12" />
                   <TableHead>Nombre</TableHead>
                   <TableHead>Documento</TableHead>
@@ -496,46 +497,11 @@ const Employees = () => {
                   {canViewAccess && <TableHead>Usuario</TableHead>}
                   {canViewAccess && <TableHead>Clave</TableHead>}
                   <TableHead>Estado</TableHead>
-                  {(canEdit || canDelete) && <TableHead className="w-10" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((emp) => (
                   <TableRow key={emp.id}>
-                    <TableCell>
-                      <Avatar className="h-8 w-8">
-                        {emp.photo_url && <AvatarImage src={emp.photo_url} alt={emp.full_name} />}
-                        <AvatarFallback className="bg-muted text-xs text-muted-foreground">
-                          {initialsOf(emp.full_name)}
-                        </AvatarFallback>
-                      </Avatar>
-                    </TableCell>
-                    <TableCell className="font-medium">{emp.full_name}</TableCell>
-                    <TableCell>{emp.document_id}</TableCell>
-                    <TableCell>
-                      {emp.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—"}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {emp.area_id ? areasMap.get(emp.area_id) ?? "—" : "—"}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {emp.phone || emp.email || "—"}
-                    </TableCell>
-                    {canViewAccess && (
-                      <TableCell className="text-xs text-muted-foreground">
-                        {deriveEmployeeEmail(emp.full_name, companyProfile?.legal_name ?? "")}
-                      </TableCell>
-                    )}
-                    {canViewAccess && (
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {deriveEmployeePassword(emp.full_name)}
-                      </TableCell>
-                    )}
-                    <TableCell>
-                      <Badge variant={emp.status === "activo" ? "success" : "secondary"}>
-                        {emp.status === "activo" ? "Activo" : "Inactivo"}
-                      </Badge>
-                    </TableCell>
                     {canEdit && (
                       <TableCell>
                         <DropdownMenu>
@@ -544,7 +510,7 @@ const Employees = () => {
                               <MoreVertical className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
+                          <DropdownMenuContent align="start">
                             <DropdownMenuItem onClick={() => navigate(`/empleados/${emp.id}`)}>
                               <FileClock className="h-4 w-4" />
                               Ver hoja de vida
@@ -585,6 +551,40 @@ const Employees = () => {
                         </DropdownMenu>
                       </TableCell>
                     )}
+                    <TableCell>
+                      <Avatar className="h-8 w-8">
+                        {emp.photo_url && <AvatarImage src={emp.photo_url} alt={emp.full_name} />}
+                        <AvatarFallback className="bg-muted text-xs text-muted-foreground">
+                          {initialsOf(emp.full_name)}
+                        </AvatarFallback>
+                      </Avatar>
+                    </TableCell>
+                    <TableCell className="font-medium">{emp.full_name}</TableCell>
+                    <TableCell>{emp.document_id}</TableCell>
+                    <TableCell>
+                      {emp.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {emp.area_id ? areasMap.get(emp.area_id) ?? "—" : "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {emp.phone || emp.email || "—"}
+                    </TableCell>
+                    {canViewAccess && (
+                      <TableCell className="text-xs text-muted-foreground">
+                        {deriveEmployeeEmail(emp.full_name, companyProfile?.legal_name ?? "")}
+                      </TableCell>
+                    )}
+                    {canViewAccess && (
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {deriveEmployeePassword(emp.full_name)}
+                      </TableCell>
+                    )}
+                    <TableCell>
+                      <Badge variant={emp.status === "activo" ? "success" : "secondary"}>
+                        {emp.status === "activo" ? "Activo" : "Inactivo"}
+                      </Badge>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

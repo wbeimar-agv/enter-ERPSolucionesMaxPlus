@@ -464,12 +464,12 @@ const WorkPlans = () => {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {canManage && <TableHead className="w-10" />}
                   <TableHead>Empleado</TableHead>
                   <TableHead>Cliente</TableHead>
                   <TableHead>Cargo</TableHead>
                   <TableHead>Plan de trabajo</TableHead>
                   <TableHead>Estado firma</TableHead>
-                  {canManage && <TableHead className="w-10" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -480,37 +480,6 @@ const WorkPlans = () => {
                   const statusInfo = versionStatusInfo(latestVersion);
                   return (
                     <TableRow key={employee.id}>
-                      <TableCell>
-                        <EmployeeAvatar
-                          name={employee.full_name}
-                          photoUrl={employee.photo_url}
-                          subtitle={employee.document_id}
-                        />
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {(() => {
-                          const cid = getEffectiveClientId(employee.id);
-                          return cid ? clientsMap.get(cid) ?? "—" : "—";
-                        })()}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {employee.job_position_id ? positionsMap.get(employee.job_position_id) ?? "—" : "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={plan ? "success" : "secondary"}>
-                          {plan ? "Con plan" : "Sin plan"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusInfo.variant}>
-                          {latestVersion ? (
-                            <span className="flex items-center gap-1">
-                              {statusInfo.variant === "success" ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
-                              {statusInfo.label}
-                            </span>
-                          ) : statusInfo.label}
-                        </Badge>
-                      </TableCell>
                       {canManage && (
                         <TableCell>
                           <DropdownMenu>
@@ -528,7 +497,7 @@ const WorkPlans = () => {
                                 )}
                               </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
+                            <DropdownMenuContent align="start">
                               <DropdownMenuItem onClick={() => openEditor(employee)}>
                                 {plan ? <Pencil className="h-4 w-4" /> : <ClipboardList className="h-4 w-4" />}
                                 {plan ? "Editar plan" : "Crear plan"}
@@ -580,6 +549,37 @@ const WorkPlans = () => {
                           </DropdownMenu>
                         </TableCell>
                       )}
+                      <TableCell>
+                        <EmployeeAvatar
+                          name={employee.full_name}
+                          photoUrl={employee.photo_url}
+                          subtitle={employee.document_id}
+                        />
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {(() => {
+                          const cid = getEffectiveClientId(employee.id);
+                          return cid ? clientsMap.get(cid) ?? "—" : "—";
+                        })()}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {employee.job_position_id ? positionsMap.get(employee.job_position_id) ?? "—" : "—"}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={plan ? "success" : "secondary"}>
+                          {plan ? "Con plan" : "Sin plan"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusInfo.variant}>
+                          {latestVersion ? (
+                            <span className="flex items-center gap-1">
+                              {statusInfo.variant === "success" ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                              {statusInfo.label}
+                            </span>
+                          ) : statusInfo.label}
+                        </Badge>
+                      </TableCell>
                     </TableRow>
                   );
                 })}
