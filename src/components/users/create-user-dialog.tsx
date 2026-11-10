@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Dialog,
   DialogContent,
@@ -156,22 +157,17 @@ export function CreateUserDialog({ open, onOpenChange, employees, accessProfiles
           {role === "empleado" && (
             <div className="space-y-2">
               <Label>Empleado vinculado</Label>
-              <Select value={employeeId} onValueChange={(v) => {
-                setEmployeeId(v);
-                const emp = employees.find((e) => e.id === v);
-                if (emp) setFullName(emp.full_name);
-              }}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecciona un empleado" />
-                </SelectTrigger>
-                <SelectContent>
-                  {employees.map((e) => (
-                    <SelectItem key={e.id} value={e.id}>
-                      {e.full_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={employees.map((e) => ({ value: e.id, label: e.full_name }))}
+                value={employeeId}
+                onValueChange={(v) => {
+                  setEmployeeId(v);
+                  const emp = employees.find((e) => e.id === v);
+                  if (emp) setFullName(emp.full_name);
+                }}
+                placeholder="Selecciona un empleado"
+                searchPlaceholder="Buscar por nombre..."
+              />
             </div>
           )}
           <div className="space-y-2">

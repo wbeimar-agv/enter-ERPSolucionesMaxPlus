@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Popover,
   PopoverContent,
@@ -897,13 +898,17 @@ const ShiftSchedule = () => {
                   {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <Select value={employeeId || NONE} onValueChange={(v) => setEmployeeId(v === NONE ? "" : v)}>
-                <SelectTrigger className="h-9"><SelectValue placeholder="Empleado" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Todos</SelectItem>
-                  {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.full_name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={[
+                  { value: NONE, label: "Todos" },
+                  ...employees.map((e) => ({ value: e.id, label: e.full_name })),
+                ]}
+                value={employeeId || NONE}
+                onValueChange={(v) => setEmployeeId(v === NONE ? "" : v)}
+                placeholder="Empleado"
+                searchPlaceholder="Buscar empleado..."
+                className="h-9"
+              />
             </div>
           </div>
           {canManage && (

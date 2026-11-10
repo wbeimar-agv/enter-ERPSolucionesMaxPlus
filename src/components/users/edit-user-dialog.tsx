@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Dialog,
   DialogContent,
@@ -149,18 +150,13 @@ export function EditUserDialog({ open, onOpenChange, user, currentEmail, employe
           {user?.role === "empleado" && (
             <div className="space-y-2">
               <Label>Empleado vinculado</Label>
-              <Select value={employeeId} onValueChange={setEmployeeId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecciona un empleado" />
-                </SelectTrigger>
-                <SelectContent>
-                  {employees.map((e) => (
-                    <SelectItem key={e.id} value={e.id}>
-                      {e.full_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={employees.map((e) => ({ value: e.id, label: e.full_name }))}
+                value={employeeId}
+                onValueChange={setEmployeeId}
+                placeholder="Selecciona un empleado"
+                searchPlaceholder="Buscar por nombre..."
+              />
             </div>
           )}
           {user?.role && DELETION_ROLES.includes(user.role) && (

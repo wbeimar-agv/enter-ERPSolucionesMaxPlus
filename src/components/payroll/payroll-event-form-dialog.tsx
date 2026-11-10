@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Dialog,
   DialogContent,
@@ -134,18 +135,13 @@ export function PayrollEventFormDialog({
           {!fixedEmployeeId && (
             <div className="space-y-2">
               <Label>Empleado</Label>
-              <Select value={form.watch("employee_id")} onValueChange={(v) => form.setValue("employee_id", v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecciona un empleado" />
-                </SelectTrigger>
-                <SelectContent>
-                  {employees.map((e) => (
-                    <SelectItem key={e.id} value={e.id}>
-                      {e.full_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={employees.map((e) => ({ value: e.id, label: e.full_name }))}
+                value={form.watch("employee_id")}
+                onValueChange={(v) => form.setValue("employee_id", v)}
+                placeholder="Selecciona un empleado"
+                searchPlaceholder="Buscar por nombre..."
+              />
               {form.formState.errors.employee_id && (
                 <p className="text-xs text-destructive">{form.formState.errors.employee_id.message}</p>
               )}

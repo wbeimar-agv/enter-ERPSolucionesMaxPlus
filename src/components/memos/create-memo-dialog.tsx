@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Dialog,
   DialogContent,
@@ -111,18 +112,13 @@ export function CreateMemoDialog({ open, onOpenChange, employees, memoTypes, job
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Empleado</Label>
-              <Select value={employeeId} onValueChange={setEmployeeId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecciona un empleado" />
-                </SelectTrigger>
-                <SelectContent>
-                  {employees.map((e) => (
-                    <SelectItem key={e.id} value={e.id}>
-                      {e.full_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={employees.map((e) => ({ value: e.id, label: e.full_name }))}
+                value={employeeId}
+                onValueChange={setEmployeeId}
+                placeholder="Selecciona un empleado"
+                searchPlaceholder="Buscar por nombre..."
+              />
             </div>
             <div className="space-y-2">
               <Label>Tipo de memorando</Label>

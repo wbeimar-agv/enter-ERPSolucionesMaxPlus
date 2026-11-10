@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Dialog,
   DialogContent,
@@ -142,19 +143,19 @@ export function ManualDeliveryDialog({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label>Empleado</Label>
-            <Select value={employeeId || NONE} onValueChange={(v) => setEmployeeId(v === NONE ? "" : v)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Selecciona el empleado" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Sin empleado</SelectItem>
-                {activeEmployees.map((emp) => (
-                  <SelectItem key={emp.id} value={emp.id}>
-                    {emp.full_name}{emp.document_id ? ` — ${emp.document_id}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              options={[
+                { value: NONE, label: "Sin empleado" },
+                ...activeEmployees.map((emp) => ({
+                  value: emp.id,
+                  label: `${emp.full_name}${emp.document_id ? ` — ${emp.document_id}` : ""}`,
+                })),
+              ]}
+              value={employeeId || NONE}
+              onValueChange={(v) => setEmployeeId(v === NONE ? "" : v)}
+              placeholder="Selecciona el empleado"
+              searchPlaceholder="Buscar por nombre o cédula..."
+            />
           </div>
           <div className="space-y-2">
             <Label>Novedad</Label>

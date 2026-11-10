@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -132,12 +133,16 @@ const Induction = () => {
               </div>
               <div className="flex-1 space-y-1">
                 <label className="text-xs text-muted-foreground">Empleado</label>
-                <Select value={createEmpId || NONE} onValueChange={(v) => setCreateEmpId(v === NONE ? "" : v)}>
-                  <SelectTrigger><SelectValue placeholder="Selecciona un empleado" /></SelectTrigger>
-                  <SelectContent><SelectItem value={NONE}>Selecciona un empleado</SelectItem>
-                    {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.full_name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchableSelect
+                  options={[
+                    { value: NONE, label: "Selecciona un empleado" },
+                    ...employees.map((e) => ({ value: e.id, label: e.full_name })),
+                  ]}
+                  value={createEmpId || NONE}
+                  onValueChange={(v) => setCreateEmpId(v === NONE ? "" : v)}
+                  placeholder="Selecciona un empleado"
+                  searchPlaceholder="Buscar por nombre..."
+                />
               </div>
             </div>
             <Button onClick={handleCreate} disabled={creating || !createTypeId || !createEmpId}>
