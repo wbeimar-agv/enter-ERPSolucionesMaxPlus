@@ -25,7 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload, X, FileText } from "lucide-react";
 import { type Employee, type PayrollEventTypeCatalog } from "@/lib/types";
 
 const schema = z.object({
@@ -58,9 +58,13 @@ export function PayrollEventFormDialog({
   const { profile } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [eventTypes, setEventTypes] = useState<PayrollEventTypeCatalog[]>([]);
+  const [supportFile, setSupportFile] = useState<File | null>(null);
+  const [supportError, setSupportError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setSupportFile(null);
+    setSupportError(null);
     supabase
       .from("payroll_event_types")
       .select("*")
@@ -94,8 +98,57 @@ export function PayrollEventFormDialog({
     },
   });
 
+  const selectedTypeId = form.watch("event_type_id");
+  const selectedType = eventTypes.find((t) => t.id === selectedTypeId);
+  // Las incapacidades están relacionadas con EPS/ARL y exigen soporte.
+  const isIncapacidad = selectedType?.code === "incapacidad";
+
+  useEffect(() => {
+    setSupportError(null);
+  }, [selectedTypeId]);
+
+  const handleSupportFile = (file: File) => {
+    const isValid = file.type.startsWith("image/") || file.type === "application/pdf";
+    if (!isValid) {
+      setSupportError("Solo se permiten imágenes o PDF");
+      return;
+    }
+    setSupportFile(file);
+    setSupportError(null);
+  };
+
+  const clearSupportFile = () => {
+    setSupportFile(null);
+    setSupportError(null);
+  };
+
   const onSubmit = async (values: FormValues) => {
+    if (isIncapacidad && !supportFile) {
+      setSupportError("El soporte es obligatorio para incapacidades (EPS/ARL)");
+      return;
+    }
+
     setSubmitting(true);
+
+    let supportUrl: string | null = null;
+    let supportFileName: string | null = null;
+    if (supportFile) {
+      const fileExt = supportFile.name.split(".").pop() || "bin";
+      const filePath = `payroll-support/${values.employee_id}-${Date.now()}.${fileExt}`;
+      const { error: uploadError } = await supabase.storage
+        .from("employee-documents")
+        .upload(filePath, supportFile, { contentType: supportFile.type, upsert: true });
+      if (uploadError) {
+        setSubmitting(false);
+        toast.error("No se pudo subir el soporte", { description: uploadError.message });
+        return;
+      }
+      supportUrl = supabase.storage
+        .from("employee-documents")
+        .getPublicUrl(filePath).data.publicUrl;
+      supportFileName = supportFile.name;
+    }
+
     const payload = {
       employee_id: values.employee_id,
       event_type_id: values.event_type_id,
@@ -106,6 +159,8 @@ export function PayrollEventFormDialog({
       description: values.description || null,
       status: "pendiente" as const,
       created_by: profile?.id,
+      support_url: supportUrl,
+      support_file_name: supportFileName,
     };
 
     const { error } = await supabase.from("payroll_events").insert(payload);
@@ -117,6 +172,8 @@ export function PayrollEventFormDialog({
     }
     toast.success("Novedad registrada, queda pendiente de aprobación");
     form.reset();
+    setSupportFile(null);
+    setSupportError(null);
     onOpenChange(false);
     onSaved();
   };
@@ -194,6 +251,64 @@ export function PayrollEventFormDialog({
           <div className="space-y-2">
             <Label htmlFor="description">Descripción</Label>
             <Textarea id="description" rows={3} {...form.register("description")} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="support-file">
+              Soporte {isIncapacidad ? "(obligatorio)" : "(opcional)"}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {isIncapacidad
+                ? "Carga el certificado de incapacidad emitido por EPS/ARL. Imagen o PDF."
+                : "Adjunta un soporte de la novedad. Imagen o PDF."}
+            </p>
+            {supportFile ? (
+              <div className="flex items-center gap-2 rounded-md border border-border bg-module-soft p-2">
+                {supportFile.type.startsWith("image/") ? (
+                  <img
+                    src={URL.createObjectURL(supportFile)}
+                    alt="Vista previa del soporte"
+                    className="h-16 w-16 rounded object-cover"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 items-center justify-center rounded bg-background">
+                    <FileText className="h-7 w-7 text-module" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{supportFile.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {(supportFile.size / 1024).toFixed(0)} KB
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-destructive hover:text-destructive"
+                  onClick={clearSupportFile}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-module-border p-3 text-sm text-muted-foreground hover:bg-module-soft">
+                <Upload className="h-4 w-4 text-module" />
+                Subir imagen o PDF
+                <input
+                  id="support-file"
+                  type="file"
+                  accept="image/*,application/pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleSupportFile(f);
+                  }}
+                />
+              </label>
+            )}
+            {supportError && (
+              <p className="text-xs text-destructive">{supportError}</p>
+            )}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

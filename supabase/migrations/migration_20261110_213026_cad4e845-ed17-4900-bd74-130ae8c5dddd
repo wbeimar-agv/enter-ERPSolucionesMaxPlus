@@ -1,0 +1,1 @@
+alter table payroll_events add column if not exists support_url text, add column if not exists support_file_name text;

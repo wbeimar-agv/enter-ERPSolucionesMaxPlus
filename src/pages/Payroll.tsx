@@ -50,7 +50,7 @@ import {
   type PayrollEventStatus,
   type PayrollEventTypeCatalog,
 } from "@/lib/types";
-import { Loader2, Plus, Check, X, Download, FileDown, Trash2 } from "lucide-react";
+import { Loader2, Plus, Check, X, Download, FileDown, Trash2, Paperclip } from "lucide-react";
 
 const statusVariant: Record<PayrollEventStatus, "warning" | "success" | "destructive"> = {
   pendiente: "warning",
@@ -233,6 +233,7 @@ const Payroll = () => {
                   <TableHead>Tipo</TableHead>
                   <TableHead>Periodo</TableHead>
                   <TableHead>Horas</TableHead>
+                  <TableHead>Soporte</TableHead>
                   <TableHead>Estado</TableHead>
                   {(canReview || canDelete) && <TableHead className="w-32" />}
                 </TableRow>
@@ -259,6 +260,22 @@ const Payroll = () => {
                       {e.start_date} {e.end_date ? `→ ${e.end_date}` : ""}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{e.hours ?? "—"}</TableCell>
+                    <TableCell>
+                      {e.support_url ? (
+                        <a
+                          href={e.support_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                          title={e.support_file_name ?? "Ver soporte"}
+                        >
+                          <Paperclip className="h-4 w-4" />
+                          Ver
+                        </a>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={statusVariant[e.status]}>{PAYROLL_STATUS_LABELS[e.status]}</Badge>
                     </TableCell>

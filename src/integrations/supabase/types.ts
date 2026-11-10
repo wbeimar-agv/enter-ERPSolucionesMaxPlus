@@ -8524,6 +8524,8 @@ export type Database = {
           reviewed_by: string | null
           start_date: string
           status: Database["public"]["Enums"]["payroll_event_status"]
+          support_file_name: string | null
+          support_url: string | null
           type: Database["public"]["Enums"]["payroll_event_type"] | null
         }
         Insert: {
@@ -8541,6 +8543,8 @@ export type Database = {
           reviewed_by?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["payroll_event_status"]
+          support_file_name?: string | null
+          support_url?: string | null
           type?: Database["public"]["Enums"]["payroll_event_type"] | null
         }
         Update: {
@@ -8558,6 +8562,8 @@ export type Database = {
           reviewed_by?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["payroll_event_status"]
+          support_file_name?: string | null
+          support_url?: string | null
           type?: Database["public"]["Enums"]["payroll_event_type"] | null
         }
         Relationships: [
