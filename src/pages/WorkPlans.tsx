@@ -62,6 +62,7 @@ import {
   type WorkPlanActivity,
   type WorkPlanVersion,
 } from "@/lib/types";
+import { roleAllows, can } from "@/lib/access";
 
 const WorkPlans = () => {
   const { profile } = useAuth();
@@ -86,8 +87,8 @@ const WorkPlans = () => {
   const [historyPlan, setHistoryPlan] = useState<{ employee: Employee; plan: WorkPlan } | null>(null);
   const [shareLink, setShareLink] = useState<{ who: "client" | "employee"; url: string } | null>(null);
 
-  const canManage = profile ? CAN_MANAGE_WORK_PLANS.includes(profile.role) : false;
-  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
+  const canManage = profile ? roleAllows(profile, CAN_MANAGE_WORK_PLANS) && can(profile, "operacion", "plan_trabajo", "create") : false;
+  const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) && can(profile, "operacion", "plan_trabajo", "delete") : false;
 
   const positionsMap = useMemo(() => new Map(positions.map((p) => [p.id, p.name])), [positions]);
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
