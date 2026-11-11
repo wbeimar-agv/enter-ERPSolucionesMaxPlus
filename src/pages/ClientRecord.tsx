@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { can, roleAllows } from "@/lib/access";
-import { generateDeliveryActPdf } from "@/lib/pdf";
+import { generateDeliveryActPdf, buildContractPdf, type PdfAddon } from "@/lib/pdf";
 import { DeliveryActFormDialog } from "@/components/clients/delivery-act-form-dialog";
 import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ import {
   QUOTE_STATUS_LABELS,
   type Client,
   type ClientContract,
+  type CompanyBankAccount,
   type ClientContractService,
   type ClientDeliveryAct,
   type ClientDeliveryActItem,
@@ -90,6 +91,7 @@ const ClientRecord = () => {
   const [formParent, setFormParent] = useState<{ id: string; actNumber: string | null } | null>(null);
   const [formContractId, setFormContractId] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  const [contractPdfBusy, setContractPdfBusy] = useState<string | null>(null);
   const [siteFormOpen, setSiteFormOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<ClientSite | null>(null);
   const [deleteSiteTarget, setDeleteSiteTarget] = useState<ClientSite | null>(null);
@@ -270,6 +272,37 @@ const ClientRecord = () => {
     }
   };
 
+  const downloadContractPdf = async (c: ClientContract) => {
+    if (!client) return;
+    setContractPdfBusy(c.id);
+    try {
+      const { data: links } = await supabase.from("contract_addons").select("addon_id").eq("contract_id", c.id);
+      const addonIds = (links ?? []).map((l) => (l as { addon_id: string }).addon_id);
+      let addons: PdfAddon[] = [];
+      if (addonIds.length > 0) {
+        const { data: opts } = await supabase.from("contract_addon_options").select("*").in("id", addonIds);
+        addons = (opts ?? []) as unknown as PdfAddon[];
+      }
+      const { data: bankData } = await supabase.from("company_bank_accounts").select("*").eq("status", "activo");
+      const bankAccounts = (bankData ?? []) as CompanyBankAccount[];
+      const services = contractServicesByContract.get(c.id) ?? [];
+      const serviceLines = services.map((s) => ({
+        serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
+        staffCount: Number(s.staff_count ?? 0),
+        unitRate: Number(s.unit_rate ?? 0),
+        shiftStartTime: s.shift_start_time,
+        shiftEndTime: s.shift_end_time,
+        daysOfWeek: s.days_of_week ?? [],
+      }));
+      const doc = await buildContractPdf(c, client, addons, companyProfile, serviceLines, bankAccounts);
+      doc.save(`contrato-${client.name.replace(/\s+/g, "_")}-${c.contract_number || c.id}.pdf`);
+    } catch (err) {
+      toast.error("No se pudo generar el PDF del contrato", { description: String(err) });
+    } finally {
+      setContractPdfBusy(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -444,6 +477,7 @@ const ClientRecord = () => {
                       <TableHead>Servicios</TableHead>
                       <TableHead>Vigencia</TableHead>
                       <TableHead>Estado</TableHead>
+                      <TableHead className="w-16">PDF</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -463,6 +497,22 @@ const ClientRecord = () => {
                             <Badge variant={c.status === "vigente" ? "success" : "secondary"}>
                               {CONTRACT_STATUS_LABELS[c.status]}
                             </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => downloadContractPdf(c)}
+                              disabled={contractPdfBusy === c.id}
+                              title="Descargar PDF del contrato"
+                            >
+                              {contractPdfBusy === c.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
                           </TableCell>
                         </TableRow>
                       );

@@ -376,6 +376,129 @@ function drawContractSignatures(
   return y + boxHeight + 20;
 }
 
+/**
+ * Bloque de firmas del contrato de cliente: recuadros de firma lado a lado
+ * (empresa | cliente) con los datos del firmante DEBAJO de cada firma (rol,
+ * nombre, cédula del representante legal del cliente y fecha) y la selfie de
+ * protocolización del cliente debajo, centrada. Pagina automáticamente para
+ * evitar cortes al final de la página.
+ */
+async function drawClientContractSignatures(
+  doc: jsPDF,
+  y: number,
+  contract: ClientContract,
+  client: Client,
+  company: CompanyProfile | null | undefined,
+  colors: DocColors
+): Promise<number> {
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const estimated = 18 + 30 + 26 + 42;
+  if (y + estimated > pageHeight - 18) {
+    doc.addPage();
+    y = 20;
+  }
+
+  y = addSectionTitle(doc, "Firmas", y, colors);
+  const colWidth = 85;
+  const boxHeight = 30;
+  const gap = 8;
+  const leftX = 14;
+  const rightX = leftX + colWidth + gap;
+
+  doc.setDrawColor(200, 200, 200);
+  doc.setLineWidth(0.3);
+  doc.rect(leftX, y, colWidth, boxHeight);
+  doc.rect(rightX, y, colWidth, boxHeight);
+  doc.setFontSize(7);
+  doc.setTextColor(170, 170, 170);
+  doc.text("Firma", leftX + colWidth / 2, y + 4, { align: "center" });
+  doc.text("Firma", rightX + colWidth / 2, y + 4, { align: "center" });
+
+  if (contract.company_rep_signature_data) {
+    try {
+      doc.addImage(contract.company_rep_signature_data, "PNG", leftX + 2, y + 6, colWidth - 4, boxHeight - 8);
+    } catch {
+      /* firma malformada */
+    }
+  }
+  if (contract.counterpart_signature_data) {
+    try {
+      doc.addImage(contract.counterpart_signature_data, "PNG", rightX + 2, y + 6, colWidth - 4, boxHeight - 8);
+    } catch {
+      /* firma malformada */
+    }
+  }
+
+  // Datos del firmante DEBAJO de cada recuadro.
+  const dy = y + boxHeight + 5;
+  doc.setTextColor(70, 70, 70);
+  doc.setFontSize(8);
+
+  // Empresa (izquierda)
+  doc.setFont("helvetica", "bold");
+  doc.text("Representante legal de la empresa", leftX, dy);
+  doc.setFont("helvetica", "normal");
+  doc.text(contract.company_rep_signed_by_name ?? company?.legal_rep_name ?? "—", leftX, dy + 5);
+  if (contract.company_rep_signed_at) {
+    doc.text(`Fecha: ${new Date(contract.company_rep_signed_at).toLocaleString("es-CO")}`, leftX, dy + 10);
+  }
+
+  // Cliente (derecha)
+  doc.setFont("helvetica", "bold");
+  doc.text("Representante legal del cliente", rightX, dy);
+  doc.setFont("helvetica", "normal");
+  const clientName = contract.counterpart_signed_by_name ?? client.legal_rep_name ?? client.contact_name ?? "—";
+  doc.text(clientName, rightX, dy + 5);
+  let lineOff = 10;
+  if (client.legal_rep_document_id) {
+    doc.text(`C.C.: ${client.legal_rep_document_id}`, rightX, dy + lineOff);
+    lineOff += 5;
+  }
+  if (contract.counterpart_signed_at) {
+    doc.text(`Fecha: ${new Date(contract.counterpart_signed_at).toLocaleString("es-CO")}`, rightX, dy + lineOff);
+    lineOff += 5;
+  }
+
+  doc.setTextColor(20, 20, 20);
+  let afterY = dy + Math.max(15, lineOff);
+
+  // Selfie de protocolización del cliente (debajo, centrada).
+  const photoData = contract.counterpart_photo_url ? await loadImageAsDataUrl(contract.counterpart_photo_url) : null;
+  if (photoData) {
+    if (afterY + 42 > pageHeight - 15) {
+      doc.addPage();
+      afterY = 20;
+    }
+    const pw = 30;
+    const ph = 36;
+    const px = (pageWidth - pw) / 2;
+    try {
+      const natural = await getImageNaturalSize(photoData);
+      const fitted = fitWithin(natural.w, natural.h, pw - 2, ph - 2);
+      doc.setDrawColor(210, 210, 210);
+      doc.rect(px, afterY, pw, ph);
+      doc.addImage(
+        photoData,
+        imageFormatFromDataUrl(photoData),
+        px + (pw - fitted.w) / 2,
+        afterY + (ph - fitted.h) / 2,
+        fitted.w,
+        fitted.h
+      );
+    } catch {
+      /* foto malformada */
+    }
+    doc.setFontSize(7);
+    doc.setTextColor(120, 120, 120);
+    doc.text("Foto de protocolización — representante legal del cliente", pageWidth / 2, afterY + ph + 4, { align: "center" });
+    doc.setTextColor(20, 20, 20);
+    afterY += ph + 10;
+  }
+
+  return afterY;
+}
+
 interface CommitmentSigner {
   label: string;
   signature: string | null;
@@ -778,23 +901,8 @@ export async function buildContractPdf(
 
   y = drawPaymentInfoSection(doc, y, colors, company, bankAccounts ?? []);
 
-  if (contract.company_rep_signature_data || contract.counterpart_signature_data) {
-    if (y > 220) {
-      doc.addPage();
-      y = 20;
-    }
-    drawContractSignatures(
-      doc,
-      y,
-      "Cliente",
-      contract.company_rep_signature_data,
-      contract.company_rep_signed_by_name,
-      contract.company_rep_signed_at,
-      contract.counterpart_signature_data,
-      contract.counterpart_signed_by_name,
-      contract.counterpart_signed_at,
-      colors
-    );
+  if (contract.company_rep_signature_data || contract.counterpart_signature_data || contract.counterpart_photo_url) {
+    y = await drawClientContractSignatures(doc, y, contract, client, company, colors);
   }
 
   addFooter(doc, company);
