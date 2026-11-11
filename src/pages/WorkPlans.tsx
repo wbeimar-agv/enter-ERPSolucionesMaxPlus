@@ -48,12 +48,14 @@ import {
 import { WorkPlanEditorDialog } from "@/components/employees/work-plan-editor-dialog";
 import { ClientScheduleMatrix } from "@/components/assignments/client-schedule-matrix";
 import { EmployeeAvatar } from "@/components/employees/employee-avatar";
+import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { generateWorkPlanPdf } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
-import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2, List, Building2, Send, Link2, History as HistoryIcon, CheckCircle2, Clock, Download } from "lucide-react";
+import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2, List, Building2, Send, Link2, History as HistoryIcon, CheckCircle2, Clock, Download, FileUser } from "lucide-react";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_WORK_PLANS,
+  type Area,
   type Assignment,
   type Client,
   type Employee,
@@ -70,9 +72,11 @@ const WorkPlans = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [positions, setPositions] = useState<JobPosition[]>([]);
   const [workPlans, setWorkPlans] = useState<WorkPlan[]>([]);
-  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [employeeClientIds, setEmployeeClientIds] = useState<Record<string, string>>({});
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
+  const [presentationEmployee, setPresentationEmployee] = useState<Employee | null>(null);
   const [versions, setVersions] = useState<WorkPlanVersion[]>([]);
   const [viewMode, setViewMode] = useState<"lista" | "calendario">("lista");
   const [matrixClientId, setMatrixClientId] = useState<string>("");
@@ -106,13 +110,14 @@ const WorkPlans = () => {
 
   const load = async () => {
     setLoading(true);
-    const [employeesRes, positionsRes, workPlansRes, clientsRes, assignRes, versionsRes] = await Promise.all([
+    const [employeesRes, positionsRes, workPlansRes, clientsRes, assignRes, versionsRes, areasRes] = await Promise.all([
       supabase.from("employees").select("*").eq("status", "activo").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("work_plans").select("*"),
-      supabase.from("clients").select("id, name").eq("status", "activo").order("name"),
+      supabase.from("clients").select("*").eq("status", "activo").order("name"),
       supabase.from("assignments").select("*").eq("status", "activa").order("created_at", { ascending: false }),
       supabase.from("work_plan_versions").select("*").order("version_number", { ascending: false }),
+      supabase.from("areas").select("*").order("name"),
     ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
@@ -123,6 +128,7 @@ const WorkPlans = () => {
     setClients(clientsRes.data ?? []);
     setAssignments(assignRes.data ?? []);
     setVersions(versionsRes.data ?? []);
+    setAreas(areasRes.data ?? []);
     // Mapa empId → client_id (toma la asignación más reciente).
     const assignMap: Record<string, string> = {};
     for (const a of assignRes.data ?? []) {
@@ -503,6 +509,10 @@ const WorkPlans = () => {
                                 {plan ? <Pencil className="h-4 w-4" /> : <ClipboardList className="h-4 w-4" />}
                                 {plan ? "Editar plan" : "Crear plan"}
                               </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => setPresentationEmployee(employee)}>
+                                <FileUser className="h-4 w-4" />
+                                Carta de presentación
+                              </DropdownMenuItem>
                               {plan && (
                                 <DropdownMenuItem
                                   disabled={printingId === employee.id || publishingId === employee.id}
@@ -592,6 +602,19 @@ const WorkPlans = () => {
       )}
 
       <WorkPlanEditorDialog open={editorOpen} onOpenChange={setEditorOpen} employee={editorEmployee} onSaved={load} />
+
+      {presentationEmployee && (
+        <EmployeePresentationLetterDialog
+          open
+          onOpenChange={(open) => { if (!open) setPresentationEmployee(null); }}
+          employee={presentationEmployee}
+          assignments={assignments.filter((a) => a.employee_id === presentationEmployee.id)}
+          clients={clients}
+          jobPositions={positions}
+          areas={areas}
+          company={companyProfile}
+        />
+      )}
 
       <AlertDialog open={!!deletePlan} onOpenChange={(open) => !open && setDeletePlan(null)}>
         <AlertDialogContent>
