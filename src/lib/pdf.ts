@@ -2237,6 +2237,52 @@ export async function generateQuotePdf(
 }
 
 /**
+ * Concatena PDFs desde URLs publicas como paginas adicionales despues del
+ * documento jsPDF principal (anexos de instrucciones por actividad, etc.).
+ * Usa pdf-lib para fusionar y devuelve un wrapper jsPDF cuyo output()/save()
+ * emiten los bytes fusionados. Si no hay URLs validas o la fusion falla,
+ * devuelve el documento original intacto.
+ */
+async function mergePdfAnnexes(doc: jsPDF, urls: string[]): Promise<jsPDF> {
+  const valid = urls.filter((u): u is string => !!u && /^https?:\/\//i.test(u));
+  if (valid.length === 0) return doc;
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    const mainBytes = doc.output("arraybuffer");
+    const merged = await PDFDocument.load(mainBytes);
+    for (const url of valid) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) continue;
+        const annexBytes = await resp.arrayBuffer();
+        const annex = await PDFDocument.load(annexBytes);
+        const pages = await merged.copyPages(annex, annex.getPageIndices());
+        for (const page of pages) merged.addPage(page);
+      } catch {
+        // anexo inaccesible o malformado: se omite
+      }
+    }
+    const mergedBytes = await merged.save();
+    const blob = new Blob([mergedBytes as BlobPart], { type: "application/pdf" });
+    const blobUrl = URL.createObjectURL(blob);
+    const wrapper = new jsPDF();
+    // @ts-expect-error: override output para emitir los bytes fusionados
+    wrapper.output = (type: string) => {
+      if (type === "bloburl") return blobUrl;
+      if (type === "blob") return blob;
+      if (type === "arraybuffer") return mergedBytes;
+      if (type === "datauristring") {
+        return `data:application/pdf;base64,${btoa(String.fromCharCode(...new Uint8Array(mergedBytes)))}`;
+      }
+      return mergedBytes;
+    };
+    return wrapper;
+  } catch {
+    return doc;
+  }
+}
+
+/**
  * Appends company presentation PDFs (stored in company_profile.presentation_pdf_{1,2,3}_url)
  * as additional pages after the main document. Uses pdf-lib to merge the jsPDF output
  * with each annex PDF fetched from its public URL.
@@ -2696,6 +2742,7 @@ export async function generateWorkPlanPdf(
     startTime: string | null;
     endTime: string | null;
     instructions?: string | null;
+    instructionsPdfUrl?: string | null;
   }[],
   company?: CompanyProfile | null,
   client?: {
@@ -2835,8 +2882,14 @@ export async function generateWorkPlanPdf(
   doc.setTextColor(20, 20, 20);
 
   addFooter(doc, company);
-  if (returnDoc) return doc;
-  saveDoc(doc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+  // Concatena el anexo PDF (instrucciones) de cada actividad que tenga uno,
+  // para entregar el documento completo: plan + anexos por actividad.
+  const annexUrls = lines
+    .map((l) => l.instructionsPdfUrl)
+    .filter((u): u is string => !!u && /^https?:\/\//i.test(u));
+  const finalDoc = await mergePdfAnnexes(doc, annexUrls);
+  if (returnDoc) return finalDoc;
+  saveDoc(finalDoc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
 }
 
 interface WorkPlansByClientPdfInput {

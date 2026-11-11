@@ -354,6 +354,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
         daysOfWeek: matrix[a.id].days_of_week,
         startTime: matrix[a.id].start_time || null,
         endTime: matrix[a.id].end_time || null,
+        instructionsPdfUrl: a.instructions_pdf_url ?? null,
       }));
     generateWorkPlanPdf(employee, jobPosition?.name ?? null, recommendations || null, lines, companyProfile);
   };

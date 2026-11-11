@@ -204,11 +204,11 @@ const WorkPlans = () => {
     try {
       const [{ data: planActivities }, { data: activitiesData }] = await Promise.all([
         supabase.from("work_plan_activities").select("*").eq("work_plan_id", plan.id),
-        supabase.from("activities").select("id, name, description"),
+        supabase.from("activities").select("id, name, description, instructions_pdf_url"),
       ]);
       const rows = (planActivities ?? []) as WorkPlanActivity[];
-      const actMap = new Map<string, { name: string; description: string | null }>(
-        (activitiesData ?? []).map((a) => [a.id, { name: a.name, description: a.description }])
+      const actMap = new Map<string, { name: string; description: string | null; pdf: string | null }>(
+        (activitiesData ?? []).map((a) => [a.id, { name: a.name, description: a.description, pdf: a.instructions_pdf_url ?? null }])
       );
       const lines = rows.map((r) => {
         const a = actMap.get(r.activity_id);
@@ -218,6 +218,7 @@ const WorkPlans = () => {
           startTime: r.start_time ?? null,
           endTime: r.end_time ?? null,
           instructions: a?.description ?? null,
+          instructionsPdfUrl: a?.pdf ?? null,
         };
       });
       const instructionsText = lines
@@ -338,22 +339,26 @@ const WorkPlans = () => {
       if (error) throw error;
       const rows = (planActivities ?? []) as WorkPlanActivity[];
 
-      let nameById = new Map<string, string>();
+      let infoById = new Map<string, { name: string; pdf: string | null }>();
       if (rows.length > 0) {
         const activityIds = Array.from(new Set(rows.map((r) => r.activity_id)));
         const { data: activitiesData } = await supabase
           .from("activities")
-          .select("id, name")
+          .select("id, name, instructions_pdf_url")
           .in("id", activityIds);
-        nameById = new Map((activitiesData ?? []).map((a) => [a.id, a.name]));
+        infoById = new Map((activitiesData ?? []).map((a) => [a.id, { name: a.name, pdf: a.instructions_pdf_url ?? null }]));
       }
 
-      const lines = rows.map((r) => ({
-        activityName: nameById.get(r.activity_id) ?? "Actividad",
-        daysOfWeek: r.days_of_week ?? [],
-        startTime: r.start_time ?? null,
-        endTime: r.end_time ?? null,
-      }));
+      const lines = rows.map((r) => {
+        const a = infoById.get(r.activity_id);
+        return {
+          activityName: a?.name ?? "Actividad",
+          daysOfWeek: r.days_of_week ?? [],
+          startTime: r.start_time ?? null,
+          endTime: r.end_time ?? null,
+          instructionsPdfUrl: a?.pdf ?? null,
+        };
+      });
 
       const jobPositionName = employee.job_position_id
         ? positionsMap.get(employee.job_position_id) ?? null
