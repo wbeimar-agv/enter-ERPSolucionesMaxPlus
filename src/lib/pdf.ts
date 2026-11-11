@@ -2237,15 +2237,14 @@ export async function generateQuotePdf(
 }
 
 /**
- * Concatena PDFs desde URLs publicas como paginas adicionales despues del
- * documento jsPDF principal (anexos de instrucciones por actividad, etc.).
- * Usa pdf-lib para fusionar y devuelve un wrapper jsPDF cuyo output()/save()
- * emiten los bytes fusionados. Si no hay URLs validas o la fusion falla,
- * devuelve el documento original intacto.
+ * Fusiona PDFs desde URLs publicas como paginas adicionales despues del
+ * documento jsPDF principal (anexos de instrucciones por actividad). Usa
+ * pdf-lib y devuelve un Blob con el PDF completo, o null si no hay URLs
+ * validas o la fusion falla (el caller debe usar el doc original en ese caso).
  */
-async function mergePdfAnnexes(doc: jsPDF, urls: string[]): Promise<jsPDF> {
+async function mergePdfToBlob(doc: jsPDF, urls: string[]): Promise<Blob | null> {
   const valid = urls.filter((u): u is string => !!u && /^https?:\/\//i.test(u));
-  if (valid.length === 0) return doc;
+  if (valid.length === 0) return null;
   try {
     const { PDFDocument } = await import("pdf-lib");
     const mainBytes = doc.output("arraybuffer");
@@ -2263,23 +2262,22 @@ async function mergePdfAnnexes(doc: jsPDF, urls: string[]): Promise<jsPDF> {
       }
     }
     const mergedBytes = await merged.save();
-    const blob = new Blob([mergedBytes as BlobPart], { type: "application/pdf" });
-    const blobUrl = URL.createObjectURL(blob);
-    const wrapper = new jsPDF();
-    // @ts-expect-error: override output para emitir los bytes fusionados
-    wrapper.output = (type: string) => {
-      if (type === "bloburl") return blobUrl;
-      if (type === "blob") return blob;
-      if (type === "arraybuffer") return mergedBytes;
-      if (type === "datauristring") {
-        return `data:application/pdf;base64,${btoa(String.fromCharCode(...new Uint8Array(mergedBytes)))}`;
-      }
-      return mergedBytes;
-    };
-    return wrapper;
+    return new Blob([mergedBytes as BlobPart], { type: "application/pdf" });
   } catch {
-    return doc;
+    return null;
   }
+}
+
+/** Descarga un Blob como archivo en el navegador via un ancla temporal. */
+function saveBlobAs(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 /**
@@ -2884,12 +2882,22 @@ export async function generateWorkPlanPdf(
   addFooter(doc, company);
   // Concatena el anexo PDF (instrucciones) de cada actividad que tenga uno,
   // para entregar el documento completo: plan + anexos por actividad.
+  const planFileName = `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`;
   const annexUrls = lines
     .map((l) => l.instructionsPdfUrl)
     .filter((u): u is string => !!u && /^https?:\/\//i.test(u));
-  const finalDoc = await mergePdfAnnexes(doc, annexUrls);
-  if (returnDoc) return finalDoc;
-  saveDoc(finalDoc, `plan-de-trabajo-${employee.full_name.replace(/\s+/g, "_")}.pdf`);
+  if (annexUrls.length > 0) {
+    const mergedBlob = await mergePdfToBlob(doc, annexUrls);
+    if (mergedBlob) {
+      // Publicar: handlePublish hace doc.output("blob") y sube ese Blob.
+      // Imprimir: descarga directa del Blob fusionado (no depende de .save()).
+      if (returnDoc) return { output: () => mergedBlob } as unknown as jsPDF;
+      saveBlobAs(mergedBlob, planFileName);
+      return;
+    }
+  }
+  if (returnDoc) return doc;
+  saveDoc(doc, planFileName);
 }
 
 interface WorkPlansByClientPdfInput {
