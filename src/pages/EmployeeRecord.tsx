@@ -42,6 +42,7 @@ import {
   generateSeveranceWithdrawalAuthPdf,
   generateProbationTerminationPdf,
   generateContractExpirationTerminationPdf,
+  runPdfAction,
 } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
 import {
@@ -69,6 +70,7 @@ import {
   Hourglass,
   Shirt,
   Link2,
+  Eye,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { computeTenure, computeAge } from "@/lib/date-utils";
@@ -378,12 +380,12 @@ const EmployeeRecord = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const handleDownloadRecord = async () => {
+  const handleDownloadRecord = async (preview = false) => {
     if (!employee) return;
     setGeneratingPdf(true);
     try {
       const sgsstSurveys = await buildEmployeeSgsstSurveys(employee.id);
-      await generateEmployeeFullRecordPdf({
+      await runPdfAction(() => generateEmployeeFullRecordPdf({
         employee,
         assignments,
         payrollEvents,
@@ -410,17 +412,17 @@ const EmployeeRecord = () => {
         inventoryTypesMap,
         garmentSizesMap,
         company: companyProfile,
-      });
+      }), preview);
     } finally {
       setGeneratingPdf(false);
     }
   };
 
-  const handleDownloadCommitment = async (m: Memo, commitment: MemoCommitment) => {
+  const handleDownloadCommitment = async (m: Memo, commitment: MemoCommitment, preview = false) => {
     if (!employee) return;
     setGeneratingPdf(true);
     try {
-      await generateMemoCommitmentPdf(
+      await runPdfAction(() => generateMemoCommitmentPdf(
         commitment,
         m,
         employee,
@@ -429,7 +431,7 @@ const EmployeeRecord = () => {
           ? jobPositionsMap.get(commitment.issuer_job_position_id) ?? null
           : null,
         employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? null : null
-      );
+      ), preview);
     } catch (err) {
       toast.error("No se pudo generar el PDF del acta de compromiso", {
         description: err instanceof Error ? err.message : undefined,
@@ -502,7 +504,7 @@ const EmployeeRecord = () => {
     return true;
   };
 
-  const handleGeneratePayrollLetter = async () => {
+  const handleGeneratePayrollLetter = async (preview = false) => {
     if (!employee) return;
     setGeneratingLetter(true);
     try {
@@ -544,7 +546,7 @@ const EmployeeRecord = () => {
         : null;
 
       // Generate the PDF.
-      await generatePayrollAccountLetterPdf({
+      await runPdfAction(() => generatePayrollAccountLetterPdf({
         employee,
         contractType: contractTypeName,
         jobPositionName,
@@ -553,21 +555,23 @@ const EmployeeRecord = () => {
         payrollAccountNumber: payrollAccount.payroll_account_number,
         accountType: payrollAccount.account_type,
         company: companyProfile,
-      });
+      }), preview);
 
-      // Register the document in the employee's hoja de vida.
-      const docType = documentTypes.find((t) => t.name.toLowerCase().includes("apertura") || t.name.toLowerCase().includes("nómina") || t.name.toLowerCase().includes("nomina"));
-      await supabase.from("employee_documents").insert({
-        employee_id: employee.id,
-        document_type_id: docType?.id ?? null,
-        name: "Carta de apertura de cuenta de nómina",
-        file_url: "carta-apertura-nomina-generada",
-        content_type: "application/pdf",
-        uploaded_by: profile?.id ?? null,
-      });
+      if (!preview) {
+        // Register the document in the employee's hoja de vida.
+        const docType = documentTypes.find((t) => t.name.toLowerCase().includes("apertura") || t.name.toLowerCase().includes("nómina") || t.name.toLowerCase().includes("nomina"));
+        await supabase.from("employee_documents").insert({
+          employee_id: employee.id,
+          document_type_id: docType?.id ?? null,
+          name: "Carta de apertura de cuenta de nómina",
+          file_url: "carta-apertura-nomina-generada",
+          content_type: "application/pdf",
+          uploaded_by: profile?.id ?? null,
+        });
 
-      toast.success("Carta de apertura de nómina generada");
-      load();
+        toast.success("Carta de apertura de nómina generada");
+        load();
+      }
     } catch (err) {
       toast.error("No se pudo generar la carta", { description: String(err) });
     } finally {
@@ -576,18 +580,18 @@ const EmployeeRecord = () => {
   };
 
   // Genera el "Certificado Laboral" usando los datos del empleado y de la empresa.
-  const handleGenerateLaborCertificate = async () => {
+  const handleGenerateLaborCertificate = async (preview = false) => {
     if (!employee) return;
     setGeneratingCertificate(true);
     try {
       const jobPositionName = employee.job_position_id
         ? jobPositionsMap.get(employee.job_position_id) ?? null
         : null;
-      await generateLaborCertificatePdf({
+      await runPdfAction(() => generateLaborCertificatePdf({
         employee,
         jobPositionName,
         company: companyProfile,
-      });
+      }), preview);
       toast.success("Certificado laboral generado");
     } catch (err) {
       toast.error("No se pudo generar el certificado laboral", {
@@ -600,7 +604,7 @@ const EmployeeRecord = () => {
 
   // Genera la "Autorización de retiro de cesantías por terminación de contrato"
   // con los datos del empleado (cargo, fechas, fondo de cesantías, tipo de contrato).
-  const handleGenerateSeveranceWithdrawal = async () => {
+  const handleGenerateSeveranceWithdrawal = async (preview = false) => {
     if (!employee) return;
     setGeneratingSeverance(true);
     try {
@@ -630,13 +634,13 @@ const EmployeeRecord = () => {
         contractTypeLabel = empContractRes.is_indefinite ? "indefinido" : "fijo";
       }
 
-      await generateSeveranceWithdrawalAuthPdf({
+      await runPdfAction(() => generateSeveranceWithdrawalAuthPdf({
         employee,
         jobPositionName,
         severanceFundName,
         contractTypeLabel,
         company: companyProfile,
-      });
+      }), preview);
       toast.success("Autorización de retiro de cesantías generada");
     } catch (err) {
       toast.error("No se pudo generar el documento", {
@@ -649,7 +653,7 @@ const EmployeeRecord = () => {
 
   // Genera la carta de "Terminación de contrato por periodo de prueba" con los
   // datos del empleado (cargo, ciudad, fechas, contrato).
-  const handleGenerateProbationTermination = async () => {
+  const handleGenerateProbationTermination = async (preview = false) => {
     if (!employee) return;
     setGeneratingProbation(true);
     try {
@@ -677,13 +681,13 @@ const EmployeeRecord = () => {
         .maybeSingle();
       contractStartDate = empContractRes?.start_date ?? employee.hire_date ?? null;
 
-      await generateProbationTerminationPdf({
+      await runPdfAction(() => generateProbationTerminationPdf({
         employee,
         jobPositionName,
         cityName,
         contractStartDate,
         company: companyProfile,
-      });
+      }), preview);
       toast.success("Carta de terminación por periodo de prueba generada");
     } catch (err) {
       toast.error("No se pudo generar el documento", {
@@ -696,7 +700,7 @@ const EmployeeRecord = () => {
 
   // Genera la carta de "Terminación de contrato por vencimiento del término"
   // con los datos del empleado (cargo, ciudad, fechas de firma y fin del contrato).
-  const handleGenerateExpirationTermination = async () => {
+  const handleGenerateExpirationTermination = async (preview = false) => {
     if (!employee) return;
     setGeneratingExpiration(true);
     try {
@@ -725,14 +729,14 @@ const EmployeeRecord = () => {
       contractStartDate = empContractRes?.start_date ?? employee.hire_date ?? null;
       contractEndDate = empContractRes?.end_date ?? employee.termination_date ?? null;
 
-      await generateContractExpirationTerminationPdf({
+      await runPdfAction(() => generateContractExpirationTerminationPdf({
         employee,
         jobPositionName,
         cityName,
         contractStartDate,
         contractEndDate,
         company: companyProfile,
-      });
+      }), preview);
       toast.success("Carta de terminación por vencimiento de término generada");
     } catch (err) {
       toast.error("No se pudo generar el documento", {
@@ -746,11 +750,11 @@ const EmployeeRecord = () => {
   // Descarga el PDF del contrato directamente desde la hoja de vida del
   // empleado, con toda la información: datos, condiciones, contenido,
   // firma del representante legal, firma y foto del trabajador.
-  const handleDownloadContract = async (contract: EmployeeContract) => {
+  const handleDownloadContract = async (contract: EmployeeContract, preview = false) => {
     if (!employee) return;
     setDownloadingContractId(contract.id);
     try {
-      await generateEmployeeContractPdf(contract, employee, companyProfile);
+      await runPdfAction(() => generateEmployeeContractPdf(contract, employee, companyProfile), preview);
       toast.success("Contrato descargado");
     } catch (err) {
       toast.error("No se pudo generar el PDF del contrato", {
@@ -811,21 +815,21 @@ const EmployeeRecord = () => {
 
   // Descarga el formato de aceptación de renuncia EN LIMPIO (para imprimir),
   // dejando vacíos el nombre, la cédula y la decisión SÍ/NO.
-  const handleDownloadBlankResignation = async () => {
+  const handleDownloadBlankResignation = async (preview = false) => {
     if (!employee) return;
     setGeneratingResignation(true);
     try {
       const jobPositionName = employee.job_position_id
         ? jobPositionsMap.get(employee.job_position_id) ?? null
         : null;
-      await generateResignationAcceptancePdf({
+      await runPdfAction(() => generateResignationAcceptancePdf({
         employee,
         jobPositionName,
         resignationDate: resignationDate || new Date().toISOString().slice(0, 10),
         terminationDate: resignationTerminationDate || new Date().toISOString().slice(0, 10),
         blankMode: true,
         company: companyProfile,
-      });
+      }), preview);
       toast.success("Formato en limpio descargado");
     } catch (err) {
       toast.error("No se pudo generar el formato", {
@@ -1160,6 +1164,18 @@ const EmployeeRecord = () => {
                                   <Download className="h-3.5 w-3.5" />
                                 </Button>
                               )}
+                              {commitment && (
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 text-module hover:bg-module-soft"
+                                  title="Ver acta de compromiso (PDF)"
+                                  disabled={generatingPdf}
+                                  onClick={() => handleDownloadCommitment(m, commitment, true)}
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
                               {canManageMemos && (
                                 <Button
                                   size="sm"
@@ -1288,23 +1304,38 @@ const EmployeeRecord = () => {
                                 <FileText className="h-3.5 w-3.5" />
                               </a>
                             ) : (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-primary hover:text-primary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDownloadContract(c);
-                                }}
-                                disabled={downloadingContractId === c.id}
-                                title="Descargar contrato (PDF)"
-                              >
-                                {downloadingContractId === c.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Download className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-primary hover:text-primary"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDownloadContract(c);
+                                  }}
+                                  disabled={downloadingContractId === c.id}
+                                  title="Descargar contrato (PDF)"
+                                >
+                                  {downloadingContractId === c.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Download className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-primary hover:text-primary"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDownloadContract(c, true);
+                                  }}
+                                  disabled={downloadingContractId === c.id}
+                                  title="Ver contrato (PDF)"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
                             )}
                           </div>
                         </TableCell>
@@ -1602,18 +1633,23 @@ const EmployeeRecord = () => {
                       <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
                       <li>• Estado: <span className="text-foreground">{employee.status === "activo" ? "Activo" : "Retirado"}</span></li>
                     </ul>
-                    <Button
-                      onClick={handleDownloadRecord}
-                      disabled={generatingPdf}
-                      className="w-full"
-                    >
-                      {generatingPdf ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      Descargar Hoja de Vida (PDF)
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => handleDownloadRecord()}
+                        disabled={generatingPdf}
+                        className="flex-1"
+                      >
+                        {generatingPdf ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Descargar Hoja de Vida (PDF)
+                      </Button>
+                      <Button variant="outline" size="icon" onClick={() => handleDownloadRecord(true)} disabled={generatingPdf} title="Ver PDF">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -1674,18 +1710,23 @@ const EmployeeRecord = () => {
                         </span>
                       </li>
                     </ul>
-                    <Button
-                      onClick={handleGeneratePayrollLetter}
-                      disabled={generatingLetter}
-                      className="w-full"
-                    >
-                      {generatingLetter ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Landmark className="h-4 w-4" />
-                      )}
-                      Generar Carta de Apertura
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => handleGeneratePayrollLetter()}
+                        disabled={generatingLetter}
+                        className="flex-1"
+                      >
+                        {generatingLetter ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Landmark className="h-4 w-4" />
+                        )}
+                        Generar Carta de Apertura
+                      </Button>
+                      <Button variant="outline" size="icon" onClick={() => handleGeneratePayrollLetter(true)} disabled={generatingLetter} title="Ver PDF">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -1717,18 +1758,23 @@ const EmployeeRecord = () => {
                         <span className="text-foreground">{employee.termination_date ?? "Vinculado"}</span>
                       </li>
                     </ul>
-                    <Button
-                      onClick={handleGenerateLaborCertificate}
-                      disabled={generatingCertificate}
-                      className="w-full"
-                    >
-                      {generatingCertificate ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      Descargar Certificado (PDF)
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => handleGenerateLaborCertificate()}
+                        disabled={generatingCertificate}
+                        className="flex-1"
+                      >
+                        {generatingCertificate ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Descargar Certificado (PDF)
+                      </Button>
+                      <Button variant="outline" size="icon" onClick={() => handleGenerateLaborCertificate(true)} disabled={generatingCertificate} title="Ver PDF">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -1764,18 +1810,23 @@ const EmployeeRecord = () => {
                       <li>• Ingreso: <span className="text-foreground">{employee.hire_date ?? "—"}</span></li>
                       <li>• Retiro: <span className="text-foreground">{employee.termination_date ?? "—"}</span></li>
                     </ul>
-                    <Button
-                      onClick={handleGenerateSeveranceWithdrawal}
-                      disabled={generatingSeverance}
-                      className="w-full"
-                    >
-                      {generatingSeverance ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      Descargar Autorización (PDF)
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => handleGenerateSeveranceWithdrawal()}
+                        disabled={generatingSeverance}
+                        className="flex-1"
+                      >
+                        {generatingSeverance ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Descargar Autorización (PDF)
+                      </Button>
+                      <Button variant="outline" size="icon" onClick={() => handleGenerateSeveranceWithdrawal(true)} disabled={generatingSeverance} title="Ver PDF">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -1804,18 +1855,23 @@ const EmployeeRecord = () => {
                       </li>
                       <li>• Ingreso: <span className="text-foreground">{employee.hire_date ?? "—"}</span></li>
                     </ul>
-                    <Button
-                      onClick={handleGenerateProbationTermination}
-                      disabled={generatingProbation}
-                      className="w-full"
-                    >
-                      {generatingProbation ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      Descargar Carta (PDF)
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => handleGenerateProbationTermination()}
+                        disabled={generatingProbation}
+                        className="flex-1"
+                      >
+                        {generatingProbation ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Descargar Carta (PDF)
+                      </Button>
+                      <Button variant="outline" size="icon" onClick={() => handleGenerateProbationTermination(true)} disabled={generatingProbation} title="Ver PDF">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -1844,18 +1900,23 @@ const EmployeeRecord = () => {
                       </li>
                       <li>• Ingreso: <span className="text-foreground">{employee.hire_date ?? "—"}</span></li>
                     </ul>
-                    <Button
-                      onClick={handleGenerateExpirationTermination}
-                      disabled={generatingExpiration}
-                      className="w-full"
-                    >
-                      {generatingExpiration ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      Descargar Carta (PDF)
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => handleGenerateExpirationTermination()}
+                        disabled={generatingExpiration}
+                        className="flex-1"
+                      >
+                        {generatingExpiration ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Descargar Carta (PDF)
+                      </Button>
+                      <Button variant="outline" size="icon" onClick={() => handleGenerateExpirationTermination(true)} disabled={generatingExpiration} title="Ver PDF">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -1909,18 +1970,24 @@ const EmployeeRecord = () => {
                         )}
                         Generar enlace de diligenciamiento
                       </Button>
-                      <Button
-                        onClick={handleDownloadBlankResignation}
-                        disabled={generatingLink || generatingResignation}
-                        variant="outline"
-                      >
-                        {generatingResignation ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Download className="h-4 w-4" />
-                        )}
-                        Descargar formato en limpio (imprimir)
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          onClick={() => handleDownloadBlankResignation()}
+                          disabled={generatingLink || generatingResignation}
+                          variant="outline"
+                          className="flex-1"
+                        >
+                          {generatingResignation ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          Descargar formato en limpio (imprimir)
+                        </Button>
+                        <Button variant="outline" size="icon" onClick={() => handleDownloadBlankResignation(true)} disabled={generatingLink || generatingResignation} title="Ver PDF">
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

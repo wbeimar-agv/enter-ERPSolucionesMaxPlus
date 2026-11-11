@@ -48,8 +48,8 @@ import {
   type Client,
   type ClientSite,
 } from "@/lib/types";
-import { generateCheckpointQrPdf } from "@/lib/pdf";
-import { Loader2, Plus, Pencil, Trash2, Download, QrCode, MapPin, Upload } from "lucide-react";
+import { generateCheckpointQrPdf, runPdfAction } from "@/lib/pdf";
+import { Loader2, Plus, Pencil, Trash2, Download, QrCode, MapPin, Upload, Eye } from "lucide-react";
 
 type CheckpointRow = AttendanceCheckpoint & {
   clients: { name: string } | null;
@@ -220,9 +220,9 @@ export function AttendanceCheckpointFormDialog() {
     setDeleteTarget(null);
   };
 
-  const handleDownloadQr = async (row: CheckpointRow) => {
+  const handleDownloadQr = async (row: CheckpointRow, preview = false) => {
     setDownloading(row.id);
-    await generateCheckpointQrPdf({
+    await runPdfAction(() => generateCheckpointQrPdf({
       name: row.name,
       qrToken: row.qr_token,
       clientName: row.clients?.name ?? "",
@@ -230,7 +230,7 @@ export function AttendanceCheckpointFormDialog() {
       siteAddress: row.client_sites?.address ?? null,
       imageUrl: row.image_url ?? null,
       company: companyProfile,
-    });
+    }), preview);
     setDownloading(null);
   };
 
@@ -312,6 +312,16 @@ export function AttendanceCheckpointFormDialog() {
                       ) : (
                         <Download className="h-3.5 w-3.5" />
                       )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      title="Ver QR (PDF)"
+                      disabled={downloading === row.id}
+                      onClick={() => handleDownloadQr(row, true)}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
                     </Button>
                     {canManage && (
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(row)}>

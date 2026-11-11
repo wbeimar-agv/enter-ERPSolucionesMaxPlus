@@ -69,8 +69,40 @@ function dayLabel(value: string) {
   return DAYS_OF_WEEK.find((d) => d.value === value)?.label ?? value;
 }
 
+/**
+ * Cuando es true, las funciones generate*Pdf abren el PDF en una pestaña nueva
+ * (vista previa) en lugar de descargarlo. Se gestiona mediante runPdfAction().
+ */
+let pdfPreviewMode = false;
+
+/** Abre un documento jsPDF en una pestaña nueva del navegador (vista previa). */
+export function previewDoc(doc: jsPDF) {
+  const url = doc.output("bloburl") as unknown as string;
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+/**
+ * Ejecuta una acción de PDF (generate* / save) en modo vista previa o descarga.
+ * Aisla el modo para que acciones concurrentes no interfieran entre sí: usar
+ * `runPdfAction(() => generateX(...), true)` para el botón "Ver" y `false` (o
+ * llamar directamente a generateX) para "Descargar".
+ */
+export async function runPdfAction<T>(fn: () => Promise<T>, preview: boolean): Promise<T> {
+  const previous = pdfPreviewMode;
+  pdfPreviewMode = preview;
+  try {
+    return await fn();
+  } finally {
+    pdfPreviewMode = previous;
+  }
+}
+
 function saveDoc(doc: jsPDF, fileName: string) {
-  doc.save(fileName);
+  if (pdfPreviewMode) {
+    previewDoc(doc);
+  } else {
+    doc.save(fileName);
+  }
 }
 
 function hexToRgb(hex: string): RGB | null {
@@ -2379,6 +2411,11 @@ async function mergePdfToBlob(doc: jsPDF, urls: string[]): Promise<Blob | null> 
 /** Descarga un Blob como archivo en el navegador via un ancla temporal. */
 function saveBlobAs(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
+  if (pdfPreviewMode) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return;
+  }
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

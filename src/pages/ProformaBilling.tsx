@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Loader2, FileSpreadsheet, FileDown, Receipt, Eye } from "lucide-react";
-import { generateProformaPdf, type ProformaLine } from "@/lib/pdf";
+import { generateProformaPdf, runPdfAction, type ProformaLine } from "@/lib/pdf";
 import type { Client } from "@/lib/types";
 import {
   Dialog,
@@ -258,11 +258,11 @@ const ProformaBilling = () => {
     setExporting(false);
   };
 
-  const exportPdf = async () => {
+  const exportPdf = async (preview = false) => {
     if (filteredLines.length === 0) return;
     setExporting(true);
     try {
-      await generateProformaPdf(
+      await runPdfAction(() => generateProformaPdf(
         {
           clientName: clientsMap.get(clientId) ?? "—",
           clientPhotoUrl: clients.find((c) => c.id === clientId)?.photo_url ?? null,
@@ -272,9 +272,9 @@ const ProformaBilling = () => {
           total: grandTotal,
         },
         companyProfile
-      );
+      ), preview);
       toast.success("PDF generado");
-      await markAsViewed(filteredLines);
+      if (!preview) await markAsViewed(filteredLines);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: (err as Error).message });
     }
@@ -351,9 +351,13 @@ const ProformaBilling = () => {
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
               Excel
             </Button>
-            <Button variant="outline" onClick={exportPdf} disabled={exporting}>
+            <Button variant="outline" onClick={() => exportPdf()} disabled={exporting}>
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               PDF
+            </Button>
+            <Button variant="outline" onClick={() => exportPdf(true)} disabled={exporting}>
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+              Ver
             </Button>
           </>
         )}

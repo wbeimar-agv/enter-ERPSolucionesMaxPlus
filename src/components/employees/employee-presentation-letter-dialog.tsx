@@ -20,8 +20,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, FileUser } from "lucide-react";
-import { generateEmployeePresentationLetterPdf } from "@/lib/pdf";
+import { Loader2, FileUser, Eye } from "lucide-react";
+import { generateEmployeePresentationLetterPdf, runPdfAction } from "@/lib/pdf";
 import {
   DAYS_OF_WEEK,
   SPECIALTY_LABELS,
@@ -100,7 +100,7 @@ export function EmployeePresentationLetterDialog({
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (preview = false) => {
     if (!employee) return;
     const assignment = eligibleAssignments.find((a) => a.id === selectedAssignmentId);
     if (!assignment) {
@@ -122,7 +122,7 @@ export function EmployeePresentationLetterDialog({
 
     setGenerating(true);
     try {
-      await generateEmployeePresentationLetterPdf({
+      await runPdfAction(() => generateEmployeePresentationLetterPdf({
         employee,
         client,
         jobPositionName: employee.job_position_id ? (jobPositionsMap.get(employee.job_position_id) ?? null) : null,
@@ -132,18 +132,20 @@ export function EmployeePresentationLetterDialog({
         startDate,
         scope,
         company,
-      });
+      }), preview);
 
-      // Register the generated document in the employee's hoja de vida.
-      await supabase.from("employee_documents").insert({
-        employee_id: employee.id,
-        name: `Carta de presentación — ${client.name}`,
-        file_url: "carta-presentacion-generada",
-        content_type: "application/pdf",
-        uploaded_by: profile?.id ?? null,
-      });
+      if (!preview) {
+        // Register the generated document in the employee's hoja de vida.
+        await supabase.from("employee_documents").insert({
+          employee_id: employee.id,
+          name: `Carta de presentación — ${client.name}`,
+          file_url: "carta-presentacion-generada",
+          content_type: "application/pdf",
+          uploaded_by: profile?.id ?? null,
+        });
 
-      toast.success("Carta de presentación generada");
+        toast.success("Carta de presentación generada");
+      }
       onOpenChange(false);
     } catch (err) {
       toast.error("No se pudo generar la carta", {
@@ -232,8 +234,18 @@ export function EmployeePresentationLetterDialog({
           </Button>
           <Button
             type="button"
+            variant="outline"
             disabled={generating || !selectedAssignmentId || !startDate || eligibleAssignments.length === 0}
-            onClick={handleGenerate}
+            onClick={() => handleGenerate(true)}
+          >
+            {generating && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Eye className="h-4 w-4" />
+            Ver
+          </Button>
+          <Button
+            type="button"
+            disabled={generating || !selectedAssignmentId || !startDate || eligibleAssignments.length === 0}
+            onClick={() => handleGenerate()}
           >
             {generating && <Loader2 className="h-4 w-4 animate-spin" />}
             Generar carta

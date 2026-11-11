@@ -39,7 +39,9 @@ import {
   generatePayrollRunSummaryPdf,
   generateAllPayslipsPdf,
   generateWorkPlansByClientPdf,
+  runPdfAction,
 } from "@/lib/pdf";
+import { PdfVerButton } from "@/components/pdf-ver-button";
 import { consolidatePayrollLines } from "@/lib/payroll-consolidation";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from "lucide-react";
@@ -702,28 +704,28 @@ const Reports = () => {
 
   // ============ Bulk PDF export handlers (matricial, grouped) ============
 
-  const handlePrintAllContracts = async () => {
+  const handlePrintAllContracts = async (preview = false) => {
     setGeneratingPdf("contracts");
     try {
-      await generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile, contractServiceLabelsMap);
+      await runPdfAction(() => generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile, contractServiceLabelsMap), preview);
     } finally {
       setGeneratingPdf(null);
     }
   };
 
-  const handlePrintAllPayroll = async () => {
+  const handlePrintAllPayroll = async (preview = false) => {
     setGeneratingPdf("payroll");
     try {
-      await generateAllPayrollPdf(allEvents, employeesMap, companyProfile);
+      await runPdfAction(() => generateAllPayrollPdf(allEvents, employeesMap, companyProfile), preview);
     } finally {
       setGeneratingPdf(null);
     }
   };
 
-  const handlePrintAllDeliveries = async () => {
+  const handlePrintAllDeliveries = async (preview = false) => {
     setGeneratingPdf("deliveries");
     try {
-      await generateAllDeliveriesPdf(deliveries, employeesMap, companyProfile);
+      await runPdfAction(() => generateAllDeliveriesPdf(deliveries, employeesMap, companyProfile), preview);
     } finally {
       setGeneratingPdf(null);
     }
@@ -872,7 +874,7 @@ const Reports = () => {
     }
   };
 
-  const handlePrintPayrollSummary = async () => {
+  const handlePrintPayrollSummary = async (preview = false) => {
     setNomLoading("summary");
     try {
       const lines = await fetchNomLines();
@@ -880,14 +882,14 @@ const Reports = () => {
         toast.error("No hay liquidación para ese mes");
         return;
       }
-      await generatePayrollRunSummaryPdf({
+      await runPdfAction(() => generatePayrollRunSummaryPdf({
         lines,
         employees,
         year: nomYear,
         month: nomMonth,
         company: companyProfile,
         periodLabel: "Mes completo (consolidado)",
-      });
+      }), preview);
     } finally {
       setNomLoading(null);
     }
@@ -907,7 +909,7 @@ const Reports = () => {
         .eq("vigencia_year", nomYear);
       const wageParams: Record<string, number> = {};
       for (const w of wageRows ?? []) wageParams[w.code] = Number(w.value);
-      await generateAllPayslipsPdf({
+      await runPdfAction(() => generateAllPayslipsPdf({
         lines,
         employees,
         year: nomYear,
@@ -915,13 +917,13 @@ const Reports = () => {
         company: companyProfile,
         wageParams,
         periodLabel: "Mes completo (consolidado)",
-      });
+      }), preview);
     } finally {
       setNomLoading(null);
     }
   };
 
-  const exportWorkPlansByClient = async () => {
+  const exportWorkPlansByClient = async (preview = false) => {
     setNomLoading("workplans");
     try {
       const [plansRes, planActsRes, activitiesRes, clientsRes, employeesRes] = await Promise.all([
@@ -938,14 +940,14 @@ const Reports = () => {
         for (const e of employeesRes.data ?? []) employeeNames[e.id] = e.full_name;
         const clientNames: Record<string, string> = {};
         for (const c of clientsRes.data ?? []) clientNames[c.id] = c.name;
-        await generateWorkPlansByClientPdf({
+        await runPdfAction(() => generateWorkPlansByClientPdf({
           workPlans: plansRes.data,
           workPlanActivities: planActsRes.data ?? [],
           activityNames,
           employeeNames,
           clientNames,
           company: companyProfile,
-        });
+        }), preview);
       } else {
         toast.error("No hay planes de trabajo registrados");
       }
@@ -1223,32 +1225,44 @@ const Reports = () => {
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Button
-                      variant="outline"
-                      className="justify-start"
-                      onClick={handlePrintAllPayroll}
-                      disabled={generatingPdf === "payroll"}
-                    >
-                      {generatingPdf === "payroll" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <FileDown className="h-4 w-4" />
-                      )}
-                      Todas las novedades
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="justify-start"
-                      onClick={handlePrintAllDeliveries}
-                      disabled={generatingPdf === "deliveries"}
-                    >
-                      {generatingPdf === "deliveries" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <FileDown className="h-4 w-4" />
-                      )}
-                      Toda la dotación
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="justify-start flex-1"
+                        onClick={() => handlePrintAllPayroll()}
+                        disabled={generatingPdf === "payroll"}
+                      >
+                        {generatingPdf === "payroll" ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <FileDown className="h-4 w-4" />
+                        )}
+                        Todas las novedades
+                      </Button>
+                      <PdfVerButton
+                        onClick={() => handlePrintAllPayroll(true)}
+                        disabled={generatingPdf === "payroll"}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="justify-start flex-1"
+                        onClick={() => handlePrintAllDeliveries()}
+                        disabled={generatingPdf === "deliveries"}
+                      >
+                        {generatingPdf === "deliveries" ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <FileDown className="h-4 w-4" />
+                        )}
+                        Toda la dotación
+                      </Button>
+                      <PdfVerButton
+                        onClick={() => handlePrintAllDeliveries(true)}
+                        disabled={generatingPdf === "deliveries"}
+                      />
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -1366,19 +1380,25 @@ const Reports = () => {
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Button
-                      variant="outline"
-                      className="justify-start"
-                      onClick={handlePrintAllContracts}
-                      disabled={generatingPdf === "contracts"}
-                    >
-                      {generatingPdf === "contracts" ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <FileDown className="h-4 w-4" />
-                      )}
-                      Todos los contratos
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="justify-start flex-1"
+                        onClick={() => handlePrintAllContracts()}
+                        disabled={generatingPdf === "contracts"}
+                      >
+                        {generatingPdf === "contracts" ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <FileDown className="h-4 w-4" />
+                        )}
+                        Todos los contratos
+                      </Button>
+                      <PdfVerButton
+                        onClick={() => handlePrintAllContracts(true)}
+                        disabled={generatingPdf === "contracts"}
+                      />
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -1433,18 +1453,27 @@ const Reports = () => {
                       {nomLoading === "dominical" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                       Dominicales y festivos
                     </Button>
-                    <Button variant="outline" className="justify-start" onClick={handlePrintPayrollSummary} disabled={nomLoading === "summary"}>
-                      {nomLoading === "summary" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                      Resumen de nómina
-                    </Button>
-                    <Button variant="outline" className="justify-start" onClick={handlePrintAllPayslipsReport} disabled={nomLoading === "payslips"}>
-                      {nomLoading === "payslips" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                      Desprendibles del mes
-                    </Button>
-                    <Button variant="outline" className="justify-start" onClick={exportWorkPlansByClient} disabled={nomLoading === "workplans"}>
-                      {nomLoading === "workplans" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                      Plan de trabajo por cliente
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" className="justify-start flex-1" onClick={() => handlePrintPayrollSummary()} disabled={nomLoading === "summary"}>
+                        {nomLoading === "summary" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                        Resumen de nómina
+                      </Button>
+                      <PdfVerButton onClick={() => handlePrintPayrollSummary(true)} disabled={nomLoading === "summary"} />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" className="justify-start flex-1" onClick={() => handlePrintAllPayslipsReport()} disabled={nomLoading === "payslips"}>
+                        {nomLoading === "payslips" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                        Desprendibles del mes
+                      </Button>
+                      <PdfVerButton onClick={() => handlePrintAllPayslipsReport(true)} disabled={nomLoading === "payslips"} />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" className="justify-start flex-1" onClick={() => exportWorkPlansByClient()} disabled={nomLoading === "workplans"}>
+                        {nomLoading === "workplans" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                        Plan de trabajo por cliente
+                      </Button>
+                      <PdfVerButton onClick={() => exportWorkPlansByClient(true)} disabled={nomLoading === "workplans"} />
+                    </div>
                   </div>
                 </CardContent>
               </Card>

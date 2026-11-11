@@ -46,6 +46,7 @@ import { getColombianHolidaySet } from "@/lib/colombian-holidays";
 import {
   generateAttendanceAlertsPdf,
   generateAttendanceReportPdf,
+  runPdfAction,
 } from "@/lib/pdf";
 import { exportToExcel } from "@/lib/excel";
 import { QrScanButton } from "@/components/shared/qr-scan-button";
@@ -60,6 +61,7 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Eye,
 } from "lucide-react";
 
 type TabKey = "escanear" | "mias" | "reporte" | "alertas" | "puntos";
@@ -660,9 +662,9 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
       ? `Cliente: ${clients.find((c) => c.id === clientId)?.name ?? ""}`
       : "Todos los empleados";
 
-  const exportPdf = async () => {
+  const exportPdf = async (preview = false) => {
     setPrinting(true);
-    await generateAttendanceReportPdf({
+    await runPdfAction(() => generateAttendanceReportPdf({
       employees: filteredEmployees.map((e) => ({
         id: e.id,
         full_name: e.full_name,
@@ -676,7 +678,7 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
       holidayDates: Array.from(holidays),
       employeeClientNames,
       scopeLabel,
-    });
+    }), preview);
     setPrinting(false);
   };
 
@@ -730,9 +732,13 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
             <CardDescription>{monthLabel}</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" disabled={printing || loading} onClick={exportPdf}>
+            <Button variant="outline" size="sm" disabled={printing || loading} onClick={() => exportPdf()}>
               {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               PDF
+            </Button>
+            <Button variant="outline" size="sm" disabled={printing || loading} onClick={() => exportPdf(true)}>
+              {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+              Ver
             </Button>
             <Button variant="outline" size="sm" disabled={exporting || loading} onClick={exportExcel}>
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
@@ -1124,13 +1130,13 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
       year: "numeric",
     });
 
-  const exportPdf = async () => {
+  const exportPdf = async (preview = false) => {
     setPrinting(true);
-    await generateAttendanceAlertsPdf({
+    await runPdfAction(() => generateAttendanceAlertsPdf({
       alerts,
       dateLabel,
       company,
-    });
+    }), preview);
     setPrinting(false);
   };
 
@@ -1179,9 +1185,13 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
               <Label className="text-xs text-muted-foreground">Día</Label>
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-44" />
             </div>
-            <Button variant="outline" size="sm" disabled={printing || loading} onClick={exportPdf}>
+            <Button variant="outline" size="sm" disabled={printing || loading} onClick={() => exportPdf()}>
               {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               PDF
+            </Button>
+            <Button variant="outline" size="sm" disabled={printing || loading} onClick={() => exportPdf(true)}>
+              {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+              Ver
             </Button>
             <Button variant="outline" size="sm" disabled={exporting || loading} onClick={exportExcel}>
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}

@@ -39,7 +39,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PayrollEventFormDialog } from "@/components/payroll/payroll-event-form-dialog";
-import { generatePayrollPdf } from "@/lib/pdf";
+import { generatePayrollPdf, runPdfAction } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
   CAN_REVIEW_PAYROLL,
@@ -50,7 +50,7 @@ import {
   type PayrollEventStatus,
   type PayrollEventTypeCatalog,
 } from "@/lib/types";
-import { Loader2, Plus, Check, X, Download, FileDown, Trash2, Paperclip } from "lucide-react";
+import { Loader2, Plus, Check, X, Download, FileDown, Trash2, Paperclip, Eye } from "lucide-react";
 
 const statusVariant: Record<PayrollEventStatus, "warning" | "success" | "destructive"> = {
   pendiente: "warning",
@@ -182,6 +182,10 @@ const Payroll = () => {
               <Button variant="outline" onClick={() => generatePayrollPdf(filtered, employeesMap, companyProfile)}>
                 <FileDown className="h-4 w-4" />
                 Descargar PDF
+              </Button>
+              <Button variant="outline" onClick={() => runPdfAction(() => generatePayrollPdf(filtered, employeesMap, companyProfile), true)}>
+                <Eye className="h-4 w-4" />
+                Ver
               </Button>
             </>
           )}

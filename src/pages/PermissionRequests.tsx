@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PermissionRequestFormDialog } from "@/components/permissions/permission-request-form-dialog";
 import { PermissionApprovalDialog } from "@/components/permissions/permission-approval-dialog";
-import { generatePermissionRequestPdf } from "@/lib/pdf";
+import { generatePermissionRequestPdf, runPdfAction } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
   CAN_REVIEW_PAYROLL,
@@ -52,7 +52,7 @@ import {
   type PermissionRequestStatus,
   type PermissionType,
 } from "@/lib/types";
-import { Loader2, Plus, ClipboardSignature, FileDown, Trash2 } from "lucide-react";
+import { Loader2, Plus, ClipboardSignature, FileDown, Trash2, Eye } from "lucide-react";
 
 const statusVariant: Record<PermissionRequestStatus, "warning" | "success" | "destructive"> = {
   pendiente: "warning",
@@ -112,20 +112,20 @@ const PermissionRequests = () => {
     [requests, statusFilter]
   );
 
-  const handleDownloadPdf = async (request: PermissionRequest) => {
+  const handleDownloadPdf = async (request: PermissionRequest, preview = false) => {
     const employee = employeesMap.get(request.employee_id);
     const permissionType = permissionTypesMap.get(request.permission_type_id);
     if (!employee || !permissionType) return;
     setGeneratingPdfId(request.id);
     try {
-      await generatePermissionRequestPdf(
+      await runPdfAction(() => generatePermissionRequestPdf(
         request,
         employee,
         permissionType,
         request.approver_job_position_id ? jobPositionsMap.get(request.approver_job_position_id) ?? null : null,
         employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? null : null,
         companyProfile
-      );
+      ), preview);
     } finally {
       setGeneratingPdfId(null);
     }
@@ -241,19 +241,31 @@ const PermissionRequests = () => {
                             </Button>
                           )}
                           {r.status !== "pendiente" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleDownloadPdf(r)}
-                              disabled={generatingPdfId === r.id}
-                            >
-                              {generatingPdfId === r.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <FileDown className="h-3.5 w-3.5" />
-                              )}
-                              PDF
-                            </Button>
+                            <div className="flex gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleDownloadPdf(r)}
+                                disabled={generatingPdfId === r.id}
+                              >
+                                {generatingPdfId === r.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <FileDown className="h-3.5 w-3.5" />
+                                )}
+                                PDF
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8"
+                                onClick={() => handleDownloadPdf(r, true)}
+                                disabled={generatingPdfId === r.id}
+                                title="Ver PDF"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
                           )}
                           {canDelete && (
                             <Button

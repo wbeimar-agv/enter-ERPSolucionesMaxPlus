@@ -37,7 +37,7 @@ import type { ClientFormDialogProps } from "@/components/clients/client-form-dia
 import { SiteFormDialog } from "@/components/clients/site-form-dialog";
 import { ContractFormDialog } from "@/components/clients/contract-form-dialog";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
-import { generateContractPdf } from "@/lib/pdf";
+import { generateContractPdf, runPdfAction } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_CLIENTS,
@@ -70,6 +70,7 @@ import {
   Download,
   Upload,
   FileScan,
+  Eye,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
@@ -207,6 +208,30 @@ const Clients = () => {
       fetchData();
     }
     setDeleteContractTarget(null);
+  };
+
+  const handleContractPdf = async (client: Client, contract: ClientContract, preview = false) => {
+    const [addonRes, bankRes] = await Promise.all([
+      supabase.from("contract_addons").select("addon_id").eq("contract_id", contract.id),
+      supabase.from("company_bank_accounts").select("*").order("created_at"),
+    ]);
+    const addonsMap = new Map(
+      addonOptions.map((a) => [a.id, { name: a.name, photo_url: a.photo_url }])
+    );
+    const addons = (addonRes.data ?? [])
+      .map((r) => addonsMap.get(r.addon_id))
+      .filter((a): a is { name: string; photo_url: string | null } => !!a);
+    const services = contractServices[contract.id] ?? [];
+    const pdfServiceLines = services.map((s) => ({
+      serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
+      staffCount: s.staff_count,
+      unitRate: s.unit_rate,
+      shiftStartTime: s.flexible_schedule ? null : s.shift_start_time,
+      shiftEndTime: s.flexible_schedule ? null : s.shift_end_time,
+      daysOfWeek: s.days_of_week,
+      flexibleSchedule: s.flexible_schedule,
+    }));
+    await runPdfAction(() => generateContractPdf(contract, client, addons, companyProfile, pdfServiceLines, (bankRes.data ?? []) as CompanyBankAccount[]), preview);
   };
 
   const handleImportRows = async (rows: Record<string, string>[]): Promise<ImportResult> => {
@@ -559,40 +584,19 @@ const Clients = () => {
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 shrink-0"
-                                    onClick={async () => {
-                                      const [addonRes, bankRes] = await Promise.all([
-                                        supabase
-                                          .from("contract_addons")
-                                          .select("addon_id")
-                                          .eq("contract_id", contract.id),
-                                        supabase.from("company_bank_accounts").select("*").order("created_at"),
-                                      ]);
-                                      const addonsMap = new Map(
-                                        addonOptions.map((a) => [a.id, { name: a.name, photo_url: a.photo_url }])
-                                      );
-                                      const addons = (addonRes.data ?? [])
-                                        .map((r) => addonsMap.get(r.addon_id))
-                                        .filter((a): a is { name: string; photo_url: string | null } => !!a);
-                                      const pdfServiceLines = services.map((s) => ({
-                                        serviceTypeName: serviceTypesMap.get(s.service_type_id) ?? "—",
-                                        staffCount: s.staff_count,
-                                        unitRate: s.unit_rate,
-                                        shiftStartTime: s.flexible_schedule ? null : s.shift_start_time,
-                                        shiftEndTime: s.flexible_schedule ? null : s.shift_end_time,
-                                        daysOfWeek: s.days_of_week,
-                                        flexibleSchedule: s.flexible_schedule,
-                                      }));
-                                      generateContractPdf(
-                                        contract,
-                                        client,
-                                        addons,
-                                        companyProfile,
-                                        pdfServiceLines,
-                                        (bankRes.data ?? []) as CompanyBankAccount[]
-                                      );
-                                    }}
+                                    onClick={() => handleContractPdf(client, contract)}
+                                    title="Descargar PDF"
                                   >
                                     <Download className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 shrink-0"
+                                    onClick={() => handleContractPdf(client, contract, true)}
+                                    title="Ver PDF"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
                                   </Button>
                                   {canDelete && (
                                     <Button

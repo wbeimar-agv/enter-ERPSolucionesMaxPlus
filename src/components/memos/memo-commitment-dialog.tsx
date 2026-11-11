@@ -24,8 +24,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SignaturePad } from "@/components/shared/signature-pad";
-import { generateMemoCommitmentPdf } from "@/lib/pdf";
-import { Camera, Download, FileSignature, Loader2, X } from "lucide-react";
+import { generateMemoCommitmentPdf, runPdfAction } from "@/lib/pdf";
+import { Camera, Download, FileSignature, Loader2, X, Eye } from "lucide-react";
 import type { Employee, JobPosition, Memo, MemoCommitment } from "@/lib/types";
 
 const DEFAULT_LEGAL_CLAUSE =
@@ -116,17 +116,17 @@ export function MemoCommitmentDialog({
     setPhotoPreview(URL.createObjectURL(file));
   };
 
-  const handleDownload = async (commitment: MemoCommitment) => {
+  const handleDownload = async (commitment: MemoCommitment, preview = false) => {
     setDownloading(true);
     try {
-      await generateMemoCommitmentPdf(
+      await runPdfAction(() => generateMemoCommitmentPdf(
         commitment,
         memo,
         employee,
         companyProfile,
         commitment.issuer_job_position_id ? jobPositionsMap.get(commitment.issuer_job_position_id) ?? null : null,
         employee.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? null : null
-      );
+      ), preview);
     } finally {
       setDownloading(false);
     }
@@ -269,7 +269,7 @@ export function MemoCommitmentDialog({
             existing={existing!}
             employeeName={employeeName}
             jobPositionsMap={jobPositionsMap}
-            onDownload={() => handleDownload(existing!)}
+            onDownload={(preview) => handleDownload(existing!, preview)}
             downloading={downloading}
           />
         ) : (
@@ -425,7 +425,7 @@ interface ViewModeBodyProps {
   existing: MemoCommitment;
   employeeName: string;
   jobPositionsMap: Map<string, string>;
-  onDownload: () => void;
+  onDownload: (preview?: boolean) => void;
   downloading: boolean;
 }
 
@@ -499,12 +499,21 @@ function ViewModeBody({ existing, employeeName, jobPositionsMap, onDownload, dow
         </Button>
         <Button
           type="button"
-          onClick={onDownload}
+          onClick={() => onDownload()}
           disabled={downloading}
           className="bg-module text-module-foreground hover:bg-module/90"
         >
           {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
           Descargar / Imprimir PDF
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onDownload(true)}
+          disabled={downloading}
+        >
+          {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+          Ver
         </Button>
       </DialogFooter>
     </div>

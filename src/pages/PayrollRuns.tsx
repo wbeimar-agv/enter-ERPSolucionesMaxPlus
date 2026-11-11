@@ -65,6 +65,7 @@ import { consolidatePayrollLines } from "@/lib/payroll-consolidation";
 import {
   generatePayslipPdf,
   generatePayrollRunSummaryPdf,
+  runPdfAction,
 } from "@/lib/pdf";
 import { exportPayrollRunExcel } from "@/lib/excel";
 import { can } from "@/lib/access";
@@ -384,12 +385,12 @@ const PayrollRuns = () => {
     }
   };
 
-  const handlePayslip = async (line: PayrollRunLine) => {
+  const handlePayslip = async (line: PayrollRunLine, preview = false) => {
     const emp = employeesMap.get(line.employee_id);
     if (!emp) return;
     setPrintingPayslip(line.employee_id);
     try {
-      await generatePayslipPdf({
+      await runPdfAction(() => generatePayslipPdf({
         employee: emp,
         line,
         year,
@@ -397,33 +398,33 @@ const PayrollRuns = () => {
         company: companyProfile,
         wageParams,
         periodLabel,
-      });
+      }), preview);
     } finally {
       setPrintingPayslip(null);
     }
   };
 
-  const handleSummary = async () => {
+  const handleSummary = async (preview = false) => {
     if (lines.length === 0) {
       toast.error("No hay liquidación para resumir");
       return;
     }
     setPrintingSummary(true);
     try {
-      generatePayrollRunSummaryPdf({
+      await runPdfAction(() => generatePayrollRunSummaryPdf({
         lines,
         employees: employees,
         year,
         month,
         company: companyProfile,
         periodLabel,
-      });
+      }), preview);
     } finally {
       setPrintingSummary(false);
     }
   };
 
-  const handleConsolidatedSummary = async () => {
+  const handleConsolidatedSummary = async (preview = false) => {
     setPrintingConsolidated(true);
     try {
       const { data: runs } = await supabase
@@ -448,14 +449,14 @@ const PayrollRuns = () => {
         toast.error("No hay líneas para consolidar");
         return;
       }
-      await generatePayrollRunSummaryPdf({
+      await runPdfAction(() => generatePayrollRunSummaryPdf({
         lines: consolidated,
         employees,
         year,
         month,
         company: companyProfile,
         periodLabel: "Mes completo (consolidado)",
-      });
+      }), preview);
     } catch (err) {
       toast.error("No se pudo generar el consolidado", { description: (err as Error).message });
     } finally {
@@ -571,13 +572,21 @@ const PayrollRuns = () => {
                   {run ? "Reliquidar" : "Liquidar"}
                 </Button>
               )}
-              <Button variant="outline" onClick={handleConsolidatedSummary} disabled={printingConsolidated}>
+              <Button variant="outline" onClick={() => handleConsolidatedSummary()} disabled={printingConsolidated}>
                 {printingConsolidated ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
                 Resumen consolidado del mes
               </Button>
-              <Button variant="outline" onClick={handleSummary} disabled={printingSummary || lines.length === 0}>
+              <Button variant="outline" onClick={() => handleConsolidatedSummary(true)} disabled={printingConsolidated}>
+                {printingConsolidated ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+                Ver
+              </Button>
+              <Button variant="outline" onClick={() => handleSummary()} disabled={printingSummary || lines.length === 0}>
                 {printingSummary ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
                 Resumen de nómina
+              </Button>
+              <Button variant="outline" onClick={() => handleSummary(true)} disabled={printingSummary || lines.length === 0}>
+                {printingSummary ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+                Ver
               </Button>
               <Button variant="outline" onClick={handleExport} disabled={exporting || lines.length === 0}>
                 {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
@@ -692,6 +701,16 @@ const PayrollRuns = () => {
                               ) : (
                                 <FileText className="h-4 w-4" />
                               )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="Ver desprendible"
+                              disabled={printingPayslip === line.employee_id}
+                              onClick={() => handlePayslip(line, true)}
+                            >
+                              <Eye className="h-4 w-4" />
                             </Button>
                           </div>
                         </TableCell>

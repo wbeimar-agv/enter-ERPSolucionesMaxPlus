@@ -25,8 +25,8 @@ import {
 } from "@/components/ui/table";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { exportToExcel } from "@/lib/excel";
-import { generateAllContractsPdf } from "@/lib/pdf";
-import { Loader2, Plus, Search, Download, FileDown, CheckCircle2, PenLine, AlertTriangle } from "lucide-react";
+import { generateAllContractsPdf, runPdfAction } from "@/lib/pdf";
+import { Loader2, Plus, Search, Download, FileDown, CheckCircle2, PenLine, AlertTriangle, Eye } from "lucide-react";
 import {
   CAN_MANAGE_EMPLOYEE_CONTRACTS,
   CONTRACT_STATUS_LABELS,
@@ -137,10 +137,10 @@ const EmployeeContracts = () => {
     );
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (preview = false) => {
     setGeneratingPdf(true);
     try {
-      await generateAllContractsPdf([], filteredContracts, new Map(), employeesMap, companyProfile);
+      await runPdfAction(() => generateAllContractsPdf([], filteredContracts, new Map(), employeesMap, companyProfile), preview);
     } finally {
       setGeneratingPdf(false);
     }
@@ -160,9 +160,13 @@ const EmployeeContracts = () => {
             <FileDown className="h-4 w-4" />
             Exportar Excel
           </Button>
-          <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={generatingPdf}>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf()} disabled={generatingPdf}>
             {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Reporte PDF
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf(true)} disabled={generatingPdf}>
+            {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+            Ver
           </Button>
         </div>
       </div>

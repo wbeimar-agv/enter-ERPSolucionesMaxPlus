@@ -30,7 +30,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 import { InterviewAnswerRow } from "@/components/interviews/interview-answer-row";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
-import { generateInterviewReportPdf } from "@/lib/pdf";
+import { generateInterviewReportPdf, runPdfAction } from "@/lib/pdf";
 import {
   ArrowLeft,
   Loader2,
@@ -46,6 +46,7 @@ import {
   MapPin,
   UserCheck,
   Trash2,
+  Eye,
 } from "lucide-react";
 import {
   CAN_DELETE_RECORDS,
@@ -257,11 +258,11 @@ const InterviewDetail = () => {
     }
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (preview = false) => {
     if (!interview) return;
     setGeneratingPdf(true);
     try {
-      await generateInterviewReportPdf({
+      await runPdfAction(() => generateInterviewReportPdf({
         interview,
         questions,
         optionsByQuestion,
@@ -271,7 +272,7 @@ const InterviewDetail = () => {
         citiesMap,
         neighborhoodsMap,
         company: companyProfile,
-      });
+      }), preview);
     } finally {
       setGeneratingPdf(false);
     }
@@ -316,9 +317,13 @@ const InterviewDetail = () => {
           Volver a entrevistas
         </Button>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={generatingPdf}>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf()} disabled={generatingPdf}>
             {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Descargar PDF
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf(true)} disabled={generatingPdf}>
+            {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+            Ver
           </Button>
           {canManage && interview.status === "en_progreso" && (
             <Button

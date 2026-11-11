@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { QuoteFormDialog } from "@/components/clients/quote-form-dialog";
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
-import { generateQuotePdf, buildQuotePdfWithAnnexes, buildContractPdf } from "@/lib/pdf";
+import { generateQuotePdf, buildQuotePdfWithAnnexes, buildContractPdf, runPdfAction } from "@/lib/pdf";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   ArrowLeft,
+  Eye,
   Loader2,
   Download,
   Copy,
@@ -203,7 +204,7 @@ const QuoteDetail = () => {
     navigate("/cotizaciones");
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (preview = false) => {
     if (!quote || !client) return;
     setGeneratingPdf(true);
     try {
@@ -216,7 +217,7 @@ const QuoteDetail = () => {
         daysOfWeek: s.days_of_week,
         flexibleSchedule: s.flexible_schedule,
       }));
-      await generateQuotePdf(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts);
+      await runPdfAction(() => generateQuotePdf(quote, client, pdfServiceLines, addons, companyProfile, bankAccounts), preview);
     } finally {
       setGeneratingPdf(false);
     }
@@ -350,9 +351,13 @@ const QuoteDetail = () => {
             <Copy className="h-4 w-4" />
             {quote.link_disabled ? "Enlace ya firmado" : "Copiar enlace de firma"}
           </Button>
-          <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={generatingPdf}>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf()} disabled={generatingPdf}>
             {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Descargar PDF
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf(true)} disabled={generatingPdf}>
+            {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+            Ver
           </Button>
           {canManage && quote.status !== "convertida" && (
             <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>

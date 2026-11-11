@@ -54,6 +54,7 @@ import { ValidateLogbookDialog } from "@/components/logbook/validate-logbook-dia
 import {
   generateLogbookReportPdf,
   generateLogbookReportSummaryPdf,
+  runPdfAction,
   type LogbookPdfEntry,
 } from "@/lib/pdf";
 import {
@@ -323,17 +324,17 @@ const Logbook = () => {
     materials: await fetchMaterials(entry.id),
   });
 
-  const downloadEntryPdf = async (entry: EntryWithRelations) => {
+  const downloadEntryPdf = async (entry: EntryWithRelations, preview = false) => {
     setPdfBusy(true);
     try {
-      await generateLogbookReportPdf(await buildPdfEntry(entry), companyProfile);
+      await runPdfAction(async () => generateLogbookReportPdf(await buildPdfEntry(entry), companyProfile), preview);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: (err as Error).message });
     }
     setPdfBusy(false);
   };
 
-  const downloadSummaryPdf = async () => {
+  const downloadSummaryPdf = async (preview = false) => {
     if (filtered.length === 0) {
       toast.error("No hay bitácoras para el resumen");
       return;
@@ -341,7 +342,7 @@ const Logbook = () => {
     setPdfBusy(true);
     try {
       const items = await Promise.all(filtered.map(buildPdfEntry));
-      await generateLogbookReportSummaryPdf(items, companyProfile);
+      await runPdfAction(() => generateLogbookReportSummaryPdf(items, companyProfile), preview);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: (err as Error).message });
     }
@@ -350,7 +351,7 @@ const Logbook = () => {
 
   // Informe consolidado por cliente: PDF con todas las bitácoras del cliente
   // seleccionado en el selector de informe, sin aplicar los filtros de la tabla.
-  const downloadClientReport = async (clientId: string) => {
+  const downloadClientReport = async (clientId: string, preview = false) => {
     if (clientId === ALL) {
       toast.error("Selecciona un cliente para el informe consolidado");
       return;
@@ -364,11 +365,11 @@ const Logbook = () => {
     try {
       const items = await Promise.all(clientEntries.map(buildPdfEntry));
       const clientName = clientsMap.get(clientId) ?? "Cliente";
-      await generateLogbookReportSummaryPdf(
+      await runPdfAction(() => generateLogbookReportSummaryPdf(
         items,
         companyProfile,
         `${clientName} — ${new Date().toLocaleDateString("es-CO")}`
-      );
+      ), preview);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: (err as Error).message });
     }
@@ -399,9 +400,13 @@ const Logbook = () => {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={downloadSummaryPdf} disabled={pdfBusy || filtered.length === 0}>
+          <Button variant="outline" size="sm" onClick={() => downloadSummaryPdf()} disabled={pdfBusy || filtered.length === 0}>
             <FileDown className="h-4 w-4" />
             Resumen PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => downloadSummaryPdf(true)} disabled={pdfBusy || filtered.length === 0}>
+            <Eye className="h-4 w-4" />
+            Ver
           </Button>
           {canCreate && (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -503,6 +508,15 @@ const Logbook = () => {
           {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
           Informe consolidado PDF
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => downloadClientReport(reportClientId, true)}
+          disabled={pdfBusy || reportClientId === ALL}
+        >
+          {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+          Ver
+        </Button>
         <div className="flex items-center gap-2">
           <Switch checked={false} disabled aria-label="WhatsApp próximamente" />
           <span className="text-xs text-muted-foreground">WhatsApp (próximamente)</span>
@@ -556,6 +570,10 @@ const Logbook = () => {
                             <DropdownMenuItem onClick={() => downloadEntryPdf(entry)} disabled={pdfBusy}>
                               <FileDown className="h-4 w-4" />
                               Descargar PDF
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => downloadEntryPdf(entry, true)} disabled={pdfBusy}>
+                              <Eye className="h-4 w-4" />
+                              Ver PDF
                             </DropdownMenuItem>
                             {canEditEntry(entry) && (
                               <DropdownMenuItem onClick={() => setEditTarget(entry)}>

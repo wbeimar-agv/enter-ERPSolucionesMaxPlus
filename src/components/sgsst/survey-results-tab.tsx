@@ -13,9 +13,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, Download, FileDown, BarChart3, FileText } from "lucide-react";
+import { Loader2, Download, FileDown, BarChart3, FileText, Eye } from "lucide-react";
 import { exportSgsstSurveyExcel } from "@/lib/excel";
-import { generateSgsstSurveyReportPdf } from "@/lib/pdf";
+import { generateSgsstSurveyReportPdf, runPdfAction } from "@/lib/pdf";
 import {
   SGSST_QUESTION_TYPE_LABELS,
   type SgsstSurvey,
@@ -79,10 +79,10 @@ export function SurveyResultsTab({ survey }: SurveyResultsTabProps) {
     }
   };
 
-  const handlePdf = async () => {
+  const handlePdf = async (preview = false) => {
     setBusy("pdf");
     try {
-      await generateSgsstSurveyReportPdf(survey, questions, optionsByQuestion, answers, respondentCount, companyProfile);
+      await runPdfAction(() => generateSgsstSurveyReportPdf(survey, questions, optionsByQuestion, answers, respondentCount, companyProfile), preview);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: String(err) });
     } finally {
@@ -120,9 +120,13 @@ export function SurveyResultsTab({ survey }: SurveyResultsTabProps) {
             {busy === "excel" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Exportar Excel
           </Button>
-          <Button size="sm" variant="outline" onClick={handlePdf} disabled={busy !== null || questions.length === 0}>
+          <Button size="sm" variant="outline" onClick={() => handlePdf()} disabled={busy !== null || questions.length === 0}>
             {busy === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
             Generar PDF
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => handlePdf(true)} disabled={busy !== null || questions.length === 0}>
+            {busy === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+            Ver
           </Button>
         </div>
       </div>

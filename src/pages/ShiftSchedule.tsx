@@ -69,7 +69,7 @@ import {
   type ShiftType,
 } from "@/lib/types";
 import { getColombianHolidaySet } from "@/lib/colombian-holidays";
-import { generateMonthlyShiftSchedulePdf } from "@/lib/pdf";
+import { generateMonthlyShiftSchedulePdf, runPdfAction } from "@/lib/pdf";
 import { classifyDay, computeDaySplit, computeHourlyRate } from "@/lib/payroll-engine";
 import {
   ChevronLeft,
@@ -81,6 +81,7 @@ import {
   Trash2,
   Copy,
   LayoutTemplate,
+  Eye,
 } from "lucide-react";
 
 const DAY_OF_WEEK_CODE = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
@@ -795,10 +796,10 @@ const ShiftSchedule = () => {
     toast.success("Programación del mes eliminada");
   };
 
-  const handlePrint = async () => {
+  const handlePrint = async (preview = false) => {
     setPrinting(true);
     try {
-      await generateMonthlyShiftSchedulePdf({
+      await runPdfAction(() => generateMonthlyShiftSchedulePdf({
         employees: filteredEmployees,
         entries,
         shiftTypes,
@@ -808,7 +809,7 @@ const ShiftSchedule = () => {
         holidayDates: Array.from(holidays),
         clientName: clientId ? clients.find((c) => c.id === clientId)?.name ?? null : null,
         employeeClientNames,
-      });
+      }), preview);
     } finally {
       setPrinting(false);
     }
@@ -858,9 +859,13 @@ const ShiftSchedule = () => {
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <Button variant="outline" size="sm" onClick={handlePrint} disabled={printing || filteredEmployees.length === 0}>
+          <Button variant="outline" size="sm" onClick={() => handlePrint()} disabled={printing || filteredEmployees.length === 0}>
             {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
             Imprimir
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => handlePrint(true)} disabled={printing || filteredEmployees.length === 0}>
+            {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+            Ver
           </Button>
         </div>
       </div>

@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { can, roleAllows } from "@/lib/access";
-import { generateDeliveryActPdf, buildContractPdf, type PdfAddon } from "@/lib/pdf";
+import { generateDeliveryActPdf, buildContractPdf, previewDoc, type PdfAddon } from "@/lib/pdf";
 import { DeliveryActFormDialog } from "@/components/clients/delivery-act-form-dialog";
 import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, FileText, Download, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, Download, RefreshCw, Trash2, Eye } from "lucide-react";
 import {
   CAN_MANAGE_CLIENTS,
   CONTRACT_STATUS_LABELS,
@@ -272,7 +272,25 @@ const ClientRecord = () => {
     }
   };
 
-  const downloadContractPdf = async (c: ClientContract) => {
+  const previewPdf = async (act: ClientDeliveryAct) => {
+    if (act.pdf_url) {
+      window.open(act.pdf_url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (!client) return;
+    setPdfBusy(act.id);
+    try {
+      const ctx = await buildActPdfContext(act);
+      const doc = await generateDeliveryActPdf({ ...ctx, parentActNumber: act.parent_acta_id ? actNumberById.get(act.parent_acta_id) ?? null : null });
+      previewDoc(doc);
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", { description: String(err) });
+    } finally {
+      setPdfBusy(null);
+    }
+  };
+
+  const downloadContractPdf = async (c: ClientContract, preview = false) => {
     if (!client) return;
     setContractPdfBusy(c.id);
     try {
@@ -295,7 +313,8 @@ const ClientRecord = () => {
         daysOfWeek: s.days_of_week ?? [],
       }));
       const doc = await buildContractPdf(c, client, addons, companyProfile, serviceLines, bankAccounts);
-      doc.save(`contrato-${client.name.replace(/\s+/g, "_")}-${c.contract_number || c.id}.pdf`);
+      if (preview) previewDoc(doc);
+      else doc.save(`contrato-${client.name.replace(/\s+/g, "_")}-${c.contract_number || c.id}.pdf`);
     } catch (err) {
       toast.error("No se pudo generar el PDF del contrato", { description: String(err) });
     } finally {
@@ -499,20 +518,32 @@ const ClientRecord = () => {
                             </Badge>
                           </TableCell>
                           <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              onClick={() => downloadContractPdf(c)}
-                              disabled={contractPdfBusy === c.id}
-                              title="Descargar PDF del contrato"
-                            >
-                              {contractPdfBusy === c.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Download className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => downloadContractPdf(c)}
+                                disabled={contractPdfBusy === c.id}
+                                title="Descargar PDF del contrato"
+                              >
+                                {contractPdfBusy === c.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Download className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => downloadContractPdf(c, true)}
+                                disabled={contractPdfBusy === c.id}
+                                title="Ver PDF del contrato"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -646,13 +677,16 @@ const ClientRecord = () => {
                         {(canEdit || canCreate) && (
                           <TableCell>
                             <div className="flex gap-1">
-                              {act.pdf_url && (
-                                <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                                  <a href={act.pdf_url} target="_blank" rel="noreferrer" title="Ver PDF">
-                                    <FileText className="h-3.5 w-3.5" />
-                                  </a>
-                                </Button>
-                              )}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => previewPdf(act)}
+                                disabled={pdfBusy === act.id}
+                                title="Ver PDF"
+                              >
+                                {pdfBusy === act.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+                              </Button>
                               <Button
                                 variant="ghost"
                                 size="icon"

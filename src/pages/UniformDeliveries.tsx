@@ -43,7 +43,7 @@ import { SignDeliveryDialog } from "@/components/uniform/sign-delivery-dialog";
 import { ManualDeliveryDialog } from "@/components/uniform/manual-delivery-dialog";
 import { AssignInventoryItemDialog } from "@/components/uniform/assign-inventory-item-dialog";
 import { InventoryPanel } from "@/components/uniform/inventory-panel";
-import { generateDeliveryPdf } from "@/lib/pdf";
+import { generateDeliveryPdf, runPdfAction } from "@/lib/pdf";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import {
@@ -62,7 +62,7 @@ import {
 } from "@/lib/types";
 import { can, roleAllows } from "@/lib/access";
 import { copyToClipboard } from "@/lib/utils";
-import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2, PackagePlus, CalendarDays, CircleSlash } from "lucide-react";
+import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2, PackagePlus, CalendarDays, CircleSlash, Eye } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 const NONE = "none";
@@ -489,6 +489,19 @@ const UniformDeliveries = () => {
                           PDF
                         </Button>
                       )}
+                      {d.status === "entregada" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            const employee = employeesMap.get(d.employee_id);
+                            if (employee) runPdfAction(() => generateDeliveryPdf(d, employee, companyProfile), true);
+                          }}
+                          title="Ver PDF"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                       {canDelete && (
                         <Button
                           size="sm"
@@ -601,6 +614,18 @@ const UniformDeliveries = () => {
                 >
                   <Download className="h-3 w-3" />
                   PDF
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2"
+                  onClick={() => {
+                    const employee = employeesMap.get(delivery.employee_id);
+                    if (employee) runPdfAction(() => generateDeliveryPdf(delivery, employee, companyProfile), true);
+                  }}
+                  title="Ver PDF"
+                >
+                  <Eye className="h-3 w-3" />
                 </Button>
                 {canDelete && (
                   <Button

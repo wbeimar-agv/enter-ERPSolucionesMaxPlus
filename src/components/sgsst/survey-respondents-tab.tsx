@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { exportSgsstRespondentsExcel } from "@/lib/excel";
-import { generateSgsstRespondentsPdf } from "@/lib/pdf";
+import { generateSgsstRespondentsPdf, runPdfAction } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Loader2, Search, Users, CheckCheck, Link2, Copy, CheckCircle2, Share2, RefreshCw, Download, FileDown } from "lucide-react";
+import { Loader2, Search, Users, CheckCheck, Link2, Copy, CheckCircle2, Share2, RefreshCw, Download, FileDown, Eye } from "lucide-react";
 import {
   SGSST_AUDIENCE_LABELS,
   type SgsstRespondentReportRow,
@@ -127,12 +127,12 @@ export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTab
     });
   };
 
-  const handleExportPdf = async () => {
+  const handleExportPdf = async (preview = false) => {
     if (respondents.length === 0) return;
     setReportBusy("pdf");
     try {
       const rows = await buildReportRows();
-      await generateSgsstRespondentsPdf(survey, rows, companyProfile);
+      await runPdfAction(() => generateSgsstRespondentsPdf(survey, rows, companyProfile), preview);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: String(err) });
     } finally {
@@ -410,9 +410,13 @@ export function SurveyRespondentsTab({ survey, canManage }: SurveyRespondentsTab
                 {reportBusy === "excel" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 Exportar Excel
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleExportPdf} disabled={reportBusy !== null}>
+              <Button type="button" size="sm" variant="outline" onClick={() => handleExportPdf()} disabled={reportBusy !== null}>
                 {reportBusy === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
                 Generar PDF
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => handleExportPdf(true)} disabled={reportBusy !== null}>
+                {reportBusy === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+                Ver
               </Button>
             </div>
           </>

@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/table";
 import { InterviewFormDialog } from "@/components/interviews/interview-form-dialog";
 import { exportToExcel } from "@/lib/excel";
-import { generateInterviewsBatchPdf } from "@/lib/pdf";
+import { generateInterviewsBatchPdf, runPdfAction } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_INTERVIEWS,
@@ -51,7 +51,7 @@ import {
   type Neighborhood,
   type Profile,
 } from "@/lib/types";
-import { Loader2, Plus, Download, Printer, ClipboardCheck, Trash2 } from "lucide-react";
+import { Loader2, Plus, Download, Printer, ClipboardCheck, Trash2, Eye } from "lucide-react";
 
 const Interviews = () => {
   const { profile } = useAuth();
@@ -161,7 +161,7 @@ const Interviews = () => {
     );
   };
 
-  const handlePrintAll = async () => {
+  const handlePrintAll = async (preview = false) => {
     if (interviews.length === 0) return;
     setGeneratingPdf(true);
     try {
@@ -208,7 +208,7 @@ const Interviews = () => {
         });
       };
 
-      await generateInterviewsBatchPdf(
+      await runPdfAction(() => generateInterviewsBatchPdf(
         interviews.map((interview) => ({
           interview,
           questions: filterQuestions(interview),
@@ -220,7 +220,7 @@ const Interviews = () => {
           neighborhoodsMap,
           company: companyProfile,
         }))
-      );
+      ), preview);
     } finally {
       setGeneratingPdf(false);
     }
@@ -254,9 +254,13 @@ const Interviews = () => {
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={handlePrintAll} disabled={interviews.length === 0 || generatingPdf}>
+            <Button variant="outline" onClick={() => handlePrintAll()} disabled={interviews.length === 0 || generatingPdf}>
               {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
               Imprimir PDF general
+            </Button>
+            <Button variant="outline" onClick={() => handlePrintAll(true)} disabled={interviews.length === 0 || generatingPdf}>
+              {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+              Ver
             </Button>
             <Button variant="outline" onClick={handleExport} disabled={interviews.length === 0}>
               <Download className="h-4 w-4" />

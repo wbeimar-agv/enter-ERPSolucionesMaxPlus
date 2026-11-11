@@ -15,9 +15,10 @@ import {
 } from "@/components/ui/card";
 import { SignaturePad } from "@/components/shared/signature-pad";
 import { CameraCaptureButton } from "@/components/shared/camera-capture-button";
-import { buildContractPdf, type PdfAddon } from "@/lib/pdf";
+import { buildContractPdf, previewDoc, type PdfAddon } from "@/lib/pdf";
 import {
   Loader2,
+  Eye,
   ShieldCheck,
   Camera,
   Upload,
@@ -186,7 +187,7 @@ const PublicClientContractSign = () => {
     }
   };
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (preview = false) => {
     if (!data) return;
     setPdfBusy(true);
     try {
@@ -213,7 +214,8 @@ const PublicClientContractSign = () => {
         data.bankAccounts
       );
       const safeName = (data.client?.name ?? "cliente").replace(/\s+/g, "_");
-      doc.save(`contrato-${safeName}.pdf`);
+      if (preview) previewDoc(doc);
+      else doc.save(`contrato-${safeName}.pdf`);
     } catch (err) {
       toast.error("No se pudo generar el PDF", { description: String(err) });
     } finally {
@@ -352,10 +354,16 @@ const PublicClientContractSign = () => {
               <p className="text-xs text-muted-foreground">
                 El contrato ha sido protocolizado. Descarga el documento firmado a continuación.
               </p>
-              <Button onClick={handleDownloadPdf} disabled={pdfBusy}>
-                {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                Descargar contrato firmado (PDF)
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => handleDownloadPdf()} disabled={pdfBusy}>
+                  {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  Descargar contrato firmado (PDF)
+                </Button>
+                <Button variant="outline" onClick={() => handleDownloadPdf(true)} disabled={pdfBusy}>
+                  {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+                  Ver
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ) : (

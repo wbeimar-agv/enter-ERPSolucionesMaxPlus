@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { exportToExcel } from "@/lib/excel";
-import { generateAuditLogPdf } from "@/lib/pdf";
+import { generateAuditLogPdf, runPdfAction } from "@/lib/pdf";
 import {
   AUDIT_ACTION_LABELS,
   AUDIT_TABLE_LABELS,
@@ -36,7 +36,7 @@ import {
   type AuditAction,
   type AuditLog,
 } from "@/lib/types";
-import { Loader2, Download, FileDown, History } from "lucide-react";
+import { Loader2, Download, FileDown, History, Eye } from "lucide-react";
 
 const ALL = "all";
 
@@ -144,8 +144,8 @@ const AuditLogPage = () => {
     );
   };
 
-  const exportPdf = () => {
-    generateAuditLogPdf(filtered, companyProfile);
+  const exportPdf = async (preview = false) => {
+    await runPdfAction(() => generateAuditLogPdf(filtered, companyProfile), preview);
   };
 
   return (
@@ -165,9 +165,13 @@ const AuditLogPage = () => {
             <Download className="h-4 w-4" />
             Exportar Excel
           </Button>
-          <Button variant="outline" onClick={exportPdf} disabled={filtered.length === 0}>
+          <Button variant="outline" onClick={() => exportPdf()} disabled={filtered.length === 0}>
             <FileDown className="h-4 w-4" />
             Exportar PDF
+          </Button>
+          <Button variant="outline" onClick={() => exportPdf(true)} disabled={filtered.length === 0}>
+            <Eye className="h-4 w-4" />
+            Ver
           </Button>
         </div>
       </div>

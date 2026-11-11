@@ -50,7 +50,7 @@ import { ImportFromInterviewDialog } from "@/components/employees/import-from-in
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
-import { generateEmployeeRecordsBatchPdf, type EmployeeFullRecordInput } from "@/lib/pdf";
+import { generateEmployeeRecordsBatchPdf, runPdfAction, type EmployeeFullRecordInput } from "@/lib/pdf";
 import { deriveEmployeeEmail, deriveEmployeePassword } from "@/lib/employee-access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import {
@@ -74,7 +74,7 @@ import {
   type WellnessFund,
 } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
-import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload, ClipboardCheck, UserX } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload, ClipboardCheck, UserX, Eye } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const initialsOf = (name: string) =>
@@ -275,7 +275,7 @@ const Employees = () => {
     return { success, errors };
   };
 
-  const handlePrintFilteredRecords = async () => {
+  const handlePrintFilteredRecords = async (preview = false) => {
     if (filtered.length === 0) return;
     setPrintingAll(true);
     try {
@@ -327,7 +327,7 @@ const Employees = () => {
           company: companyProfile,
         });
       }
-      await generateEmployeeRecordsBatchPdf(inputs);
+      await runPdfAction(() => generateEmployeeRecordsBatchPdf(inputs), preview);
       toast.success(`Se generó un PDF combinado con ${filtered.length} hojas de vida`);
     } finally {
       setPrintingAll(false);
@@ -370,9 +370,13 @@ const Employees = () => {
         </div>
         {canCreate && (
           <div className="flex gap-2">
-            <Button variant="outline" onClick={handlePrintFilteredRecords} disabled={printingAll || filtered.length === 0}>
+            <Button variant="outline" onClick={() => handlePrintFilteredRecords()} disabled={printingAll || filtered.length === 0}>
               {printingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
               Imprimir hojas de vida agrupadas ({filtered.length})
+            </Button>
+            <Button variant="outline" onClick={() => handlePrintFilteredRecords(true)} disabled={printingAll || filtered.length === 0}>
+              {printingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+              Ver
             </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <Upload className="h-4 w-4" />

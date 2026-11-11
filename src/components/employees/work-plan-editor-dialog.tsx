@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Save, Trash2, Printer, Info, Plus } from "lucide-react";
+import { Loader2, Save, Trash2, Printer, Info, Plus, Eye } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ActivityScheduleMatrix, type ScheduleMatrixValue } from "@/components/schedule/activity-schedule-matrix";
 import { WeeklyScheduleView } from "@/components/schedule/weekly-schedule-view";
-import { generateWorkPlanPdf } from "@/lib/pdf";
+import { generateWorkPlanPdf, runPdfAction } from "@/lib/pdf";
 import {
   CAN_DELETE_RECORDS,
   DAYS_OF_WEEK,
@@ -342,7 +342,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
     onOpenChange(false);
   };
 
-  const handlePrint = () => {
+  const handlePrint = async (preview = false) => {
     if (!employee) return;
     const lines = activities
       .filter((a) => {
@@ -356,7 +356,7 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
         endTime: matrix[a.id].end_time || null,
         instructionsPdfUrl: a.instructions_pdf_url ?? null,
       }));
-    generateWorkPlanPdf(employee, jobPosition?.name ?? null, recommendations || null, lines, companyProfile);
+    await runPdfAction(() => generateWorkPlanPdf(employee, jobPosition?.name ?? null, recommendations || null, lines, companyProfile), preview);
   };
 
   return (
@@ -502,10 +502,16 @@ export function WorkPlanEditorDialog({ open, onOpenChange, employee, onSaved }: 
               </Button>
             )}
             {employee?.job_position_id && hasAnyEntry && (
-              <Button type="button" variant="outline" onClick={handlePrint}>
-                <Printer className="h-4 w-4" />
-                Imprimir / PDF
-              </Button>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" onClick={() => handlePrint()}>
+                  <Printer className="h-4 w-4" />
+                  Imprimir / PDF
+                </Button>
+                <Button type="button" variant="outline" onClick={() => handlePrint(true)}>
+                  <Eye className="h-4 w-4" />
+                  Ver
+                </Button>
+              </div>
             )}
           </div>
           <div className="flex gap-2">

@@ -49,9 +49,9 @@ import { WorkPlanEditorDialog } from "@/components/employees/work-plan-editor-di
 import { ClientScheduleMatrix } from "@/components/assignments/client-schedule-matrix";
 import { EmployeeAvatar } from "@/components/employees/employee-avatar";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
-import { generateWorkPlanPdf } from "@/lib/pdf";
+import { generateWorkPlanPdf, runPdfAction } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
-import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2, List, Building2, Send, Link2, History as HistoryIcon, CheckCircle2, Clock, Download, FileUser } from "lucide-react";
+import { Loader2, Search, ClipboardList, MoreVertical, Pencil, Printer, Trash2, List, Building2, Send, Link2, History as HistoryIcon, CheckCircle2, Clock, Download, FileUser, Eye } from "lucide-react";
 import {
   CAN_DELETE_RECORDS,
   CAN_MANAGE_WORK_PLANS,
@@ -329,7 +329,7 @@ const WorkPlans = () => {
     setEditorOpen(true);
   };
 
-  const handlePrint = async (employee: Employee, plan: WorkPlan) => {
+  const handlePrint = async (employee: Employee, plan: WorkPlan, preview = false) => {
     setPrintingId(employee.id);
     try {
       const { data: planActivities, error } = await supabase
@@ -363,12 +363,15 @@ const WorkPlans = () => {
       const jobPositionName = employee.job_position_id
         ? positionsMap.get(employee.job_position_id) ?? null
         : null;
-      await generateWorkPlanPdf(
-        employee,
-        jobPositionName,
-        plan.recommendations ?? null,
-        lines,
-        companyProfile
+      await runPdfAction(
+        () => generateWorkPlanPdf(
+          employee,
+          jobPositionName,
+          plan.recommendations ?? null,
+          lines,
+          companyProfile
+        ),
+        preview
       );
     } catch (err) {
       toast.error("No se pudo generar el PDF", {
@@ -534,6 +537,15 @@ const WorkPlans = () => {
                                 >
                                   <Printer className="h-4 w-4" />
                                   Imprimir PDF
+                                </DropdownMenuItem>
+                              )}
+                              {plan && (
+                                <DropdownMenuItem
+                                  disabled={printingId === employee.id}
+                                  onClick={() => handlePrint(employee, plan, true)}
+                                >
+                                  <Eye className="h-4 w-4" />
+                                  Ver PDF
                                 </DropdownMenuItem>
                               )}
                               {latestVersion && (

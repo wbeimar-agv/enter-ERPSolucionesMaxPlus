@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { ContractRenewalDialog } from "@/components/employees/contract-renewal-dialog";
-import { generateEmployeeContractPdf, generateContractTerminationActPdf } from "@/lib/pdf";
+import { generateEmployeeContractPdf, generateContractTerminationActPdf, runPdfAction } from "@/lib/pdf";
 import {
   ArrowLeft,
   Loader2,
@@ -36,6 +36,7 @@ import {
   PenLine,
   ShieldAlert,
   FileWarning,
+  Eye,
 } from "lucide-react";
 import {
   CAN_DELETE_RECORDS,
@@ -92,21 +93,21 @@ const EmployeeContractDetail = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (preview = false) => {
     if (!contract || !employee) return;
     setGeneratingPdf(true);
     try {
-      await generateEmployeeContractPdf(contract, employee, companyProfile);
+      await runPdfAction(() => generateEmployeeContractPdf(contract, employee, companyProfile), preview);
     } finally {
       setGeneratingPdf(false);
     }
   };
 
-  const handleDownloadTerminationAct = async () => {
+  const handleDownloadTerminationAct = async (preview = false) => {
     if (!contract || !employee) return;
     setGeneratingAct(true);
     try {
-      await generateContractTerminationActPdf(contract, employee, companyProfile);
+      await runPdfAction(() => generateContractTerminationActPdf(contract, employee, companyProfile), preview);
     } finally {
       setGeneratingAct(false);
     }
@@ -155,9 +156,13 @@ const EmployeeContractDetail = () => {
           Volver a contratos
         </Button>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={handleDownloadPdf} disabled={generatingPdf}>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf()} disabled={generatingPdf}>
             {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Descargar PDF
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => handleDownloadPdf(true)} disabled={generatingPdf}>
+            {generatingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+            Ver
           </Button>
           {canManage && (
             <Button size="sm" variant="outline" onClick={() => setEditFormOpen(true)}>
@@ -280,9 +285,13 @@ const EmployeeContractDetail = () => {
                       </>
                     )}
                   </span>
-                  <Button size="sm" variant="outline" onClick={handleDownloadTerminationAct} disabled={generatingAct}>
+                  <Button size="sm" variant="outline" onClick={() => handleDownloadTerminationAct()} disabled={generatingAct}>
                     {generatingAct ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                     Descargar acta
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => handleDownloadTerminationAct(true)} disabled={generatingAct}>
+                    {generatingAct ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+                    Ver
                   </Button>
                 </div>
               </div>
