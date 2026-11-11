@@ -61,6 +61,7 @@ import {
   Clock,
   FileText,
 } from "lucide-react";
+import { IncidenceAnalytics } from "@/components/reports/incidence-analytics";
 import {
   PAYROLL_TYPE_LABELS,
   QUOTE_STATUS_LABELS,
@@ -822,6 +823,7 @@ const BalancedScorecard = () => {
   }
 
   return (
+    <>
     <div ref={printRef} className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
@@ -1174,6 +1176,9 @@ const BalancedScorecard = () => {
         </Card>
       </div>
     </div>
+
+    <IncidenceAnalytics />
+    </>
   );
 };
 

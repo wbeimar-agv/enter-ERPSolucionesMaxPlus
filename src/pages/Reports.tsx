@@ -29,6 +29,7 @@ import {
   Tooltip,
 } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
+import { IncidenceAnalytics } from "@/components/reports/incidence-analytics";
 import { exportToExcel } from "@/lib/excel";
 import { computeTenure } from "@/lib/date-utils";
 import {
@@ -969,6 +970,7 @@ const Reports = () => {
               <TabsTrigger value="personal">Personal</TabsTrigger>
               <TabsTrigger value="negocios">Negocios</TabsTrigger>
               <TabsTrigger value="nomina">Nómina</TabsTrigger>
+              <TabsTrigger value="incidencias">Incidencias</TabsTrigger>
             </TabsList>
 
             {/* ============ PERSONAL: Empleados, Novedades, Permisos, Memorandos, Dotación ============ */}
@@ -1403,6 +1405,10 @@ const Reports = () => {
                   </div>
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="incidencias" className="space-y-6 pt-4">
+              <IncidenceAnalytics />
             </TabsContent>
           </Tabs>
         </CardContent>
