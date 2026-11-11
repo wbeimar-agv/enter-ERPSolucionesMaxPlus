@@ -29,7 +29,7 @@ import {
   Tooltip,
 } from "recharts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
-import { IncidenceAnalytics } from "@/components/reports/incidence-analytics";
+import { IncidenceAnalytics } from "@/components/incidence-analytics";
 import { exportToExcel } from "@/lib/excel";
 import { computeTenure } from "@/lib/date-utils";
 import {

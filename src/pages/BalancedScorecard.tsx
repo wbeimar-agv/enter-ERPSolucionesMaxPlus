@@ -61,7 +61,7 @@ import {
   Clock,
   FileText,
 } from "lucide-react";
-import { IncidenceAnalytics } from "@/components/reports/incidence-analytics";
+import { IncidenceAnalytics } from "@/components/incidence-analytics";
 import {
   PAYROLL_TYPE_LABELS,
   QUOTE_STATUS_LABELS,
