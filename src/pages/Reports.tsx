@@ -509,30 +509,56 @@ const Reports = () => {
     );
   };
 
-  const exportEmployeesList = (status: "activo" | "inactivo" | "all") => {
+  const exportEmployeesList = async (status: "activo" | "inactivo" | "all") => {
     const list = status === "all" ? employees : employees.filter((e) => e.status === status);
     const companyName = companyProfile?.legal_name ?? "";
+    // Lookups adicionales para completar la tabla del empleado (panel de ingreso).
+    const [docTypesRes, bankEntitiesRes, arlRisksRes] = await Promise.all([
+      supabase.from("document_types").select("id, name"),
+      supabase.from("bank_entities").select("id, name"),
+      supabase.from("arl_risks").select("id, name"),
+    ]);
+    const docTypeMap = new Map<string, string>((docTypesRes.data ?? []).map((d) => [d.id, d.name]));
+    const bankEntityMap = new Map<string, string>((bankEntitiesRes.data ?? []).map((b) => [b.id, b.name]));
+    const arlRiskMap = new Map<string, string>((arlRisksRes.data ?? []).map((r) => [r.id, r.name]));
     const rows = list.map((e) => {
       const profile = employeeProfileMap.get(e.id);
       const email = profile ? (profileEmails[profile.full_name] ?? deriveEmployeeEmail(e.full_name, companyName)) : "";
       return {
         nombre: e.full_name,
         documento: e.document_id,
+        tipo_documento: e.document_type_id ? docTypeMap.get(e.document_type_id) ?? "" : "",
+        fecha_nacimiento: e.birth_date ?? "",
+        genero: e.gender ?? "",
+        nivel_educacion: e.education_level ?? "",
         cargo: e.job_position_id ? jobPositionsMap.get(e.job_position_id) ?? "" : "",
         area: e.area_id ? areasMap.get(e.area_id) ?? "" : "",
+        tipo_servicio: e.service_type_id ? serviceTypesMap.get(e.service_type_id) ?? "" : "",
         telefono: e.phone ?? "",
         correo: e.email ?? "",
+        direccion: e.address ?? "",
+        contacto_emergencia: e.emergency_contact ?? "",
         usuario: email,
         clave: profile ? deriveEmployeePassword(e.full_name) : "",
         fecha_ingreso: e.hire_date ?? "",
+        fecha_retiro: e.termination_date ?? "",
+        tiempo_empresa: computeTenure(e.hire_date),
         estado: e.status,
         eps: e.eps_id ? epsMap.get(e.eps_id) ?? "" : "",
         arl: e.arl_id ? arlMap.get(e.arl_id) ?? "" : "",
+        riesgo_arl: e.arl_risk_id ? arlRiskMap.get(e.arl_risk_id) ?? "" : "",
         fondo_pension: e.pension_fund_id ? pensionMap.get(e.pension_fund_id) ?? "" : "",
         fondo_cesantias: e.severance_fund_id ? severanceMap.get(e.severance_fund_id) ?? "" : "",
         fondo_bienestar: e.wellness_fund_id ? wellnessMap.get(e.wellness_fund_id) ?? "" : "",
+        entidad_bancaria: e.bank_entity_id ? bankEntityMap.get(e.bank_entity_id) ?? "" : "",
+        tipo_cuenta: e.bank_account_type ?? "",
+        numero_cuenta: e.bank_account_number ?? "",
         salario_base: e.base_salary ?? "",
-        tiempo_empresa: computeTenure(e.hire_date),
+        bono_desempeno: e.performance_bonus ?? "",
+        bono_fechas_especiales: e.special_dates_bonus ?? "",
+        auxilio_alimentacion: e.food_allowance ?? "",
+        bono_extralegal: e.extralegal_allowance ?? "",
+        notas: e.notes ?? "",
       };
     });
     exportToExcel(
@@ -540,21 +566,38 @@ const Reports = () => {
       [
         { header: "Nombre", key: "nombre", width: 26 },
         { header: "Documento", key: "documento", width: 16 },
+        { header: "Tipo documento", key: "tipo_documento", width: 16 },
+        { header: "Fecha nacimiento", key: "fecha_nacimiento", width: 14 },
+        { header: "Género", key: "genero", width: 12 },
+        { header: "Nivel educación", key: "nivel_educacion", width: 14 },
         { header: "Cargo", key: "cargo", width: 20 },
         { header: "Área", key: "area", width: 18 },
+        { header: "Tipo de servicio", key: "tipo_servicio", width: 18 },
         { header: "Teléfono", key: "telefono", width: 14 },
         { header: "Correo", key: "correo", width: 24 },
+        { header: "Dirección", key: "direccion", width: 26 },
+        { header: "Contacto emergencia", key: "contacto_emergencia", width: 22 },
         { header: "Usuario", key: "usuario", width: 24 },
         { header: "Clave", key: "clave", width: 14 },
         { header: "Fecha ingreso", key: "fecha_ingreso", width: 14 },
+        { header: "Fecha retiro", key: "fecha_retiro", width: 14 },
         { header: "Tiempo en la empresa", key: "tiempo_empresa", width: 26 },
         { header: "Estado", key: "estado", width: 12 },
         { header: "EPS", key: "eps", width: 18 },
         { header: "ARL", key: "arl", width: 18 },
+        { header: "Riesgo ARL", key: "riesgo_arl", width: 14 },
         { header: "Fondo de pensión", key: "fondo_pension", width: 20 },
         { header: "Fondo de cesantías", key: "fondo_cesantias", width: 20 },
         { header: "Fondo de bienestar", key: "fondo_bienestar", width: 20 },
-        { header: "Salario estimado", key: "salario_base", width: 14 },
+        { header: "Entidad bancaria", key: "entidad_bancaria", width: 18 },
+        { header: "Tipo cuenta", key: "tipo_cuenta", width: 14 },
+        { header: "N.º cuenta", key: "numero_cuenta", width: 18 },
+        { header: "Salario base", key: "salario_base", width: 14 },
+        { header: "Bono desempeño", key: "bono_desempeno", width: 14 },
+        { header: "Bono fechas especiales", key: "bono_fechas_especiales", width: 16 },
+        { header: "Auxilio alimentación", key: "auxilio_alimentacion", width: 16 },
+        { header: "Bono extralegal", key: "bono_extralegal", width: 14 },
+        { header: "Notas", key: "notas", width: 30 },
       ],
       rows,
       status === "activo"
