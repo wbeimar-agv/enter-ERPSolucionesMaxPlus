@@ -1,0 +1,78 @@
+-- Alinea las politicas de escritura del flujo de Plan de Trabajo con el frontend
+-- (CAN_MANAGE_WORK_PLANS incluye director_operativo). Antes faltaba ese rol en
+-- work_plans y work_plan_activities, por lo que al guardar un plan existente el
+-- UPDATE tocaba 0 filas (RLS USING) y .select().single() devolvia:
+-- "Cannot coerce the result to a single JSON object".
+
+alter policy "work_plans_insert" on public.work_plans
+  with check (
+    (company_id = get_current_company_id(auth.uid()))
+    and (
+      has_role(auth.uid(), 'admin'::app_role)
+      or has_role(auth.uid(), 'coordinador_rrhh'::app_role)
+      or has_role(auth.uid(), 'supervisor'::app_role)
+      or has_role(auth.uid(), 'director_operativo'::app_role)
+    )
+  );
+
+alter policy "work_plans_update" on public.work_plans
+  using (
+    (company_id = get_current_company_id(auth.uid()))
+    and (
+      has_role(auth.uid(), 'admin'::app_role)
+      or has_role(auth.uid(), 'coordinador_rrhh'::app_role)
+      or has_role(auth.uid(), 'supervisor'::app_role)
+      or has_role(auth.uid(), 'director_operativo'::app_role)
+    )
+  )
+  with check (
+    (company_id = get_current_company_id(auth.uid()))
+    and (
+      has_role(auth.uid(), 'admin'::app_role)
+      or has_role(auth.uid(), 'coordinador_rrhh'::app_role)
+      or has_role(auth.uid(), 'supervisor'::app_role)
+      or has_role(auth.uid(), 'director_operativo'::app_role)
+    )
+  );
+
+alter policy "work_plan_activities_insert" on public.work_plan_activities
+  with check (
+    (exists (select 1 from work_plans wp where wp.id = work_plan_activities.work_plan_id and wp.company_id = get_current_company_id(auth.uid())))
+    and (
+      has_role(auth.uid(), 'admin'::app_role)
+      or has_role(auth.uid(), 'coordinador_rrhh'::app_role)
+      or has_role(auth.uid(), 'supervisor'::app_role)
+      or has_role(auth.uid(), 'director_operativo'::app_role)
+    )
+  );
+
+alter policy "work_plan_activities_update" on public.work_plan_activities
+  using (
+    (exists (select 1 from work_plans wp where wp.id = work_plan_activities.work_plan_id and wp.company_id = get_current_company_id(auth.uid())))
+    and (
+      has_role(auth.uid(), 'admin'::app_role)
+      or has_role(auth.uid(), 'coordinador_rrhh'::app_role)
+      or has_role(auth.uid(), 'supervisor'::app_role)
+      or has_role(auth.uid(), 'director_operativo'::app_role)
+    )
+  )
+  with check (
+    (exists (select 1 from work_plans wp where wp.id = work_plan_activities.work_plan_id and wp.company_id = get_current_company_id(auth.uid())))
+    and (
+      has_role(auth.uid(), 'admin'::app_role)
+      or has_role(auth.uid(), 'coordinador_rrhh'::app_role)
+      or has_role(auth.uid(), 'supervisor'::app_role)
+      or has_role(auth.uid(), 'director_operativo'::app_role)
+    )
+  );
+
+alter policy "work_plan_activities_delete" on public.work_plan_activities
+  using (
+    (exists (select 1 from work_plans wp where wp.id = work_plan_activities.work_plan_id and wp.company_id = get_current_company_id(auth.uid())))
+    and (
+      has_role(auth.uid(), 'admin'::app_role)
+      or has_role(auth.uid(), 'coordinador_rrhh'::app_role)
+      or has_role(auth.uid(), 'supervisor'::app_role)
+      or has_role(auth.uid(), 'director_operativo'::app_role)
+    )
+  );
