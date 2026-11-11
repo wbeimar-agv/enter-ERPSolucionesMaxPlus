@@ -62,6 +62,7 @@ import {
   FileText,
 } from "lucide-react";
 import { IncidenceAnalytics } from "@/components/incidence-analytics";
+import { PersonnelAvailabilityAnalysis } from "@/components/personnel-availability-analysis";
 import {
   PAYROLL_TYPE_LABELS,
   QUOTE_STATUS_LABELS,
@@ -1178,6 +1179,7 @@ const BalancedScorecard = () => {
     </div>
 
     <IncidenceAnalytics />
+    <PersonnelAvailabilityAnalysis />
     </>
   );
 };
