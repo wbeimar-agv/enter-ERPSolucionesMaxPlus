@@ -8,3 +8,15 @@ verify_jwt = false
 
 [functions.register-employee-device]
 verify_jwt = false
+
+[functions.resolve-marcacion-context]
+verify_jwt = false
+
+[functions.register-marcacion]
+verify_jwt = false
+
+[functions.register-ping]
+verify_jwt = false
+
+[functions.verify-presence]
+verify_jwt = false

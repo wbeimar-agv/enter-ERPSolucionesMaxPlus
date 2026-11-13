@@ -3724,6 +3724,7 @@ export type Database = {
           token_generated_at: string
           token_version: number
           updated_at: string
+          zone_id: string | null
         }
         Insert: {
           client_id: string
@@ -3739,6 +3740,7 @@ export type Database = {
           token_generated_at?: string
           token_version?: number
           updated_at?: string
+          zone_id?: string | null
         }
         Update: {
           client_id?: string
@@ -3754,6 +3756,7 @@ export type Database = {
           token_generated_at?: string
           token_version?: number
           updated_at?: string
+          zone_id?: string | null
         }
         Relationships: [
           {
@@ -3772,6 +3775,12 @@ export type Database = {
             foreignKeyName: "attendance_checkpoints_site_id_fkey"
             columns: ["site_id"]
             referencedRelation: "client_sites"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_checkpoints_zone_id_fkey"
+            columns: ["zone_id"]
+            referencedRelation: "client_site_zones"
             referencedColumns: ["id"]
           },
         ]
@@ -4697,6 +4706,52 @@ export type Database = {
             foreignKeyName: "client_loyalty_plans_responsible_job_position_id_fkey"
             columns: ["responsible_job_position_id"]
             referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_site_zones: {
+        Row: {
+          active: boolean
+          company_id: string
+          created_at: string
+          floor: string | null
+          id: string
+          name: string
+          qr_token: string | null
+          signed_token: string | null
+          site_id: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          company_id?: string
+          created_at?: string
+          floor?: string | null
+          id?: string
+          name: string
+          qr_token?: string | null
+          signed_token?: string | null
+          site_id: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          company_id?: string
+          created_at?: string
+          floor?: string | null
+          id?: string
+          name?: string
+          qr_token?: string | null
+          signed_token?: string | null
+          site_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_site_zones_site_id_fkey"
+            columns: ["site_id"]
+            referencedRelation: "client_sites"
             referencedColumns: ["id"]
           },
         ]
@@ -9680,6 +9735,79 @@ export type Database = {
             foreignKeyName: "personnel_requests_rrhh_validated_by_fkey"
             columns: ["rrhh_validated_by"]
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      presence_checks: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          employee_id: string
+          expires_at: string
+          id: string
+          inside_geofence: boolean | null
+          latitude: number | null
+          longitude: number | null
+          responded_at: string | null
+          sent_at: string
+          shift_entry_id: string | null
+          status: string
+          token_hash: string
+          verification_token: string
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id: string
+          expires_at: string
+          id?: string
+          inside_geofence?: boolean | null
+          latitude?: number | null
+          longitude?: number | null
+          responded_at?: string | null
+          sent_at?: string
+          shift_entry_id?: string | null
+          status?: string
+          token_hash: string
+          verification_token: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          employee_id?: string
+          expires_at?: string
+          id?: string
+          inside_geofence?: boolean | null
+          latitude?: number | null
+          longitude?: number | null
+          responded_at?: string | null
+          sent_at?: string
+          shift_entry_id?: string | null
+          status?: string
+          token_hash?: string
+          verification_token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presence_checks_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "presence_checks_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "presence_checks_shift_entry_id_fkey"
+            columns: ["shift_entry_id"]
+            referencedRelation: "monthly_shift_entries"
             referencedColumns: ["id"]
           },
         ]

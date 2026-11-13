@@ -47,6 +47,11 @@ import SGSSTSurveyDetail from "./pages/SGSSTSurveyDetail";
 import Induction from "./pages/Induction";
 import ResumeBank from "./pages/ResumeBank";
 import RegisterEmployeeDevice from "./pages/RegisterEmployeeDevice";
+import Marcacion from "./pages/Marcacion";
+import NovedadesAsistencia from "./pages/NovedadesAsistencia";
+import Monitoreo from "./pages/Monitoreo";
+import CierreAsistencia from "./pages/CierreAsistencia";
+import PresenciaCheck from "./pages/PresenciaCheck";
 
 export const routers = [
   {
@@ -113,6 +118,16 @@ export const routers = [
     path: "/registrar-celular/:token",
     name: "register-employee-device",
     element: <RegisterEmployeeDevice />,
+  },
+  {
+    path: "/m/:token",
+    name: "marcacion",
+    element: <Marcacion />,
+  },
+  {
+    path: "/presencia/:token",
+    name: "presencia-check",
+    element: <PresenciaCheck />,
   },
   {
     path: "/",
@@ -376,6 +391,45 @@ export const routers = [
             submoduleKey="marcaciones"
           >
             <Attendance />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "asistencia/novedades",
+        name: "novedades-asistencia",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}
+            moduleKey="operacion"
+            submoduleKey="novedades_asistencia"
+          >
+            <NovedadesAsistencia />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "asistencia/monitoreo",
+        name: "monitoreo",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]}
+            moduleKey="operacion"
+            submoduleKey="monitoreo"
+          >
+            <Monitoreo />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "asistencia/cierre",
+        name: "cierre-asistencia",
+        element: (
+          <RoleGuard
+            allow={["admin", "director_operativo", "coordinador_rrhh"]}
+            moduleKey="operacion"
+            submoduleKey="cierre_asistencia"
+          >
+            <CierreAsistencia />
           </RoleGuard>
         ),
       },

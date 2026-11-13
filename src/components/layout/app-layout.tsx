@@ -33,6 +33,9 @@ import {
   FolderOpen,
   Receipt,
   Gauge,
+  AlertTriangle,
+  Radar,
+  FileBarChart,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -218,6 +221,30 @@ const NAV_ENTRIES: NavEntry[] = [
         label: "Marcaciones",
         icon: ScanLine,
         roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
+      },
+      {
+        type: "link",
+        key: "novedades_asistencia",
+        to: "/asistencia/novedades",
+        label: "Novedades asistencia",
+        icon: AlertTriangle,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
+      {
+        type: "link",
+        key: "monitoreo",
+        to: "/asistencia/monitoreo",
+        label: "Monitoreo en vivo",
+        icon: Radar,
+        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor"],
+      },
+      {
+        type: "link",
+        key: "cierre_asistencia",
+        to: "/asistencia/cierre",
+        label: "Cierre e informes",
+        icon: FileBarChart,
+        roles: ["admin", "director_operativo", "coordinador_rrhh"],
       },
       {
         type: "link",
