@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.resolve-client-portal]
 verify_jwt = false
+
+[functions.resolve-checklist]
+verify_jwt = false

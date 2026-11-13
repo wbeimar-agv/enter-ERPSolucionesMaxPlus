@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Loader2, LogIn, LogOut, Lock, Clock, AlertTriangle, CheckCircle2,
-  RefreshCw, UserX, Smartphone, MapPin, X, Info,
+  RefreshCw, UserX, Smartphone, MapPin, X, Info, ClipboardList,
 } from "lucide-react";
 import {
   getDeviceToken, requestGps, captureSelfie, makeIdempotencyKey,
@@ -542,10 +542,14 @@ export default function Marcacion() {
       )}
 
       {/* Resumen si ya marcó ingreso */}
-      {employee && shift.hasShift && shift.hasIngreso && !shift.hasSalida && (
-        <p className="text-xs text-muted-foreground">
-          Ingresaste a las {formatTime(shift.ingresoTime ?? null)}
-        </p>
+      {employee && shift.hasShift && shift.hasIngreso && !shift.hasSalida && !demoMode && (
+        <Link
+          to={`/checklist/${token}`}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/30 bg-primary/10 px-6 py-4 text-base font-bold text-primary"
+          style={{ minHeight: 56 }}
+        >
+          <ClipboardList className="h-5 w-5" /> Ver checklist del turno
+        </Link>
       )}
 
       {/* Plan B */}

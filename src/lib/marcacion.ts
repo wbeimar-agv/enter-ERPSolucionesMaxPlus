@@ -192,3 +192,47 @@ export async function createPresenceCheck(employeeId: string, shiftEntryId: stri
   if (error) return null;
   return { token, url: `${window.location.origin}/presencia/${token}` };
 }
+
+export interface ChecklistItem {
+  activityId: string;
+  name: string;
+  description: string | null;
+  instructionsUrl: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  status: string;
+  completedAt: string | null;
+  photoUrl: string | null;
+}
+
+/** Resuelve el checklist del turno (plan de trabajo del empleado). */
+export async function resolveChecklist(signedToken: string, deviceToken: string): Promise<{ items: ChecklistItem[]; total: number; done: number; pct: number; shiftEntryId: string; error?: string } | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke("resolve-checklist", {
+      body: { signedToken, deviceToken, action: "resolve" },
+    });
+    if (error || (data as { error?: string })?.error) {
+      return { items: [], total: 0, done: 0, pct: 0, shiftEntryId: "", error: (data as { error?: string })?.error ?? "Error" };
+    }
+    return data as { items: ChecklistItem[]; total: number; done: number; pct: number; shiftEntryId: string };
+  } catch {
+    return null;
+  }
+}
+
+/** Marca una actividad del checklist como completada (con foto opcional). */
+export async function completeChecklistItem(
+  signedToken: string, deviceToken: string,
+  activityId: string, activityName: string,
+  photoUrl: string | null, notes: string | null,
+  latitude: number | null, longitude: number | null
+): Promise<boolean> {
+  try {
+    const { error } = await supabase.functions.invoke("resolve-checklist", {
+      body: { signedToken, deviceToken, action: "complete", activityId, activityName, photoUrl, notes, latitude, longitude },
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}

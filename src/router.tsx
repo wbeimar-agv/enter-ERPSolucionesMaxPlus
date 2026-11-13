@@ -53,6 +53,7 @@ import Monitoreo from "./pages/Monitoreo";
 import CierreAsistencia from "./pages/CierreAsistencia";
 import PresenciaCheck from "./pages/PresenciaCheck";
 import ClientePortal from "./pages/ClientePortal";
+import ChecklistTurno from "./pages/ChecklistTurno";
 
 export const routers = [
   {
@@ -134,6 +135,11 @@ export const routers = [
     path: "/portal/:token",
     name: "cliente-portal",
     element: <ClientePortal />,
+  },
+  {
+    path: "/checklist/:token",
+    name: "checklist-turno",
+    element: <ChecklistTurno />,
   },
   {
     path: "/",

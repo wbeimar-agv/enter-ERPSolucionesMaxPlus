@@ -10994,6 +10994,79 @@ export type Database = {
           },
         ]
       }
+      shift_checklist_completions: {
+        Row: {
+          activity_name: string
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          employee_id: string
+          id: string
+          inside_geofence: boolean | null
+          lat: number | null
+          lng: number | null
+          notes: string | null
+          photo_url: string | null
+          shift_entry_id: string | null
+          status: string
+          updated_at: string
+          work_plan_activity_id: string | null
+        }
+        Insert: {
+          activity_name: string
+          company_id?: string
+          completed_at?: string | null
+          created_at?: string
+          employee_id: string
+          id?: string
+          inside_geofence?: boolean | null
+          lat?: number | null
+          lng?: number | null
+          notes?: string | null
+          photo_url?: string | null
+          shift_entry_id?: string | null
+          status?: string
+          updated_at?: string
+          work_plan_activity_id?: string | null
+        }
+        Update: {
+          activity_name?: string
+          company_id?: string
+          completed_at?: string | null
+          created_at?: string
+          employee_id?: string
+          id?: string
+          inside_geofence?: boolean | null
+          lat?: number | null
+          lng?: number | null
+          notes?: string | null
+          photo_url?: string | null
+          shift_entry_id?: string | null
+          status?: string
+          updated_at?: string
+          work_plan_activity_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_checklist_completions_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_checklist_completions_shift_entry_id_fkey"
+            columns: ["shift_entry_id"]
+            referencedRelation: "monthly_shift_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_checklist_completions_work_plan_activity_id_fkey"
+            columns: ["work_plan_activity_id"]
+            referencedRelation: "work_plan_activities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_schedule_template_entries: {
         Row: {
           created_at: string
