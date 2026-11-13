@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { can, roleAllows } from "@/lib/access";
-import { generateDeliveryActPdf, buildContractPdf, previewDoc, type PdfAddon } from "@/lib/pdf";
+import { generateDeliveryActPdf, buildContractPdf, previewDoc, generateSiteQrPdf, generateAllSiteQrsPdf, type PdfAddon, type SiteQrPdfInput } from "@/lib/pdf";
 import { DeliveryActFormDialog } from "@/components/clients/delivery-act-form-dialog";
 import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, Download, RefreshCw, Trash2, Eye } from "lucide-react";
+import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, Download, RefreshCw, Trash2, Eye, QrCode, Printer } from "lucide-react";
 import {
   CAN_MANAGE_CLIENTS,
+  CAN_MANAGE_ATTENDANCE_CHECKPOINTS,
   CONTRACT_STATUS_LABELS,
   DELIVERY_ACT_KIND_LABELS,
   DELIVERY_ACT_STATUS_LABELS,
@@ -95,9 +96,11 @@ const ClientRecord = () => {
   const [siteFormOpen, setSiteFormOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<ClientSite | null>(null);
   const [deleteSiteTarget, setDeleteSiteTarget] = useState<ClientSite | null>(null);
+  const [qrBusy, setQrBusy] = useState<string | null>(null);
 
   const canCreate = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "create");
   const canEdit = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "update");
+  const canManageCheckpoints = !!profile && roleAllows(profile, CAN_MANAGE_ATTENDANCE_CHECKPOINTS);
 
   const serviceTypesMap = useMemo(() => new Map(serviceTypes.map((s) => [s.id, s.name])), [serviceTypes]);
   const contractServicesByContract = useMemo(() => {
@@ -182,6 +185,87 @@ const ClientRecord = () => {
       load();
     }
     setDeleteSiteTarget(null);
+  };
+
+  const ensureSiteToken = async (site: ClientSite): Promise<string> => {
+    const { data: existing } = await supabase
+      .from("attendance_checkpoints")
+      .select("id, token_version")
+      .eq("site_id", site.id)
+      .eq("status", "activo")
+      .maybeSingle();
+    const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+    if (existing) {
+      await supabase
+        .from("attendance_checkpoints")
+        .update({
+          signed_token: token,
+          qr_token: token,
+          token_version: (existing.token_version ?? 1) + 1,
+          token_generated_at: new Date().toISOString(),
+          name: site.name,
+          client_id: client!.id,
+        })
+        .eq("id", existing.id);
+    } else {
+      await supabase.from("attendance_checkpoints").insert({
+        client_id: client!.id,
+        site_id: site.id,
+        name: site.name,
+        qr_token: token,
+        signed_token: token,
+        token_version: 1,
+        token_generated_at: new Date().toISOString(),
+        status: "activo",
+      });
+    }
+    return token;
+  };
+
+  const handleGenerateSiteQr = async (site: ClientSite) => {
+    if (!client) return;
+    setQrBusy(site.id);
+    try {
+      const token = await ensureSiteToken(site);
+      await generateSiteQrPdf({
+        siteName: site.name,
+        siteAddress: site.address,
+        clientName: client.name,
+        signedToken: token,
+        domain: window.location.origin,
+        company: companyProfile,
+      });
+      toast.success("QR de sede generado");
+    } catch (err) {
+      toast.error("No se pudo generar el QR", { description: String(err) });
+    } finally {
+      setQrBusy(null);
+    }
+  };
+
+  const handleGenerateAllSiteQrs = async () => {
+    if (!client || sites.length === 0) return;
+    setQrBusy("all");
+    try {
+      const inputs: SiteQrPdfInput[] = [];
+      for (const site of sites) {
+        const token = await ensureSiteToken(site);
+        inputs.push({
+          siteName: site.name,
+          siteAddress: site.address,
+          clientName: client.name,
+          signedToken: token,
+          domain: window.location.origin,
+          company: companyProfile,
+        });
+      }
+      await generateAllSiteQrsPdf(inputs);
+      toast.success(`Se generaron ${inputs.length} QR`);
+    } catch (err) {
+      toast.error("No se pudieron generar los QR", { description: String(err) });
+    } finally {
+      setQrBusy(null);
+    }
   };
 
   const openNewActa = () => {
@@ -384,7 +468,13 @@ const ClientRecord = () => {
             </TabsList>
 
             <TabsContent value="sedes" className="pt-4">
-              <div className="mb-3 flex justify-end">
+              <div className="mb-3 flex flex-wrap justify-end gap-2">
+                {canManageCheckpoints && sites.length > 0 && (
+                  <Button size="sm" variant="outline" onClick={handleGenerateAllSiteQrs} disabled={qrBusy === "all"}>
+                    {qrBusy === "all" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+                    Imprimir QR de todas las sedes
+                  </Button>
+                )}
                 {canEdit && (
                   <Button
                     size="sm"
@@ -407,6 +497,7 @@ const ClientRecord = () => {
                       <TableHead>Nombre</TableHead>
                       <TableHead>Dirección</TableHead>
                       <TableHead>Ciudad</TableHead>
+                      {canManageCheckpoints && <TableHead className="w-16">QR</TableHead>}
                       {canEdit && <TableHead className="w-20" />}
                     </TableRow>
                   </TableHeader>
@@ -416,6 +507,20 @@ const ClientRecord = () => {
                         <TableCell className="font-medium">{s.name}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{s.address ?? "—"}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{s.city ?? "—"}</TableCell>
+                        {canManageCheckpoints && (
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => handleGenerateSiteQr(s)}
+                              disabled={qrBusy === s.id || qrBusy === "all"}
+                              title="Generar QR de la sede"
+                            >
+                              {qrBusy === s.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <QrCode className="h-3.5 w-3.5" />}
+                            </Button>
+                          </TableCell>
+                        )}
                         {canEdit && (
                           <TableCell>
                             <div className="flex gap-1">

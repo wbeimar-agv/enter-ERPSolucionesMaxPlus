@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
+import { SiteGeofenceMap } from "@/components/shared/site-geofence-map";
 import type { Client, ClientSite } from "@/lib/types";
 
 interface SiteFormDialogProps {
@@ -28,7 +30,17 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [radius, setRadius] = useState(100);
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactWhatsapp, setContactWhatsapp] = useState("");
+  const [alertsOnAbsence, setAlertsOnAbsence] = useState(false);
+  const [requiresSelfie, setRequiresSelfie] = useState(true);
+  const [active, setActive] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [searching, setSearching] = useState(false);
 
   const isEdit = !!site;
 
@@ -37,19 +49,69 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
       setName(site?.name ?? "");
       setAddress(site?.address ?? "");
       setCity(site?.city ?? "");
+      setLatitude(site?.latitude ?? null);
+      setLongitude(site?.longitude ?? null);
+      setRadius(site?.geofence_radius_m ?? 100);
+      setContactName(site?.contact_name ?? "");
+      setContactEmail(site?.contact_email ?? "");
+      setContactWhatsapp(site?.contact_whatsapp ?? "");
+      setAlertsOnAbsence(site?.alerts_on_absence ?? false);
+      setRequiresSelfie(site?.requires_selfie ?? true);
+      setActive(site?.active ?? true);
     }
   }, [open, site]);
+
+  const searchAddress = async () => {
+    const q = [address, city, "Colombia"].filter(Boolean).join(", ").trim();
+    if (!q) {
+      toast.error("Escribe una dirección o ciudad para buscar");
+      return;
+    }
+    setSearching(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=co&q=${encodeURIComponent(q)}`,
+        { headers: { Accept: "application/json" } }
+      );
+      const data = (await res.json()) as { lat?: string; lon?: string }[];
+      if (data.length > 0 && data[0].lat && data[0].lon) {
+        const lat = Number(data[0].lat);
+        const lng = Number(data[0].lon);
+        setLatitude(lat);
+        setLongitude(lng);
+        toast.success("Ubicación encontrada en el mapa");
+      } else {
+        toast.error("No se encontró la dirección, ubícala con un clic en el mapa");
+      }
+    } catch {
+      toast.error("No se pudo buscar la dirección");
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!client && !isEdit) return;
     setSubmitting(true);
 
+    const payload = {
+      name,
+      address: address || null,
+      city: city || null,
+      latitude,
+      longitude,
+      geofence_radius_m: radius,
+      contact_name: contactName || null,
+      contact_email: contactEmail || null,
+      contact_whatsapp: contactWhatsapp || null,
+      alerts_on_absence: alertsOnAbsence,
+      requires_selfie: requiresSelfie,
+      active,
+    };
+
     if (isEdit && site) {
-      const { error } = await supabase
-        .from("client_sites")
-        .update({ name, address: address || null, city: city || null })
-        .eq("id", site.id);
+      const { error } = await supabase.from("client_sites").update(payload).eq("id", site.id);
       setSubmitting(false);
       if (error) {
         toast.error("No se pudo actualizar la sede", { description: error.message });
@@ -59,10 +121,8 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
     } else {
       if (!client) return;
       const { error } = await supabase.from("client_sites").insert({
+        ...payload,
         client_id: client.id,
-        name,
-        address: address || null,
-        city: city || null,
       });
       setSubmitting(false);
       if (error) {
@@ -78,30 +138,107 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar sede" : "Nueva sede"}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? "Actualiza los datos de la sede."
+              ? "Actualiza los datos de la sede y su geocerca."
               : client
               ? `Agrega una sede para ${client.name}.`
               : ""}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="site-name">Nombre de la sede</Label>
-            <Input id="site-name" required value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="site-name">Nombre de la sede</Label>
+              <Input id="site-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="site-city">Ciudad</Label>
+              <Input id="site-city" value={city} onChange={(e) => setCity(e.target.value)} />
+            </div>
           </div>
+
           <div className="space-y-2">
-            <Label htmlFor="site-address">Dirección</Label>
-            <Input id="site-address" value={address} onChange={(e) => setAddress(e.target.value)} />
+            <div className="flex items-end justify-between gap-2">
+              <div className="flex-1 space-y-2">
+                <Label htmlFor="site-address">Dirección</Label>
+                <Input id="site-address" value={address} onChange={(e) => setAddress(e.target.value)} />
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={searchAddress} disabled={searching} className="mb-0.5">
+                {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                Buscar en mapa
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Busca la dirección o haz clic en el mapa para fijar el punto de la sede.
+            </p>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="site-city">Ciudad</Label>
-            <Input id="site-city" value={city} onChange={(e) => setCity(e.target.value)} />
+
+          <div className="space-y-2 rounded-md border border-border p-3">
+            <div className="flex items-center justify-between">
+              <Label>Geocerca de la sede</Label>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="site-radius" className="text-xs text-muted-foreground">Radio (m)</Label>
+                <Input
+                  id="site-radius"
+                  type="number"
+                  min={10}
+                  max={2000}
+                  value={radius}
+                  onChange={(e) => setRadius(Number(e.target.value) || 100)}
+                  className="h-8 w-24"
+                />
+              </div>
+            </div>
+            <SiteGeofenceMap
+              latitude={latitude}
+              longitude={longitude}
+              radiusM={radius}
+              onLocationChange={(lat, lng) => {
+                setLatitude(lat);
+                setLongitude(lng);
+              }}
+            />
+            {latitude != null && longitude != null && (
+              <p className="text-xs text-muted-foreground">
+                Coordenadas: {latitude.toFixed(5)}, {longitude.toFixed(5)}
+              </p>
+            )}
           </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="site-contact-name">Contacto en sede</Label>
+              <Input id="site-contact-name" value={contactName} onChange={(e) => setContactName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="site-contact-email">Correo contacto</Label>
+              <Input id="site-contact-email" type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="site-contact-whatsapp">WhatsApp contacto</Label>
+              <Input id="site-contact-whatsapp" value={contactWhatsapp} onChange={(e) => setContactWhatsapp(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 rounded-md border border-border p-3 sm:grid-cols-3">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="site-selfie" className="text-sm">Selfie al marcar</Label>
+              <Switch id="site-selfie" checked={requiresSelfie} onCheckedChange={setRequiresSelfie} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="site-alerts" className="text-sm">Alertas de ausencia</Label>
+              <Switch id="site-alerts" checked={alertsOnAbsence} onCheckedChange={setAlertsOnAbsence} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="site-active" className="text-sm">Sede activa</Label>
+              <Switch id="site-active" checked={active} onCheckedChange={setActive} />
+            </div>
+          </div>
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar

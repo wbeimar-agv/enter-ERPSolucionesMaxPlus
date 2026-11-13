@@ -1,0 +1,4 @@
+alter table employee_devices add column if not exists registration_token_hash text;
+alter table employee_devices add column if not exists registration_expires_at timestamptz;
+alter table employee_devices add column if not exists reference_photo_url text;
+create index if not exists idx_employee_devices_reg_token on employee_devices (registration_token_hash) where registration_token_hash is not null;

@@ -3927,6 +3927,109 @@ export async function generateCheckpointQrPdf(input: CheckpointQrPdfInput) {
   saveDoc(doc, `qr-punto-${name.replace(/\s+/g, "-").toLowerCase()}.pdf`);
 }
 
+export interface SiteQrPdfInput {
+  siteName: string;
+  siteAddress?: string | null;
+  clientName: string;
+  signedToken: string;
+  domain: string;
+  company?: CompanyProfile | null;
+}
+
+/** URL pública de marcación que codifica el QR de la sede. */
+export function siteQrUrl(domain: string, signedToken: string): string {
+  const base = domain.replace(/\/$/, "");
+  return `${base}/m/${signedToken}`;
+}
+
+/** Dibuja una página del QR de sede dentro de un jsPDF (individual o por lote). */
+async function drawSiteQrPage(doc: jsPDF, input: SiteQrPdfInput, isFirst: boolean) {
+  const { siteName, siteAddress, clientName, signedToken, domain, company } = input;
+  const colors = resolveColors(company);
+  if (!isFirst) doc.addPage();
+  const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
+  let y = addHeader(doc, "Marca tu ingreso", siteName, colors, company, logo);
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  const url = siteQrUrl(domain, signedToken);
+  let qrDataUrl: string | null = null;
+  try {
+    qrDataUrl = await QRCode.toDataURL(url, { width: 800, margin: 1 });
+  } catch {
+    qrDataUrl = null;
+  }
+
+  y += 6;
+  if (qrDataUrl) {
+    const size = 130;
+    const x = (pageWidth - size) / 2;
+    doc.setFillColor(...colors.soft);
+    doc.roundedRect(x - 8, y - 8, size + 16, size + 16, 4, 4, "F");
+    try {
+      doc.addImage(qrDataUrl, imageFormatFromDataUrl(qrDataUrl), x, y, size, size);
+    } catch {
+      // ignore
+    }
+    y += size + 12;
+  }
+
+  doc.setTextColor(...colors.brand);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(18);
+  doc.text(siteName, pageWidth / 2, y, { align: "center" });
+  y += 8;
+  doc.setFontSize(12);
+  doc.setTextColor(60, 60, 60);
+  doc.text(`Cliente: ${clientName}`, pageWidth / 2, y, { align: "center" });
+  if (siteAddress) {
+    y += 7;
+    doc.setFontSize(10);
+    doc.setTextColor(110, 110, 110);
+    const lines = doc.splitTextToSize(siteAddress, pageWidth - 60);
+    doc.text(lines, pageWidth / 2, y, { align: "center" });
+    y += lines.length * 5;
+  }
+
+  // Pictogramas / pasos con texto grande y un círculo verde "ENTRAR".
+  y = Math.max(y, 250);
+  const steps = [
+    "1. Abra la cámara de su celular",
+    "2. Apunte al código QR",
+    "3. Toque el botón verde ENTRAR",
+  ];
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(13);
+  doc.setTextColor(...colors.brand);
+  for (const step of steps) {
+    y += 9;
+    doc.text(step, pageWidth / 2, y, { align: "center" });
+  }
+  y += 16;
+  doc.setFillColor(...colors.brand);
+  doc.circle(pageWidth / 2, y, 12, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(10);
+  doc.text("ENTRAR", pageWidth / 2, y + 1.5, { align: "center" });
+
+  addFooter(doc, company);
+}
+
+/** PDF imprimible tamaño carta con el QR de una sede: logo, cliente, sede, QR grande y pasos pictográficos. */
+export async function generateSiteQrPdf(input: SiteQrPdfInput) {
+  const doc = new jsPDF();
+  await drawSiteQrPage(doc, input, true);
+  saveDoc(doc, `qr-sede-${input.siteName.replace(/\s+/g, "-").toLowerCase()}.pdf`);
+}
+
+/** PDF con los QR de todas las sedes de un cliente (una página por sede). */
+export async function generateAllSiteQrsPdf(inputs: SiteQrPdfInput[]) {
+  const doc = new jsPDF();
+  for (let i = 0; i < inputs.length; i++) {
+    await drawSiteQrPage(doc, inputs[i], i === 0);
+  }
+  saveDoc(doc, `qr-sedes-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
 // ============================================================
 // Bitácora de clientes — reporte cronológico "antes y después"
 // ============================================================

@@ -46,6 +46,7 @@ import SGSST from "./pages/SGSST";
 import SGSSTSurveyDetail from "./pages/SGSSTSurveyDetail";
 import Induction from "./pages/Induction";
 import ResumeBank from "./pages/ResumeBank";
+import RegisterEmployeeDevice from "./pages/RegisterEmployeeDevice";
 
 export const routers = [
   {
@@ -107,6 +108,11 @@ export const routers = [
     path: "/encuesta-sgsst/:token",
     name: "public-sgsst-survey-answer",
     element: <PublicSGSTSurveyAnswer />,
+  },
+  {
+    path: "/registrar-celular/:token",
+    name: "register-employee-device",
+    element: <RegisterEmployeeDevice />,
   },
   {
     path: "/",

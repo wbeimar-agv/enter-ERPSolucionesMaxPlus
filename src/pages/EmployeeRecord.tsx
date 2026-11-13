@@ -30,6 +30,7 @@ import { UploadContractDialog } from "@/components/employees/upload-contract-dia
 import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
+import { DeviceRegistrationDialog } from "@/components/employees/device-registration-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
 import { DeleteWithPasswordDialog } from "@/components/shared/delete-with-password-dialog";
 import {
@@ -71,6 +72,7 @@ import {
   Shirt,
   Link2,
   Eye,
+  Smartphone,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { computeTenure, computeAge } from "@/lib/date-utils";
@@ -261,6 +263,8 @@ const EmployeeRecord = () => {
 
   const canManageContracts = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEE_CONTRACTS.includes(profile.role) : false);
   const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
+  const canRegisterDevice = !!profile && ["admin", "coordinador_rrhh", "supervisor"].includes(profile.role);
+  const [deviceRegOpen, setDeviceRegOpen] = useState(false);
   const canManageMemos = (!!profile?.access_profile) || (profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false);
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
@@ -912,9 +916,17 @@ const EmployeeRecord = () => {
               </p>
             </div>
           </div>
-          <Badge variant={employee.status === "activo" ? "success" : "secondary"} className="w-fit">
-            {employee.status === "activo" ? "Activo" : "Inactivo"}
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant={employee.status === "activo" ? "success" : "secondary"} className="w-fit">
+              {employee.status === "activo" ? "Activo" : "Inactivo"}
+            </Badge>
+            {canRegisterDevice && (
+              <Button size="sm" variant="outline" onClick={() => setDeviceRegOpen(true)}>
+                <Smartphone className="h-4 w-4" />
+                Registrar celular
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -2048,6 +2060,12 @@ const EmployeeRecord = () => {
         jobPositions={jobPositions}
         areas={areas}
         company={companyProfile}
+      />
+
+      <DeviceRegistrationDialog
+        open={deviceRegOpen}
+        onOpenChange={setDeviceRegOpen}
+        employee={employee}
       />
 
       <DeleteWithPasswordDialog

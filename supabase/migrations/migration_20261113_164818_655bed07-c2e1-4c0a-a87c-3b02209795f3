@@ -1,0 +1,174 @@
+-- ===== FASE 1: Control de ingreso, permanencia y salida =====
+-- Extensiones aditivas (no tocan datos existentes)
+
+-- client_sites (Sede_Cliente): geocerca + contacto + configuracion
+alter table client_sites add column if not exists latitude double precision;
+alter table client_sites add column if not exists longitude double precision;
+alter table client_sites add column if not exists geofence_radius_m integer not null default 100;
+alter table client_sites add column if not exists contact_name text;
+alter table client_sites add column if not exists contact_email text;
+alter table client_sites add column if not exists contact_whatsapp text;
+alter table client_sites add column if not exists alerts_on_absence boolean not null default false;
+alter table client_sites add column if not exists requires_selfie boolean not null default true;
+alter table client_sites add column if not exists active boolean not null default true;
+
+-- attendance_checkpoints (QR_Sede): token firmado + versionado
+alter table attendance_checkpoints add column if not exists signed_token text;
+alter table attendance_checkpoints add column if not exists token_version integer not null default 1;
+alter table attendance_checkpoints add column if not exists token_generated_at timestamptz not null default now();
+
+-- shift_types (Turno_Plantilla): tolerancias + relevo + almuerzo
+alter table shift_types add column if not exists crosses_midnight boolean not null default false;
+alter table shift_types add column if not exists lunch_break_minutes integer not null default 0;
+alter table shift_types add column if not exists lunch_deducts_hours boolean not null default true;
+alter table shift_types add column if not exists early_arrival_minutes integer not null default 10;
+alter table shift_types add column if not exists entry_tolerance_minutes integer not null default 10;
+alter table shift_types add column if not exists no_arrival_after_minutes integer not null default 60;
+alter table shift_types add column if not exists exit_window_minutes integer not null default 15;
+alter table shift_types add column if not exists requires_handover boolean not null default false;
+
+-- monthly_shift_entries (Asignacion_Turno): sede + estado + reemplazo
+alter table monthly_shift_entries add column if not exists site_id uuid references client_sites(id) on delete set null;
+alter table monthly_shift_entries add column if not exists attendance_status text not null default 'PROGRAMADO';
+alter table monthly_shift_entries add column if not exists is_replacement boolean not null default false;
+alter table monthly_shift_entries add column if not exists replaced_employee_id uuid references employees(id) on delete set null;
+
+-- attendance_records (Marcacion): geolocalizacion + selfie + dispositivo + resultado
+alter table attendance_records add column if not exists site_id uuid references client_sites(id) on delete set null;
+alter table attendance_records add column if not exists zone_id uuid;
+alter table attendance_records add column if not exists device_timestamp timestamptz;
+alter table attendance_records add column if not exists latitude double precision;
+alter table attendance_records add column if not exists longitude double precision;
+alter table attendance_records add column if not exists gps_accuracy_m double precision;
+alter table attendance_records add column if not exists distance_to_site_m double precision;
+alter table attendance_records add column if not exists inside_geofence boolean;
+alter table attendance_records add column if not exists selfie_url text;
+alter table attendance_records add column if not exists method text;
+alter table attendance_records add column if not exists result text not null default 'valida';
+alter table attendance_records add column if not exists result_reason text;
+alter table attendance_records add column if not exists ip text;
+alter table attendance_records add column if not exists device_id uuid;
+alter table attendance_records add column if not exists idempotency_key text;
+
+-- ===== Tablas nuevas =====
+
+-- Dispositivo_Empleado
+create table if not exists employee_devices (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default get_current_company_id(auth.uid()),
+  employee_id uuid not null references employees(id) on delete cascade,
+  device_token_hash text not null,
+  user_agent text,
+  registered_at timestamptz not null default now(),
+  registered_by uuid references profiles(id) on delete set null,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table employee_devices enable row level security;
+create policy employee_devices_select on employee_devices for select using (company_id = get_current_company_id(auth.uid()));
+create policy employee_devices_insert on employee_devices for insert with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin'::app_role) or has_role(auth.uid(),'coordinador_rrhh'::app_role) or has_role(auth.uid(),'supervisor'::app_role)));
+create policy employee_devices_update on employee_devices for update using (company_id = get_current_company_id(auth.uid())) with check (company_id = get_current_company_id(auth.uid()));
+create policy employee_devices_delete on employee_devices for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+
+-- Consentimiento_Datos
+create table if not exists data_consents (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default get_current_company_id(auth.uid()),
+  employee_id uuid not null references employees(id) on delete cascade,
+  consented_at timestamptz not null default now(),
+  policy_version text not null default '1.0',
+  accepted boolean not null default true,
+  method text not null default 'audio_toque',
+  created_at timestamptz not null default now()
+);
+alter table data_consents enable row level security;
+create policy data_consents_select on data_consents for select using (company_id = get_current_company_id(auth.uid()));
+create policy data_consents_insert on data_consents for insert with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin'::app_role) or has_role(auth.uid(),'coordinador_rrhh'::app_role) or has_role(auth.uid(),'supervisor'::app_role)));
+create policy data_consents_update on data_consents for update using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role)) with check ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+create policy data_consents_delete on data_consents for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+
+-- Regla_Legal (parametros por vigencia)
+create table if not exists legal_parameters (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default get_current_company_id(auth.uid()),
+  key text not null,
+  value text not null,
+  unit text not null default 'text',
+  effective_from date not null default '2026-01-01',
+  description text,
+  status text not null default 'activo',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (company_id, key, effective_from)
+);
+alter table legal_parameters enable row level security;
+create policy legal_parameters_select on legal_parameters for select using (company_id = get_current_company_id(auth.uid()));
+create policy legal_parameters_insert on legal_parameters for insert with check ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+create policy legal_parameters_update on legal_parameters for update using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role)) with check ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+create policy legal_parameters_delete on legal_parameters for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+
+-- Novedad (asistencia)
+create table if not exists attendance_novelties (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default get_current_company_id(auth.uid()),
+  shift_entry_id uuid references monthly_shift_entries(id) on delete cascade,
+  employee_id uuid not null references employees(id) on delete cascade,
+  type text not null,
+  minutes integer,
+  status text not null default 'abierta',
+  notes text,
+  attachment_url text,
+  registered_by uuid references profiles(id) on delete set null,
+  approved_by uuid references profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table attendance_novelties enable row level security;
+create policy attendance_novelties_select on attendance_novelties for select using (company_id = get_current_company_id(auth.uid()));
+create policy attendance_novelties_insert on attendance_novelties for insert with check ((company_id = get_current_company_id(auth.uid())) and (has_role(auth.uid(),'admin'::app_role) or has_role(auth.uid(),'coordinador_rrhh'::app_role) or has_role(auth.uid(),'supervisor'::app_role)));
+create policy attendance_novelties_update on attendance_novelties for update using (company_id = get_current_company_id(auth.uid())) with check (company_id = get_current_company_id(auth.uid()));
+create policy attendance_novelties_delete on attendance_novelties for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+
+-- Ubicacion_Ping
+create table if not exists attendance_pings (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default get_current_company_id(auth.uid()),
+  employee_id uuid not null references employees(id) on delete cascade,
+  shift_entry_id uuid references monthly_shift_entries(id) on delete cascade,
+  latitude double precision not null,
+  longitude double precision not null,
+  accuracy double precision,
+  pinged_at timestamptz not null default now()
+);
+alter table attendance_pings enable row level security;
+create policy attendance_pings_select on attendance_pings for select using (company_id = get_current_company_id(auth.uid()));
+create policy attendance_pings_insert on attendance_pings for insert with check (company_id = get_current_company_id(auth.uid()));
+create policy attendance_pings_update on attendance_pings for update using (company_id = get_current_company_id(auth.uid())) with check (company_id = get_current_company_id(auth.uid()));
+create policy attendance_pings_delete on attendance_pings for delete using ((company_id = get_current_company_id(auth.uid())) and has_role(auth.uid(),'admin'::app_role));
+
+-- ===== Indices =====
+create index if not exists idx_attendance_records_emp_date on attendance_records (employee_id, marked_date);
+create index if not exists idx_attendance_records_site_date on attendance_records (site_id, marked_date);
+create index if not exists idx_attendance_records_type_marked on attendance_records (type, marked_at);
+create index if not exists idx_monthly_shift_entries_status_day on monthly_shift_entries (attendance_status, day);
+create index if not exists idx_monthly_shift_entries_emp on monthly_shift_entries (schedule_id);
+create index if not exists idx_employee_devices_emp on employee_devices (employee_id) where active;
+create index if not exists idx_attendance_novelties_status on attendance_novelties (status, created_at);
+create index if not exists idx_attendance_pings_emp on attendance_pings (employee_id, pinged_at);
+
+-- ===== Seed legal_parameters para todas las empresas existentes =====
+insert into legal_parameters (company_id, key, value, unit, effective_from, description)
+select c.id, k.key, k.value, k.unit, k.effective_from::date, k.description
+from companies c
+cross join (values
+  ('inicio_jornada_diurna','06:00','time','2026-01-01','Inicio de jornada diurna'),
+  ('inicio_jornada_nocturna','19:00','time','2026-01-01','Inicio de jornada nocturna'),
+  ('recargo_nocturno','35','percent','2026-01-01','Recargo trabajo nocturno'),
+  ('recargo_dominical_festivo','90','percent','2026-01-01','Recargo dominical/festivo (100% desde 2027-07-01)'),
+  ('recargo_dominical_festivo_2027','100','percent','2027-07-01','Recargo dominical/festivo desde 2027-07-01'),
+  ('max_horas_dia','8','hours','2026-01-01','Maximo de horas por dia'),
+  ('max_horas_semana','42','hours','2026-01-01','Maximo de horas por semana'),
+  ('max_extra_dia','2','hours','2026-01-01','Maximo de horas extra por dia')
+) as k(key, value, unit, effective_from, description)
+where not exists (select 1 from legal_parameters lp where lp.company_id = c.id and lp.key = k.key and lp.effective_from = k.effective_from::date);

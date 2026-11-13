@@ -3718,8 +3718,11 @@ export type Database = {
           image_url: string | null
           name: string
           qr_token: string
+          signed_token: string | null
           site_id: string | null
           status: string
+          token_generated_at: string
+          token_version: number
           updated_at: string
         }
         Insert: {
@@ -3730,8 +3733,11 @@ export type Database = {
           image_url?: string | null
           name: string
           qr_token?: string
+          signed_token?: string | null
           site_id?: string | null
           status?: string
+          token_generated_at?: string
+          token_version?: number
           updated_at?: string
         }
         Update: {
@@ -3742,8 +3748,11 @@ export type Database = {
           image_url?: string | null
           name?: string
           qr_token?: string
+          signed_token?: string | null
           site_id?: string | null
           status?: string
+          token_generated_at?: string
+          token_version?: number
           updated_at?: string
         }
         Relationships: [
@@ -3767,6 +3776,125 @@ export type Database = {
           },
         ]
       }
+      attendance_novelties: {
+        Row: {
+          approved_by: string | null
+          attachment_url: string | null
+          company_id: string
+          created_at: string
+          employee_id: string
+          id: string
+          minutes: number | null
+          notes: string | null
+          registered_by: string | null
+          shift_entry_id: string | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          approved_by?: string | null
+          attachment_url?: string | null
+          company_id?: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          minutes?: number | null
+          notes?: string | null
+          registered_by?: string | null
+          shift_entry_id?: string | null
+          status?: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          approved_by?: string | null
+          attachment_url?: string | null
+          company_id?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          minutes?: number | null
+          notes?: string | null
+          registered_by?: string | null
+          shift_entry_id?: string | null
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_novelties_approved_by_fkey"
+            columns: ["approved_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_novelties_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_novelties_registered_by_fkey"
+            columns: ["registered_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_novelties_shift_entry_id_fkey"
+            columns: ["shift_entry_id"]
+            referencedRelation: "monthly_shift_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attendance_pings: {
+        Row: {
+          accuracy: number | null
+          company_id: string
+          employee_id: string
+          id: string
+          latitude: number
+          longitude: number
+          pinged_at: string
+          shift_entry_id: string | null
+        }
+        Insert: {
+          accuracy?: number | null
+          company_id?: string
+          employee_id: string
+          id?: string
+          latitude: number
+          longitude: number
+          pinged_at?: string
+          shift_entry_id?: string | null
+        }
+        Update: {
+          accuracy?: number | null
+          company_id?: string
+          employee_id?: string
+          id?: string
+          latitude?: number
+          longitude?: number
+          pinged_at?: string
+          shift_entry_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_pings_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_pings_shift_entry_id_fkey"
+            columns: ["shift_entry_id"]
+            referencedRelation: "monthly_shift_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attendance_records: {
         Row: {
           checkpoint_id: string
@@ -3774,11 +3902,26 @@ export type Database = {
           company_id: string
           created_at: string
           created_by: string | null
+          device_id: string | null
+          device_timestamp: string | null
+          distance_to_site_m: number | null
           employee_id: string
+          gps_accuracy_m: number | null
           id: string
+          idempotency_key: string | null
+          inside_geofence: boolean | null
+          ip: string | null
+          latitude: number | null
+          longitude: number | null
           marked_at: string
           marked_date: string
+          method: string | null
+          result: string
+          result_reason: string | null
+          selfie_url: string | null
+          site_id: string | null
           type: string
+          zone_id: string | null
         }
         Insert: {
           checkpoint_id: string
@@ -3786,11 +3929,26 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string | null
+          device_id?: string | null
+          device_timestamp?: string | null
+          distance_to_site_m?: number | null
           employee_id: string
+          gps_accuracy_m?: number | null
           id?: string
+          idempotency_key?: string | null
+          inside_geofence?: boolean | null
+          ip?: string | null
+          latitude?: number | null
+          longitude?: number | null
           marked_at?: string
           marked_date: string
+          method?: string | null
+          result?: string
+          result_reason?: string | null
+          selfie_url?: string | null
+          site_id?: string | null
           type: string
+          zone_id?: string | null
         }
         Update: {
           checkpoint_id?: string
@@ -3798,11 +3956,26 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string | null
+          device_id?: string | null
+          device_timestamp?: string | null
+          distance_to_site_m?: number | null
           employee_id?: string
+          gps_accuracy_m?: number | null
           id?: string
+          idempotency_key?: string | null
+          inside_geofence?: boolean | null
+          ip?: string | null
+          latitude?: number | null
+          longitude?: number | null
           marked_at?: string
           marked_date?: string
+          method?: string | null
+          result?: string
+          result_reason?: string | null
+          selfie_url?: string | null
+          site_id?: string | null
           type?: string
+          zone_id?: string | null
         }
         Relationships: [
           {
@@ -3833,6 +4006,12 @@ export type Database = {
             foreignKeyName: "attendance_records_employee_id_fkey"
             columns: ["employee_id"]
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_records_site_id_fkey"
+            columns: ["site_id"]
+            referencedRelation: "client_sites"
             referencedColumns: ["id"]
           },
         ]
@@ -4524,31 +4703,58 @@ export type Database = {
       }
       client_sites: {
         Row: {
+          active: boolean
           address: string | null
+          alerts_on_absence: boolean
           city: string | null
           client_id: string
           company_id: string
+          contact_email: string | null
+          contact_name: string | null
+          contact_whatsapp: string | null
           created_at: string
+          geofence_radius_m: number
           id: string
+          latitude: number | null
+          longitude: number | null
           name: string
+          requires_selfie: boolean
         }
         Insert: {
+          active?: boolean
           address?: string | null
+          alerts_on_absence?: boolean
           city?: string | null
           client_id: string
           company_id?: string
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_whatsapp?: string | null
           created_at?: string
+          geofence_radius_m?: number
           id?: string
+          latitude?: number | null
+          longitude?: number | null
           name: string
+          requires_selfie?: boolean
         }
         Update: {
+          active?: boolean
           address?: string | null
+          alerts_on_absence?: boolean
           city?: string | null
           client_id?: string
           company_id?: string
+          contact_email?: string | null
+          contact_name?: string | null
+          contact_whatsapp?: string | null
           created_at?: string
+          geofence_radius_m?: number
           id?: string
+          latitude?: number | null
+          longitude?: number | null
           name?: string
+          requires_selfie?: boolean
         }
         Relationships: [
           {
@@ -5251,6 +5457,46 @@ export type Database = {
           },
         ]
       }
+      data_consents: {
+        Row: {
+          accepted: boolean
+          company_id: string
+          consented_at: string
+          created_at: string
+          employee_id: string
+          id: string
+          method: string
+          policy_version: string
+        }
+        Insert: {
+          accepted?: boolean
+          company_id?: string
+          consented_at?: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          method?: string
+          policy_version?: string
+        }
+        Update: {
+          accepted?: boolean
+          company_id?: string
+          consented_at?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          method?: string
+          policy_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "data_consents_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       departments: {
         Row: {
           company_id: string
@@ -5538,6 +5784,67 @@ export type Database = {
           {
             foreignKeyName: "employee_contracts_renewal_decided_by_fkey"
             columns: ["renewal_decided_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_devices: {
+        Row: {
+          active: boolean
+          company_id: string
+          created_at: string
+          device_token_hash: string
+          employee_id: string
+          id: string
+          reference_photo_url: string | null
+          registered_at: string
+          registered_by: string | null
+          registration_expires_at: string | null
+          registration_token_hash: string | null
+          updated_at: string
+          user_agent: string | null
+        }
+        Insert: {
+          active?: boolean
+          company_id?: string
+          created_at?: string
+          device_token_hash: string
+          employee_id: string
+          id?: string
+          reference_photo_url?: string | null
+          registered_at?: string
+          registered_by?: string | null
+          registration_expires_at?: string | null
+          registration_token_hash?: string | null
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Update: {
+          active?: boolean
+          company_id?: string
+          created_at?: string
+          device_token_hash?: string
+          employee_id?: string
+          id?: string
+          reference_photo_url?: string | null
+          registered_at?: string
+          registered_by?: string | null
+          registration_expires_at?: string | null
+          registration_token_hash?: string | null
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_devices_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_devices_registered_by_fkey"
+            columns: ["registered_by"]
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -7528,6 +7835,45 @@ export type Database = {
           },
         ]
       }
+      legal_parameters: {
+        Row: {
+          company_id: string
+          created_at: string
+          description: string | null
+          effective_from: string
+          id: string
+          key: string
+          status: string
+          unit: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          effective_from?: string
+          id?: string
+          key: string
+          status?: string
+          unit?: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          description?: string | null
+          effective_from?: string
+          id?: string
+          key?: string
+          status?: string
+          unit?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       logbook_entries: {
         Row: {
           client_id: string
@@ -8039,30 +8385,48 @@ export type Database = {
       }
       monthly_shift_entries: {
         Row: {
+          attendance_status: string
           created_at: string
           day: string
           id: string
+          is_replacement: boolean
           notes: string | null
+          replaced_employee_id: string | null
           schedule_id: string
           shift_type_id: string | null
+          site_id: string | null
         }
         Insert: {
+          attendance_status?: string
           created_at?: string
           day: string
           id?: string
+          is_replacement?: boolean
           notes?: string | null
+          replaced_employee_id?: string | null
           schedule_id: string
           shift_type_id?: string | null
+          site_id?: string | null
         }
         Update: {
+          attendance_status?: string
           created_at?: string
           day?: string
           id?: string
+          is_replacement?: boolean
           notes?: string | null
+          replaced_employee_id?: string | null
           schedule_id?: string
           shift_type_id?: string | null
+          site_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "monthly_shift_entries_replaced_employee_id_fkey"
+            columns: ["replaced_employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "monthly_shift_entries_schedule_id_fkey"
             columns: ["schedule_id"]
@@ -8073,6 +8437,12 @@ export type Database = {
             foreignKeyName: "monthly_shift_entries_shift_type_id_fkey"
             columns: ["shift_type_id"]
             referencedRelation: "shift_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "monthly_shift_entries_site_id_fkey"
+            columns: ["site_id"]
+            referencedRelation: "client_sites"
             referencedColumns: ["id"]
           },
         ]
@@ -10581,9 +10951,17 @@ export type Database = {
           counts_as_work: boolean
           counts_as_worked_day: boolean
           created_at: string
+          crosses_midnight: boolean
+          early_arrival_minutes: number
           end_time: string | null
+          entry_tolerance_minutes: number
+          exit_window_minutes: number
           id: string
+          lunch_break_minutes: number
+          lunch_deducts_hours: boolean
           name: string
+          no_arrival_after_minutes: number
+          requires_handover: boolean
           start_time: string | null
           status: Database["public"]["Enums"]["employee_status"]
         }
@@ -10597,9 +10975,17 @@ export type Database = {
           counts_as_work?: boolean
           counts_as_worked_day?: boolean
           created_at?: string
+          crosses_midnight?: boolean
+          early_arrival_minutes?: number
           end_time?: string | null
+          entry_tolerance_minutes?: number
+          exit_window_minutes?: number
           id?: string
+          lunch_break_minutes?: number
+          lunch_deducts_hours?: boolean
           name: string
+          no_arrival_after_minutes?: number
+          requires_handover?: boolean
           start_time?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
@@ -10613,9 +10999,17 @@ export type Database = {
           counts_as_work?: boolean
           counts_as_worked_day?: boolean
           created_at?: string
+          crosses_midnight?: boolean
+          early_arrival_minutes?: number
           end_time?: string | null
+          entry_tolerance_minutes?: number
+          exit_window_minutes?: number
           id?: string
+          lunch_break_minutes?: number
+          lunch_deducts_hours?: boolean
           name?: string
+          no_arrival_after_minutes?: number
+          requires_handover?: boolean
           start_time?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
         }

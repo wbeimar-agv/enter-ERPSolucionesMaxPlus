@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.sign-uniform-delivery]
 verify_jwt = false
+
+[functions.register-employee-device]
+verify_jwt = false

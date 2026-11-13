@@ -8,6 +8,7 @@ import { SocialSecurityProviderPanel } from "@/components/master-data/social-sec
 import { ArlRisksPanel } from "@/components/master-data/arl-risks-panel";
 import { JobPositionsPanel } from "@/components/master-data/job-positions-panel";
 import { WageRatePanel } from "@/components/master-data/wage-rate-panel";
+import { LegalParametersPanel } from "@/components/master-data/legal-parameters-panel";
 import { PayrollPeriodSettingsPanel } from "@/components/master-data/payroll-period-settings-panel";
 import { PayrollEventTypesPanel } from "@/components/master-data/payroll-event-types-panel";
 import { ShiftTypesPanel } from "@/components/master-data/shift-types-panel";
@@ -335,6 +336,7 @@ const MasterData = () => {
                   <TabsTrigger value="plan-trabajo">Plan de trabajo</TabsTrigger>
                   <TabsTrigger value="dias-especiales">Días especiales</TabsTrigger>
                   <TabsTrigger value="formatos-pago">Formatos de pago</TabsTrigger>
+                  <TabsTrigger value="parametros-legales">Parámetros legales</TabsTrigger>
                 </TabsList>
                 <TabsContent value="tarifas" className="pt-4">
                   <WageRatePanel />
@@ -370,6 +372,9 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="formatos-pago" className="pt-4">
                   <PaymentFormatFieldsPanel moduleKey="tablas_maestras" submoduleKey="nomina" />
+                </TabsContent>
+                <TabsContent value="parametros-legales" className="pt-4">
+                  <LegalParametersPanel />
                 </TabsContent>
               </Tabs>
             </TabsContent>
