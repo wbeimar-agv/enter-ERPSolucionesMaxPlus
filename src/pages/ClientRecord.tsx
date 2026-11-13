@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, Download, RefreshCw, Trash2, Eye, QrCode, Printer } from "lucide-react";
+import { ArrowLeft, Loader2, Mail, Phone, Building2, MapPin, Plus, Pencil, Download, RefreshCw, Trash2, Eye, QrCode, Printer, ExternalLink, Copy } from "lucide-react";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_ATTENDANCE_CHECKPOINTS,
@@ -52,6 +52,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const STATUS_BADGE: Record<string, "success" | "warning" | "secondary" | "destructive"> = {
   borrador: "secondary",
@@ -97,6 +105,8 @@ const ClientRecord = () => {
   const [editingSite, setEditingSite] = useState<ClientSite | null>(null);
   const [deleteSiteTarget, setDeleteSiteTarget] = useState<ClientSite | null>(null);
   const [qrBusy, setQrBusy] = useState<string | null>(null);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalUrl, setPortalUrl] = useState<string | null>(null);
 
   const canCreate = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "create");
   const canEdit = !!profile && roleAllows(profile, CAN_MANAGE_CLIENTS) && can(profile, "negocios", "clientes", "update");
@@ -265,6 +275,26 @@ const ClientRecord = () => {
       toast.error("No se pudieron generar los QR", { description: String(err) });
     } finally {
       setQrBusy(null);
+    }
+  };
+
+  const handlePortalLink = async () => {
+    if (!client) return;
+    setPortalBusy(true);
+    try {
+      const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+      const { error } = await supabase
+        .from("clients")
+        .update({ portal_token: token, portal_token_generated_at: new Date().toISOString() })
+        .eq("id", client.id);
+      if (error) throw error;
+      const url = `${window.location.origin}/portal/${token}`;
+      setPortalUrl(url);
+      toast.success("Enlace del portal generado");
+    } catch (err) {
+      toast.error("No se pudo generar el enlace", { description: String(err) });
+    } finally {
+      setPortalBusy(false);
     }
   };
 
@@ -437,9 +467,17 @@ const ClientRecord = () => {
             <CardTitle className="font-display text-2xl">{client.name}</CardTitle>
             <p className="text-sm text-muted-foreground">Hoja de vida del cliente</p>
           </div>
-          <Badge variant={client.status === "activo" ? "success" : "secondary"} className="w-fit">
-            {client.status === "activo" ? "Activo" : "Inactivo"}
-          </Badge>
+          <div className="flex items-center gap-2">
+            {canEdit && (
+              <Button size="sm" variant="outline" onClick={handlePortalLink} disabled={portalBusy}>
+                {portalBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
+                Enlace del portal
+              </Button>
+            )}
+            <Badge variant={client.status === "activo" ? "success" : "secondary"} className="w-fit">
+              {client.status === "activo" ? "Activo" : "Inactivo"}
+            </Badge>
+          </div>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -895,6 +933,35 @@ const ClientRecord = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={!!portalUrl} onOpenChange={(open) => !open && setPortalUrl(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><ExternalLink className="h-5 w-5 text-primary" /> Portal del cliente</DialogTitle>
+            <DialogDescription>
+              Comparte este enlace con {client.name}. El cliente verá solo sus sedes y el estado de asistencia en tiempo real, sin acceder al sistema interno. Regenerar invalida el enlace anterior.
+            </DialogDescription>
+          </DialogHeader>
+          {portalUrl && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 p-2">
+                <span className="flex-1 truncate text-sm text-foreground">{portalUrl}</span>
+                <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(portalUrl); toast.success("Enlace copiado"); }}>
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+              <Button asChild className="w-full">
+                <a href={portalUrl} target="_blank" rel="noreferrer">
+                  <ExternalLink className="h-4 w-4" /> Abrir portal
+                </a>
+              </Button>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPortalUrl(null)}>Cerrar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

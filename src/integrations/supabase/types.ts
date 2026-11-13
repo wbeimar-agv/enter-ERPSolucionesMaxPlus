@@ -4899,6 +4899,8 @@ export type Database = {
           neighborhood_id: string | null
           nit: string | null
           photo_url: string | null
+          portal_token: string | null
+          portal_token_generated_at: string | null
           status: Database["public"]["Enums"]["employee_status"]
           updated_at: string
         }
@@ -4925,6 +4927,8 @@ export type Database = {
           neighborhood_id?: string | null
           nit?: string | null
           photo_url?: string | null
+          portal_token?: string | null
+          portal_token_generated_at?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
         }
@@ -4951,6 +4955,8 @@ export type Database = {
           neighborhood_id?: string | null
           nit?: string | null
           photo_url?: string | null
+          portal_token?: string | null
+          portal_token_generated_at?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           updated_at?: string
         }
@@ -12711,7 +12717,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_01: {
+      messages_2026_11_12: {
         Row: {
           event: string | null
           extension: string
@@ -12744,7 +12750,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_02: {
+      messages_2026_11_13: {
         Row: {
           event: string | null
           extension: string
@@ -12777,7 +12783,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_03: {
+      messages_2026_11_14: {
         Row: {
           event: string | null
           extension: string
@@ -12810,7 +12816,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_04: {
+      messages_2026_11_15: {
         Row: {
           event: string | null
           extension: string
@@ -12843,7 +12849,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_05: {
+      messages_2026_11_16: {
         Row: {
           event: string | null
           extension: string

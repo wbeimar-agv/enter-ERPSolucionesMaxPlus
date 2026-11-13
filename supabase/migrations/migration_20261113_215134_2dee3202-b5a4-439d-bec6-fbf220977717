@@ -1,0 +1,4 @@
+-- Portal del cliente (solo lectura, acceso por token firmado por cliente).
+alter table clients add column if not exists portal_token text;
+alter table clients add column if not exists portal_token_generated_at timestamptz;
+create index if not exists idx_clients_portal_token on clients (portal_token) where portal_token is not null;

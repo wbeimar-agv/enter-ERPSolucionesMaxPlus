@@ -52,6 +52,7 @@ import NovedadesAsistencia from "./pages/NovedadesAsistencia";
 import Monitoreo from "./pages/Monitoreo";
 import CierreAsistencia from "./pages/CierreAsistencia";
 import PresenciaCheck from "./pages/PresenciaCheck";
+import ClientePortal from "./pages/ClientePortal";
 
 export const routers = [
   {
@@ -128,6 +129,11 @@ export const routers = [
     path: "/presencia/:token",
     name: "presencia-check",
     element: <PresenciaCheck />,
+  },
+  {
+    path: "/portal/:token",
+    name: "cliente-portal",
+    element: <ClientePortal />,
   },
   {
     path: "/",
