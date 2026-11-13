@@ -5855,7 +5855,7 @@ export type Database = {
           active: boolean
           company_id: string
           created_at: string
-          device_token_hash: string
+          device_token_hash: string | null
           employee_id: string
           id: string
           reference_photo_url: string | null
@@ -5870,7 +5870,7 @@ export type Database = {
           active?: boolean
           company_id?: string
           created_at?: string
-          device_token_hash: string
+          device_token_hash?: string | null
           employee_id: string
           id?: string
           reference_photo_url?: string | null
@@ -5885,7 +5885,7 @@ export type Database = {
           active?: boolean
           company_id?: string
           created_at?: string
-          device_token_hash?: string
+          device_token_hash?: string | null
           employee_id?: string
           id?: string
           reference_photo_url?: string | null

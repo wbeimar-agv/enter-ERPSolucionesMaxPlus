@@ -66,7 +66,7 @@ export function DeviceRegistrationDialog({ open, onOpenChange, employee }: Devic
         const dataUrl = await QRCode.toDataURL(url, { width: 480, margin: 1 });
         if (!cancelled) setQrDataUrl(dataUrl);
       } catch (e) {
-        if (!cancelled) setError(String(e));
+        if (!cancelled) setError(e instanceof Error ? e.message : (typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e)));
       } finally {
         if (!cancelled) setLoading(false);
       }
