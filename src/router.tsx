@@ -28,7 +28,6 @@ import PayrollRuns from "./pages/PayrollRuns";
 import ReportePagoBanco from "./pages/ReportePagoBanco";
 import UniformDeliveries from "./pages/UniformDeliveries";
 import Memos from "./pages/Memos";
-import PermissionRequests from "./pages/PermissionRequests";
 import PersonnelRequests from "./pages/PersonnelRequests";
 import MasterData from "./pages/MasterData";
 import Reports from "./pages/Reports";
@@ -461,19 +460,6 @@ export const routers = [
             submoduleKey="memorandos"
           >
             <Memos />
-          </RoleGuard>
-        ),
-      },
-      {
-        path: "permisos",
-        name: "permission-requests",
-        element: (
-          <RoleGuard
-            allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]}
-            moduleKey="operacion"
-            submoduleKey="permisos"
-          >
-            <PermissionRequests />
           </RoleGuard>
         ),
       },

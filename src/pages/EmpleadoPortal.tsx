@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import QRCode from "qrcode";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   Loader2, User, ClipboardList, FileText, Shirt, ScrollText, FileSignature,
-  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar,
+  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine,
 } from "lucide-react";
 import { getDeviceToken } from "@/lib/marcacion";
 
@@ -21,13 +22,16 @@ interface PortalData {
   dotacion: { id: string; period_label: string; status: string; scheduled_date: string; delivered_date: string | null; items_description: string | null }[];
   memorandos: { id: string; subject: string; issued_at: string; status: string; body: string }[];
   contratos: { id: string; contract_number: string | null; start_date: string; end_date: string | null; status: string; position_title: string | null; is_indefinite: boolean }[];
-  colillas: { lineId: string; runId: string; period: string; month: number | null; year: number | null; netTotal: number; grossTotal: number; workedDays: number; detail: Record<string, unknown> }[];
+  colillas: { lineId: string; runId: string; period: string; quincena: string; mes: string; year: number | null; month: number | null; netTotal: number; grossTotal: number; workedDays: number; detail: Record<string, unknown> }[];
+  marcaciones: { day: string; sede: string; turno: string; inicio: string | null; fin: string | null; ingreso: string | null; salida: string | null; estado: string; indicador: string; detalle: string }[];
+  marcKpis: { total: number; tardanzas: number; noMarcados: number; salidasTemprano: number; salidasNoMarcadas: number; cumplidos: number };
 }
 
 const TABS = [
   { key: "datos", label: "Mis datos", icon: User },
   { key: "plan", label: "Plan de trabajo", icon: ClipboardList },
   { key: "novedades", label: "Novedades", icon: FileText },
+  { key: "marcaciones", label: "Marcaciones", icon: ScanLine },
   { key: "colillas", label: "Colillas", icon: Calendar },
   { key: "dotacion", label: "Dotación", icon: Shirt },
   { key: "memorandos", label: "Memorandos", icon: ScrollText },
@@ -38,7 +42,7 @@ type TabKey = (typeof TABS)[number]["key"];
 const NOVEDAD_TYPES: { value: string; label: string }[] = [
   { value: "incapacidad", label: "Incapacidad (EPS/ARL)" },
   { value: "permiso_remunerado", label: "Permiso remunerado" },
-  { value: "permiso_no_remunerado", label: "Permiso no remunerado" },
+  { value: "permiso_no_remunerado", label: "Permiso no remunerado (PNR)" },
   { value: "vacaciones", label: "Vacaciones" },
   { value: "horas_extra", label: "Horas extra" },
 ];
@@ -162,8 +166,9 @@ export default function EmpleadoPortal() {
         {tab === "novedades" && (
           <NovedadesTab novedades={data.novedades} token={token!} onCreated={load} showForm={showNovedadForm} setShowForm={setShowNovedadForm} />
         )}
+        {tab === "marcaciones" && <MarcacionesTab marcaciones={data.marcaciones} kpis={data.marcKpis} />}
         {tab === "colillas" && (
-          <ColillasTab colillas={data.colillas} selected={selectedColilla} onSelect={setSelectedColilla} detail={colillaDetail} />
+          <ColillasTab colillas={data.colillas} selected={selectedColilla} onSelect={setSelectedColilla} detail={colillaDetail} emp={data.empleado} />
         )}
         {tab === "dotacion" && <DotacionTab items={data.dotacion} />}
         {tab === "memorandos" && <MemorandosTab items={data.memorandos} />}
@@ -385,10 +390,44 @@ function NovedadForm({ token, onCancel, onCreated }: { token: string; onCancel: 
   );
 }
 
-function ColillasTab({ colillas, selected, onSelect, detail }: {
-  colillas: PortalData["colillas"]; selected: string | null; onSelect: (id: string) => void; detail: PortalData["colillas"][number] | null;
+function ColillasTab({ colillas, selected, onSelect, detail, emp }: {
+  colillas: PortalData["colillas"]; selected: string | null; onSelect: (id: string) => void; detail: PortalData["colillas"][number] | null; emp: PortalData["empleado"];
 }) {
   if (colillas.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No hay colillas de pago disponibles.</p>;
+
+  const downloadPdf = (c: PortalData["colillas"][number]) => {
+    const d = c.detail ?? {};
+    const rows: [string, number | null][] = [
+      ["Días trabajados", c.workedDays],
+      ["Salario ordinario", (d.ordinary_pay as number) ?? null],
+      ["Extras diurnas", (d.extra_diurna_pay as number) ?? null],
+      ["Extras nocturnas", (d.extra_nocturna_pay as number) ?? null],
+      ["Recargo nocturno", (d.recargo_nocturno_pay as number) ?? null],
+      ["Dominical/festivo", (d.dominical_festivo_pay as number) ?? null],
+      ["Auxilio transporte", (d.transport_allowance as number) ?? null],
+      ["Salud", d.health_deduction != null ? -(d.health_deduction as number) : null],
+      ["Pensión", d.pension_deduction != null ? -(d.pension_deduction as number) : null],
+    ];
+    const doc = new jsPDF();
+    doc.setFontSize(15);
+    doc.text("Comprobante de pago", 105, 18, { align: "center" });
+    doc.setFontSize(10);
+    doc.text(`${c.mes}${c.year ? " " + c.year : ""} · ${c.quincena}`, 105, 25, { align: "center" });
+    doc.setFontSize(9);
+    doc.text(`Empleado: ${emp.nombre}`, 14, 34);
+    doc.text(`C.C.: ${emp.cedula}   Cargo: ${emp.cargo ?? "—"}`, 14, 39);
+    autoTable(doc, {
+      startY: 44,
+      head: [["Concepto", "Valor"]],
+      body: rows.filter(([, v]) => v != null && v !== 0).map(([l, v]) => [l, money(v)]),
+      foot: [["Total devengado", money(c.grossTotal)], ["Neto a pagar", money(c.netTotal)]],
+      styles: { fontSize: 9, cellPadding: 2 },
+      headStyles: { fillColor: [22, 110, 90] },
+      footStyles: { fillColor: [240, 240, 238], textColor: [22, 110, 90], fontStyle: "bold" },
+    });
+    doc.save(`colilla-${c.mes}-${c.quincena.replace(/\s+/g, "-")}.pdf`);
+  };
+
   if (detail) {
     const d = detail.detail ?? {};
     const rows: { label: string; value: number | null }[] = [
@@ -413,7 +452,8 @@ function ColillasTab({ colillas, selected, onSelect, detail }: {
         <Card>
           <div className="mb-3 text-center">
             <p className="text-xs text-muted-foreground">Colilla de pago</p>
-            <p className="text-lg font-bold text-foreground">{detail.period}</p>
+            <p className="text-lg font-bold text-foreground">{detail.mes}{detail.year ? " " + detail.year : ""}</p>
+            <p className="text-sm font-medium text-primary">{detail.quincena}</p>
           </div>
           <div className="space-y-1.5">
             {rows.filter((r) => r.value != null && r.value !== 0).map((r, i) => (
@@ -431,27 +471,98 @@ function ColillasTab({ colillas, selected, onSelect, detail }: {
             <span className="text-base font-bold text-primary">Neto a pagar</span>
             <span className="text-base font-bold text-primary">{money(detail.netTotal)}</span>
           </div>
+          <button type="button" onClick={() => downloadPdf(detail)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">
+            <Download className="h-4 w-4" /> Descargar colilla
+          </button>
         </Card>
       </div>
     );
   }
   return (
     <div className="space-y-2">
-      <p className="text-xs font-medium text-muted-foreground">Selecciona una quincena</p>
+      <p className="text-xs font-medium text-muted-foreground">Selecciona un mes / quincena</p>
       {colillas.map((c) => (
-        <button key={c.lineId} type="button" onClick={() => onSelect(c.lineId)} className="flex w-full items-center justify-between rounded-xl border border-border bg-card p-4 text-left hover:bg-muted/40">
-          <div>
-            <p className="text-sm font-semibold text-foreground">{c.period}</p>
-            <p className="text-xs text-muted-foreground">{c.workedDays} días trabajados</p>
+        <div key={c.lineId} className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
+          <button type="button" onClick={() => onSelect(c.lineId)} className="flex-1 text-left">
+            <p className="text-sm font-semibold text-foreground">{c.mes}{c.year ? " " + c.year : ""}</p>
+            <p className="text-xs text-muted-foreground">{c.quincena} · {c.workedDays} días</p>
+          </button>
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <p className="text-xs text-muted-foreground">Neto</p>
+              <p className="text-lg font-bold text-primary">{money(c.netTotal)}</p>
+            </div>
+            <button type="button" onClick={() => downloadPdf(c)} className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted" title="Descargar colilla">
+              <Download className="h-4 w-4" />
+            </button>
           </div>
-          <div className="text-right">
-            <p className="text-xs text-muted-foreground">Neto</p>
-            <p className="text-lg font-bold text-primary">{money(c.netTotal)}</p>
-          </div>
-        </button>
+        </div>
       ))}
     </div>
   );
+}
+
+const INDICADOR_LABEL: Record<string, { label: string; tone: "success" | "warning" | "destructive" | "secondary" }> = {
+  cumplido: { label: "Cumplido", tone: "success" },
+  tardanza: { label: "Llegada tarde", tone: "warning" },
+  no_marcado: { label: "No marcó", tone: "destructive" },
+  salida_temprano: { label: "Salida temprano", tone: "warning" },
+  salida_no_marcada: { label: "Salida no marcada", tone: "destructive" },
+};
+
+function MarcacionesTab({ marcaciones, kpis }: { marcaciones: PortalData["marcaciones"]; kpis: PortalData["marcKpis"] }) {
+  if (marcaciones.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin marcaciones en los últimos 30 días.</p>;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <MiniKpi label="Turnos" value={kpis.total} />
+        <MiniKpi label="Cumplidos" value={kpis.cumplidos} tone="success" />
+        <MiniKpi label="Tardanzas" value={kpis.tardanzas} tone="warning" />
+        <MiniKpi label="No marcó" value={kpis.noMarcados} tone="destructive" />
+        <MiniKpi label="Salida temprano" value={kpis.salidasTemprano} tone="warning" />
+        <MiniKpi label="Sin salida" value={kpis.salidasNoMarcadas} tone="destructive" />
+      </div>
+      <div className="space-y-2">
+        {marcaciones.map((m, i) => {
+          const ind = INDICADOR_LABEL[m.indicador] ?? { label: m.indicador, tone: "secondary" as const };
+          const toneCls = ind.tone === "success" ? "bg-success/15 text-success" : ind.tone === "warning" ? "bg-primary/15 text-primary" : ind.tone === "destructive" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
+          return (
+            <Card key={i}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-foreground">{m.sede}</p>
+                  <p className="text-xs text-muted-foreground">{fmtDate(m.day)} · {m.turno}</p>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                    <span>Inicio: {m.inicio ?? "—"}</span>
+                    <span>Fin: {m.fin ?? "—"}</span>
+                    {m.ingreso && <span>Ingreso: {fmtTime(m.ingreso)}</span>}
+                    {m.salida && <span>Salida: {fmtTime(m.salida)}</span>}
+                  </div>
+                  {m.detalle && <p className="mt-1 text-xs text-muted-foreground">{m.detalle}</p>}
+                </div>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${toneCls}`}>{ind.label}</span>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function MiniKpi({ label, value, tone }: { label: string; value: number; tone?: "success" | "warning" | "destructive" }) {
+  const color = tone === "destructive" ? "text-destructive" : tone === "warning" ? "text-primary" : tone === "success" ? "text-success" : "text-foreground";
+  return (
+    <div className="rounded-lg border border-border bg-card p-2 text-center">
+      <p className={`text-lg font-bold ${color}`}>{value}</p>
+      <p className="text-[10px] leading-tight text-muted-foreground">{label}</p>
+    </div>
+  );
+}
+
+function fmtTime(iso: string): string {
+  try { return new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "America/Bogota" }); }
+  catch { return "—"; }
 }
 
 function DotacionTab({ items }: { items: PortalData["dotacion"] }) {

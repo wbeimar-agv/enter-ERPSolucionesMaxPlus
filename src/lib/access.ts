@@ -59,7 +59,6 @@ export const ACCESS_TREE: ModuleNode[] = [
       { key: "novedades_asistencia", label: "Novedades de asistencia" },
       { key: "monitoreo", label: "Monitoreo en vivo" },
       { key: "cierre_asistencia", label: "Cierre e informes" },
-      { key: "permisos", label: "Permisos" },
       { key: "prefacturacion", label: "Prefacturación" },
       { key: "solicitudes_personal", label: "Solicitud de personal" },
     ],

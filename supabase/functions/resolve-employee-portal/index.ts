@@ -75,14 +75,91 @@ Deno.serve(async (req) => {
   }
 
   // === Acción: init — devolver todos los datos del portal ===
-  const [novedadesRes, workPlansRes, dotacionRes, memosRes, contractsRes, payLinesRes] = await Promise.all([
+  const [novedadesRes, workPlansRes, dotacionRes, memosRes, contractsRes, payLinesRes, shiftRes, recsRes] = await Promise.all([
     supabase.from("payroll_events").select("id, type, start_date, end_date, hours, amount, description, status, support_url, created_at").eq("employee_id", emp.id).order("created_at", { ascending: false }).limit(50),
     supabase.from("work_plans").select("id, recommendations, client_id, work_plan_activities(id, days_of_week, start_time, end_time, activities(name, description))").eq("employee_id", emp.id).eq("status", "activo"),
     supabase.from("uniform_deliveries").select("id, period_label, status, scheduled_date, delivered_date, items_description").eq("employee_id", emp.id).order("created_at", { ascending: false }).limit(20),
     supabase.from("memos").select("id, subject, issued_at, status, body").eq("employee_id", emp.id).order("issued_at", { ascending: false }).limit(20),
     supabase.from("employee_contracts").select("id, contract_number, start_date, end_date, status, position_title, is_indefinite").eq("employee_id", emp.id).order("start_date", { ascending: false }).limit(10),
     supabase.from("payroll_run_lines").select("id, run_id, net_total, gross_total, worked_days, ordinary_hours, ordinary_pay, extra_diurna_hours, extra_diurna_pay, extra_nocturna_hours, extra_nocturna_pay, recargo_nocturno_hours, recargo_nocturno_pay, dominical_festivo_hours, dominical_festivo_pay, health_deduction, pension_deduction, transport_allowance, novedades_bonuses, novedades_deductions, detail").eq("employee_id", emp.id).order("created_at", { ascending: false }),
+    // Turnos de los últimos 30 días (para marcaciones).
+    supabase.from("monthly_shift_entries").select("id, day, site_id, attendance_status, shift_types(name, start_time, end_time, crosses_midnight, entry_tolerance_minutes, exit_window_minutes), client_sites(name), schedule:monthly_shift_schedules!inner(employee_id)").eq("schedule.employee_id", emp.id).gte("day", new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)).order("day", { ascending: false }).limit(60),
+    // Marcaciones de los últimos 30 días.
+    supabase.from("attendance_records").select("id, type, marked_at, result, result_reason, site_id, client_sites(name)").eq("employee_id", emp.id).gte("marked_at", new Date(Date.now() - 30 * 86400000).toISOString()).order("marked_at", { ascending: false }),
   ]);
+
+  // Consolidar marcaciones por turno con indicadores.
+  const shifts = (shiftRes.data ?? []) as unknown as Array<{
+    id: string; day: string; attendance_status: string; site_id: string | null;
+    shift_types: { name: string; start_time: string | null; end_time: string | null; crosses_midnight: boolean; entry_tolerance_minutes: number; exit_window_minutes: number } | null;
+    client_sites: { name: string } | null;
+  }>;
+  const records = (recsRes.data ?? []) as unknown as Array<{ id: string; type: string; marked_at: string; result: string; result_reason: string | null; site_id: string | null; client_sites: { name: string } | null }>;
+
+  function addDaysIso(iso: string, n: number): string {
+    const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function minutesBetween(a: Date, b: Date): number { return Math.round((b.getTime() - a.getTime()) / 60000); }
+
+  const marcaciones = shifts.map((s) => {
+    const st = s.shift_types;
+    const start = st?.start_time ? new Date(`${s.day}T${st.start_time}-05:00`) : null;
+    let end: Date | null = null;
+    if (st?.end_time) {
+      let endDay = s.day;
+      if (st.crosses_midnight || st.end_time <= (st.start_time ?? "")) endDay = addDaysIso(s.day, 1);
+      end = new Date(`${endDay}T${st.end_time}-05:00`);
+    }
+    const winStart = start ? new Date(start.getTime() - 2 * 3600000) : null;
+    const winEnd = end ? new Date(end.getTime() + 6 * 3600000) : null;
+    const shiftRecs = records.filter((r) => {
+      const t = new Date(r.marked_at).getTime();
+      return winStart && winEnd ? t >= winStart.getTime() && t <= winEnd.getTime() : false;
+    });
+    const ingreso = shiftRecs.find((r) => r.type === "ingreso");
+    const salida = shiftRecs.find((r) => r.type === "salida");
+
+    // Indicadores.
+    let indicador = "cumplido";
+    let detalle = "";
+    if (!ingreso) { indicador = "no_marcado"; detalle = "No registró ingreso"; }
+    else if (start) {
+      const tardanzaMin = minutesBetween(start, new Date(ingreso.marked_at));
+      const tol = st?.entry_tolerance_minutes ?? 10;
+      if (tardanzaMin > tol) { indicador = "tardanza"; detalle = `${tardanzaMin} min tarde`; }
+    }
+    if (ingreso && salida && end) {
+      const diffEnd = minutesBetween(end, new Date(salida.marked_at));
+      if (diffEnd > (st?.exit_window_minutes ?? 15)) { indicador = "salida_temprano"; detalle = `${Math.abs(diffEnd)} min antes`; }
+    } else if (ingreso && !salida) {
+      // turno ya debió terminar sin salida
+      if (end && new Date() > new Date(end.getTime() + (st?.exit_window_minutes ?? 15) * 60000)) { indicador = "salida_no_marcada"; detalle = "No registró salida"; }
+    }
+
+    return {
+      day: s.day,
+      sede: s.client_sites?.name ?? "—",
+      turno: st?.name ?? "—",
+      inicio: st?.start_time ?? null,
+      fin: st?.end_time ?? null,
+      ingreso: ingreso?.marked_at ?? null,
+      salida: salida?.marked_at ?? null,
+      estado: s.attendance_status,
+      indicador,
+      detalle,
+    };
+  });
+
+  // KPIs de marcaciones.
+  const marcKpis = {
+    total: marcaciones.length,
+    tardanzas: marcaciones.filter((m) => m.indicador === "tardanza").length,
+    noMarcados: marcaciones.filter((m) => m.indicador === "no_marcado").length,
+    salidasTemprano: marcaciones.filter((m) => m.indicador === "salida_temprano").length,
+    salidasNoMarcadas: marcaciones.filter((m) => m.indicador === "salida_no_marcada").length,
+    cumplidos: marcaciones.filter((m) => m.indicador === "cumplido").length,
+  };
 
   // Periodos de pago (payroll_runs) para las colillas.
   const runIds = (payLinesRes.data ?? []).map((l: { run_id: string }) => l.run_id);
@@ -92,17 +169,30 @@ Deno.serve(async (req) => {
     runs = (runsData ?? []) as typeof runs;
   }
   const runsMap = new Map(runs.map((r) => [r.id, r]));
-  const colillas = (payLinesRes.data ?? []).map((l: Record<string, unknown>) => ({
-    lineId: l.id,
-    runId: l.run_id,
-    period: runsMap.get(l.run_id as string)?.pay_period ?? "—",
-    month: runsMap.get(l.run_id as string)?.month ?? null,
-    year: runsMap.get(l.run_id as string)?.year ?? null,
-    netTotal: l.net_total,
-    grossTotal: l.gross_total,
-    workedDays: l.worked_days,
-    detail: l.detail,
-  }));
+  const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+  const colillas = (payLinesRes.data ?? []).map((l: Record<string, unknown>) => {
+    const run = runsMap.get(l.run_id as string);
+    // Determinar quincena desde pay_period (formatos comunes: "...q1", "-1", "primera", etc.).
+    const pp = (run?.pay_period ?? "").toLowerCase();
+    let quincena = "";
+    if (pp.includes("q1") || pp.includes("primera") || pp.includes("-1") || pp.includes("1") || pp.includes("quincena 1") || pp.includes("primer")) quincena = "Primera quincena";
+    else if (pp.includes("q2") || pp.includes("segunda") || pp.includes("-2") || pp.includes("2") || pp.includes("quincena 2") || pp.includes("segund")) quincena = "Segunda quincena";
+    else quincena = run?.pay_period ?? "—";
+    const mes = run?.month ? MONTHS[run.month - 1] ?? String(run.month) : "—";
+    return {
+      lineId: l.id,
+      runId: l.run_id,
+      period: run?.pay_period ?? "—",
+      quincena,
+      mes,
+      year: run?.year ?? null,
+      month: run?.month ?? null,
+      netTotal: l.net_total,
+      grossTotal: l.gross_total,
+      workedDays: l.worked_days,
+      detail: l.detail,
+    };
+  });
 
   return json({
     empleado: {
@@ -124,5 +214,7 @@ Deno.serve(async (req) => {
     memorandos: memosRes.data ?? [],
     contratos: contractsRes.data ?? [],
     colillas,
+    marcaciones,
+    marcKpis,
   });
 });

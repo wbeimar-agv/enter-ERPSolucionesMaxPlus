@@ -248,14 +248,6 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
-        key: "permisos",
-        to: "/permisos",
-        label: "Permisos",
-        icon: ClipboardSignature,
-        roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
-      },
-      {
-        type: "link",
         key: "prefacturacion",
         to: "/prefacturacion",
         label: "Prefacturación",
