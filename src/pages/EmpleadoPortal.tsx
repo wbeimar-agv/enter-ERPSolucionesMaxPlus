@@ -5,7 +5,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
   Loader2, User, ClipboardList, FileText, Shirt, ScrollText, FileSignature,
-  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine,
+  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye,
 } from "lucide-react";
 import { getDeviceToken } from "@/lib/marcacion";
 
@@ -19,9 +19,9 @@ interface PortalData {
   };
   novedades: { id: string; type: string; start_date: string; end_date: string | null; hours: number | null; amount: number | null; description: string | null; status: string; support_url: string | null; created_at: string }[];
   planTrabajo: { id: string; recommendations: string | null; work_plan_activities: { id: string; days_of_week: string[]; start_time: string | null; end_time: string | null; activities: { name: string; description: string | null } | null }[] }[];
-  dotacion: { id: string; period_label: string; status: string; scheduled_date: string; delivered_date: string | null; items_description: string | null }[];
+  dotacion: { id: string; period_label: string; status: string; scheduled_date: string; delivered_date: string | null; items_description: string | null; quantity: number; signed_by_name: string | null; signed_at: string | null }[];
   memorandos: { id: string; subject: string; issued_at: string; status: string; body: string }[];
-  contratos: { id: string; contract_number: string | null; start_date: string; end_date: string | null; status: string; position_title: string | null; is_indefinite: boolean }[];
+  contratos: { id: string; contract_number: string | null; start_date: string; end_date: string | null; status: string; position_title: string | null; is_indefinite: boolean; uploaded_pdf_url: string | null }[];
   colillas: { lineId: string; runId: string; period: string; quincena: string; mes: string; year: number | null; month: number | null; netTotal: number; grossTotal: number; workedDays: number; detail: Record<string, unknown> }[];
   marcaciones: { day: string; sede: string; turno: string; inicio: string | null; fin: string | null; ingreso: string | null; salida: string | null; estado: string; indicador: string; detalle: string }[];
   marcKpis: { total: number; tardanzas: number; noMarcados: number; salidasTemprano: number; salidasNoMarcadas: number; cumplidos: number };
@@ -62,6 +62,97 @@ function fmtDate(d: string | null): string {
 function fmtWeekdays(arr: string[]): string {
   const map: Record<string, string> = { lunes: "L", martes: "M", miercoles: "X", jueves: "J", viernes: "V", sabado: "S", domingo: "D" };
   return arr.map((d) => map[d] ?? d[0]?.toUpperCase()).join(" ") || "Todos";
+}
+
+const PDF_ACCENT: [number, number, number] = [22, 110, 90];
+
+function pdfHeader(doc: jsPDF, title: string, emp: PortalData["empleado"]): number {
+  doc.setFontSize(15);
+  doc.setTextColor(20, 20, 20);
+  doc.text(title, 105, 18, { align: "center" });
+  doc.setFontSize(9);
+  doc.setTextColor(90, 90, 90);
+  doc.text(`${emp.nombre} · C.C. ${emp.cedula}${emp.cargo ? " · " + emp.cargo : ""}`, 105, 25, { align: "center" });
+  doc.setTextColor(20, 20, 20);
+  return 32;
+}
+
+function downloadPlanPdf(p: PortalData["planTrabajo"][number], emp: PortalData["empleado"]) {
+  const doc = new jsPDF();
+  let y = pdfHeader(doc, "Plan de trabajo", emp);
+  if (p.recommendations) {
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(p.recommendations, 180);
+    doc.text(lines, 14, y);
+    y += lines.length * 4.5 + 4;
+  }
+  const acts = p.work_plan_activities ?? [];
+  autoTable(doc, {
+    startY: y,
+    head: [["Actividad", "Días", "Horario", "Descripción"]],
+    body: acts.map((a) => [
+      a.activities?.name ?? "—",
+      fmtWeekdays(a.days_of_week),
+      [a.start_time, a.end_time].filter(Boolean).join(" – ") || "—",
+      a.activities?.description ?? "—",
+    ]),
+    styles: { fontSize: 8, cellPadding: 2 },
+    headStyles: { fillColor: PDF_ACCENT },
+  });
+  doc.save("plan-de-trabajo.pdf");
+}
+
+function downloadMemoPdf(m: PortalData["memorandos"][number], emp: PortalData["empleado"]) {
+  const doc = new jsPDF();
+  let y = pdfHeader(doc, "Memorando", emp);
+  doc.setFontSize(11);
+  doc.text(m.subject, 14, y);
+  y += 6;
+  doc.setFontSize(9);
+  doc.setTextColor(90, 90, 90);
+  doc.text(`Fecha: ${fmtDate(m.issued_at)}   Estado: ${m.status}`, 14, y);
+  y += 8;
+  doc.setTextColor(20, 20, 20);
+  const lines = doc.splitTextToSize(m.body || "", 180);
+  doc.text(lines, 14, y);
+  doc.save(`memorando.pdf`);
+}
+
+function downloadDotacionPdf(i: PortalData["dotacion"][number], emp: PortalData["empleado"]) {
+  const doc = new jsPDF();
+  const y = pdfHeader(doc, "Constancia de dotación", emp);
+  autoTable(doc, {
+    startY: y,
+    head: [["Campo", "Detalle"]],
+    body: [
+      ["Periodo", i.period_label],
+      ["Estado", i.status === "entregada" ? "Entregada" : "Pendiente"],
+      ["Fecha programada", fmtDate(i.scheduled_date)],
+      ["Fecha entregada", fmtDate(i.delivered_date)],
+      ["Cantidad", String(i.quantity ?? "—")],
+      ["Elementos", i.items_description ?? "—"],
+      ["Recibido por", i.signed_by_name ?? "—"],
+    ],
+    styles: { fontSize: 9, cellPadding: 2 },
+    headStyles: { fillColor: PDF_ACCENT },
+  });
+  doc.save("dotacion.pdf");
+}
+
+async function downloadContractPdf(c: PortalData["contratos"][number]) {
+  if (!c.uploaded_pdf_url) return;
+  try {
+    const res = await fetch(c.uploaded_pdf_url);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = c.contract_number ? `contrato-${c.contract_number}.pdf` : "contrato.pdf";
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    window.open(c.uploaded_pdf_url, "_blank");
+  }
 }
 
 export default function EmpleadoPortal() {
@@ -162,7 +253,7 @@ export default function EmpleadoPortal() {
 
       <main className="mx-auto max-w-3xl space-y-4 p-4 md:p-6">
         {tab === "datos" && <MisDatosTab emp={data.empleado} />}
-        {tab === "plan" && <PlanTrabajoTab planes={data.planTrabajo} />}
+        {tab === "plan" && <PlanTrabajoTab planes={data.planTrabajo} emp={data.empleado} />}
         {tab === "novedades" && (
           <NovedadesTab novedades={data.novedades} token={token!} onCreated={load} showForm={showNovedadForm} setShowForm={setShowNovedadForm} />
         )}
@@ -170,8 +261,8 @@ export default function EmpleadoPortal() {
         {tab === "colillas" && (
           <ColillasTab colillas={data.colillas} selected={selectedColilla} onSelect={setSelectedColilla} detail={colillaDetail} emp={data.empleado} />
         )}
-        {tab === "dotacion" && <DotacionTab items={data.dotacion} />}
-        {tab === "memorandos" && <MemorandosTab items={data.memorandos} />}
+        {tab === "dotacion" && <DotacionTab items={data.dotacion} emp={data.empleado} />}
+        {tab === "memorandos" && <MemorandosTab items={data.memorandos} emp={data.empleado} />}
         {tab === "contratos" && <ContratosTab items={data.contratos} />}
       </main>
     </div>
@@ -213,13 +304,22 @@ function MisDatosTab({ emp }: { emp: PortalData["empleado"] }) {
   );
 }
 
-function PlanTrabajoTab({ planes }: { planes: PortalData["planTrabajo"] }) {
+function PlanTrabajoTab({ planes, emp }: { planes: PortalData["planTrabajo"]; emp: PortalData["empleado"] }) {
   if (planes.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No tienes plan de trabajo asignado.</p>;
   return (
     <div className="space-y-3">
       {planes.map((p) => (
         <Card key={p.id}>
-          {p.recommendations && <p className="mb-3 text-sm text-muted-foreground">{p.recommendations}</p>}
+          <div className="mb-3 flex items-start justify-between gap-2">
+            {p.recommendations ? (
+              <p className="text-sm text-muted-foreground">{p.recommendations}</p>
+            ) : (
+              <span />
+            )}
+            <button type="button" onClick={() => downloadPlanPdf(p, emp)} className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+              <Download className="h-3.5 w-3.5" /> PDF
+            </button>
+          </div>
           <div className="space-y-2">
             {(p.work_plan_activities ?? []).map((a) => (
               <div key={a.id} className="flex items-start gap-3 rounded-lg bg-muted/40 p-3">
@@ -565,14 +665,14 @@ function fmtTime(iso: string): string {
   catch { return "—"; }
 }
 
-function DotacionTab({ items }: { items: PortalData["dotacion"] }) {
+function DotacionTab({ items, emp }: { items: PortalData["dotacion"]; emp: PortalData["empleado"] }) {
   if (items.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin entregas de dotación registradas.</p>;
   return (
     <div className="space-y-2">
       {items.map((i) => (
         <Card key={i.id}>
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-foreground">{i.period_label}</p>
               {i.items_description && <p className="text-xs text-muted-foreground">{i.items_description}</p>}
               <p className="text-xs text-muted-foreground">Programada: {fmtDate(i.scheduled_date)}</p>
@@ -582,13 +682,16 @@ function DotacionTab({ items }: { items: PortalData["dotacion"] }) {
               {i.status === "entregada" ? "Entregada" : "Pendiente"}
             </span>
           </div>
+          <button type="button" onClick={() => downloadDotacionPdf(i, emp)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground">
+            <Download className="h-4 w-4" /> Descargar PDF
+          </button>
         </Card>
       ))}
     </div>
   );
 }
 
-function MemorandosTab({ items }: { items: PortalData["memorandos"] }) {
+function MemorandosTab({ items, emp }: { items: PortalData["memorandos"]; emp: PortalData["empleado"] }) {
   if (items.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin memorandos registrados.</p>;
   return (
     <div className="space-y-2">
@@ -597,7 +700,12 @@ function MemorandosTab({ items }: { items: PortalData["memorandos"] }) {
           <p className="text-sm font-medium text-foreground">{m.subject}</p>
           <p className="text-xs text-muted-foreground">{fmtDate(m.issued_at)}</p>
           <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">{m.body}</p>
-          <span className="mt-2 inline-block rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{m.status}</span>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="inline-block rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{m.status}</span>
+            <button type="button" onClick={() => downloadMemoPdf(m, emp)} className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+              <Download className="h-3.5 w-3.5" /> Descargar PDF
+            </button>
+          </div>
         </Card>
       ))}
     </div>
@@ -611,7 +719,7 @@ function ContratosTab({ items }: { items: PortalData["contratos"] }) {
       {items.map((c) => (
         <Card key={c.id}>
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-foreground">{c.position_title ?? "Contrato"} {c.contract_number ? `· ${c.contract_number}` : ""}</p>
               <p className="text-xs text-muted-foreground">{fmtDate(c.start_date)}{c.end_date ? ` → ${fmtDate(c.end_date)}` : c.is_indefinite ? " · Indefinido" : ""}</p>
             </div>
@@ -619,6 +727,18 @@ function ContratosTab({ items }: { items: PortalData["contratos"] }) {
               {c.status}
             </span>
           </div>
+          {c.uploaded_pdf_url ? (
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={() => window.open(c.uploaded_pdf_url!, "_blank", "noopener,noreferrer")} className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted">
+                <Eye className="h-4 w-4" /> Ver PDF
+              </button>
+              <button type="button" onClick={() => downloadContractPdf(c)} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground">
+                <Download className="h-4 w-4" /> Descargar
+              </button>
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-muted-foreground">Sin PDF de contrato adjunto.</p>
+          )}
         </Card>
       ))}
     </div>
