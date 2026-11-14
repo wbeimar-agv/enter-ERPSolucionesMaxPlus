@@ -1,0 +1,515 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import QRCode from "qrcode";
+import {
+  Loader2, User, ClipboardList, FileText, Shirt, ScrollText, FileSignature,
+  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar,
+} from "lucide-react";
+import { getDeviceToken } from "@/lib/marcacion";
+
+interface PortalData {
+  error?: string;
+  empleado: {
+    nombre: string; cedula: string; foto: string | null; telefono: string | null;
+    correo: string | null; direccion: string | null; fechaNacimiento: string | null;
+    fechaIngreso: string | null; salarioBase: number | null; nivelEducativo: string | null;
+    cargo: string | null;
+  };
+  novedades: { id: string; type: string; start_date: string; end_date: string | null; hours: number | null; amount: number | null; description: string | null; status: string; support_url: string | null; created_at: string }[];
+  planTrabajo: { id: string; recommendations: string | null; work_plan_activities: { id: string; days_of_week: string[]; start_time: string | null; end_time: string | null; activities: { name: string; description: string | null } | null }[] }[];
+  dotacion: { id: string; period_label: string; status: string; scheduled_date: string; delivered_date: string | null; items_description: string | null }[];
+  memorandos: { id: string; subject: string; issued_at: string; status: string; body: string }[];
+  contratos: { id: string; contract_number: string | null; start_date: string; end_date: string | null; status: string; position_title: string | null; is_indefinite: boolean }[];
+  colillas: { lineId: string; runId: string; period: string; month: number | null; year: number | null; netTotal: number; grossTotal: number; workedDays: number; detail: Record<string, unknown> }[];
+}
+
+const TABS = [
+  { key: "datos", label: "Mis datos", icon: User },
+  { key: "plan", label: "Plan de trabajo", icon: ClipboardList },
+  { key: "novedades", label: "Novedades", icon: FileText },
+  { key: "colillas", label: "Colillas", icon: Calendar },
+  { key: "dotacion", label: "Dotación", icon: Shirt },
+  { key: "memorandos", label: "Memorandos", icon: ScrollText },
+  { key: "contratos", label: "Contratos", icon: FileSignature },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+const NOVEDAD_TYPES: { value: string; label: string }[] = [
+  { value: "incapacidad", label: "Incapacidad (EPS/ARL)" },
+  { value: "permiso_remunerado", label: "Permiso remunerado" },
+  { value: "permiso_no_remunerado", label: "Permiso no remunerado" },
+  { value: "vacaciones", label: "Vacaciones" },
+  { value: "horas_extra", label: "Horas extra" },
+];
+
+const STATUS_LABEL: Record<string, string> = { pendiente: "Pendiente", aprobada: "Aprobada", rechazada: "Rechazada" };
+const STATUS_BADGE: Record<string, "warning" | "success" | "destructive"> = { pendiente: "warning", aprobada: "success", rechazada: "destructive" };
+
+function money(n: number | null): string {
+  if (n == null) return "—";
+  return `$ ${Number(n).toLocaleString("es-CO")}`;
+}
+function fmtDate(d: string | null): string {
+  if (!d) return "—";
+  try { return new Date(d + "T00:00:00").toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric" }); }
+  catch { return d; }
+}
+function fmtWeekdays(arr: string[]): string {
+  const map: Record<string, string> = { lunes: "L", martes: "M", miercoles: "X", jueves: "J", viernes: "V", sabado: "S", domingo: "D" };
+  return arr.map((d) => map[d] ?? d[0]?.toUpperCase()).join(" ") || "Todos";
+}
+
+export default function EmpleadoPortal() {
+  const { token } = useParams<{ token: string }>();
+  const [data, setData] = useState<PortalData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<TabKey>("datos");
+  const [showNovedadForm, setShowNovedadForm] = useState(false);
+  const [selectedColilla, setSelectedColilla] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const { data: res, error: invokeErr } = await supabase.functions.invoke("resolve-employee-portal", {
+        body: { portalToken: token, action: "init" },
+      });
+      if (invokeErr || (res as { error?: string })?.error) {
+        setError((res as { error?: string })?.error ?? "No se pudo cargar el portal.");
+        setData(null);
+      } else {
+        setData(res as PortalData);
+        setError("");
+      }
+    } catch {
+      setError("Sin conexión. Intenta de nuevo.");
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const colillaDetail = useMemo(() => data?.colillas.find((c) => c.lineId === selectedColilla) ?? null, [data, selectedColilla]);
+
+  if (loading && !data) {
+    return <Centered><Loader2 className="h-8 w-8 animate-spin text-primary" /></Centered>;
+  }
+  if (error && !data) {
+    return (
+      <Centered>
+        <AlertTriangle className="h-12 w-12 text-destructive" />
+        <p className="text-xl font-bold text-foreground">Portal no disponible</p>
+        <p className="max-w-sm text-center text-sm text-muted-foreground">{error}</p>
+        <button type="button" onClick={load} className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground">
+          <RefreshCw className="h-4 w-4" /> Reintentar
+        </button>
+      </Centered>
+    );
+  }
+  if (!data) return null;
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Encabezado */}
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
+          {data.empleado.foto ? (
+            <img src={data.empleado.foto} alt={data.empleado.nombre} className="h-12 w-12 rounded-full object-cover" crossOrigin="anonymous" />
+          ) : (
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
+              <User className="h-6 w-6" />
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-lg font-bold text-foreground">{data.empleado.nombre}</p>
+            <p className="truncate text-xs text-muted-foreground">{data.empleado.cargo ?? "—"} · C.C. {data.empleado.cedula}</p>
+          </div>
+          <button type="button" onClick={load} className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted" title="Actualizar">
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+        {/* Barra de pestañas horizontal (como la imagen de referencia) */}
+        <div className="mx-auto max-w-3xl px-4 pb-3">
+          <div className="flex gap-1 overflow-x-auto rounded-full bg-muted p-1">
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => { setTab(t.key); setShowNovedadForm(false); setSelectedColilla(null); }}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition ${
+                    active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-4 p-4 md:p-6">
+        {tab === "datos" && <MisDatosTab emp={data.empleado} />}
+        {tab === "plan" && <PlanTrabajoTab planes={data.planTrabajo} />}
+        {tab === "novedades" && (
+          <NovedadesTab novedades={data.novedades} token={token!} onCreated={load} showForm={showNovedadForm} setShowForm={setShowNovedadForm} />
+        )}
+        {tab === "colillas" && (
+          <ColillasTab colillas={data.colillas} selected={selectedColilla} onSelect={setSelectedColilla} detail={colillaDetail} />
+        )}
+        {tab === "dotacion" && <DotacionTab items={data.dotacion} />}
+        {tab === "memorandos" && <MemorandosTab items={data.memorandos} />}
+        {tab === "contratos" && <ContratosTab items={data.contratos} />}
+      </main>
+    </div>
+  );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center">{children}</div>;
+}
+
+function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <div className={`rounded-xl border border-border bg-card p-4 ${className}`}>{children}</div>;
+}
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-sm font-medium text-foreground">{value || "—"}</p>
+    </div>
+  );
+}
+
+function MisDatosTab({ emp }: { emp: PortalData["empleado"] }) {
+  return (
+    <Card>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Nombre completo" value={emp.nombre} />
+        <Field label="Cédula" value={emp.cedula} />
+        <Field label="Cargo" value={emp.cargo} />
+        <Field label="Salario base" value={money(emp.salarioBase)} />
+        <Field label="Fecha de ingreso" value={fmtDate(emp.fechaIngreso)} />
+        <Field label="Fecha de nacimiento" value={fmtDate(emp.fechaNacimiento)} />
+        <Field label="Teléfono" value={emp.telefono} />
+        <Field label="Correo" value={emp.correo} />
+        <Field label="Dirección" value={emp.direccion} />
+        <Field label="Nivel educativo" value={emp.nivelEducativo} />
+      </div>
+    </Card>
+  );
+}
+
+function PlanTrabajoTab({ planes }: { planes: PortalData["planTrabajo"] }) {
+  if (planes.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No tienes plan de trabajo asignado.</p>;
+  return (
+    <div className="space-y-3">
+      {planes.map((p) => (
+        <Card key={p.id}>
+          {p.recommendations && <p className="mb-3 text-sm text-muted-foreground">{p.recommendations}</p>}
+          <div className="space-y-2">
+            {(p.work_plan_activities ?? []).map((a) => (
+              <div key={a.id} className="flex items-start gap-3 rounded-lg bg-muted/40 p-3">
+                <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-foreground">{a.activities?.name ?? "Actividad"}</p>
+                  {a.activities?.description && <p className="text-xs text-muted-foreground">{a.activities.description}</p>}
+                  <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                    <span>Días: {fmtWeekdays(a.days_of_week)}</span>
+                    {a.start_time && <span>{a.start_time}{a.end_time ? ` – ${a.end_time}` : ""}</span>}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {(!p.work_plan_activities || p.work_plan_activities.length === 0) && (
+              <p className="text-sm text-muted-foreground">Sin actividades detalladas.</p>
+            )}
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function NovedadesTab({ novedades, token, onCreated, showForm, setShowForm }: {
+  novedades: PortalData["novedades"]; token: string; onCreated: () => void; showForm: boolean; setShowForm: (v: boolean) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {!showForm ? (
+        <button type="button" onClick={() => setShowForm(true)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground">
+          <Plus className="h-4 w-4" /> Generar novedad
+        </button>
+      ) : (
+        <NovedadForm token={token} onCancel={() => setShowForm(false)} onCreated={() => { setShowForm(false); onCreated(); }} />
+      )}
+
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">Mis novedades ({novedades.length})</p>
+        {novedades.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Sin novedades registradas.</p>
+        ) : novedades.map((n) => (
+          <Card key={n.id}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-foreground">{NOVEDAD_TYPES.find((t) => t.value === n.type)?.label ?? n.type}</p>
+                <p className="text-xs text-muted-foreground">{fmtDate(n.start_date)}{n.end_date ? ` → ${fmtDate(n.end_date)}` : ""}</p>
+                {n.hours != null && <p className="text-xs text-muted-foreground">{n.hours} horas</p>}
+                {n.amount != null && <p className="text-xs text-muted-foreground">{money(n.amount)}</p>}
+                {n.description && <p className="mt-1 text-xs text-muted-foreground">{n.description}</p>}
+                {n.support_url && <a href={n.support_url} target="_blank" rel="noreferrer" className="mt-1 flex items-center gap-1 text-xs text-primary underline"><FileText className="h-3 w-3" /> Ver soporte</a>}
+              </div>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
+                n.status === "aprobada" ? "bg-success/15 text-success" : n.status === "rechazada" ? "bg-destructive/15 text-destructive" : "bg-primary/15 text-primary"
+              }`}>
+                {STATUS_LABEL[n.status] ?? n.status}
+              </span>
+            </div>
+          </Card>
+        ))}
+      </div>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" /> Las novedades quedan pendientes hasta que Recursos Humanos las valide.</p>
+    </div>
+  );
+}
+
+function NovedadForm({ token, onCancel, onCreated }: { token: string; onCancel: () => void; onCreated: () => void }) {
+  const [type, setType] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [hours, setHours] = useState("");
+  const [amount, setAmount] = useState("");
+  const [description, setDescription] = useState("");
+  const [supportUrl, setSupportUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const uploadSupport = async (file: File) => {
+    setUploading(true);
+    try {
+      const path = `novedad-${token}-${Date.now()}.jpg`;
+      // Re-encode as JPEG to keep size small.
+      const blob: Blob = file.type === "image/jpeg" ? file : await new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => { URL.revokeObjectURL(url); const c = document.createElement("canvas"); const w = Math.min(img.width, 1600); c.width = w; c.height = Math.round(img.height * w / img.width); c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height); c.toBlob((b) => resolve(b as Blob), "image/jpeg", 0.8); };
+        img.src = url;
+      });
+      const { data, error } = await supabase.storage.from("profile-photos").upload(path, blob, { contentType: "image/jpeg" });
+      if (error) throw error;
+      setSupportUrl(supabase.storage.from("profile-photos").getPublicUrl(data.path).data.publicUrl);
+    } catch {
+      // ignore — soporte opcional
+    } finally { setUploading(false); }
+  };
+
+  const submit = async () => {
+    if (!type || !startDate) return;
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("resolve-employee-portal", {
+        body: { portalToken: token, action: "create_novedad", type, startDate, endDate: endDate || null, hours: hours ? Number(hours) : null, amount: amount ? Number(amount) : null, description: description || null, supportUrl },
+      });
+      if (error || (data as { error?: string })?.error) {
+        alert((data as { error?: string })?.error ?? "No se pudo crear la novedad");
+        return;
+      }
+      onCreated();
+    } catch {
+      alert("No se pudo crear la novedad");
+    } finally { setSubmitting(false); }
+  };
+
+  return (
+    <Card>
+      <div className="space-y-3">
+        <p className="text-sm font-bold text-foreground">Nueva novedad</p>
+        <div>
+          <label className="text-xs text-muted-foreground">Tipo</label>
+          <select value={type} onChange={(e) => setType(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground">
+            <option value="">Selecciona…</option>
+            {NOVEDAD_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs text-muted-foreground">Fecha inicio</label>
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Fecha fin</label>
+            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs text-muted-foreground">Horas</label>
+            <input type="number" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="0" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Monto</label>
+            <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+          </div>
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Descripción</label>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" />
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Soporte (foto/documento)</label>
+          <div className="mt-1 flex items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted">
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+              {supportUrl ? "Cambiar" : "Subir"}
+              <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadSupport(f); }} />
+            </label>
+            {supportUrl && <span className="flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3 w-3" /> Cargado</span>}
+          </div>
+        </div>
+        <div className="flex gap-2 pt-2">
+          <button type="button" onClick={onCancel} className="flex-1 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground">Cancelar</button>
+          <button type="button" onClick={submit} disabled={!type || !startDate || submitting} className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar"}
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ColillasTab({ colillas, selected, onSelect, detail }: {
+  colillas: PortalData["colillas"]; selected: string | null; onSelect: (id: string) => void; detail: PortalData["colillas"][number] | null;
+}) {
+  if (colillas.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No hay colillas de pago disponibles.</p>;
+  if (detail) {
+    const d = detail.detail ?? {};
+    const rows: { label: string; value: number | null }[] = [
+      { label: "Días trabajados", value: detail.workedDays },
+      { label: "Salario ordinario", value: (d.ordinary_pay as number) ?? null },
+      { label: "Horas ordinarias", value: (d.ordinary_hours as number) ?? null },
+      { label: "Extras diurnas", value: (d.extra_diurna_pay as number) ?? null },
+      { label: "Extras nocturnas", value: (d.extra_nocturna_pay as number) ?? null },
+      { label: "Recargo nocturno", value: (d.recargo_nocturno_pay as number) ?? null },
+      { label: "Dominical/festivo", value: (d.dominical_festivo_pay as number) ?? null },
+      { label: "Auxilio transporte", value: (d.transport_allowance as number) ?? null },
+      { label: "Novedades (bonos)", value: (d.novedades_bonuses as number) ?? null },
+      { label: "Salud", value: d.health_deduction != null ? -(d.health_deduction as number) : null },
+      { label: "Pensión", value: d.pension_deduction != null ? -(d.pension_deduction as number) : null },
+      { label: "Novedades (descuentos)", value: d.novedades_deductions != null ? -(d.novedades_deductions as number) : null },
+    ];
+    return (
+      <div className="space-y-3">
+        <button type="button" onClick={() => onSelect("")} className="flex items-center gap-1 text-sm text-primary">
+          ← Volver a las colillas
+        </button>
+        <Card>
+          <div className="mb-3 text-center">
+            <p className="text-xs text-muted-foreground">Colilla de pago</p>
+            <p className="text-lg font-bold text-foreground">{detail.period}</p>
+          </div>
+          <div className="space-y-1.5">
+            {rows.filter((r) => r.value != null && r.value !== 0).map((r, i) => (
+              <div key={i} className="flex justify-between text-sm">
+                <span className="text-muted-foreground">{r.label}</span>
+                <span className={`font-medium ${r.value < 0 ? "text-destructive" : "text-foreground"}`}>{money(r.value)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex justify-between border-t border-border pt-3">
+            <span className="text-sm font-bold text-foreground">Total devengado</span>
+            <span className="text-sm font-bold text-foreground">{money(detail.grossTotal)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-base font-bold text-primary">Neto a pagar</span>
+            <span className="text-base font-bold text-primary">{money(detail.netTotal)}</span>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-muted-foreground">Selecciona una quincena</p>
+      {colillas.map((c) => (
+        <button key={c.lineId} type="button" onClick={() => onSelect(c.lineId)} className="flex w-full items-center justify-between rounded-xl border border-border bg-card p-4 text-left hover:bg-muted/40">
+          <div>
+            <p className="text-sm font-semibold text-foreground">{c.period}</p>
+            <p className="text-xs text-muted-foreground">{c.workedDays} días trabajados</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground">Neto</p>
+            <p className="text-lg font-bold text-primary">{money(c.netTotal)}</p>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DotacionTab({ items }: { items: PortalData["dotacion"] }) {
+  if (items.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin entregas de dotación registradas.</p>;
+  return (
+    <div className="space-y-2">
+      {items.map((i) => (
+        <Card key={i.id}>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">{i.period_label}</p>
+              {i.items_description && <p className="text-xs text-muted-foreground">{i.items_description}</p>}
+              <p className="text-xs text-muted-foreground">Programada: {fmtDate(i.scheduled_date)}</p>
+              {i.delivered_date && <p className="text-xs text-muted-foreground">Entregada: {fmtDate(i.delivered_date)}</p>}
+            </div>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${i.status === "entregada" ? "bg-success/15 text-success" : "bg-primary/15 text-primary"}`}>
+              {i.status === "entregada" ? "Entregada" : "Pendiente"}
+            </span>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function MemorandosTab({ items }: { items: PortalData["memorandos"] }) {
+  if (items.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin memorandos registrados.</p>;
+  return (
+    <div className="space-y-2">
+      {items.map((m) => (
+        <Card key={m.id}>
+          <p className="text-sm font-medium text-foreground">{m.subject}</p>
+          <p className="text-xs text-muted-foreground">{fmtDate(m.issued_at)}</p>
+          <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">{m.body}</p>
+          <span className="mt-2 inline-block rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{m.status}</span>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function ContratosTab({ items }: { items: PortalData["contratos"] }) {
+  if (items.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin contratos registrados.</p>;
+  return (
+    <div className="space-y-2">
+      {items.map((c) => (
+        <Card key={c.id}>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">{c.position_title ?? "Contrato"} {c.contract_number ? `· ${c.contract_number}` : ""}</p>
+              <p className="text-xs text-muted-foreground">{fmtDate(c.start_date)}{c.end_date ? ` → ${fmtDate(c.end_date)}` : c.is_indefinite ? " · Indefinido" : ""}</p>
+            </div>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${c.status === "vigente" ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>
+              {c.status}
+            </span>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}

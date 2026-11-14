@@ -54,6 +54,7 @@ import CierreAsistencia from "./pages/CierreAsistencia";
 import PresenciaCheck from "./pages/PresenciaCheck";
 import ClientePortal from "./pages/ClientePortal";
 import ChecklistTurno from "./pages/ChecklistTurno";
+import EmpleadoPortal from "./pages/EmpleadoPortal";
 
 export const routers = [
   {
@@ -140,6 +141,11 @@ export const routers = [
     path: "/checklist/:token",
     name: "checklist-turno",
     element: <ChecklistTurno />,
+  },
+  {
+    path: "/empleado/:token",
+    name: "empleado-portal",
+    element: <EmpleadoPortal />,
   },
   {
     path: "/",

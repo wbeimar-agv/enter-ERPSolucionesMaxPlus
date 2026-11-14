@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import QRCode from "qrcode";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -31,6 +32,14 @@ import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { DeviceRegistrationDialog } from "@/components/employees/device-registration-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
 import { DeleteWithPasswordDialog } from "@/components/shared/delete-with-password-dialog";
 import {
@@ -73,6 +82,9 @@ import {
   Link2,
   Eye,
   Smartphone,
+  QrCode,
+  ExternalLink,
+  Copy,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { computeTenure, computeAge } from "@/lib/date-utils";
@@ -265,6 +277,28 @@ const EmployeeRecord = () => {
   const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
   const canRegisterDevice = !!profile && ["admin", "coordinador_rrhh", "supervisor"].includes(profile.role);
   const [deviceRegOpen, setDeviceRegOpen] = useState(false);
+  const [empPortalOpen, setEmpPortalOpen] = useState(false);
+  const [empPortalUrl, setEmpPortalUrl] = useState<string | null>(null);
+  const [empPortalQr, setEmpPortalQr] = useState<string | null>(null);
+  const [empPortalBusy, setEmpPortalBusy] = useState(false);
+
+  const handleEmpPortal = async () => {
+    if (!employee) return;
+    setEmpPortalBusy(true);
+    try {
+      const t = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+      const { error } = await supabase.from("employees").update({ portal_token: t, portal_token_generated_at: new Date().toISOString() }).eq("id", employee.id);
+      if (error) throw error;
+      const url = `${window.location.origin}/empleado/${t}`;
+      setEmpPortalUrl(url);
+      const dataUrl = await QRCode.toDataURL(url, { width: 480, margin: 1 });
+      setEmpPortalQr(dataUrl);
+      setEmpPortalOpen(true);
+      toast.success("QR del empleado generado");
+    } catch (e) {
+      toast.error("No se pudo generar el QR", { description: e instanceof Error ? e.message : String(e) });
+    } finally { setEmpPortalBusy(false); }
+  };
   const canManageMemos = (!!profile?.access_profile) || (profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false);
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
@@ -924,6 +958,12 @@ const EmployeeRecord = () => {
               <Button size="sm" variant="outline" onClick={() => setDeviceRegOpen(true)}>
                 <Smartphone className="h-4 w-4" />
                 Registrar celular
+              </Button>
+            )}
+            {canRegisterDevice && (
+              <Button size="sm" variant="outline" onClick={handleEmpPortal} disabled={empPortalBusy}>
+                <QrCode className="h-4 w-4" />
+                Portal del empleado
               </Button>
             )}
           </div>
@@ -2067,6 +2107,42 @@ const EmployeeRecord = () => {
         onOpenChange={setDeviceRegOpen}
         employee={employee}
       />
+
+      <Dialog open={empPortalOpen} onOpenChange={setEmpPortalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><QrCode className="h-5 w-5 text-primary" /> Portal del empleado</DialogTitle>
+            <DialogDescription>
+              El empleado escanea este QR y ve sus datos, plan de trabajo, novedades, colillas de pago, dotación, memorandos y contratos — sin iniciar sesión. Regenerar invalida el enlace anterior.
+            </DialogDescription>
+          </DialogHeader>
+          {empPortalQr && (
+            <div className="space-y-3">
+              <div className="flex justify-center">
+                <img src={empPortalQr} alt="QR del empleado" className="h-56 w-56 rounded-md border border-border" />
+              </div>
+              {empPortalUrl && (
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 p-2">
+                  <span className="flex-1 truncate text-xs text-foreground">{empPortalUrl}</span>
+                  <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(empPortalUrl); toast.success("Enlace copiado"); }}>
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+              {empPortalUrl && (
+                <Button asChild className="w-full">
+                  <a href={empPortalUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4" /> Abrir portal
+                  </a>
+                </Button>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEmpPortalOpen(false)}>Cerrar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <DeleteWithPasswordDialog
         open={!!deleteResignation}

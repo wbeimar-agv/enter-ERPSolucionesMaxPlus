@@ -6121,6 +6121,8 @@ export type Database = {
           performance_bonus: number | null
           phone: string | null
           photo_url: string | null
+          portal_token: string | null
+          portal_token_generated_at: string | null
           service_type_id: string | null
           severance_fund_id: string | null
           special_dates_bonus: number | null
@@ -6160,6 +6162,8 @@ export type Database = {
           performance_bonus?: number | null
           phone?: string | null
           photo_url?: string | null
+          portal_token?: string | null
+          portal_token_generated_at?: string | null
           service_type_id?: string | null
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
@@ -6199,6 +6203,8 @@ export type Database = {
           performance_bonus?: number | null
           phone?: string | null
           photo_url?: string | null
+          portal_token?: string | null
+          portal_token_generated_at?: string | null
           service_type_id?: string | null
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
@@ -12923,6 +12929,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_11_16: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_11_17: {
         Row: {
           event: string | null
           extension: string

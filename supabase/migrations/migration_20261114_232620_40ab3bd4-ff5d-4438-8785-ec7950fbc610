@@ -1,0 +1,4 @@
+-- Portal del empleado (acceso por token, sin login).
+alter table employees add column if not exists portal_token text;
+alter table employees add column if not exists portal_token_generated_at timestamptz;
+create index if not exists idx_employees_portal_token on employees (portal_token) where portal_token is not null;
