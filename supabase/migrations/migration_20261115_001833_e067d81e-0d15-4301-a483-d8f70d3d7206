@@ -1,0 +1,1 @@
+alter table public.logbook_entries add column if not exists employee_id uuid references public.employees(id) on delete set null;

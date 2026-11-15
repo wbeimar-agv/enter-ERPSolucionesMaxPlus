@@ -7947,6 +7947,7 @@ export type Database = {
           company_id: string
           created_at: string
           description: string | null
+          employee_id: string | null
           evidence_after_type: string | null
           evidence_after_url: string | null
           evidence_before_type: string | null
@@ -7974,6 +7975,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           description?: string | null
+          employee_id?: string | null
           evidence_after_type?: string | null
           evidence_after_url?: string | null
           evidence_before_type?: string | null
@@ -8001,6 +8003,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           description?: string | null
+          employee_id?: string | null
           evidence_after_type?: string | null
           evidence_after_url?: string | null
           evidence_before_type?: string | null
@@ -8034,6 +8037,12 @@ export type Database = {
             foreignKeyName: "logbook_entries_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logbook_entries_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
             referencedColumns: ["id"]
           },
           {
@@ -12962,6 +12971,39 @@ export type Database = {
         Relationships: []
       }
       messages_2026_11_17: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_11_18: {
         Row: {
           event: string | null
           extension: string

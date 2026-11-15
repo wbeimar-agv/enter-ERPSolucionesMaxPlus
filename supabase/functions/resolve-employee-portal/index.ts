@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
 
   let payload: {
     portalToken?: string;
-    action?: "init" | "create_novedad";
+    action?: "init" | "create_novedad" | "create_bitacora";
     // create_novedad
     type?: string;
     startDate?: string;
@@ -29,6 +29,8 @@ Deno.serve(async (req) => {
     amount?: number | null;
     description?: string | null;
     supportUrl?: string | null;
+    // create_bitacora
+    evidenceUrl?: string | null;
   };
   try { payload = await req.json(); } catch { payload = {}; }
   const { portalToken, action = "init" } = payload;
@@ -74,8 +76,65 @@ Deno.serve(async (req) => {
     return json({ ok: true, novedadId: nov.id });
   }
 
+  // === Acción: crear bitácora (empleado autoservicio) ===
+  // Toma automáticamente el cliente donde está asignado y el tipo de bitácora
+  // asociado a su cargo. Solo requiere una foto (evidencia) y un texto.
+  if (action === "create_bitacora") {
+    const { description = null, evidenceUrl = null } = payload;
+    if (!description || !description.trim()) return json({ error: "Describe la novedad de la bitácora" }, 400);
+    // Cliente asignado (asignación activa más reciente).
+    const { data: assign } = await supabase
+      .from("assignments")
+      .select("id, client_id, clients(name)")
+      .eq("employee_id", emp.id)
+      .eq("status", "activa")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!assign) return json({ error: "No tienes un cliente asignado actualmente." }, 400);
+    // Tipo de bitácora: primero el asociado al cargo del empleado, luego cualquiera activo de la empresa.
+    let logbookTypeId: string | null = null;
+    if (emp.job_position_id) {
+      const { data: jpType } = await supabase
+        .from("logbook_types")
+        .select("id")
+        .eq("company_id", emp.company_id)
+        .eq("registrant_job_position_id", emp.job_position_id)
+        .eq("status", "activo")
+        .limit(1)
+        .maybeSingle();
+      logbookTypeId = jpType?.id ?? null;
+    }
+    if (!logbookTypeId) {
+      const { data: anyType } = await supabase
+        .from("logbook_types")
+        .select("id")
+        .eq("company_id", emp.company_id)
+        .eq("status", "activo")
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      logbookTypeId = anyType?.id ?? null;
+    }
+    if (!logbookTypeId) return json({ error: "No hay tipo de bitácora configurado para tu cargo." }, 400);
+    const { data: bit, error: bitErr } = await supabase.from("logbook_entries").insert({
+      employee_id: emp.id,
+      client_id: assign.client_id,
+      company_id: emp.company_id,
+      logbook_type_id: logbookTypeId,
+      description: description.trim(),
+      evidence_before_url: evidenceUrl,
+      evidence_before_type: evidenceUrl ? "foto" : null,
+      title: `${emp.full_name} · ${jobPositionName ?? "—"}`,
+      status: "pendiente",
+      reported_at: new Date().toISOString(),
+    }).select("id").single();
+    if (bitErr) return json({ error: "No se pudo registrar la bitácora", detail: bitErr.message }, 500);
+    return json({ ok: true, bitacoraId: bit.id });
+  }
+
   // === Acción: init — devolver todos los datos del portal ===
-  const [novedadesRes, workPlansRes, dotacionRes, memosRes, contractsRes, payLinesRes, shiftRes, recsRes] = await Promise.all([
+  const [novedadesRes, workPlansRes, dotacionRes, memosRes, contractsRes, payLinesRes, shiftRes, recsRes, assignRes, bitacorasRes] = await Promise.all([
     supabase.from("payroll_events").select("id, type, start_date, end_date, hours, amount, description, status, support_url, created_at").eq("employee_id", emp.id).order("created_at", { ascending: false }).limit(50),
     supabase.from("work_plans").select("id, recommendations, client_id, work_plan_activities(id, days_of_week, start_time, end_time, activities(name, description))").eq("employee_id", emp.id).eq("status", "activo"),
     supabase.from("uniform_deliveries").select("id, period_label, status, scheduled_date, delivered_date, items_description, quantity, signed_by_name, signed_at").eq("employee_id", emp.id).order("created_at", { ascending: false }).limit(20),
@@ -86,6 +145,10 @@ Deno.serve(async (req) => {
     supabase.from("monthly_shift_entries").select("id, day, site_id, attendance_status, shift_types(name, start_time, end_time, crosses_midnight, entry_tolerance_minutes, exit_window_minutes), client_sites(name), schedule:monthly_shift_schedules!inner(employee_id)").eq("schedule.employee_id", emp.id).gte("day", new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)).order("day", { ascending: false }).limit(60),
     // Marcaciones de los últimos 30 días.
     supabase.from("attendance_records").select("id, type, marked_at, result, result_reason, site_id, client_sites(name)").eq("employee_id", emp.id).gte("marked_at", new Date(Date.now() - 30 * 86400000).toISOString()).order("marked_at", { ascending: false }),
+    // Cliente asignado (asignación activa más reciente) para bitácora del portal.
+    supabase.from("assignments").select("client_id, clients(name)").eq("employee_id", emp.id).eq("status", "activa").order("created_at", { ascending: false }).limit(1),
+    // Bitácoras registradas por el empleado desde el portal.
+    supabase.from("logbook_entries").select("id, title, description, status, evidence_before_url, reported_at, clients(name), logbook_types(name)").eq("employee_id", emp.id).order("reported_at", { ascending: false }).limit(30),
   ]);
 
   // Consolidar marcaciones por turno con indicadores.
@@ -194,6 +257,20 @@ Deno.serve(async (req) => {
     };
   });
 
+  // Bitácora: cliente asignado + bitácoras registradas por el empleado.
+  const assignRow = ((assignRes.data ?? []) as Array<{ client_id: string; clients: { name: string } | null }>)[0];
+  const bitacoraClient = assignRow ? { id: assignRow.client_id, name: assignRow.clients?.name ?? null } : null;
+  const bitacoras = ((bitacorasRes.data ?? []) as Array<{ id: string; title: string | null; description: string | null; status: string; evidence_before_url: string | null; reported_at: string; clients: { name: string } | null; logbook_types: { name: string } | null }>).map((b) => ({
+    id: b.id,
+    title: b.title,
+    description: b.description,
+    status: b.status,
+    evidenceUrl: b.evidence_before_url,
+    reportedAt: b.reported_at,
+    clientName: b.clients?.name ?? null,
+    typeName: b.logbook_types?.name ?? null,
+  }));
+
   return json({
     empleado: {
       nombre: emp.full_name,
@@ -216,5 +293,7 @@ Deno.serve(async (req) => {
     colillas,
     marcaciones,
     marcKpis,
+    bitacoraClient,
+    bitacoras,
   });
 });

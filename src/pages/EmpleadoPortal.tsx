@@ -5,7 +5,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
   Loader2, User, ClipboardList, FileText, Shirt, ScrollText, FileSignature,
-  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye,
+  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye, BookOpen,
 } from "lucide-react";
 import { getDeviceToken } from "@/lib/marcacion";
 
@@ -25,9 +25,12 @@ interface PortalData {
   colillas: { lineId: string; runId: string; period: string; quincena: string; mes: string; year: number | null; month: number | null; netTotal: number; grossTotal: number; workedDays: number; detail: Record<string, unknown> }[];
   marcaciones: { day: string; sede: string; turno: string; inicio: string | null; fin: string | null; ingreso: string | null; salida: string | null; estado: string; indicador: string; detalle: string }[];
   marcKpis: { total: number; tardanzas: number; noMarcados: number; salidasTemprano: number; salidasNoMarcadas: number; cumplidos: number };
+  bitacoraClient: { id: string; name: string | null } | null;
+  bitacoras: { id: string; title: string | null; description: string | null; status: string; evidenceUrl: string | null; reportedAt: string; clientName: string | null; typeName: string | null }[];
 }
 
 const TABS = [
+  { key: "bitacora", label: "Bitácora", icon: BookOpen },
   { key: "datos", label: "Mis datos", icon: User },
   { key: "plan", label: "Plan de trabajo", icon: ClipboardList },
   { key: "novedades", label: "Novedades", icon: FileText },
@@ -49,6 +52,7 @@ const NOVEDAD_TYPES: { value: string; label: string }[] = [
 
 const STATUS_LABEL: Record<string, string> = { pendiente: "Pendiente", aprobada: "Aprobada", rechazada: "Rechazada" };
 const STATUS_BADGE: Record<string, "warning" | "success" | "destructive"> = { pendiente: "warning", aprobada: "success", rechazada: "destructive" };
+const LOGBOOK_STATUS_LABEL: Record<string, string> = { pendiente: "Pendiente", resuelta: "Resuelta", validada: "Validada", rechazada: "Rechazada" };
 
 function money(n: number | null): string {
   if (n == null) return "—";
@@ -160,7 +164,7 @@ export default function EmpleadoPortal() {
   const [data, setData] = useState<PortalData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<TabKey>("datos");
+  const [tab, setTab] = useState<TabKey>("bitacora");
   const [showNovedadForm, setShowNovedadForm] = useState(false);
   const [selectedColilla, setSelectedColilla] = useState<string | null>(null);
 
@@ -252,6 +256,7 @@ export default function EmpleadoPortal() {
       </header>
 
       <main className="mx-auto max-w-3xl space-y-4 p-4 md:p-6">
+        {tab === "bitacora" && <BitacoraTab ctx={data.bitacoraClient} cargo={data.empleado.cargo} items={data.bitacoras} token={token!} onCreated={load} />}
         {tab === "datos" && <MisDatosTab emp={data.empleado} />}
         {tab === "plan" && <PlanTrabajoTab planes={data.planTrabajo} emp={data.empleado} />}
         {tab === "novedades" && (
@@ -299,6 +304,149 @@ function MisDatosTab({ emp }: { emp: PortalData["empleado"] }) {
         <Field label="Correo" value={emp.correo} />
         <Field label="Dirección" value={emp.direccion} />
         <Field label="Nivel educativo" value={emp.nivelEducativo} />
+      </div>
+    </Card>
+  );
+}
+
+function BitacoraTab({ ctx, cargo, items, token, onCreated }: {
+  ctx: PortalData["bitacoraClient"]; cargo: string | null; items: PortalData["bitacoras"]; token: string; onCreated: () => void;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  if (!ctx) {
+    return (
+      <Card>
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+          <p className="text-sm text-muted-foreground">No tienes un cliente asignado actualmente. Pide a tu supervisor que te asigne a un cliente para poder registrar bitácoras.</p>
+        </div>
+      </Card>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      {!showForm ? (
+        <button type="button" onClick={() => setShowForm(true)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-4 text-base font-bold text-primary-foreground shadow-sm">
+          <Plus className="h-5 w-5" /> Registrar bitácora
+        </button>
+      ) : (
+        <BitacoraForm ctx={ctx} cargo={cargo} token={token} onCancel={() => setShowForm(false)} onCreated={() => { setShowForm(false); onCreated(); }} />
+      )}
+
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">Mis bitácoras ({items.length})</p>
+        {items.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Sin bitácoras registradas.</p>
+        ) : items.map((b) => (
+          <Card key={b.id}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-foreground">{b.typeName ?? "Bitácora"} · {b.clientName ?? "Cliente"}</p>
+                <p className="text-xs text-muted-foreground">{fmtDate(b.reportedAt)}</p>
+                {b.description && <p className="mt-1 text-xs text-muted-foreground">{b.description}</p>}
+                {b.evidenceUrl && (
+                  <a href={b.evidenceUrl} target="_blank" rel="noreferrer" className="mt-1 flex items-center gap-1 text-xs text-primary underline">
+                    <Camera className="h-3 w-3" /> Ver evidencia
+                  </a>
+                )}
+              </div>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
+                b.status === "validada" ? "bg-success/15 text-success"
+                  : b.status === "rechazada" ? "bg-destructive/15 text-destructive"
+                  : b.status === "resuelta" ? "bg-primary/15 text-primary"
+                  : "bg-muted text-muted-foreground"
+              }`}>
+                {LOGBOOK_STATUS_LABEL[b.status] ?? b.status}
+              </span>
+            </div>
+          </Card>
+        ))}
+      </div>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" /> Las bitácoras quedan pendientes hasta que el supervisor las valide.</p>
+    </div>
+  );
+}
+
+function BitacoraForm({ ctx, cargo, token, onCancel, onCreated }: {
+  ctx: PortalData["bitacoraClient"]; cargo: string | null; token: string; onCancel: () => void; onCreated: () => void;
+}) {
+  const [description, setDescription] = useState("");
+  const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const uploadEvidence = async (file: File) => {
+    setUploading(true);
+    try {
+      const path = `bitacora-${token}-${Date.now()}.jpg`;
+      const blob: Blob = file.type === "image/jpeg" ? file : await new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const c = document.createElement("canvas");
+          const w = Math.min(img.width, 1600);
+          c.width = w;
+          c.height = Math.round(img.height * w / img.width);
+          c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+          c.toBlob((b) => resolve(b as Blob), "image/jpeg", 0.8);
+        };
+        img.src = url;
+      });
+      const { data, error } = await supabase.storage.from("profile-photos").upload(path, blob, { contentType: "image/jpeg" });
+      if (error) throw error;
+      setEvidenceUrl(supabase.storage.from("profile-photos").getPublicUrl(data.path).data.publicUrl);
+    } catch {
+      // evidencia opcional: si falla, el empleado aún puede registrar con el texto
+    } finally { setUploading(false); }
+  };
+
+  const submit = async () => {
+    if (!description.trim()) return;
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("resolve-employee-portal", {
+        body: { portalToken: token, action: "create_bitacora", description: description.trim(), evidenceUrl },
+      });
+      if (error || (data as { error?: string })?.error) {
+        alert((data as { error?: string })?.error ?? "No se pudo registrar la bitácora");
+        return;
+      }
+      onCreated();
+    } catch {
+      alert("No se pudo registrar la bitácora");
+    } finally { setSubmitting(false); }
+  };
+
+  return (
+    <Card>
+      <div className="space-y-3">
+        <p className="text-sm font-bold text-foreground">Nueva bitácora</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Cliente" value={ctx.name ?? "—"} />
+          <Field label="Cargo" value={cargo ?? "—"} />
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Descripción</label>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground" placeholder="Describe la novedad o necesidad..." />
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Evidencia (foto)</label>
+          <div className="mt-1 flex items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted">
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+              {evidenceUrl ? "Cambiar" : "Subir foto"}
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadEvidence(f); }} />
+            </label>
+            {evidenceUrl && <span className="flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3 w-3" /> Cargada</span>}
+          </div>
+        </div>
+        <div className="flex gap-2 pt-2">
+          <button type="button" onClick={onCancel} className="flex-1 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground">Cancelar</button>
+          <button type="button" onClick={submit} disabled={!description.trim() || submitting} className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Registrar"}
+          </button>
+        </div>
       </div>
     </Card>
   );
