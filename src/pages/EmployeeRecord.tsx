@@ -30,6 +30,8 @@ import { EmployeeContractFormDialog } from "@/components/employees/employee-cont
 import { UploadContractDialog } from "@/components/employees/upload-contract-dialog";
 import { AnnexFormDialog } from "@/components/contracts/annex-form-dialog";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
+import { ReingresoDialog } from "@/components/employees/reingreso-dialog";
+import { EditDeliveryDialog } from "@/components/uniform/edit-delivery-dialog";
 import { EmployeePresentationLetterDialog } from "@/components/employees/employee-presentation-letter-dialog";
 import { DeviceRegistrationDialog } from "@/components/employees/device-registration-dialog";
 import {
@@ -44,6 +46,7 @@ import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog"
 import { DeleteWithPasswordDialog } from "@/components/shared/delete-with-password-dialog";
 import {
   generateEmployeeFullRecordPdf,
+  generateEmployeeRecordsBatchPdf,
   generateMemoCommitmentPdf,
   generatePayrollAccountLetterPdf,
   generateLaborCertificatePdf,
@@ -85,6 +88,7 @@ import {
   QrCode,
   ExternalLink,
   Copy,
+  UserPlus,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { computeTenure, computeAge } from "@/lib/date-utils";
@@ -277,6 +281,20 @@ const EmployeeRecord = () => {
   const canEditEmployee = (!!profile?.access_profile) || (profile ? CAN_MANAGE_EMPLOYEES.includes(profile.role) : false);
   const canRegisterDevice = !!profile && ["admin", "coordinador_rrhh", "supervisor"].includes(profile.role);
   const [deviceRegOpen, setDeviceRegOpen] = useState(false);
+  // Periodos de empleo (ingreso inicial y reingresos) para cartas y hoja de vida por periodo.
+  const [tenures, setTenures] = useState<{
+    id: string; employee_id: string; company_id: string | null;
+    hire_date: string; termination_date: string | null;
+    termination_reason: string | null; termination_reason_other: string | null;
+    status: string; is_reingreso: boolean; previous_tenure_id: string | null;
+    job_position_id: string | null; base_salary: number | null;
+    contract_type_id: string | null; area_id: string | null; service_type_id: string | null;
+    created_at: string; updated_at: string;
+  }[]>([]);
+  const [reingresoOpen, setReingresoOpen] = useState(false);
+  const [editDeliveryTarget, setEditDeliveryTarget] = useState<UniformDelivery | null>(null);
+  const [certificateTenureId, setCertificateTenureId] = useState<string>("");
+  const [recordScope, setRecordScope] = useState<string>("complete");
   const [empPortalOpen, setEmpPortalOpen] = useState(false);
   const [empPortalUrl, setEmpPortalUrl] = useState<string | null>(null);
   const [empPortalQr, setEmpPortalQr] = useState<string | null>(null);
@@ -344,6 +362,7 @@ const EmployeeRecord = () => {
       invTypesRes,
       garmentSizesRes,
       resignationsRes,
+      tenuresRes,
     ] = await Promise.all([
       supabase.from("employees").select("*").eq("id", id).maybeSingle(),
       supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
@@ -369,6 +388,7 @@ const EmployeeRecord = () => {
       supabase.from("inventory_item_types").select("id, name").eq("status", "activo").order("name"),
       supabase.from("garment_sizes").select("id, name").eq("status", "activo").order("name"),
       supabase.from("resignation_acceptances").select("*").eq("employee_id", id).order("created_at", { ascending: false }),
+      supabase.from("employee_tenures").select("*").eq("employee_id", id).order("hire_date", { ascending: true }),
     ]);
     if (empRes.error || !empRes.data) {
       toast.error("No se pudo cargar el empleado", { description: empRes.error?.message });
@@ -410,6 +430,7 @@ const EmployeeRecord = () => {
     setInventoryItemTypes((invTypesRes.data ?? []) as InventoryItemType[]);
     setGarmentSizes((garmentSizesRes.data ?? []) as GarmentSize[]);
     setResignations((resignationsRes.data ?? []) as ResignationAcceptance[]);
+    setTenures((tenuresRes.data ?? []) as typeof tenures);
     setLoading(false);
   };
 
@@ -418,12 +439,12 @@ const EmployeeRecord = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const handleDownloadRecord = async (preview = false) => {
+  const handleDownloadRecord = async (preview = false, scope: string = recordScope) => {
     if (!employee) return;
     setGeneratingPdf(true);
     try {
       const sgsstSurveys = await buildEmployeeSgsstSurveys(employee.id);
-      await runPdfAction(() => generateEmployeeFullRecordPdf({
+      const baseInput = {
         employee,
         assignments,
         payrollEvents,
@@ -450,7 +471,45 @@ const EmployeeRecord = () => {
         inventoryTypesMap,
         garmentSizesMap,
         company: companyProfile,
-      }), preview);
+      };
+
+      // Filtra el historial al rango de un periodo de empleo (sin mezclar periodos).
+      const scopedInputFor = (t: typeof tenures[number]) => {
+        const start = t.hire_date;
+        const end = t.termination_date ?? new Date().toISOString().slice(0, 10);
+        const inRange = (d?: string | null) => !!d && d >= start && d <= end;
+        return {
+          ...baseInput,
+          employee: {
+            ...employee,
+            hire_date: t.hire_date,
+            termination_date: t.termination_date,
+            status: (t.status === "activo" ? "activo" : "inactivo") as typeof employee.status,
+            job_position_id: t.job_position_id ?? employee.job_position_id,
+            base_salary: t.base_salary ?? employee.base_salary,
+          },
+          contracts: contracts.filter((c) => (c.tenure_id ? c.tenure_id === t.id : inRange(c.start_date))),
+          assignments: assignments.filter((a) => inRange(a.start_date)),
+          payrollEvents: payrollEvents.filter((p) => inRange(p.start_date)),
+          deliveries: deliveries.filter((d) => inRange(d.scheduled_date)),
+          memos: memos.filter((m) => inRange(m.issued_at)),
+          interviews: interviews.filter((i) => inRange(i.interview_date)),
+        };
+      };
+
+      if (scope !== "complete" && scope) {
+        const t = tenures.find((x) => x.id === scope);
+        if (t) {
+          await runPdfAction(() => generateEmployeeFullRecordPdf(scopedInputFor(t)), preview);
+          return;
+        }
+      }
+      if (scope === "complete" && tenures.length > 1) {
+        // Hoja completa: una sección por cada periodo, sin mezclar la información.
+        await runPdfAction(async () => generateEmployeeRecordsBatchPdf(tenures.map((t) => scopedInputFor(t))), preview);
+        return;
+      }
+      await runPdfAction(() => generateEmployeeFullRecordPdf(baseInput), preview);
     } finally {
       setGeneratingPdf(false);
     }
@@ -625,9 +684,21 @@ const EmployeeRecord = () => {
       const jobPositionName = employee.job_position_id
         ? jobPositionsMap.get(employee.job_position_id) ?? null
         : null;
+      const selectedTenure = tenures.find((t) => t.id === certificateTenureId) ?? null;
+      const period = selectedTenure
+        ? {
+            hireDate: selectedTenure.hire_date,
+            terminationDate: selectedTenure.termination_date,
+            active: selectedTenure.status === "activo",
+            jobPositionName: selectedTenure.job_position_id
+              ? jobPositionsMap.get(selectedTenure.job_position_id) ?? null
+              : jobPositionName,
+          }
+        : undefined;
       await runPdfAction(() => generateLaborCertificatePdf({
         employee,
         jobPositionName,
+        period,
         company: companyProfile,
       }), preview);
       toast.success("Certificado laboral generado");
@@ -926,12 +997,20 @@ const EmployeeRecord = () => {
           <ArrowLeft className="h-4 w-4" />
           Volver a empleados
         </Button>
-        {canEditEmployee && (
-          <Button size="sm" variant="outline" onClick={() => setEditFormOpen(true)}>
-            <Pencil className="h-4 w-4" />
-            Editar datos
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {canEditEmployee && (
+            <Button size="sm" variant="outline" onClick={() => setEditFormOpen(true)}>
+              <Pencil className="h-4 w-4" />
+              Editar datos
+            </Button>
+          )}
+          {canEditEmployee && employee.status === "inactivo" && (
+            <Button size="sm" onClick={() => setReingresoOpen(true)}>
+              <UserPlus className="h-4 w-4" />
+              Reingreso
+            </Button>
+          )}
+        </div>
       </div>
 
       <Card>
@@ -1135,6 +1214,7 @@ const EmployeeRecord = () => {
                       <TableHead>Fecha programada</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead>Firmado</TableHead>
+                      <TableHead className="w-20" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1156,6 +1236,13 @@ const EmployeeRecord = () => {
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {d.signed_at ? new Date(d.signed_at).toLocaleDateString("es-CO") : "—"}
+                        </TableCell>
+                        <TableCell>
+                          {canEditEmployee && (
+                            <Button size="sm" variant="ghost" className="h-7 w-7" title="Editar entrega" onClick={() => setEditDeliveryTarget(d)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -1685,9 +1772,25 @@ const EmployeeRecord = () => {
                       <li>• Documento: <span className="text-foreground">{employee.document_id}</span></li>
                       <li>• Estado: <span className="text-foreground">{employee.status === "activo" ? "Activo" : "Retirado"}</span></li>
                     </ul>
+                    {tenures.length > 0 && (
+                      <div className="space-y-1">
+                        <Label className="text-xs">Alcance</Label>
+                        <Select value={recordScope} onValueChange={setRecordScope}>
+                          <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="complete">Completa (una sección por periodo)</SelectItem>
+                            {tenures.map((t) => (
+                              <SelectItem key={t.id} value={t.id}>
+                                {t.is_reingreso ? "Reingreso" : "Ingreso inicial"} · {t.hire_date}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <Button
-                        onClick={() => handleDownloadRecord()}
+                        onClick={() => handleDownloadRecord(false, recordScope)}
                         disabled={generatingPdf}
                         className="flex-1"
                       >
@@ -1698,7 +1801,7 @@ const EmployeeRecord = () => {
                         )}
                         Descargar Hoja de Vida (PDF)
                       </Button>
-                      <Button variant="outline" size="icon" onClick={() => handleDownloadRecord(true)} disabled={generatingPdf} title="Ver PDF">
+                      <Button variant="outline" size="icon" onClick={() => handleDownloadRecord(true, recordScope)} disabled={generatingPdf} title="Ver PDF">
                         <Eye className="h-4 w-4" />
                       </Button>
                     </div>
@@ -1810,6 +1913,22 @@ const EmployeeRecord = () => {
                         <span className="text-foreground">{employee.termination_date ?? "Vinculado"}</span>
                       </li>
                     </ul>
+                    {tenures.length > 1 && (
+                      <div className="space-y-1">
+                        <Label className="text-xs">Periodo</Label>
+                        <Select value={certificateTenureId} onValueChange={setCertificateTenureId}>
+                          <SelectTrigger className="h-8"><SelectValue placeholder="Periodo vigente" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="">Periodo vigente</SelectItem>
+                            {tenures.map((t) => (
+                              <SelectItem key={t.id} value={t.id}>
+                                {t.is_reingreso ? "Reingreso" : "Ingreso inicial"} · {t.hire_date}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                     <div className="flex gap-2">
                       <Button
                         onClick={() => handleGenerateLaborCertificate()}
@@ -2088,6 +2207,24 @@ const EmployeeRecord = () => {
         open={editFormOpen}
         onOpenChange={setEditFormOpen}
         employee={employee}
+        onSaved={load}
+      />
+
+      {employee && (
+        <ReingresoDialog
+          open={reingresoOpen}
+          onOpenChange={setReingresoOpen}
+          employee={employee}
+          jobPositions={jobPositions}
+          onSaved={load}
+        />
+      )}
+
+      <EditDeliveryDialog
+        open={!!editDeliveryTarget}
+        onOpenChange={(open) => !open && setEditDeliveryTarget(null)}
+        delivery={editDeliveryTarget}
+        issueTypes={issueTypes}
         onSaved={load}
       />
 

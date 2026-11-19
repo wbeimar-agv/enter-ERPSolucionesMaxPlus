@@ -81,6 +81,8 @@ const schema = z.object({
   emergency_contact: z.string().optional(),
   education_level: z.string().optional(),
   gender: z.string().optional(),
+  termination_reason: z.string().optional(),
+  termination_reason_other: z.string().max(25, "Máximo 25 caracteres").optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -222,6 +224,8 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       emergency_contact: employee?.emergency_contact ?? "",
       education_level: employee?.education_level ?? "",
       gender: employee?.gender ?? "",
+      termination_reason: employee?.termination_reason ?? "",
+      termination_reason_other: employee?.termination_reason_other ?? "",
     },
   });
 
@@ -345,6 +349,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       emergency_contact: values.emergency_contact || null,
       education_level: values.education_level || null,
       gender: values.gender || null,
+      termination_reason: values.status === "inactivo" ? (values.termination_reason || null) : null,
+      termination_reason_other:
+        values.status === "inactivo" && values.termination_reason === "otro"
+          ? (values.termination_reason_other || null)
+          : null,
     };
 
     const { data: savedEmployee, error } = isEdit
@@ -369,6 +378,29 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         garment_size_id: r.garment_size_id || null,
       }));
       await supabase.from("employee_uniform_sizes").insert(inserts);
+    }
+
+    // Al retirar al empleado, cerrar su periodo de empleo activo registrando el motivo.
+    if (values.status === "inactivo") {
+      const { data: activeTenure } = await supabase
+        .from("employee_tenures")
+        .select("id")
+        .eq("employee_id", empId)
+        .eq("status", "activo")
+        .maybeSingle();
+      if (activeTenure) {
+        await supabase
+          .from("employee_tenures")
+          .update({
+            termination_date: values.termination_date || null,
+            termination_reason: values.termination_reason || null,
+            termination_reason_other:
+              values.termination_reason === "otro" ? (values.termination_reason_other || null) : null,
+            status: "cerrado",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", activeTenure.id);
+      }
     }
 
     setSubmitting(false);
@@ -490,6 +522,33 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               <Input id="termination_date" type="date" {...form.register("termination_date")} />
               <p className="text-xs text-muted-foreground">Déjalo vacío si el empleado está activo.</p>
             </div>
+            {form.watch("status") === "inactivo" && (
+              <div className="space-y-2">
+                <Label>Motivo de retiro</Label>
+                <Select
+                  value={form.watch("termination_reason") || NONE}
+                  onValueChange={(v) => form.setValue("termination_reason", v === NONE ? "" : v)}
+                >
+                  <SelectTrigger><SelectValue placeholder="Selecciona el motivo" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>Sin definir</SelectItem>
+                    <SelectItem value="renuncia_voluntaria">Renuncia Voluntaria</SelectItem>
+                    <SelectItem value="vencimiento_contrato">Vencimiento de Contrato</SelectItem>
+                    <SelectItem value="terminacion_justa_causa">Terminación Por Justa Causa</SelectItem>
+                    <SelectItem value="terminacion_sin_justa_causa">Terminación Sin Justa Causa</SelectItem>
+                    <SelectItem value="fuerza_mayor">Fuerza Mayor</SelectItem>
+                    <SelectItem value="otro">Otro</SelectItem>
+                  </SelectContent>
+                </Select>
+                {form.watch("termination_reason") === "otro" && (
+                  <Input
+                    placeholder="Especifica el motivo (máx. 25 caracteres)"
+                    maxLength={25}
+                    {...form.register("termination_reason_other")}
+                  />
+                )}
+              </div>
+            )}
             {linkedServiceTypeIds.length >= 2 && (
               <div className="space-y-2">
                 <Label>Tipo de servicio</Label>

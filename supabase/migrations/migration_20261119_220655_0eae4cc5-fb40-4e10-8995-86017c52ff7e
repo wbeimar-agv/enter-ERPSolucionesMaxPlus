@@ -1,0 +1,57 @@
+-- 1. Motivo de retiro en el empleado (dato vigente)
+alter table public.employees
+  add column if not exists termination_reason text,
+  add column if not exists termination_reason_other text;
+
+-- 2. Tabla de periodos de empleo (ingreso inicial y reingresos)
+create table if not exists public.employee_tenures (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  company_id uuid references public.companies(id) on delete cascade,
+  hire_date date not null,
+  termination_date date,
+  termination_reason text,
+  termination_reason_other text,
+  status text not null default 'activo' check (status in ('activo','cerrado')),
+  is_reingreso boolean not null default false,
+  previous_tenure_id uuid references public.employee_tenures(id) on delete set null,
+  job_position_id uuid,
+  base_salary numeric,
+  contract_type_id uuid,
+  area_id uuid,
+  service_type_id uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.employee_tenures enable row level security;
+create policy "employee_tenures_select_staff_or_self" on public.employee_tenures
+  for select using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.is_staff(auth.uid()) or employee_id = public.get_current_employee_id(auth.uid()))
+  );
+create policy "employee_tenures_write_admin_rrhh" on public.employee_tenures
+  for all using (
+    company_id = public.get_current_company_id(auth.uid())
+    and (public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'director_operativo'))
+  )
+  with check (
+    public.has_role(auth.uid(), 'admin') or public.has_role(auth.uid(), 'coordinador_rrhh') or public.has_role(auth.uid(), 'director_operativo')
+  );
+
+-- 3. Vincular contratos a su periodo de empleo
+alter table public.employee_contracts add column if not exists tenure_id uuid references public.employee_tenures(id) on delete set null;
+
+-- 4. Backfill: un periodo por defecto por empleado (empleo actual/unico)
+insert into public.employee_tenures (employee_id, company_id, hire_date, termination_date, termination_reason, termination_reason_other, status, is_reingreso, job_position_id, base_salary, area_id, service_type_id)
+select e.id, e.company_id, coalesce(e.hire_date, e.created_at::date), e.termination_date, e.termination_reason, e.termination_reason_other,
+  case when e.status = 'activo' then 'activo' else 'cerrado' end,
+  false, e.job_position_id, e.base_salary, e.area_id, e.service_type_id
+from public.employees e
+where not exists (select 1 from public.employee_tenures t where t.employee_id = e.id);
+
+-- 5. Asignar contratos existentes al periodo por defecto de su empleado
+update public.employee_contracts c
+set tenure_id = t.id
+from public.employee_tenures t
+where c.tenure_id is null and c.employee_id = t.employee_id;

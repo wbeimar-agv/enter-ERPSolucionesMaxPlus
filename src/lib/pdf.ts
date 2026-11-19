@@ -5174,6 +5174,14 @@ export interface LaborCertificateInput {
   /** Fecha de retiro opcional (si el empleado está retirado). Si no se provee,
    *  se usa `employee.termination_date` o "la actualidad" si no existe. */
   retirementDate?: string | null;
+  /** Periodo de empleo seleccionado (ingreso inicial o reingreso). Si se provee,
+   *  el certificado usa las fechas y el cargo de ese periodo en vez del vigente. */
+  period?: {
+    hireDate?: string | null;
+    terminationDate?: string | null;
+    active?: boolean;
+    jobPositionName?: string | null;
+  };
   company?: CompanyProfile | null;
 }
 
@@ -5222,13 +5230,15 @@ export async function generateLaborCertificatePdf(input: LaborCertificateInput) 
   // Cuerpo del certificado — con datos reales.
   // Si el empleado está activo, se usa "labora" (presente) y "hasta la actualidad".
   // Si no está activo o se retiró, se usa "laboró" (pasado) y la fecha de retiro.
-  const hireDate = employee.hire_date ?? "—";
-  const isActive = employee.status === "activo";
-  const retirement = retirementDate ?? employee.termination_date ?? null;
+  const period = input.period;
+  const hireDate = period?.hireDate !== undefined ? (period.hireDate ?? "—") : (employee.hire_date ?? "—");
+  const isActive = period?.active !== undefined ? period.active : employee.status === "activo";
+  const retirement = retirementDate ?? (period?.terminationDate !== undefined ? period.terminationDate : employee.termination_date) ?? null;
   const verb = isActive ? "labora" : "laboró";
   const endDateText = isActive ? "la actualidad" : (retirement ?? "—");
+  const cargoName = period?.jobPositionName !== undefined ? period.jobPositionName : jobPositionName;
 
-  const body = `La empresa ${company?.legal_name ?? ""} identificada con NIT. ${company?.nit ?? ""} certifica que el señor(a) ${employee.full_name}, identificado con N° de documento ${employee.document_id} ${verb} en esta compañía desde el ${hireDate} hasta el ${endDateText} desempeñando el cargo de ${jobPositionName ?? "—"}.`;
+  const body = `La empresa ${company?.legal_name ?? ""} identificada con NIT. ${company?.nit ?? ""} certifica que el señor(a) ${employee.full_name}, identificado con N° de documento ${employee.document_id} ${verb} en esta compañía desde el ${hireDate} hasta el ${endDateText} desempeñando el cargo de ${cargoName ?? "—"}.`;
   const bodyLines = doc.splitTextToSize(body, pageWidth - 28);
   doc.text(bodyLines, 14, y, { lineHeightFactor: lineH / 5 });
   y += bodyLines.length * lineH + 8;
@@ -5869,19 +5879,14 @@ export async function generateResignationAcceptancePdf(input: ResignationAccepta
   // Bloque de firma del Coordinador de RRHH (automática) + Coordinador Jurídico.
   y = ensureSpace(doc, y, 50);
   const rrhhSignature = company?.rrhh_coordinator_signature_url ? await loadImageAsDataUrl(company.rrhh_coordinator_signature_url) : null;
-  const legalSignature = company?.company_legal_signature_url ? await loadImageAsDataUrl(company.company_legal_signature_url) : null;
   const rrhhName = company?.rrhh_coordinator_name?.trim();
-  const legalName = company?.legal_coordinator_name?.trim();
   const hasRrhh = !!rrhhSignature || !!rrhhName;
-  const hasLegal = !!legalSignature || !!legalName;
 
-  if (hasRrhh || hasLegal) {
-    // Dos columnas: RRHH a la izquierda, Jurídico a la derecha.
+  if (hasRrhh) {
     const colW = 85;
     const sigH = 22;
     const sigW = 60;
     const leftX = 14;
-    const rightX = 14 + colW + 8;
 
     if (hasRrhh) {
       doc.setFontSize(9);
@@ -5910,32 +5915,6 @@ export async function generateResignationAcceptancePdf(input: ResignationAccepta
       }
     }
 
-    if (hasLegal) {
-      doc.setFontSize(9);
-      doc.setTextColor(60, 60, 60);
-      doc.setFont("helvetica", "bold");
-      doc.text("Coordinador(a) Jurídico(a)", rightX, y);
-      if (legalSignature) {
-        try {
-          doc.addImage(legalSignature, imageFormatFromDataUrl(legalSignature), rightX, y + 2, sigW, sigH);
-        } catch {
-          // ignore malformed signature
-        }
-      }
-      doc.setDrawColor(200, 200, 200);
-      doc.line(rightX, y + sigH + 4, rightX + colW, y + sigH + 4);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      if (legalName) {
-        doc.text(legalName, rightX, y + sigH + 9);
-        doc.setFont("helvetica", "normal");
-        doc.setTextColor(110, 110, 110);
-        doc.text("Coordinador(a) Jurídico(a)", rightX, y + sigH + 13);
-      } else {
-        doc.setFont("helvetica", "normal");
-        doc.text("Coordinador(a) Jurídico(a)", rightX, y + sigH + 9);
-      }
-    }
     y += sigH + 18;
   } else {
     y += 10;

@@ -5719,6 +5719,7 @@ export type Database = {
           shift_start_time: string | null
           start_date: string
           status: Database["public"]["Enums"]["contract_status"]
+          tenure_id: string | null
           termination_notified_at: string | null
           termination_reason: string | null
           transport_allowance_value: number | null
@@ -5765,6 +5766,7 @@ export type Database = {
           shift_start_time?: string | null
           start_date: string
           status?: Database["public"]["Enums"]["contract_status"]
+          tenure_id?: string | null
           termination_notified_at?: string | null
           termination_reason?: string | null
           transport_allowance_value?: number | null
@@ -5811,6 +5813,7 @@ export type Database = {
           shift_start_time?: string | null
           start_date?: string
           status?: Database["public"]["Enums"]["contract_status"]
+          tenure_id?: string | null
           termination_notified_at?: string | null
           termination_reason?: string | null
           transport_allowance_value?: number | null
@@ -5846,6 +5849,12 @@ export type Database = {
             foreignKeyName: "employee_contracts_renewal_decided_by_fkey"
             columns: ["renewal_decided_by"]
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_contracts_tenure_id_fkey"
+            columns: ["tenure_id"]
+            referencedRelation: "employee_tenures"
             referencedColumns: ["id"]
           },
         ]
@@ -5997,6 +6006,85 @@ export type Database = {
           },
         ]
       }
+      employee_tenures: {
+        Row: {
+          area_id: string | null
+          base_salary: number | null
+          company_id: string | null
+          contract_type_id: string | null
+          created_at: string
+          employee_id: string
+          hire_date: string
+          id: string
+          is_reingreso: boolean
+          job_position_id: string | null
+          previous_tenure_id: string | null
+          service_type_id: string | null
+          status: string
+          termination_date: string | null
+          termination_reason: string | null
+          termination_reason_other: string | null
+          updated_at: string
+        }
+        Insert: {
+          area_id?: string | null
+          base_salary?: number | null
+          company_id?: string | null
+          contract_type_id?: string | null
+          created_at?: string
+          employee_id: string
+          hire_date: string
+          id?: string
+          is_reingreso?: boolean
+          job_position_id?: string | null
+          previous_tenure_id?: string | null
+          service_type_id?: string | null
+          status?: string
+          termination_date?: string | null
+          termination_reason?: string | null
+          termination_reason_other?: string | null
+          updated_at?: string
+        }
+        Update: {
+          area_id?: string | null
+          base_salary?: number | null
+          company_id?: string | null
+          contract_type_id?: string | null
+          created_at?: string
+          employee_id?: string
+          hire_date?: string
+          id?: string
+          is_reingreso?: boolean
+          job_position_id?: string | null
+          previous_tenure_id?: string | null
+          service_type_id?: string | null
+          status?: string
+          termination_date?: string | null
+          termination_reason?: string | null
+          termination_reason_other?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_tenures_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_tenures_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_tenures_previous_tenure_id_fkey"
+            columns: ["previous_tenure_id"]
+            referencedRelation: "employee_tenures"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employee_uniform_sizes: {
         Row: {
           company_id: string
@@ -6128,6 +6216,8 @@ export type Database = {
           special_dates_bonus: number | null
           status: Database["public"]["Enums"]["employee_status"]
           termination_date: string | null
+          termination_reason: string | null
+          termination_reason_other: string | null
           updated_at: string
           wellness_fund_id: string | null
         }
@@ -6169,6 +6259,8 @@ export type Database = {
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
           termination_date?: string | null
+          termination_reason?: string | null
+          termination_reason_other?: string | null
           updated_at?: string
           wellness_fund_id?: string | null
         }
@@ -6210,6 +6302,8 @@ export type Database = {
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
           termination_date?: string | null
+          termination_reason?: string | null
+          termination_reason_other?: string | null
           updated_at?: string
           wellness_fund_id?: string | null
         }
@@ -12805,138 +12899,6 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_12: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_11_13: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_11_14: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      messages_2026_11_15: {
-        Row: {
-          event: string | null
-          extension: string
-          id: string
-          inserted_at: string
-          payload: Json | null
-          private: boolean | null
-          topic: string
-          updated_at: string
-        }
-        Insert: {
-          event?: string | null
-          extension: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic: string
-          updated_at?: string
-        }
-        Update: {
-          event?: string | null
-          extension?: string
-          id?: string
-          inserted_at?: string
-          payload?: Json | null
-          private?: boolean | null
-          topic?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       messages_2026_11_16: {
         Row: {
           event: string | null
@@ -13004,6 +12966,138 @@ export type Database = {
         Relationships: []
       }
       messages_2026_11_18: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_11_19: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_11_20: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_11_21: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_11_22: {
         Row: {
           event: string | null
           extension: string

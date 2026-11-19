@@ -42,6 +42,7 @@ import {
 import { SignDeliveryDialog } from "@/components/uniform/sign-delivery-dialog";
 import { ManualDeliveryDialog } from "@/components/uniform/manual-delivery-dialog";
 import { AssignInventoryItemDialog } from "@/components/uniform/assign-inventory-item-dialog";
+import { EditDeliveryDialog } from "@/components/uniform/edit-delivery-dialog";
 import { InventoryPanel } from "@/components/uniform/inventory-panel";
 import { generateDeliveryPdf, runPdfAction } from "@/lib/pdf";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -62,7 +63,7 @@ import {
 } from "@/lib/types";
 import { can, roleAllows } from "@/lib/access";
 import { copyToClipboard } from "@/lib/utils";
-import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2, PackagePlus, CalendarDays, CircleSlash, Eye } from "lucide-react";
+import { Loader2, PenLine, Shirt, Sparkles, Download, Trash2, Plus, Search, Link2, PackagePlus, CalendarDays, CircleSlash, Eye, Pencil } from "lucide-react";
 
 const currentYear = new Date().getFullYear();
 const NONE = "none";
@@ -91,6 +92,7 @@ const UniformDeliveries = () => {
   const [assignTarget, setAssignTarget] = useState<UniformDelivery | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UniformDelivery | null>(null);
+  const [editTarget, setEditTarget] = useState<UniformDelivery | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const yearOptions = useMemo(
@@ -627,6 +629,17 @@ const UniformDeliveries = () => {
                 >
                   <Eye className="h-3 w-3" />
                 </Button>
+                {canManage && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 w-7 border-module-border text-module hover:bg-module-soft"
+                    title="Editar entrega"
+                    onClick={() => setEditTarget(delivery)}
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                )}
                 {canDelete && (
                   <Button
                     size="sm"
@@ -670,6 +683,15 @@ const UniformDeliveries = () => {
                 )}
                 {canManage && (
                   <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 border-module-border text-module hover:bg-module-soft"
+                      title="Editar entrega"
+                      onClick={() => setEditTarget(delivery)}
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -889,6 +911,14 @@ const UniformDeliveries = () => {
         open={!!assignTarget}
         onOpenChange={(open) => !open && setAssignTarget(null)}
         delivery={assignTarget}
+        onSaved={fetchData}
+      />
+
+      <EditDeliveryDialog
+        open={!!editTarget}
+        onOpenChange={(open) => !open && setEditTarget(null)}
+        delivery={editTarget}
+        issueTypes={issueTypes}
         onSaved={fetchData}
       />
 
