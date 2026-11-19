@@ -499,6 +499,10 @@ export const CAN_MANAGE_COMPANY_PROFILE: AppRole[] = ["admin"];
 export const CAN_MANAGE_CONTRACT_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_CONTRACT_TEMPLATES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_EMPLOYEE_CONTRACTS: AppRole[] = ["admin", "coordinador_rrhh"];
+/** Solo el Director de Recursos Humanos (coordinador_rrhh) o el Administrador
+ *  del sistema pueden cargar la firma del representante legal en los contratos
+ *  de empleados, previa validación de la clave de borrado. */
+export const CAN_SIGN_REP_SIGNATURE: AppRole[] = ["admin", "coordinador_rrhh"];
 export const CAN_MANAGE_INTERVIEWS: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_INTERVIEW_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
 export const CAN_MANAGE_LOYALTY_TYPES: AppRole[] = ["admin", "director_operativo", "coordinador_rrhh"];
