@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { PhotoUploadField } from "@/components/shared/photo-upload-field";
+import { useAuth } from "@/hooks/use-auth";
 import { sanitizeStorageKey } from "@/lib/storage";
 import {
   type Area,
@@ -124,15 +125,18 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   const [uniformRows, setUniformRows] = useState<{ key: string; inventory_item_type_id: string; garment_size_id: string }[]>([]);
   const areasMap = new Map(areas.map((a) => [a.id, a.name]));
 
+  const { profile } = useAuth();
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoRemoved, setPhotoRemoved] = useState(false);
   const [photoFieldKey, setPhotoFieldKey] = useState(0);
+  const [resignationFile, setResignationFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setPhotoFile(null);
     setPhotoRemoved(false);
     setPhotoFieldKey((k) => k + 1);
+    setResignationFile(null);
     setCatalogLoaded(false);
     const load = async () => {
       const [eps, pension, arl, arlRisksRes, severance, wellness, jobPositions, costing, areasRes, bankEntitiesRes, serviceTypesRes, positionLinksRes, invTypesRes, sizesRes, docTypesRes, payAccountsRes, payFormatsRes, empUniformRes] = await Promise.all([
@@ -294,6 +298,16 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
           ? linkedIds[0]
           : values.service_type_id || null;
 
+    // Al retirar por renuncia voluntaria (nuevo retiro), exigir el documento soporte.
+    const isNewRetirement =
+      values.status === "inactivo" &&
+      values.termination_reason === "renuncia_voluntaria" &&
+      (!isEdit || employee?.status === "activo");
+    if (isNewRetirement && !resignationFile) {
+      toast.error("Carga el documento soporte de la renuncia (PDF o imagen)");
+      return;
+    }
+
     setSubmitting(true);
 
     let photoUrl: string | null = employee?.photo_url ?? null;
@@ -400,6 +414,29 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
             updated_at: new Date().toISOString(),
           })
           .eq("id", activeTenure.id);
+      }
+    }
+
+    // Si el retiro es por renuncia voluntaria, cargar el documento soporte y
+    // registrarlo en la hoja de vida del empleado (employee_documents).
+    if (values.status === "inactivo" && values.termination_reason === "renuncia_voluntaria" && resignationFile) {
+      const ext = (resignationFile.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `doc-${empId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || "bin"}`;
+      const { error: upErr } = await supabase.storage
+        .from("employee-documents")
+        .upload(path, resignationFile, { upsert: true });
+      if (upErr) {
+        toast.error("No se pudo subir el documento soporte de la renuncia", { description: upErr.message });
+      } else {
+        const fileUrl = supabase.storage.from("employee-documents").getPublicUrl(path).data.publicUrl;
+        await supabase.from("employee_documents").insert({
+          employee_id: empId,
+          document_type_id: null,
+          name: "Soporte de renuncia voluntaria",
+          file_url: fileUrl,
+          content_type: resignationFile.type || null,
+          uploaded_by: profile?.id ?? null,
+        });
       }
     }
 
@@ -546,6 +583,20 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
                     maxLength={25}
                     {...form.register("termination_reason_other")}
                   />
+                )}
+                {form.watch("termination_reason") === "renuncia_voluntaria" && (
+                  <div className="space-y-1">
+                    <Label className="text-xs">Documento soporte de la renuncia</Label>
+                    <Input
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={(e) => setResignationFile(e.target.files?.[0] ?? null)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Carga la carta de renuncia en PDF o imagen. Se incluirá en la hoja de vida.
+                      {resignationFile ? ` Archivo: ${resignationFile.name}` : ""}
+                    </p>
+                  </div>
                 )}
               </div>
             )}
