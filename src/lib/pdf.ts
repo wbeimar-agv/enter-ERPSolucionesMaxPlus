@@ -157,6 +157,22 @@ function imageFormatFromDataUrl(dataUrl: string): "PNG" | "JPEG" {
 }
 
 /**
+ * Resuelve un valor de firma almacenado en el contrato a una data URL base64
+ * renderizable por jsPDF. El valor puede ser ya una data URL (firma dibujada en
+ * el pad) o una URL pública (la firma registrada en "Mi empresa", capturada al
+ * momento de firmar). Al cargar la URL al generar el PDF, se preserva la firma
+ * del representante legal que firmó el contrato en su momento, aunque la firma
+ * registrada de la empresa cambie después (cada carga de firma genera una ruta
+ * única en storage, así que los contratos viejos conservan su firma original).
+ */
+async function resolveSignatureImage(value: string | null | undefined): Promise<string | null> {
+  if (!value) return null;
+  if (value.startsWith("data:")) return value;
+  if (/^https?:\/\//.test(value)) return await loadImageAsDataUrl(value);
+  return value;
+}
+
+/**
  * Obtiene las dimensiones naturales de una imagen a partir de su data URL, para
  * poder escalarla preservando el aspect ratio y evitar que se recorte ("moche").
  */
@@ -354,7 +370,7 @@ function drawPaymentInfoSection(
 }
 
 /** Draws two signature blocks side by side (left = rep/first signer, right = counterpart/second signer). */
-function drawContractSignatures(
+async function drawContractSignatures(
   doc: jsPDF,
   y: number,
   counterpartLabel: string,
@@ -375,9 +391,10 @@ function drawContractSignatures(
   doc.text(repLabel, 14, y);
   doc.setDrawColor(200, 200, 200);
   doc.rect(14, y + 3, colWidth, boxHeight);
-  if (repSignature) {
+  const repSigData = await resolveSignatureImage(repSignature);
+  if (repSigData) {
     try {
-      doc.addImage(repSignature, "PNG", 16, y + 5, colWidth - 4, boxHeight - 4);
+      doc.addImage(repSigData, imageFormatFromDataUrl(repSigData), 16, y + 5, colWidth - 4, boxHeight - 4);
     } catch {
       // ignore malformed signature image
     }
@@ -392,9 +409,10 @@ function drawContractSignatures(
   doc.setFontSize(9);
   doc.text(`Firma de ${counterpartLabel.toLowerCase()}:`, counterpartX, y);
   doc.rect(counterpartX, y + 3, colWidth, boxHeight);
-  if (counterpartSignature) {
+  const counterSigData = await resolveSignatureImage(counterpartSignature);
+  if (counterSigData) {
     try {
-      doc.addImage(counterpartSignature, "PNG", counterpartX + 2, y + 5, colWidth - 4, boxHeight - 4);
+      doc.addImage(counterSigData, imageFormatFromDataUrl(counterSigData), counterpartX + 2, y + 5, colWidth - 4, boxHeight - 4);
     } catch {
       // ignore malformed signature image
     }
@@ -447,16 +465,18 @@ async function drawClientContractSignatures(
   doc.text("Firma", leftX + colWidth / 2, y + 4, { align: "center" });
   doc.text("Firma", rightX + colWidth / 2, y + 4, { align: "center" });
 
-  if (contract.company_rep_signature_data) {
+  const repSigData = await resolveSignatureImage(contract.company_rep_signature_data);
+  if (repSigData) {
     try {
-      doc.addImage(contract.company_rep_signature_data, "PNG", leftX + 2, y + 6, colWidth - 4, boxHeight - 8);
+      doc.addImage(repSigData, imageFormatFromDataUrl(repSigData), leftX + 2, y + 6, colWidth - 4, boxHeight - 8);
     } catch {
       /* firma malformada */
     }
   }
-  if (contract.counterpart_signature_data) {
+  const counterSigData = await resolveSignatureImage(contract.counterpart_signature_data);
+  if (counterSigData) {
     try {
-      doc.addImage(contract.counterpart_signature_data, "PNG", rightX + 2, y + 6, colWidth - 4, boxHeight - 8);
+      doc.addImage(counterSigData, imageFormatFromDataUrl(counterSigData), rightX + 2, y + 6, colWidth - 4, boxHeight - 8);
     } catch {
       /* firma malformada */
     }
@@ -1102,9 +1122,10 @@ export async function generateEmployeeContractPdf(
   doc.text("Representante legal de la empresa:", 14, y);
   doc.setDrawColor(200, 200, 200);
   doc.rect(14, y + 3, colWidth, boxHeight);
-  if (contract.company_rep_signature_data) {
+  const repSigData = await resolveSignatureImage(contract.company_rep_signature_data);
+  if (repSigData) {
     try {
-      doc.addImage(contract.company_rep_signature_data, "PNG", 16, y + 5, colWidth - 4, boxHeight - 4);
+      doc.addImage(repSigData, imageFormatFromDataUrl(repSigData), 16, y + 5, colWidth - 4, boxHeight - 4);
     } catch {
       // ignore malformed signature image
     }
@@ -1112,7 +1133,7 @@ export async function generateEmployeeContractPdf(
   doc.setFontSize(8);
   doc.setTextColor(60, 60, 60);
   doc.setFont("helvetica", "bold");
-  doc.text(company?.legal_rep_name ?? "Representante Legal", 14, y + boxHeight + 8);
+  doc.text(contract.company_rep_signed_by_name ?? company?.legal_rep_name ?? "Representante Legal", 14, y + boxHeight + 8);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(110, 110, 110);
   if (company?.legal_name) {
@@ -1159,9 +1180,10 @@ export async function generateEmployeeContractPdf(
   const sigX = rightX + (contractPhotoData ? photoBoxW + 4 : 0);
   doc.setDrawColor(200, 200, 200);
   doc.rect(sigX, y + 3, sigBoxW, boxHeight);
-  if (contract.counterpart_signature_data) {
+  const empSigData = await resolveSignatureImage(contract.counterpart_signature_data);
+  if (empSigData) {
     try {
-      doc.addImage(contract.counterpart_signature_data, "PNG", sigX + 2, y + 5, sigBoxW - 4, boxHeight - 4);
+      doc.addImage(empSigData, imageFormatFromDataUrl(empSigData), sigX + 2, y + 5, sigBoxW - 4, boxHeight - 4);
     } catch {
       // ignore malformed signature image
     }
@@ -1699,7 +1721,7 @@ async function drawEmployeeRecordSection(doc: jsPDF, input: EmployeeFullRecordIn
 
       if (c.company_rep_signature_data || c.counterpart_signature_data) {
         y = ensureSpace(doc, y, 45);
-        y = drawContractSignatures(
+        y = await drawContractSignatures(
           doc,
           y,
           "Empleado",
@@ -5124,7 +5146,7 @@ export async function generateAnnexPdf(input: AnnexPdfInput) {
 
   // Firmas
   y = ensureSpace(doc, y, 60);
-  drawContractSignatures(
+  await drawContractSignatures(
     doc,
     y,
     appliesTo === "cliente" ? "Cliente" : "Empleado",
