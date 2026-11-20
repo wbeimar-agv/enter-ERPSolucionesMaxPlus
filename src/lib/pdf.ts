@@ -5960,9 +5960,7 @@ export async function generateResignationAcceptancePdf(input: ResignationAccepta
     doc.rect(photoX, blockY, photoW, photoH);
   } else {
     doc.setDrawColor(200, 200, 200);
-    doc.setDashPattern([2, 2], 0);
     doc.rect(photoX, blockY, photoW, photoH);
-    doc.setDashPattern([], 0);
     doc.setFontSize(8);
     doc.setTextColor(140, 140, 140);
     doc.text("(Espacio para foto)", photoX + photoW / 2, blockY + photoH / 2, { align: "center" });
@@ -5981,9 +5979,7 @@ export async function generateResignationAcceptancePdf(input: ResignationAccepta
     doc.rect(sigX, blockY, sigW, sigH);
   } else {
     doc.setDrawColor(200, 200, 200);
-    doc.setDashPattern([2, 2], 0);
     doc.rect(sigX, blockY, sigW, sigH);
-    doc.setDashPattern([], 0);
     doc.setFontSize(8);
     doc.setTextColor(140, 140, 140);
     doc.text("(Espacio para firma)", sigX + sigW / 2, blockY + sigH / 2, { align: "center" });
