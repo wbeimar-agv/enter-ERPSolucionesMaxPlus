@@ -5,7 +5,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
   Loader2, User, ClipboardList, FileText, Shirt, ScrollText, FileSignature,
-  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye, BookOpen,
+  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye, BookOpen, CalendarClock,
 } from "lucide-react";
 import { getDeviceToken } from "@/lib/marcacion";
 
@@ -30,15 +30,16 @@ interface PortalData {
 }
 
 const TABS = [
+  { key: "marcaciones", label: "Marcaciones", icon: ScanLine },
   { key: "bitacora", label: "Bitácora", icon: BookOpen },
+  { key: "novedades", label: "Novedades", icon: FileText },
+  { key: "colillas", label: "Colillas", icon: Calendar },
+  { key: "turnos", label: "Turnos", icon: CalendarClock },
+  { key: "memorandos", label: "Memorandos", icon: ScrollText },
+  { key: "dotacion", label: "Dotación", icon: Shirt },
+  { key: "contratos", label: "Contratos", icon: FileSignature },
   { key: "datos", label: "Mis datos", icon: User },
   { key: "plan", label: "Plan de trabajo", icon: ClipboardList },
-  { key: "novedades", label: "Novedades", icon: FileText },
-  { key: "marcaciones", label: "Marcaciones", icon: ScanLine },
-  { key: "colillas", label: "Colillas", icon: Calendar },
-  { key: "dotacion", label: "Dotación", icon: Shirt },
-  { key: "memorandos", label: "Memorandos", icon: ScrollText },
-  { key: "contratos", label: "Contratos", icon: FileSignature },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -164,7 +165,7 @@ export default function EmpleadoPortal() {
   const [data, setData] = useState<PortalData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<TabKey>("bitacora");
+  const [tab, setTab] = useState<TabKey>("marcaciones");
   const [showNovedadForm, setShowNovedadForm] = useState(false);
   const [selectedColilla, setSelectedColilla] = useState<string | null>(null);
 
@@ -268,6 +269,7 @@ export default function EmpleadoPortal() {
         {tab === "colillas" && (
           <ColillasTab colillas={data.colillas} selected={selectedColilla} onSelect={setSelectedColilla} detail={colillaDetail} emp={data.empleado} />
         )}
+        {tab === "turnos" && <TurnosTab marcaciones={data.marcaciones} />}
         {tab === "dotacion" && <DotacionTab items={data.dotacion} emp={data.empleado} />}
         {tab === "memorandos" && <MemorandosTab items={data.memorandos} emp={data.empleado} />}
         {tab === "contratos" && <ContratosTab items={data.contratos} />}
@@ -759,6 +761,44 @@ const INDICADOR_LABEL: Record<string, { label: string; tone: "success" | "warnin
   salida_temprano: { label: "Salida temprano", tone: "warning" },
   salida_no_marcada: { label: "Salida no marcada", tone: "destructive" },
 };
+
+function TurnosTab({ marcaciones }: { marcaciones: PortalData["marcaciones"] }) {
+  if (marcaciones.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin turnos asignados en el periodo.</p>;
+  const today = new Date().toISOString().slice(0, 10);
+  const sorted = [...marcaciones].sort((a, b) => a.day.localeCompare(b.day));
+  const proximos = sorted.filter((m) => m.day >= today);
+  const pasados = sorted.filter((m) => m.day < today).reverse();
+  const renderShift = (m: PortalData["marcaciones"][number], key: string) => (
+    <Card key={key}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground">{m.turno}</p>
+          <p className="truncate text-xs text-muted-foreground">{m.sede}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-xs font-medium text-foreground">{fmtDate(m.day)}</p>
+          <p className="text-xs text-muted-foreground">{m.inicio ?? "—"} a {m.fin ?? "—"}</p>
+        </div>
+      </div>
+    </Card>
+  );
+  return (
+    <div className="space-y-4">
+      {proximos.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Próximos turnos</p>
+          {proximos.map((m, i) => renderShift(m, `p${i}`))}
+        </div>
+      )}
+      {pasados.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Turnos recientes</p>
+          {pasados.map((m, i) => renderShift(m, `r${i}`))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function MarcacionesTab({ marcaciones, kpis }: { marcaciones: PortalData["marcaciones"]; kpis: PortalData["marcKpis"] }) {
   if (marcaciones.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin marcaciones en los últimos 30 días.</p>;
