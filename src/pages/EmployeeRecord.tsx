@@ -89,6 +89,7 @@ import {
   ExternalLink,
   Copy,
   UserPlus,
+  MapPin,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { computeTenure, computeAge } from "@/lib/date-utils";
@@ -221,6 +222,7 @@ const EmployeeRecord = () => {
   const [loading, setLoading] = useState(true);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [checkpoints, setCheckpoints] = useState<{ id: string; name: string; site_id: string | null; client_id: string; status: string; client_sites: { name: string } | null }[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [payrollEvents, setPayrollEvents] = useState<PayrollEvent[]>([]);
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
@@ -396,6 +398,23 @@ const EmployeeRecord = () => {
       setEmployee(empRes.data);
     }
     setAssignments(assignmentsRes.data ?? []);
+    // Puntos de marcación que corresponden al empleado según sus asignaciones activas
+    // (checkpoints creados en Puntos de marcación para el cliente/sede asignado).
+    const activeAssignments = (assignmentsRes.data ?? []).filter((a) => a.status === "activa");
+    const assignClientIds = Array.from(
+      new Set((activeAssignments.length > 0 ? activeAssignments : (assignmentsRes.data ?? [])).map((a) => a.client_id)),
+    ).filter(Boolean);
+    if (assignClientIds.length > 0) {
+      const { data: cpRes } = await supabase
+        .from("attendance_checkpoints")
+        .select("id, name, site_id, client_id, status, client_sites(name)")
+        .in("client_id", assignClientIds)
+        .eq("status", "activo")
+        .order("name", { ascending: true });
+      setCheckpoints((cpRes ?? []) as unknown as typeof checkpoints);
+    } else {
+      setCheckpoints([]);
+    }
     setClients(clientsRes.data ?? []);
     setPayrollEvents(payrollRes.data ?? []);
     setDeliveries(deliveriesRes.data ?? []);
@@ -1080,6 +1099,14 @@ const EmployeeRecord = () => {
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <IdCard className="h-4 w-4" /> Dirección: <span className="text-foreground">{employee.address ?? "—"}</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
+            <MapPin className="h-4 w-4" /> Punto de marcación:{" "}
+            <span className="text-foreground">
+              {checkpoints.length === 0
+                ? "Sin punto asignado"
+                : checkpoints.map((c) => `${c.name}${c.client_sites?.name ? ` · ${c.client_sites.name}` : ""}`).join("   |   ")}
+            </span>
           </div>
         </CardContent>
       </Card>
