@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, Tv, RefreshCw, MapPin, Activity, Users, AlertTriangle, Radio } from "lucide-react";
+import { Loader2, Tv, RefreshCw, MapPin, Activity, Users, AlertTriangle, Radio, Navigation, Clock } from "lucide-react";
 import { MonitoringMap, type SiteStatus } from "@/components/shared/monitoring-map";
+import { RouteLiveMap, type RoutePing } from "@/components/shared/route-live-map";
 import { getColombianHolidaySet } from "@/lib/colombian-holidays";
 
 interface SiteRow { id: string; name: string; latitude: number | null; longitude: number | null; geofence_radius_m: number; client_id: string; }
 interface EntryRow { id: string; site_id: string | null; attendance_status: string; schedule: { employee_id: string }; shift_types: { start_time: string | null; end_time: string | null; crosses_midnight: boolean } | null; employees: { full_name: string; photo_url: string | null } | null; }
 interface FeedItem { id: string; kind: "marcacion" | "novedad"; text: string; time: string; tone: "ok" | "warning" | "alert" | "neutral"; }
+
+interface RouteEmp { id: string; full_name: string; photo_url: string | null; }
+interface RouteLatest { lat: number; lng: number; time: string; accuracy: number | null; }
 
 function bogotaToday(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
@@ -24,6 +28,14 @@ export default function Monitoreo() {
   const [selectedSite, setSelectedSite] = useState<string | null>(null);
   const [tv, setTv] = useState(false);
   const [tick, setTick] = useState(0);
+
+  // --- Empleados de ruta en vivo ---
+  const [routeEmployees, setRouteEmployees] = useState<RouteEmp[]>([]);
+  const [routeLatest, setRouteLatest] = useState<Record<string, RouteLatest>>({});
+  const [selectedRouteEmp, setSelectedRouteEmp] = useState<string | null>(null);
+  const [routePings, setRoutePings] = useState<RoutePing[]>([]);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const routeLastReload = useRef(0);
 
   const load = useCallback(async () => {
     const today = bogotaToday();
@@ -104,6 +116,87 @@ export default function Monitoreo() {
     setFeed(fItems.slice(0, 25));
     setLoading(false);
   }, []);
+
+  // --- Carga de empleados de ruta y sus pings en vivo ---
+  const selectedRouteEmpRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedRouteEmpRef.current = selectedRouteEmp;
+  }, [selectedRouteEmp]);
+
+  const loadRouteData = useCallback(async () => {
+    const since = new Date(Date.now() - 12 * 3600000).toISOString();
+    const [empRes, posRes, pingRes] = await Promise.all([
+      supabase.from("employees").select("id, full_name, photo_url, job_position_id").eq("status", "activo"),
+      supabase.from("job_positions").select("id, is_ruta"),
+      supabase
+        .from("attendance_pings")
+        .select("employee_id, latitude, longitude, pinged_at, accuracy")
+        .gte("pinged_at", since)
+        .order("pinged_at", { ascending: false })
+        .limit(300),
+    ]);
+    const rutaIds = new Set(
+      ((posRes.data ?? []) as { id: string; is_ruta: boolean }[]).filter((p) => p.is_ruta).map((p) => p.id)
+    );
+    const routeEmps: RouteEmp[] = ((empRes.data ?? []) as {
+      id: string; full_name: string; photo_url: string | null; job_position_id: string | null;
+    }[])
+      .filter((e) => e.job_position_id != null && rutaIds.has(e.job_position_id))
+      .map((e) => ({ id: e.id, full_name: e.full_name, photo_url: e.photo_url }));
+    setRouteEmployees(routeEmps);
+    const latest: Record<string, RouteLatest> = {};
+    for (const p of (pingRes.data ?? []) as {
+      employee_id: string; latitude: number; longitude: number; pinged_at: string; accuracy: number | null;
+    }[]) {
+      if (latest[p.employee_id]) continue; // orden desc: el primero es el más reciente
+      latest[p.employee_id] = { lat: p.latitude, lng: p.longitude, time: p.pinged_at, accuracy: p.accuracy };
+    }
+    setRouteLatest(latest);
+  }, []);
+
+  const loadRoutePings = useCallback(async (empId: string) => {
+    setRouteLoading(true);
+    const since = new Date(Date.now() - 12 * 3600000).toISOString();
+    const { data, error } = await supabase
+      .from("attendance_pings")
+      .select("latitude, longitude, pinged_at, accuracy")
+      .eq("employee_id", empId)
+      .gte("pinged_at", since)
+      .order("pinged_at", { ascending: true })
+      .limit(80);
+    setRouteLoading(false);
+    if (error) {
+      toast.error("No se pudieron cargar las ubicaciones", { description: error.message });
+      return;
+    }
+    setRoutePings((data ?? []) as RoutePing[]);
+  }, []);
+
+  // Carga inicial + refresco periódico (15s) y por realtime (throttled a 5s).
+  useEffect(() => {
+    void loadRouteData();
+    const id = window.setInterval(() => {
+      void loadRouteData();
+      const empId = selectedRouteEmpRef.current;
+      if (empId) void loadRoutePings(empId);
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [loadRouteData, loadRoutePings]);
+
+  useEffect(() => {
+    if (tick === 0) return;
+    const now = Date.now();
+    if (now - routeLastReload.current < 5000) return;
+    routeLastReload.current = now;
+    void loadRouteData();
+    const empId = selectedRouteEmpRef.current;
+    if (empId) void loadRoutePings(empId);
+  }, [tick, loadRouteData, loadRoutePings]);
+
+  useEffect(() => {
+    setRoutePings([]);
+    if (selectedRouteEmp) void loadRoutePings(selectedRouteEmp);
+  }, [selectedRouteEmp, loadRoutePings]);
 
   useEffect(() => {
     load();
@@ -239,6 +332,86 @@ export default function Monitoreo() {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Navigation className="h-5 w-5 text-primary" />
+              <div>
+                <p className="font-semibold text-foreground">Empleados de ruta en vivo</p>
+                <p className="text-xs text-muted-foreground">
+                  Seguimiento del movimiento en tiempo real (cargos marcados como ruta).
+                </p>
+              </div>
+            </div>
+            {routeLoading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="max-h-96 space-y-1.5 overflow-auto lg:col-span-1">
+              {routeEmployees.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No hay cargos de ruta con empleados activos.
+                </p>
+              ) : (
+                routeEmployees.map((e) => {
+                  const latest = routeLatest[e.id];
+                  const moving = !!latest && Date.now() - new Date(latest.time).getTime() < 30 * 60 * 1000;
+                  return (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => setSelectedRouteEmp(e.id)}
+                      className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm transition ${
+                        selectedRouteEmp === e.id ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"
+                      }`}
+                    >
+                      <span className="flex flex-col">
+                        <span className="text-foreground">{e.full_name}</span>
+                        {latest ? (
+                          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                            <Clock className="h-3 w-3" />
+                            {new Date(latest.time).toLocaleTimeString("es-CO", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              timeZone: "America/Bogota",
+                            })}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground">Sin ubicaciones recientes</span>
+                        )}
+                      </span>
+                      {moving ? (
+                        <Badge variant="success" className="text-[10px]">En movimiento</Badge>
+                      ) : latest ? (
+                        <Badge variant="secondary" className="text-[10px]">Detenido</Badge>
+                      ) : null}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+            <div className="lg:col-span-2">
+              {selectedRouteEmp ? (
+                routePings.length > 0 ? (
+                  <RouteLiveMap
+                    pings={routePings}
+                    label={routeEmployees.find((e) => e.id === selectedRouteEmp)?.full_name ?? "Empleado de ruta"}
+                  />
+                ) : (
+                  <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">
+                    {routeLoading ? "Cargando ubicaciones…" : "Sin ubicaciones recientes para este empleado."}
+                  </div>
+                )
+              ) : (
+                <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">
+                  Selecciona un empleado de ruta para ver su seguimiento en vivo.
+                </div>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <p className="text-xs text-muted-foreground">
         Actualización en tiempo real · {getColombianHolidaySet(new Date().getFullYear()).size} festivos/año · America/Bogotá.

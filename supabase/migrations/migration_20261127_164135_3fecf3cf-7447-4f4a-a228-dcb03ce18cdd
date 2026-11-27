@@ -1,0 +1,7 @@
+-- Marca los cargos de "empleados de ruta" (supervisores/personal que se mueve
+-- por varios clientes en el día y no se asignan a un cliente fijo).
+ALTER TABLE public.job_positions
+  ADD COLUMN IF NOT EXISTS is_ruta boolean NOT NULL DEFAULT false;
+
+COMMENT ON COLUMN public.job_positions.is_ruta IS
+  'Indica si el cargo corresponde a un empleado de ruta (rota por varios clientes, sin asignación fija a un cliente).';

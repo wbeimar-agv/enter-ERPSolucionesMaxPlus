@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { SiteGeofenceMap } from "@/components/shared/site-geofence-map";
+import { PlaceSearch } from "@/components/shared/place-search";
+import type { PlaceResult } from "@/lib/geocode";
 import type { Client, ClientSite } from "@/lib/types";
 
 interface SiteFormDialogProps {
@@ -40,9 +42,27 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
   const [requiresSelfie, setRequiresSelfie] = useState(true);
   const [active, setActive] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [searching, setSearching] = useState(false);
 
   const isEdit = !!site;
+
+  // Sesgo geográfico para el autocompletado: coordenadas actuales o centro de
+  // Colombia por defecto, para que Photon priorice resultados locales.
+  const searchNear = useMemo<{ latitude: number; longitude: number }>(
+    () =>
+      latitude != null && longitude != null
+        ? { latitude, longitude }
+        : { latitude: 4.711, longitude: -74.0721 },
+    [latitude, longitude]
+  );
+
+  const handlePlaceSelect = (place: PlaceResult) => {
+    setLatitude(place.latitude);
+    setLongitude(place.longitude);
+    const addr = [place.housenumber, place.street].filter(Boolean).join(" ");
+    if (addr) setAddress(addr);
+    else if (place.name && place.name !== place.city) setAddress(place.name);
+    if (place.city) setCity(place.city);
+  };
 
   useEffect(() => {
     if (open) {
@@ -60,35 +80,6 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
       setActive(site?.active ?? true);
     }
   }, [open, site]);
-
-  const searchAddress = async () => {
-    const q = [address, city, "Colombia"].filter(Boolean).join(", ").trim();
-    if (!q) {
-      toast.error("Escribe una dirección o ciudad para buscar");
-      return;
-    }
-    setSearching(true);
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=co&q=${encodeURIComponent(q)}`,
-        { headers: { Accept: "application/json" } }
-      );
-      const data = (await res.json()) as { lat?: string; lon?: string }[];
-      if (data.length > 0 && data[0].lat && data[0].lon) {
-        const lat = Number(data[0].lat);
-        const lng = Number(data[0].lon);
-        setLatitude(lat);
-        setLongitude(lng);
-        toast.success("Ubicación encontrada en el mapa");
-      } else {
-        toast.error("No se encontró la dirección, ubícala con un clic en el mapa");
-      }
-    } catch {
-      toast.error("No se pudo buscar la dirección");
-    } finally {
-      setSearching(false);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,18 +153,14 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-end justify-between gap-2">
-              <div className="flex-1 space-y-2">
-                <Label htmlFor="site-address">Dirección</Label>
-                <Input id="site-address" value={address} onChange={(e) => setAddress(e.target.value)} />
-              </div>
-              <Button type="button" variant="outline" size="sm" onClick={searchAddress} disabled={searching} className="mb-0.5">
-                {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                Buscar en mapa
-              </Button>
+            <Label htmlFor="site-address">Buscar ubicación</Label>
+            <PlaceSearch near={searchNear} onSelect={handlePlaceSelect} />
+            <div className="space-y-1">
+              <Label htmlFor="site-address" className="text-xs text-muted-foreground">Dirección (editable)</Label>
+              <Input id="site-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Calle, número, barrio" />
             </div>
             <p className="text-xs text-muted-foreground">
-              Busca la dirección o haz clic en el mapa para fijar el punto de la sede.
+              Busca la dirección o lugar, o haz clic en el mapa para fijar el punto de la sede.
             </p>
           </div>
 
@@ -200,6 +187,10 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
               onLocationChange={(lat, lng) => {
                 setLatitude(lat);
                 setLongitude(lng);
+              }}
+              onGeocodedAddress={(addr, city) => {
+                if (addr) setAddress(addr);
+                if (city) setCity(city);
               }}
             />
             {latitude != null && longitude != null && (

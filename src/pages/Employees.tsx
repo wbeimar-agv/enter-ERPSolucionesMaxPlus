@@ -118,6 +118,7 @@ const Employees = () => {
   const canViewAccess = profile ? roleAllows(profile, CAN_MANAGE_USERS) : false;
   const jobPositionsMap = useMemo(() => new Map(jobPositions.map((p) => [p.id, p.name])), [jobPositions]);
   const areasMap = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
+  const rutaPositionIds = useMemo(() => new Set(jobPositions.filter((p) => p.is_ruta).map((p) => p.id)), [jobPositions]);
 
   const fetchEmployees = async () => {
     setLoading(true);
@@ -566,7 +567,12 @@ const Employees = () => {
                     <TableCell className="font-medium">{emp.full_name}</TableCell>
                     <TableCell>{emp.document_id}</TableCell>
                     <TableCell>
-                      {emp.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—"}
+                      <div className="flex items-center gap-1.5">
+                        <span>{emp.job_position_id ? jobPositionsMap.get(emp.job_position_id) ?? "—" : "—"}</span>
+                        {emp.job_position_id && rutaPositionIds.has(emp.job_position_id) && (
+                          <Badge variant="warning" className="text-[10px]">Ruta</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {emp.area_id ? areasMap.get(emp.area_id) ?? "—" : "—"}

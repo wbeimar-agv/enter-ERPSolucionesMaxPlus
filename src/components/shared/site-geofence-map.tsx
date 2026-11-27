@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import iconUrl from "leaflet/dist/images/marker-icon.png";
 import iconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png";
 import shadowUrl from "leaflet/dist/images/marker-shadow.png";
+import { reverseGeocode } from "@/lib/geocode";
 
 // Vite no resuelve los íconos por defecto de Leaflet; se reasignan aquí.
 L.Icon.Default.mergeOptions({ iconUrl, iconRetinaUrl, shadowUrl });
@@ -13,18 +14,25 @@ interface SiteGeofenceMapProps {
   longitude: number | null;
   radiusM: number;
   onLocationChange: (lat: number, lng: number) => void;
+  /** Se llama con la dirección legible cuando el usuario fija el punto en el mapa. */
+  onGeocodedAddress?: (address: string, city?: string) => void;
 }
 
 /**
  * Mapa Leaflet + OpenStreetMap para fijar el punto de una sede y visualizar
  * su geocerca (círculo de radio). El marcador es arrastrable y un clic en el
- * mapa reposiciona el punto. Sin costo ni API key.
+ * mapa reposiciona el punto. Al fijar el punto se geocodifica inversamente la
+ * dirección (Nominatim) para rellenar el campo de dirección. Sin costo ni API key.
  */
-export function SiteGeofenceMap({ latitude, longitude, radiusM, onLocationChange }: SiteGeofenceMapProps) {
+export function SiteGeofenceMap({ latitude, longitude, radiusM, onLocationChange, onGeocodedAddress }: SiteGeofenceMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const circleRef = useRef<L.Circle | null>(null);
+  const onAddrRef = useRef(onGeocodedAddress);
+  useEffect(() => {
+    onAddrRef.current = onGeocodedAddress;
+  });
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -45,9 +53,19 @@ export function SiteGeofenceMap({ latitude, longitude, radiusM, onLocationChange
       weight: 1.5,
     }).addTo(map);
 
+    const reverseAddr = async (lat: number, lng: number) => {
+      const cb = onAddrRef.current;
+      if (!cb) return;
+      const r = await reverseGeocode(lat, lng);
+      if (!r) return;
+      const road = [r.houseNumber, r.road].filter(Boolean).join(" ");
+      const city = r.city ?? r.town ?? r.village;
+      cb(road || r.displayName.split(",")[0]?.trim() || "", city);
+    };
     const emit = (lat: number, lng: number) => {
       circle.setLatLng([lat, lng]);
       onLocationChange(lat, lng);
+      void reverseAddr(lat, lng);
     };
     marker.on("dragend", () => {
       const ll = marker.getLatLng();

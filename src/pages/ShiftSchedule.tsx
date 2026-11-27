@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -331,6 +332,12 @@ const ShiftSchedule = () => {
   }, []);
 
   const shiftById = useMemo(() => new Map(shiftTypes.map((s) => [s.id, s])), [shiftTypes]);
+
+  // Cargos marcados como "empleado de ruta": rotan por varios clientes y no se
+  // asignan a un cliente fijo. En la matriz se muestran con un indicador "Ruta"
+  // en lugar del selector de cliente.
+  const rutaPositionIds = useMemo(() => new Set(jobPositions.filter((p) => p.is_ruta).map((p) => p.id)), [jobPositions]);
+  const isRouteEmployee = useCallback((emp: Employee) => !!emp.job_position_id && rutaPositionIds.has(emp.job_position_id), [rutaPositionIds]);
 
   // Salario para el cálculo del turno: se toma del costeo del tipo de servicio
   // elegido para el empleado (Tablas maestras › Nómina › Costeo › Salario del
@@ -1034,15 +1041,19 @@ const ShiftSchedule = () => {
                         <TableCell className="sticky left-10 z-10 bg-card font-medium">
                           <div className="flex flex-col leading-tight">
                             <span>{emp.full_name}</span>
-                            {employeeClientNames[emp.id] && (
+                            {isRouteEmployee(emp) ? (
+                              <span className="text-[10px] font-normal text-warning">Empleado de ruta</span>
+                            ) : employeeClientNames[emp.id] ? (
                               <span className="text-[10px] font-normal text-muted-foreground">
                                 {employeeClientNames[emp.id]}
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </TableCell>
                         <TableCell className="p-1">
-                          {canManage ? (
+                          {isRouteEmployee(emp) ? (
+                            <Badge variant="warning" className="text-[10px]">Sin cliente fijo</Badge>
+                          ) : canManage ? (
                             <Select
                               value={employeeAssignment[emp.id]?.clientId ?? NONE}
                               onValueChange={(v) => handleClientChange(emp.id, v === NONE ? "" : v)}
