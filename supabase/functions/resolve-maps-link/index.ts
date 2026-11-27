@@ -36,9 +36,9 @@ Deno.serve(async (req) => {
 
   const host = parsed.hostname.toLowerCase();
   // Solo short links de Google Maps: el cliente ya parsea las URLs completas.
-  const okHost = host === "maps.app.goo.gl" || host === "goo.gl";
+  const okHost = host === "maps.app.goo.gl" || host === "goo.gl" || host === "share.google";
   if (!okHost) {
-    return json({ error: "Solo se resuelven short links de Google Maps (maps.app.goo.gl)" }, 400);
+    return json({ error: "Solo se resuelven short links de Google Maps (maps.app.goo.gl / share.google)" }, 400);
   }
 
   try {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
   const [resolvingLink, setResolvingLink] = useState(false);
 
   const isEdit = !!site;
+  const clientLocationUrl = client?.location_url ?? null;
 
   // Sesgo geográfico para el autocompletado: coordenadas actuales o centro de
   // Colombia por defecto, para que Photon priorice resultados locales.
@@ -66,6 +67,32 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
     if (place.city) setCity(place.city);
   };
 
+  // Aplica un link de Google Maps (completo o corto): extrae coordenadas, fija el
+  // punto en el mapa y rellena la dirección inversa. Devuelve true si tuvo éxito.
+  const applyMapsLink = useCallback(async (url: string): Promise<boolean> => {
+    const u = url.trim();
+    if (!u) return false;
+    setResolvingLink(true);
+    try {
+      const coords = await coordsFromMapsLink(u);
+      if (!coords) return false;
+      setLatitude(coords.latitude);
+      setLongitude(coords.longitude);
+      const r = await reverseGeocode(coords.latitude, coords.longitude);
+      if (r) {
+        const road = [r.houseNumber, r.road].filter(Boolean).join(" ");
+        const city = r.city ?? r.town ?? r.village;
+        if (road) setAddress(road);
+        if (city) setCity(city);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setResolvingLink(false);
+    }
+  }, []);
+
   // Pega un link de Google Maps (barra de direcciones o Compartir). Extrae las
   // coordenadas y fija el punto en el mapa; rellena la dirección inversa.
   const handleMapsLink = async () => {
@@ -74,30 +101,12 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
       toast.error("Pega un link de Google Maps");
       return;
     }
-    setResolvingLink(true);
-    try {
-      const coords = await coordsFromMapsLink(u);
-      if (!coords) {
-        toast.error("No se pudieron extraer coordenadas del link", {
-          description: "Abre la ubicación en Google Maps y copia el link con la marca de posición.",
-        });
-        return;
-      }
-      setLatitude(coords.latitude);
-      setLongitude(coords.longitude);
-      toast.success("Ubicación aplicada desde el link de Google Maps");
-      const r = await reverseGeocode(coords.latitude, coords.longitude);
-      if (r) {
-        const road = [r.houseNumber, r.road].filter(Boolean).join(" ");
-        const city = r.city ?? r.town ?? r.village;
-        if (road) setAddress(road);
-        if (city) setCity(city);
-      }
-    } catch {
-      toast.error("No se pudo procesar el link");
-    } finally {
-      setResolvingLink(false);
-    }
+    const ok = await applyMapsLink(u);
+    if (ok) toast.success("Ubicación aplicada desde el link de Google Maps");
+    else
+      toast.error("No se pudieron extraer coordenadas del link", {
+        description: "Abre la ubicación en Google Maps y copia el link con la marca de posición.",
+      });
   };
 
   useEffect(() => {
@@ -114,8 +123,25 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
       setAlertsOnAbsence(site?.alerts_on_absence ?? false);
       setRequiresSelfie(site?.requires_selfie ?? true);
       setActive(site?.active ?? true);
+      setMapsLink("");
     }
   }, [open, site]);
+
+  // Al crear una sede nueva para un cliente que ya tiene enlace de ubicación
+  // (clients.location_url), se importa automáticamente a la geocerca.
+  useEffect(() => {
+    if (!open || site || !clientLocationUrl) return;
+    const url = clientLocationUrl;
+    setMapsLink(url);
+    void (async () => {
+      const ok = await applyMapsLink(url);
+      if (ok) toast.success("Ubicación importada del cliente");
+      else
+        toast.error("El enlace del cliente no trae coordenadas", {
+          description: "Verifica el enlace de ubicación del cliente o pega uno nuevo.",
+        });
+    })();
+  }, [open, site, clientLocationUrl, applyMapsLink]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,6 +233,19 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
                 {resolvingLink ? <Loader2 className="h-4 w-4 animate-spin" /> : "Usar link"}
               </Button>
             </div>
+            {clientLocationUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMapsLink(clientLocationUrl);
+                  void applyMapsLink(clientLocationUrl);
+                }}
+                disabled={resolvingLink}
+                className="text-xs text-primary hover:underline disabled:opacity-50"
+              >
+                Usar la ubicación guardada del cliente
+              </button>
+            )}
             <div className="space-y-1">
               <Label htmlFor="site-address" className="text-xs text-muted-foreground">Dirección (editable)</Label>
               <Input id="site-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Calle, número, barrio" />

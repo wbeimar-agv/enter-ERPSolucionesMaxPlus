@@ -161,6 +161,9 @@ importers:
       next-themes:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      open-location-code:
+        specifier: ^1.0.3
+        version: 1.0.3
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
@@ -228,6 +231,9 @@ importers:
       '@types/node':
         specifier: ^24.3.0
         version: 24.12.2
+      '@types/open-location-code':
+        specifier: ^1.0.1
+        version: 1.0.1
       '@types/react':
         specifier: ^19.1.12
         version: 19.2.14
@@ -1668,6 +1674,9 @@ packages:
   '@types/node@24.12.2':
     resolution: {integrity: sha512-A1sre26ke7HDIuY/M23nd9gfB+nrmhtYyMINbjI1zHJxYteKR6qSMX56FsmjMcDb3SMcjJg5BiRRgOCC/yBD0g==}
 
+  '@types/open-location-code@1.0.1':
+    resolution: {integrity: sha512-txJKhrRpT2fw8RgZQUeT6qycBVIzRQ2zD7ecdLvc5R2QaeqSLcYIh1jxLSC+LjcpUT26Qyfw2UTttmhgk3sWmg==}
+
   '@types/pako@2.0.4':
     resolution: {integrity: sha512-VWDCbrLeVXJM9fihYodcLiIv0ku+AlOa/TQ1SvYOaBuyrSKgEcro95LJyIsJ4vSo6BXIxOKxiJAat04CmST9Fw==}
 
@@ -2725,6 +2734,9 @@ packages:
 
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
+
+  open-location-code@1.0.3:
+    resolution: {integrity: sha512-DBm14BSn40Ee241n80zIFXIT6+y8Tb0I+jTdosLJ8Sidvr2qONvymwqymVbHV2nS+1gkDZ5eTNpnOIVV0Kn2fw==}
 
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
@@ -4744,6 +4756,8 @@ snapshots:
     dependencies:
       undici-types: 7.16.0
 
+  '@types/open-location-code@1.0.1': {}
+
   '@types/pako@2.0.4': {}
 
   '@types/qrcode@1.5.6':
@@ -5797,6 +5811,8 @@ snapshots:
   once@1.4.0:
     dependencies:
       wrappy: 1.0.2
+
+  open-location-code@1.0.3: {}
 
   optionator@0.9.4:
     dependencies:

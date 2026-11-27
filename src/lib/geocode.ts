@@ -7,6 +7,9 @@
 // extrae las coordenadas para fijar la geocerca, sin API key.
 
 import { supabase } from "@/integrations/supabase/client";
+import { OpenLocationCode } from "open-location-code";
+
+const olc = new OpenLocationCode();
 
 export interface PlaceResult {
   id: string;
@@ -231,8 +234,8 @@ export function parseMapsUrl(url: string): { latitude: number; longitude: number
     const ln = Number(lng);
     return validCoord(la, ln) ? { latitude: la, longitude: ln } : null;
   };
-  // @lat,lng[,zoomz]
-  const at = text.match(/@(-?\d{1,3}\.\d{1,7}),(-?\d{1,3}\.\d{1,7})(?:,-?\d+(?:\.\d+)?[zm]?)/);
+  // @lat,lng[,zoom]  (el zoom es opcional: algunas URLs no lo traen)
+  const at = text.match(/@(-?\d{1,3}\.\d{1,7}),(-?\d{1,3}\.\d{1,7})(?:,-?\d+(?:\.\d+)?[zm]?)?/);
   if (at) {
     const r = tryPair(at[1], at[2]);
     if (r) return r;
@@ -251,12 +254,18 @@ export function parseMapsUrl(url: string): { latitude: number; longitude: number
       if (r) return r;
     }
   }
+  // /maps/search/lat,lng  o  /maps/dir/lat,lng  (coords en la ruta, con + como espacio)
+  const path = text.match(/\/(?:search|dir)\/(-?\d{1,3}\.\d{1,7}),\+?(-?\d{1,3}\.\d{1,7})/);
+  if (path) {
+    const r = tryPair(path[1], path[2]);
+    if (r) return r;
+  }
   return null;
 }
 
-/** True si el link es un short link de Google Maps (maps.app.goo.gl / goo.gl). */
+/** True si el link es un short link de Google Maps (maps.app.goo.gl / goo.gl / share.google). */
 export function isShortMapsLink(url: string): boolean {
-  return /https?:\/\/(maps\.app\.goo\.gl|goo\.gl)\//i.test((url ?? "").trim());
+  return /https?:\/\/(maps\.app\.goo\.gl|goo\.gl|share\.google)\//i.test((url ?? "").trim());
 }
 
 /** Sigue un short link de Google Maps mediante una función del backend. */
@@ -270,17 +279,85 @@ async function resolveShortMapsLink(url: string): Promise<string | null> {
   }
 }
 
+/** Extrae el query (q/query/daddr/saddr) de una URL; si no es URL, lo devuelve tal cual. */
+function extractQueryFromUrl(url: string): string | null {
+  const text = (url ?? "").trim();
+  if (!text) return null;
+  try {
+    const u = new URL(text);
+    return u.searchParams.get("q") || u.searchParams.get("query") || u.searchParams.get("daddr") || u.searchParams.get("saddr") || null;
+  } catch {
+    return text;
+  }
+}
+
+/** Geocodifica texto libre (nombre de lugar, dirección) con Nominatim (Colombia). */
+async function geocodeText(query: string): Promise<{ latitude: number; longitude: number } | null> {
+  const q = query.trim();
+  if (!q) return null;
+  const params = new URLSearchParams({ format: "json", limit: "1", countrycodes: "co", q });
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as NominatimResult[];
+    const r = normalizeNominatim(data)[0];
+    return r ? { latitude: r.latitude, longitude: r.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Si el texto trae un Plus Code corto (p. ej. "3MG7+JR, El Carmen de Viboral"),
+ * lo decodifica usando como referencia el lugar asociado (geocodificado por
+ * Nominatim). Devuelve las coordenadas exactas o null si no aplica.
+ */
+async function coordsFromPlusCode(query: string): Promise<{ latitude: number; longitude: number } | null> {
+  const m = query.match(/([0-9A-Z]{4}\+[0-9A-Z]{2,3})/i);
+  if (!m) return null;
+  const code = m[1].toUpperCase();
+  if (!olc.isValid(code) || !olc.isShort(code)) return null;
+  const place = query.replace(m[1], "").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+  const ref = place ? await geocodeText(place) : null;
+  if (!ref) return null; // un Plus Code corto necesita una referencia local
+  try {
+    const full = olc.recoverNearest(code, ref.latitude, ref.longitude);
+    const dec = olc.decode(full);
+    return { latitude: dec.latitudeCenter, longitude: dec.longitudeCenter };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Dado un link de Google Maps (completo o corto), devuelve las coordenadas.
- * Los links completos se parsean en el cliente; los short links (maps.app.goo.gl)
- * se resuelven vía backend siguiendo la redirección y luego se parsean.
+ * 1. Parsea coordenadas directamente (URLs con @lat,lng, !3d!4d, ?query=lat,lng).
+ * 2. Si es short link (maps.app.goo.gl / goo.gl / share.google) lo resuelve vía
+ *    backend y vuelve a parsear.
+ * 3. Si aún no hay coordenadas, geocodifica el query de la URL: Plus Code (con
+ *    librería OLC) o nombre de lugar (Nominatim).
  */
 export async function coordsFromMapsLink(url: string): Promise<{ latitude: number; longitude: number } | null> {
   const direct = parseMapsUrl(url);
   if (direct) return direct;
+
+  let resolved = url;
   if (isShortMapsLink(url)) {
-    const resolved = await resolveShortMapsLink(url);
-    if (resolved) return parseMapsUrl(resolved);
+    const r = await resolveShortMapsLink(url);
+    if (!r) return null;
+    resolved = r;
+    const c = parseMapsUrl(resolved);
+    if (c) return c;
+  }
+
+  const q = extractQueryFromUrl(resolved);
+  if (q) {
+    const pc = await coordsFromPlusCode(q);
+    if (pc) return pc;
+    const gt = await geocodeText(q);
+    if (gt) return gt;
   }
   return null;
 }
