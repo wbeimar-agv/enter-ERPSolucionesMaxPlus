@@ -7,7 +7,8 @@ import {
   Loader2, User, ClipboardList, FileText, Shirt, ScrollText, FileSignature,
   Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye, BookOpen, CalendarClock,
 } from "lucide-react";
-import { getDeviceToken } from "@/lib/marcacion";
+import { getDeviceToken, makeIdempotencyKey, requestGps, speak } from "@/lib/marcacion";
+import { QrScanButton } from "@/components/shared/qr-scan-button";
 
 interface PortalData {
   error?: string;
@@ -265,11 +266,11 @@ export default function EmpleadoPortal() {
         {tab === "novedades" && (
           <NovedadesTab novedades={data.novedades} token={token!} onCreated={load} showForm={showNovedadForm} setShowForm={setShowNovedadForm} />
         )}
-        {tab === "marcaciones" && <MarcacionesTab marcaciones={data.marcaciones} kpis={data.marcKpis} />}
+        {tab === "marcaciones" && <MarcacionScanTab cedula={data.empleado.cedula} marcaciones={data.marcaciones} onDone={load} />}
         {tab === "colillas" && (
           <ColillasTab colillas={data.colillas} selected={selectedColilla} onSelect={setSelectedColilla} detail={colillaDetail} emp={data.empleado} />
         )}
-        {tab === "turnos" && <TurnosTab marcaciones={data.marcaciones} />}
+        {tab === "turnos" && <TurnosTab token={token!} emp={data.empleado} />}
         {tab === "dotacion" && <DotacionTab items={data.dotacion} emp={data.empleado} />}
         {tab === "memorandos" && <MemorandosTab items={data.memorandos} emp={data.empleado} />}
         {tab === "contratos" && <ContratosTab items={data.contratos} />}
@@ -457,9 +458,13 @@ function BitacoraForm({ ctx, cargo, token, onCancel, onCreated }: {
 }
 
 function PlanTrabajoTab({ planes, emp }: { planes: PortalData["planTrabajo"]; emp: PortalData["empleado"] }) {
-  if (planes.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No tienes plan de trabajo asignado.</p>;
+  if (planes.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No tienes instructivo de trabajo asignado.</p>;
   return (
     <div className="space-y-3">
+      <div className="rounded-lg bg-primary/10 p-3 text-center">
+        <p className="text-sm font-bold text-foreground">Instructivo de trabajo</p>
+        <p className="text-xs text-muted-foreground">Cargo: {emp.cargo ?? "—"}</p>
+      </div>
       {planes.map((p) => (
         <Card key={p.id}>
           <div className="mb-3 flex items-start justify-between gap-2">
@@ -754,105 +759,239 @@ function ColillasTab({ colillas, selected, onSelect, detail, emp }: {
   );
 }
 
-const INDICADOR_LABEL: Record<string, { label: string; tone: "success" | "warning" | "destructive" | "secondary" }> = {
-  cumplido: { label: "Cumplido", tone: "success" },
-  tardanza: { label: "Llegada tarde", tone: "warning" },
-  no_marcado: { label: "No marcó", tone: "destructive" },
-  salida_temprano: { label: "Salida temprano", tone: "warning" },
-  salida_no_marcada: { label: "Salida no marcada", tone: "destructive" },
-};
+const MONTHS_ES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
-function TurnosTab({ marcaciones }: { marcaciones: PortalData["marcaciones"] }) {
-  if (marcaciones.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin turnos asignados en el periodo.</p>;
-  const today = new Date().toISOString().slice(0, 10);
-  const sorted = [...marcaciones].sort((a, b) => a.day.localeCompare(b.day));
-  const proximos = sorted.filter((m) => m.day >= today);
-  const pasados = sorted.filter((m) => m.day < today).reverse();
-  const renderShift = (m: PortalData["marcaciones"][number], key: string) => (
-    <Card key={key}>
+interface ShiftCell { turno: string; inicio: string | null; fin: string | null; sede: string; }
+
+function TurnosTab({ token, emp }: { token: string; emp: PortalData["empleado"] }) {
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth()); // 0-based
+  const [byDay, setByDay] = useState<Map<string, ShiftCell>>(new Map());
+  const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    (async () => {
+      const { data, error } = await supabase.functions.invoke("resolve-employee-portal", {
+        body: { portalToken: token, action: "get_turnos", year, month: month + 1 },
+      });
+      if (!active) return;
+      if (error || !data) { setByDay(new Map()); setLoading(false); return; }
+      const entries = ((data as { entries?: Array<{ day: string; shiftName: string | null; shiftCode: string | null; startTime: string | null; endTime: string | null; siteName: string | null }> }).entries) ?? [];
+      const m = new Map<string, ShiftCell>();
+      for (const e of entries) m.set(e.day, { turno: e.shiftName ?? e.shiftCode ?? "—", inicio: e.startTime, fin: e.endTime, sede: e.siteName ?? "—" });
+      setByDay(m);
+      setLoading(false);
+    })();
+    return () => { active = false; };
+  }, [token, year, month]);
+
+  const prevMonth = () => { if (month === 0) { setMonth(11); setYear((y) => y - 1); } else setMonth((m) => m - 1); };
+  const nextMonth = () => { if (month === 11) { setMonth(0); setYear((y) => y + 1); } else setMonth((m) => m + 1); };
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const startOffset = new Date(year, month, 1).getDay(); // 0 = domingo
+  const cells: (number | null)[] = [];
+  for (let i = 0; i < startOffset; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+  const DOW = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const shiftFor = (d: number) => byDay.get(`${year}-${pad(month + 1)}-${pad(d)}`);
+  const todayISO = new Date().toISOString().slice(0, 10);
+
+  return (
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">{m.turno}</p>
-          <p className="truncate text-xs text-muted-foreground">{m.sede}</p>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={prevMonth} className="rounded-md border border-border px-2 py-1 text-sm text-muted-foreground hover:bg-muted" aria-label="Mes anterior">‹</button>
+          <div className="min-w-[7rem] text-center">
+            <p className="text-sm font-bold text-foreground">{MONTHS_ES[month]} {year}</p>
+            <p className="text-[10px] text-muted-foreground">{emp.cargo ?? "—"}</p>
+          </div>
+          <button type="button" onClick={nextMonth} className="rounded-md border border-border px-2 py-1 text-sm text-muted-foreground hover:bg-muted" aria-label="Mes siguiente">›</button>
         </div>
-        <div className="shrink-0 text-right">
-          <p className="text-xs font-medium text-foreground">{fmtDate(m.day)}</p>
-          <p className="text-xs text-muted-foreground">{m.inicio ?? "—"} a {m.fin ?? "—"}</p>
+        <div className="flex shrink-0 gap-1.5">
+          <button type="button" onClick={() => downloadShiftCalendarPdf(year, month, byDay, emp)} className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+            <Download className="h-3.5 w-3.5" /> Mes
+          </button>
+          <button type="button" disabled={exporting} onClick={async () => { setExporting(true); try { await downloadShiftYearPdf(token, year, emp); } finally { setExporting(false); } }} className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50">
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Año {year}
+          </button>
         </div>
       </div>
-    </Card>
-  );
-  return (
-    <div className="space-y-4">
-      {proximos.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Próximos turnos</p>
-          {proximos.map((m, i) => renderShift(m, `p${i}`))}
+      <div className="overflow-hidden rounded-lg border border-border">
+        <div className="grid grid-cols-7 bg-muted text-center text-[11px] font-semibold text-muted-foreground">
+          {DOW.map((d) => <div key={d} className="py-1.5">{d}</div>)}
         </div>
-      )}
-      {pasados.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Turnos recientes</p>
-          {pasados.map((m, i) => renderShift(m, `r${i}`))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MarcacionesTab({ marcaciones, kpis }: { marcaciones: PortalData["marcaciones"]; kpis: PortalData["marcKpis"] }) {
-  if (marcaciones.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Sin marcaciones en los últimos 30 días.</p>;
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-        <MiniKpi label="Turnos" value={kpis.total} />
-        <MiniKpi label="Cumplidos" value={kpis.cumplidos} tone="success" />
-        <MiniKpi label="Tardanzas" value={kpis.tardanzas} tone="warning" />
-        <MiniKpi label="No marcó" value={kpis.noMarcados} tone="destructive" />
-        <MiniKpi label="Salida temprano" value={kpis.salidasTemprano} tone="warning" />
-        <MiniKpi label="Sin salida" value={kpis.salidasNoMarcadas} tone="destructive" />
-      </div>
-      <div className="space-y-2">
-        {marcaciones.map((m, i) => {
-          const ind = INDICADOR_LABEL[m.indicador] ?? { label: m.indicador, tone: "secondary" as const };
-          const toneCls = ind.tone === "success" ? "bg-success/15 text-success" : ind.tone === "warning" ? "bg-primary/15 text-primary" : ind.tone === "destructive" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground";
-          return (
-            <Card key={i}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">{m.sede}</p>
-                  <p className="text-xs text-muted-foreground">{fmtDate(m.day)} · {m.turno}</p>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                    <span>Inicio: {m.inicio ?? "—"}</span>
-                    <span>Fin: {m.fin ?? "—"}</span>
-                    {m.ingreso && <span>Ingreso: {fmtTime(m.ingreso)}</span>}
-                    {m.salida && <span>Salida: {fmtTime(m.salida)}</span>}
-                  </div>
-                  {m.detalle && <p className="mt-1 text-xs text-muted-foreground">{m.detalle}</p>}
-                </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${toneCls}`}>{ind.label}</span>
+        <div className="grid grid-cols-7">
+          {cells.map((d, i) => {
+            const sh = d != null ? shiftFor(d) : null;
+            const isToday = d != null && `${year}-${pad(month + 1)}-${pad(d)}` === todayISO;
+            return (
+              <div key={i} className={`min-h-[56px] border-b border-r border-border p-1 ${isToday ? "bg-primary/10" : ""}`}>
+                {d != null && (
+                  <>
+                    <p className={`text-[11px] font-semibold ${isToday ? "text-primary" : "text-foreground"}`}>{d}</p>
+                    {sh && <p className="mt-0.5 text-[10px] leading-tight text-foreground">{sh.turno}</p>}
+                    {sh?.sede && <p className="truncate text-[9px] text-muted-foreground">{sh.sede}</p>}
+                  </>
+                )}
               </div>
-            </Card>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
+      {loading && <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando turnos…</p>}
+      {!loading && byDay.size === 0 && <p className="text-center text-xs text-muted-foreground">Sin turnos asignados en {MONTHS_ES[month]} {year}.</p>}
     </div>
   );
 }
 
-function MiniKpi({ label, value, tone }: { label: string; value: number; tone?: "success" | "warning" | "destructive" }) {
-  const color = tone === "destructive" ? "text-destructive" : tone === "warning" ? "text-primary" : tone === "success" ? "text-success" : "text-foreground";
+function drawCalendarPage(doc: jsPDF, year: number, month: number, byDay: Map<string, ShiftCell>, emp: PortalData["empleado"]) {
+  const pageW = doc.internal.pageSize.getWidth();
+  doc.setFontSize(14);
+  doc.text(`Cuadro de turnos — ${MONTHS_ES[month]} ${year}`, 40, 40);
+  doc.setFontSize(10);
+  doc.text(`${emp.nombre} · ${emp.cargo ?? "—"}`, 40, 58);
+  const DOW = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const startOffset = new Date(year, month, 1).getDay();
+  const cols = 7;
+  const gridX = 40, gridY = 78;
+  const cellW = (pageW - 80) / cols;
+  const cellH = 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  doc.setFontSize(9);
+  for (let c = 0; c < cols; c++) doc.text(DOW[c], gridX + c * cellW + 4, gridY);
+  const cells: (number | null)[] = [];
+  for (let i = 0; i < startOffset; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length % cols !== 0) cells.push(null);
+  const rows = cells.length / cols;
+  doc.setDrawColor(220);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d = cells[r * cols + c];
+      const x = gridX + c * cellW, y = gridY + 10 + r * cellH;
+      doc.rect(x, y, cellW, cellH);
+      if (d != null) {
+        doc.setFontSize(9);
+        doc.text(String(d), x + 4, y + 12);
+        const sh = byDay.get(`${year}-${pad(month + 1)}-${pad(d)}`);
+        if (sh) {
+          doc.setFontSize(7);
+          doc.text(sh.turno, x + 4, y + 22, { maxWidth: cellW - 8 });
+        }
+      }
+    }
+  }
+}
+
+function downloadShiftCalendarPdf(year: number, month: number, byDay: Map<string, ShiftCell>, emp: PortalData["empleado"]) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  drawCalendarPage(doc, year, month, byDay, emp);
+  doc.save(`turnos-${year}-${String(month + 1).padStart(2, "0")}.pdf`);
+}
+
+async function downloadShiftYearPdf(token: string, year: number, emp: PortalData["empleado"]) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  for (let mIdx = 0; mIdx < 12; mIdx++) {
+    const { data } = await supabase.functions.invoke("resolve-employee-portal", {
+      body: { portalToken: token, action: "get_turnos", year, month: mIdx + 1 },
+    });
+    const entries = ((data as { entries?: Array<{ day: string; shiftName: string | null; shiftCode: string | null }> })?.entries) ?? [];
+    const byDay = new Map<string, ShiftCell>();
+    for (const e of entries) byDay.set(e.day, { turno: e.shiftName ?? e.shiftCode ?? "—", inicio: null, fin: null, sede: "—" });
+    if (mIdx > 0) doc.addPage();
+    drawCalendarPage(doc, year, mIdx, byDay, emp);
+  }
+  doc.save(`turnos-${year}.pdf`);
+}
+
+function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; marcaciones: PortalData["marcaciones"]; onDone: () => void }) {
+  const [working, setWorking] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; type: "ingreso" | "salida"; time: string; reason: string | null; novelties: string[] } | null>(null);
+
+  const handleScan = async (signedToken: string) => {
+    if (!cedula) {
+      setResult({ ok: false, type: "ingreso", time: "", reason: "No tienes cédula registrada para validar la marcación.", novelties: [] });
+      return;
+    }
+    setWorking(true);
+    setResult(null);
+    // Auto-detectar tipo: si hoy ya hay ingreso sin salida → salida; si no → ingreso.
+    const today = new Date().toISOString().slice(0, 10);
+    const todays = marcaciones.filter((m) => m.day === today);
+    const hasIngreso = todays.some((m) => m.ingreso);
+    const hasSalida = todays.some((m) => m.salida);
+    const type: "ingreso" | "salida" = hasIngreso && !hasSalida ? "salida" : "ingreso";
+    let latitude: number | null = null, longitude: number | null = null, accuracy: number | null = null;
+    try { const pos = await requestGps(); latitude = pos.latitude; longitude = pos.longitude; accuracy = pos.accuracy; } catch { /* sin GPS */ }
+    const idempotencyKey = makeIdempotencyKey(type, today);
+    try {
+      const { data, error } = await supabase.functions.invoke("register-marcacion", {
+        body: { signedToken, type, idempotencyKey, planBCedula: cedula, latitude, longitude, accuracy },
+      });
+      if (error) {
+        setResult({ ok: false, type, time: "", reason: error.message ?? "Error de red", novelties: [] });
+        setWorking(false);
+        return;
+      }
+      const r = (data ?? {}) as { ok?: boolean; error?: string; result?: string; resultReason?: string; bogotaTime?: string; novelties?: string[] };
+      if (r.ok) {
+        setResult({ ok: true, type, time: r.bogotaTime ?? "", reason: r.resultReason ?? null, novelties: r.novelties ?? [] });
+        speak(type === "ingreso" ? "Ingreso registrado." : "Salida registrada.");
+        onDone();
+      } else {
+        setResult({ ok: false, type, time: "", reason: r.error ?? "No se pudo registrar la marcación.", novelties: [] });
+      }
+    } catch (err) {
+      setResult({ ok: false, type, time: "", reason: String(err), novelties: [] });
+    } finally {
+      setWorking(false);
+    }
+  };
+
   return (
-    <div className="rounded-lg border border-border bg-card p-2 text-center">
-      <p className={`text-lg font-bold ${color}`}>{value}</p>
-      <p className="text-[10px] leading-tight text-muted-foreground">{label}</p>
+    <div className="space-y-4">
+      <Card className="text-center">
+        <ScanLine className="mx-auto h-10 w-10 text-primary" />
+        <p className="mt-2 text-sm font-bold text-foreground">Marcar ingreso / salida</p>
+        <p className="mx-auto mt-1 max-w-xs text-xs text-muted-foreground">Escanea el QR del punto de marcación en tu sitio. El tipo (ingreso o salida) se detecta automáticamente según tu último registro.</p>
+        <div className="mt-4 flex justify-center">
+          <QrScanButton onScan={handleScan} label="Escanear QR para marcar" disabled={working} />
+        </div>
+        {working && (
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Registrando marcación…
+          </p>
+        )}
+      </Card>
+      {result && (
+        <Card className={result.ok ? "border-success/50" : "border-destructive/50"}>
+          <div className="flex items-start gap-2">
+            {result.ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />}
+            <div className="min-w-0 flex-1">
+              {result.ok ? (
+                <>
+                  <p className="text-sm font-bold text-foreground">{result.type === "ingreso" ? "Ingreso registrado" : "Salida registrada"}</p>
+                  {result.time && <p className="text-xs text-muted-foreground">Hora: {result.time}</p>}
+                  {result.reason && <p className="text-xs text-muted-foreground">{result.reason}</p>}
+                  {result.novelties.length > 0 && <p className="text-xs text-primary">Novedades: {result.novelties.join(", ")}</p>}
+                </>
+              ) : (
+                <p className="text-sm text-foreground">{result.reason}</p>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
     </div>
   );
-}
-
-function fmtTime(iso: string): string {
-  try { return new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "America/Bogota" }); }
-  catch { return "—"; }
 }
 
 function DotacionTab({ items, emp }: { items: PortalData["dotacion"]; emp: PortalData["empleado"] }) {

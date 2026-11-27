@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
 
   let payload: {
     portalToken?: string;
-    action?: "init" | "create_novedad" | "create_bitacora";
+    action?: "init" | "create_novedad" | "create_bitacora" | "get_turnos";
     // create_novedad
     type?: string;
     startDate?: string;
@@ -31,6 +31,9 @@ Deno.serve(async (req) => {
     supportUrl?: string | null;
     // create_bitacora
     evidenceUrl?: string | null;
+    // get_turnos
+    year?: number;
+    month?: number;
   };
   try { payload = await req.json(); } catch { payload = {}; }
   const { portalToken, action = "init" } = payload;
@@ -131,6 +134,35 @@ Deno.serve(async (req) => {
     }).select("id").single();
     if (bitErr) return json({ error: "No se pudo registrar la bitácora", detail: bitErr.message }, 500);
     return json({ ok: true, bitacoraId: bit.id });
+  }
+
+  // === Acción: get_turnos — devolver el cuadro de turnos de un mes/año ===
+  if (action === "get_turnos") {
+    const year = Number(payload.year);
+    const month = Number(payload.month);
+    if (!year || !month || month < 1 || month > 12) return json({ error: "Mes o año inválido" }, 400);
+    const { data: schedule } = await supabase
+      .from("monthly_shift_schedules")
+      .select("id")
+      .eq("employee_id", emp.id)
+      .eq("year", year)
+      .eq("month", month)
+      .maybeSingle();
+    if (!schedule) return json({ entries: [] });
+    const { data: entriesData } = await supabase
+      .from("monthly_shift_entries")
+      .select("day, shift_types(code, name, start_time, end_time), client_sites(name)")
+      .eq("schedule_id", schedule.id)
+      .order("day", { ascending: true });
+    const entries = ((entriesData ?? []) as Array<Record<string, unknown>>).map((e) => ({
+      day: e.day as string,
+      shiftCode: (e.shift_types as { code: string | null } | null)?.code ?? null,
+      shiftName: (e.shift_types as { name: string | null } | null)?.name ?? null,
+      startTime: (e.shift_types as { start_time: string | null } | null)?.start_time ?? null,
+      endTime: (e.shift_types as { end_time: string | null } | null)?.end_time ?? null,
+      siteName: (e.client_sites as { name: string | null } | null)?.name ?? null,
+    }));
+    return json({ entries });
   }
 
   // === Acción: init — devolver todos los datos del portal ===
