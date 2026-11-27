@@ -2,6 +2,11 @@
 // (OpenStreetMap) como respaldo y para geocodificación inversa. Ambos son
 // gratuitos y no requieren credenciales; son la mejor opción disponible sin una
 // llave de Google/Mapbox/Here configurada.
+//
+// Además se puede pegar un link de Google Maps (completo o corto) y el sistema
+// extrae las coordenadas para fijar la geocerca, sin API key.
+
+import { supabase } from "@/integrations/supabase/client";
 
 export interface PlaceResult {
   id: string;
@@ -202,4 +207,80 @@ export function formatPlaceAddress(p: PlaceResult): string {
   if (p.city) parts.push(p.city);
   if (parts.length === 0) parts.push(`${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`);
   return parts.join(", ");
+}
+
+// ---------------------------------------------------------------------------
+// Links de Google Maps → coordenadas (sin API key).
+// ---------------------------------------------------------------------------
+
+function validCoord(lat: number, lng: number): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+}
+
+/**
+ * Extrae coordenadas (lat, lng) de una URL de Google Maps. Soporta los formatos
+ * más comunes: @lat,lng[,zoom] (barra de direcciones), !3dlat!4dlng (data= de
+ * place URLs) y ?query=/q=/center=/destination=/ll=lat,lng. No hace red: funciona
+ * con links completos copiados de la barra de direcciones.
+ */
+export function parseMapsUrl(url: string): { latitude: number; longitude: number } | null {
+  const text = (url ?? "").trim();
+  if (!text) return null;
+  const tryPair = (lat: unknown, lng: unknown): { latitude: number; longitude: number } | null => {
+    const la = Number(lat);
+    const ln = Number(lng);
+    return validCoord(la, ln) ? { latitude: la, longitude: ln } : null;
+  };
+  // @lat,lng[,zoomz]
+  const at = text.match(/@(-?\d{1,3}\.\d{1,7}),(-?\d{1,3}\.\d{1,7})(?:,-?\d+(?:\.\d+)?[zm]?)/);
+  if (at) {
+    const r = tryPair(at[1], at[2]);
+    if (r) return r;
+  }
+  // !3dlat!4dlng (data= en URLs de place)
+  const d = text.match(/!3d(-?\d{1,3}\.\d{1,7})!4d(-?\d{1,3}\.\d{1,7})/);
+  if (d) {
+    const r = tryPair(d[1], d[2]);
+    if (r) return r;
+  }
+  // ?param=lat,lng (acepta coma o %2C, que codifica Google en URLs de direcciones)
+  for (const p of ["query", "q", "center", "destination", "ll"]) {
+    const m = text.match(new RegExp(`[?&]${p}=(-?\\d{1,3}\\.\\d{1,7})(?:,|%2C)(-?\\d{1,3}\\.\\d{1,7})`));
+    if (m) {
+      const r = tryPair(m[1], m[2]);
+      if (r) return r;
+    }
+  }
+  return null;
+}
+
+/** True si el link es un short link de Google Maps (maps.app.goo.gl / goo.gl). */
+export function isShortMapsLink(url: string): boolean {
+  return /https?:\/\/(maps\.app\.goo\.gl|goo\.gl)\//i.test((url ?? "").trim());
+}
+
+/** Sigue un short link de Google Maps mediante una función del backend. */
+async function resolveShortMapsLink(url: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke("resolve-maps-link", { body: { url } });
+    if (error || !data) return null;
+    return (data as { resolved?: string | null }).resolved ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dado un link de Google Maps (completo o corto), devuelve las coordenadas.
+ * Los links completos se parsean en el cliente; los short links (maps.app.goo.gl)
+ * se resuelven vía backend siguiendo la redirección y luego se parsean.
+ */
+export async function coordsFromMapsLink(url: string): Promise<{ latitude: number; longitude: number } | null> {
+  const direct = parseMapsUrl(url);
+  if (direct) return direct;
+  if (isShortMapsLink(url)) {
+    const resolved = await resolveShortMapsLink(url);
+    if (resolved) return parseMapsUrl(resolved);
+  }
+  return null;
 }

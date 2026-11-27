@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.resolve-employee-portal]
 verify_jwt = false
+
+[functions.resolve-maps-link]
+verify_jwt = false

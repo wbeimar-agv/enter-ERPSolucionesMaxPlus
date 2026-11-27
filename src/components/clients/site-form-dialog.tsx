@@ -16,7 +16,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { SiteGeofenceMap } from "@/components/shared/site-geofence-map";
 import { PlaceSearch } from "@/components/shared/place-search";
-import type { PlaceResult } from "@/lib/geocode";
+import { coordsFromMapsLink, reverseGeocode, type PlaceResult } from "@/lib/geocode";
 import type { Client, ClientSite } from "@/lib/types";
 
 interface SiteFormDialogProps {
@@ -42,6 +42,8 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
   const [requiresSelfie, setRequiresSelfie] = useState(true);
   const [active, setActive] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [mapsLink, setMapsLink] = useState("");
+  const [resolvingLink, setResolvingLink] = useState(false);
 
   const isEdit = !!site;
 
@@ -62,6 +64,40 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
     if (addr) setAddress(addr);
     else if (place.name && place.name !== place.city) setAddress(place.name);
     if (place.city) setCity(place.city);
+  };
+
+  // Pega un link de Google Maps (barra de direcciones o Compartir). Extrae las
+  // coordenadas y fija el punto en el mapa; rellena la dirección inversa.
+  const handleMapsLink = async () => {
+    const u = mapsLink.trim();
+    if (!u) {
+      toast.error("Pega un link de Google Maps");
+      return;
+    }
+    setResolvingLink(true);
+    try {
+      const coords = await coordsFromMapsLink(u);
+      if (!coords) {
+        toast.error("No se pudieron extraer coordenadas del link", {
+          description: "Abre la ubicación en Google Maps y copia el link con la marca de posición.",
+        });
+        return;
+      }
+      setLatitude(coords.latitude);
+      setLongitude(coords.longitude);
+      toast.success("Ubicación aplicada desde el link de Google Maps");
+      const r = await reverseGeocode(coords.latitude, coords.longitude);
+      if (r) {
+        const road = [r.houseNumber, r.road].filter(Boolean).join(" ");
+        const city = r.city ?? r.town ?? r.village;
+        if (road) setAddress(road);
+        if (city) setCity(city);
+      }
+    } catch {
+      toast.error("No se pudo procesar el link");
+    } finally {
+      setResolvingLink(false);
+    }
   };
 
   useEffect(() => {
@@ -153,14 +189,30 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="site-address">Buscar ubicación</Label>
+            <Label>Buscar ubicación</Label>
             <PlaceSearch near={searchNear} onSelect={handlePlaceSelect} />
+            <div className="flex items-center gap-2">
+              <Input
+                placeholder="O pega un link de Google Maps"
+                value={mapsLink}
+                onChange={(e) => setMapsLink(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleMapsLink();
+                  }
+                }}
+              />
+              <Button type="button" variant="outline" size="sm" onClick={handleMapsLink} disabled={resolvingLink} className="shrink-0">
+                {resolvingLink ? <Loader2 className="h-4 w-4 animate-spin" /> : "Usar link"}
+              </Button>
+            </div>
             <div className="space-y-1">
               <Label htmlFor="site-address" className="text-xs text-muted-foreground">Dirección (editable)</Label>
               <Input id="site-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Calle, número, barrio" />
             </div>
             <p className="text-xs text-muted-foreground">
-              Busca la dirección o lugar, o haz clic en el mapa para fijar el punto de la sede.
+              Busca la dirección, pega un link de Google Maps o haz clic en el mapa para fijar el punto de la sede.
             </p>
           </div>
 
