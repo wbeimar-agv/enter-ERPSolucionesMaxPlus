@@ -231,9 +231,9 @@ export default function EmpleadoPortal() {
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </button>
         </div>
-        {/* Barra de pestañas horizontal (como la imagen de referencia) */}
-        <div className="mx-auto max-w-3xl px-4 pb-3">
-          <div className="flex gap-1 overflow-x-auto rounded-full bg-muted p-1">
+        {/* Botones de opciones en cuadrícula (estilo calculadora, 2 por fila, sin scroll) */}
+        <div className="mx-auto max-w-md px-4 pb-4">
+          <div className="grid grid-cols-2 gap-2.5">
             {TABS.map((t) => {
               const Icon = t.icon;
               const active = tab === t.key;
@@ -242,12 +242,14 @@ export default function EmpleadoPortal() {
                   key={t.key}
                   type="button"
                   onClick={() => { setTab(t.key); setShowNovedadForm(false); setSelectedColilla(null); }}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition ${
-                    active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  className={`flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-center transition active:scale-95 ${
+                    active
+                      ? "border-primary bg-primary text-primary-foreground shadow"
+                      : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-muted"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  {t.label}
+                  <Icon className="h-7 w-7 shrink-0" />
+                  <span className="text-xs font-semibold leading-tight sm:text-[13px]">{t.label}</span>
                 </button>
               );
             })}
