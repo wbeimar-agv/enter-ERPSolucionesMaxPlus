@@ -912,13 +912,22 @@ async function downloadShiftYearPdf(token: string, year: number, emp: PortalData
   doc.save(`turnos-${year}.pdf`);
 }
 
+// El QR de sede codifica una URL "<dominio>/m/<token>"; extraer el token crudo
+// que register-marcacion compara contra signed_token/qr_token.
+function extractSignedToken(scanned: string): string {
+  const m = scanned.match(/\/m\/([^/?#]+)/);
+  if (m) return m[1];
+  return scanned.trim();
+}
+
 function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; marcaciones: PortalData["marcaciones"]; onDone: () => void }) {
   const [working, setWorking] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; type: "ingreso" | "salida"; time: string; reason: string | null; novelties: string[] } | null>(null);
 
-  const handleScan = async (signedToken: string) => {
-    if (!cedula) {
-      setResult({ ok: false, type: "ingreso", time: "", reason: "No tienes cédula registrada para validar la marcación.", novelties: [] });
+  const handleScan = async (scanned: string) => {
+    const signedToken = extractSignedToken(scanned);
+    if (!signedToken || !cedula) {
+      setResult({ ok: false, type: "ingreso", time: "", reason: !cedula ? "No tienes cédula registrada para validar la marcación." : "QR no reconocido.", novelties: [] });
       return;
     }
     setWorking(true);
@@ -936,19 +945,14 @@ function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; mar
       const { data, error } = await supabase.functions.invoke("register-marcacion", {
         body: { signedToken, type, idempotencyKey, planBCedula: cedula, latitude, longitude, accuracy },
       });
-      if (error) {
-        setResult({ ok: false, type, time: "", reason: error.message ?? "Error de red", novelties: [] });
-        setWorking(false);
+      const r = (data ?? {}) as { ok?: boolean; error?: string; result?: string; resultReason?: string; bogotaTime?: string; novelties?: string[]; duplicate?: boolean };
+      if (error || r.error || !r.ok) {
+        setResult({ ok: false, type, time: "", reason: r.error ?? error?.message ?? "No se pudo registrar la marcación.", novelties: [] });
         return;
       }
-      const r = (data ?? {}) as { ok?: boolean; error?: string; result?: string; resultReason?: string; bogotaTime?: string; novelties?: string[] };
-      if (r.ok) {
-        setResult({ ok: true, type, time: r.bogotaTime ?? "", reason: r.resultReason ?? null, novelties: r.novelties ?? [] });
-        speak(type === "ingreso" ? "Ingreso registrado." : "Salida registrada.");
-        onDone();
-      } else {
-        setResult({ ok: false, type, time: "", reason: r.error ?? "No se pudo registrar la marcación.", novelties: [] });
-      }
+      setResult({ ok: true, type, time: r.bogotaTime ?? "", reason: r.resultReason ?? null, novelties: r.novelties ?? [] });
+      speak(type === "ingreso" ? "Ingreso registrado." : "Salida registrada.");
+      onDone();
     } catch (err) {
       setResult({ ok: false, type, time: "", reason: String(err), novelties: [] });
     } finally {
