@@ -4,6 +4,7 @@ import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -167,6 +168,7 @@ function monthOf(dateStr: string | null | undefined): string | null {
 
 const BalancedScorecard = () => {
   const { companyProfile } = useCompanyProfile();
+  const isSpecial = useSpecialMode();
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -208,8 +210,8 @@ const BalancedScorecard = () => {
         empRes, cliRes, asgRes, peRes, petRes, logRes, permRes, ccRes, ecRes,
         intRes, resumeRes, prRes, memoRes, mtRes, wpRes, attRes, quoteRes, delRes, stRes,
       ] = await Promise.all([
-        supabase.from("employees").select("*"),
-        supabase.from("clients").select("*"),
+        supabase.from("employees").select("*").eq("is_special", isSpecial),
+        supabase.from("clients").select("*").eq("is_special", isSpecial),
         supabase.from("assignments").select("*"),
         supabase.from("payroll_events").select("*"),
         supabase.from("payroll_event_types").select("*"),

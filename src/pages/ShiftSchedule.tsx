@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -162,6 +163,7 @@ function buildContinuationRows(
 
 const ShiftSchedule = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -218,7 +220,7 @@ const ShiftSchedule = () => {
   const fetchData = async () => {
     setLoading(true);
     const [empRes, posRes, areaRes, shiftRes, tplRes, schedRes, wageRes, periodRes, costingRes] = await Promise.all([
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("areas").select("*").order("name"),
       supabase.from("shift_types").select("*").eq("status", "activo").order("name"),
@@ -298,7 +300,7 @@ const ShiftSchedule = () => {
 
   // Lista de clientes activos para el filtro y para mostrar el nombre en el PDF.
   useEffect(() => {
-    supabase.from("clients").select("id, name").eq("status", "activo").order("name").then(({ data }) => {
+    supabase.from("clients").select("id, name").eq("status", "activo").eq("is_special", isSpecial).order("name").then(({ data }) => {
       setClients(data ?? []);
     });
   }, []);

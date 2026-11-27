@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,7 @@ interface Stats {
 
 const Dashboard = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const navigate = useNavigate();
   const isEmployee = profile?.role === "empleado";
   const [loading, setLoading] = useState(true);
@@ -84,7 +86,7 @@ const Dashboard = () => {
             .eq("employee_id", profile.employee_id)
             .order("created_at", { ascending: false })
             .limit(5),
-          supabase.from("clients").select("*"),
+          supabase.from("clients").select("*").eq("is_special", isSpecial),
         ]);
         setMyAssignments(assignmentsRes.data ?? []);
         setMyEvents(eventsRes.data ?? []);
@@ -104,8 +106,8 @@ const Dashboard = () => {
           permissionsRes,
           probationContractsRes,
         ] = await Promise.all([
-          supabase.from("employees").select("id", { count: "exact", head: true }).eq("status", "activo"),
-          supabase.from("clients").select("id", { count: "exact", head: true }).eq("status", "activo"),
+          supabase.from("employees").select("id", { count: "exact", head: true }).eq("status", "activo").eq("is_special", isSpecial),
+          supabase.from("clients").select("id", { count: "exact", head: true }).eq("status", "activo").eq("is_special", isSpecial),
           supabase.from("assignments").select("id", { count: "exact", head: true }).eq("status", "activa"),
           supabase.from("payroll_events").select("id", { count: "exact", head: true }).eq("status", "pendiente"),
           supabase.from("client_loyalty_plans").select("*").neq("status", "completado").order("due_date"),

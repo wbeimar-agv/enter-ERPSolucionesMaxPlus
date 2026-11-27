@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import {
 const EmployeeContracts = () => {
   const navigate = useNavigate();
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [contracts, setContracts] = useState<EmployeeContract[]>([]);
@@ -55,7 +57,7 @@ const EmployeeContracts = () => {
     setLoading(true);
     const [contractsRes, employeesRes] = await Promise.all([
       supabase.from("employee_contracts").select("*").order("start_date", { ascending: false }),
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
     ]);
     if (contractsRes.error) {
       toast.error("No se pudieron cargar los contratos", { description: contractsRes.error.message });

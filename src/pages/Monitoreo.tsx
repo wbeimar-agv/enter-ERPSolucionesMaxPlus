@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ function bogotaToday(): string {
 }
 
 export default function Monitoreo() {
+  const isSpecial = useSpecialMode();
   const [loading, setLoading] = useState(true);
   const [sites, setSites] = useState<SiteRow[]>([]);
   const [siteStatus, setSiteStatus] = useState<SiteStatus[]>([]);
@@ -126,7 +128,7 @@ export default function Monitoreo() {
   const loadRouteData = useCallback(async () => {
     const since = new Date(Date.now() - 12 * 3600000).toISOString();
     const [empRes, posRes, pingRes] = await Promise.all([
-      supabase.from("employees").select("id, full_name, photo_url, job_position_id").eq("status", "activo"),
+      supabase.from("employees").select("id, full_name, photo_url, job_position_id").eq("status", "activo").eq("is_special", isSpecial),
       supabase.from("job_positions").select("id, is_ruta"),
       supabase
         .from("attendance_pings")

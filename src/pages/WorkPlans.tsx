@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ import { roleAllows, can } from "@/lib/access";
 
 const WorkPlans = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [positions, setPositions] = useState<JobPosition[]>([]);
@@ -111,10 +113,10 @@ const WorkPlans = () => {
   const load = async () => {
     setLoading(true);
     const [employeesRes, positionsRes, workPlansRes, clientsRes, assignRes, versionsRes, areasRes] = await Promise.all([
-      supabase.from("employees").select("*").eq("status", "activo").order("full_name"),
+      supabase.from("employees").select("*").eq("status", "activo").eq("is_special", isSpecial).order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("work_plans").select("*"),
-      supabase.from("clients").select("*").eq("status", "activo").order("name"),
+      supabase.from("clients").select("*").eq("status", "activo").eq("is_special", isSpecial).order("name"),
       supabase.from("assignments").select("*").eq("status", "activa").order("created_at", { ascending: false }),
       supabase.from("work_plan_versions").select("*").order("version_number", { ascending: false }),
       supabase.from("areas").select("*").order("name"),

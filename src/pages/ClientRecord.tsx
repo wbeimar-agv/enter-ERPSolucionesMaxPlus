@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { can, roleAllows } from "@/lib/access";
@@ -81,6 +82,7 @@ const ClientRecord = () => {
   const navigate = useNavigate();
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
+  const isSpecial = useSpecialMode();
   const [loading, setLoading] = useState(true);
   const [client, setClient] = useState<Client | null>(null);
   const [sites, setSites] = useState<ClientSite[]>([]);

@@ -1,0 +1,12 @@
+-- Marca empleados y clientes del módulo "Empresas especial" (gestión especial).
+-- Estos registros no aparecen en los informes/módulos normales y se gestionan
+-- desde el módulo "Empresas especial" aparte.
+ALTER TABLE public.employees
+  ADD COLUMN IF NOT EXISTS is_special boolean NOT NULL DEFAULT false;
+ALTER TABLE public.clients
+  ADD COLUMN IF NOT EXISTS is_special boolean NOT NULL DEFAULT false;
+
+COMMENT ON COLUMN public.employees.is_special IS
+  'Indica si el empleado pertenece al módulo de Empresas especial (gestión especial, separado del módulo normal).';
+COMMENT ON COLUMN public.clients.is_special IS
+  'Indica si el cliente pertenece al módulo de Empresas especial (gestión especial, separado del módulo normal).';

@@ -228,7 +228,8 @@ export type ModuleKey =
   | "reportes"
   | "scorecard"
   | "tablas_maestras"
-  | "usuarios";
+  | "usuarios"
+  | "empresas_especial";
 export type ModulePermissions = Record<ModuleKey, boolean>;
 export type CrudAction = "read" | "create" | "update" | "delete";
 export type CrudActions = Record<CrudAction, boolean>;

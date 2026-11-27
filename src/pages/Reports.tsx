@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -79,6 +80,7 @@ import {
 } from "@/lib/types";
 
 const Reports = () => {
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<PayrollEvent[]>([]);
@@ -150,8 +152,8 @@ const Reports = () => {
       supabase.from("payroll_events").select("*").eq("status", "aprobada"),
       supabase.from("payroll_events").select("*"),
       supabase.from("payroll_event_types").select("*"),
-      supabase.from("employees").select("*"),
-        supabase.from("clients").select("*"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial),
+        supabase.from("clients").select("*").eq("is_special", isSpecial),
         supabase.from("cities").select("*"),
         supabase.from("assignments").select("client_id").eq("status", "activa"),
         supabase.from("client_contracts").select("*"),
@@ -759,7 +761,7 @@ const Reports = () => {
       const days = new Date(nomYear, nomMonth, 0).getDate();
       const [schedRes, empRes, shiftRes] = await Promise.all([
         supabase.from("monthly_shift_schedules").select("id, employee_id").eq("year", nomYear).eq("month", nomMonth),
-        supabase.from("employees").select("*").order("full_name"),
+        supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
         supabase.from("shift_types").select("*"),
       ]);
       const shiftMap = new Map((shiftRes.data ?? []).map((s) => [s.id as string, s as { name: string }]));
@@ -930,8 +932,8 @@ const Reports = () => {
         supabase.from("work_plans").select("id, employee_id, client_id, recommendations"),
         supabase.from("work_plan_activities").select("work_plan_id, activity_id, days_of_week, start_time, end_time"),
         supabase.from("activities").select("id, name"),
-        supabase.from("clients").select("id, name"),
-        supabase.from("employees").select("id, full_name"),
+        supabase.from("clients").select("id, name").eq("is_special", isSpecial),
+        supabase.from("employees").select("id, full_name").eq("is_special", isSpecial),
       ]);
       if (plansRes.data && plansRes.data.length > 0) {
         const activityNames: Record<string, string> = {};

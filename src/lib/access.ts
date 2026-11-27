@@ -106,6 +106,7 @@ export const ACCESS_TREE: ModuleNode[] = [
       { key: "auditoria", label: "Log de auditoría" },
     ],
   },
+  { key: "empresas_especial", label: "Empresas especial", submodules: [] },
 ];
 
 const FULL_ACTIONS: CrudActions = { read: true, create: true, update: true, delete: true };

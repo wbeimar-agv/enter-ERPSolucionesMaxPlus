@@ -84,6 +84,7 @@ const schema = z.object({
   gender: z.string().optional(),
   termination_reason: z.string().optional(),
   termination_reason_other: z.string().max(25, "Máximo 25 caracteres").optional(),
+  is_special: z.boolean().optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -230,6 +231,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       gender: employee?.gender ?? "",
       termination_reason: employee?.termination_reason ?? "",
       termination_reason_other: employee?.termination_reason_other ?? "",
+      is_special: employee?.is_special ?? false,
     },
   });
 
@@ -368,6 +370,7 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
         values.status === "inactivo" && values.termination_reason === "otro"
           ? (values.termination_reason_other || null)
           : null,
+      is_special: values.is_special ?? false,
     };
 
     const { data: savedEmployee, error } = isEdit
@@ -550,6 +553,19 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex items-center gap-2 pt-6">
+              <input
+                id="emp-is-special"
+                type="checkbox"
+                checked={form.watch("is_special") ?? false}
+                onChange={(e) => form.setValue("is_special", e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
+              <Label htmlFor="emp-is-special" className="text-sm">Empresa especial</Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Marca este empleado para gestionarlo en el módulo de Empresas especial (no aparece en informes del módulo normal).
+            </p>
             <div className="space-y-2">
               <Label htmlFor="hire_date">Fecha de ingreso</Label>
               <Input id="hire_date" type="date" {...form.register("hire_date")} />

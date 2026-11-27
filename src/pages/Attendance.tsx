@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -116,6 +117,7 @@ function computeWorked(
 
 const Attendance = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const canManageCheckpoints = profile ? CAN_MANAGE_ATTENDANCE_CHECKPOINTS.includes(profile.role) : false;
   const canViewReport = profile ? CAN_VIEW_ATTENDANCE_REPORT.includes(profile.role) : false;
@@ -513,11 +515,11 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
   const fetchData = async () => {
     setLoading(true);
     const [empRes, posRes, areaRes, shiftRes, cliRes, schedRes, assignRes] = await Promise.all([
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("areas").select("*").order("name"),
       supabase.from("shift_types").select("*").eq("status", "activo").order("name"),
-      supabase.from("clients").select("id, name").eq("status", "activo").order("name"),
+      supabase.from("clients").select("id, name").eq("status", "activo").eq("is_special", isSpecial).order("name"),
       supabase
         .from("monthly_shift_schedules")
         .select("id, employee_id, status")
@@ -1031,7 +1033,7 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
   const fetchAlerts = useCallback(async () => {
     setLoading(true);
     const [empRes, posRes, schedRes, assignRes, ingresoRes] = await Promise.all([
-      supabase.from("employees").select("id, full_name, document_id, job_position_id, photo_url").order("full_name"),
+      supabase.from("employees").select("id, full_name, document_id, job_position_id, photo_url").eq("is_special", isSpecial).order("full_name"),
       supabase.from("job_positions").select("id, name"),
       supabase
         .from("monthly_shift_schedules")

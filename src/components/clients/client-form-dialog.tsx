@@ -46,6 +46,7 @@ const schema = z.object({
   legal_rep_department_id: z.string().optional(),
   legal_rep_city_id: z.string().optional(),
   status: z.enum(["activo", "inactivo"]),
+  is_special: z.boolean().optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -123,6 +124,7 @@ export function ClientFormDialog({ open, onOpenChange, client, prefillData, onSa
       legal_rep_department_id: client?.legal_rep_department_id ?? "",
       legal_rep_city_id: client?.legal_rep_city_id ?? "",
       status: client?.status ?? "activo",
+      is_special: client?.is_special ?? false,
     },
   });
 
@@ -213,6 +215,7 @@ export function ClientFormDialog({ open, onOpenChange, client, prefillData, onSa
       legal_rep_city_id: values.legal_rep_city_id || null,
       status: values.status,
       photo_url: photoUrl,
+      is_special: values.is_special ?? false,
     };
 
     const { error } = isEdit
@@ -294,6 +297,19 @@ export function ClientFormDialog({ open, onOpenChange, client, prefillData, onSa
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex items-center gap-2 pt-6">
+              <input
+                id="client-is-special"
+                type="checkbox"
+                checked={form.watch("is_special") ?? false}
+                onChange={(e) => form.setValue("is_special", e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
+              <Label htmlFor="client-is-special" className="text-sm">Empresa especial</Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Marca este cliente para gestionarlo en el módulo de Empresas especial (no aparece en informes del módulo normal).
+            </p>
 
             <div className="space-y-2">
               <Label>Departamento</Label>

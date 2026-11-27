@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -57,6 +58,7 @@ const STATUS_BADGE: Record<string, "warning" | "success" | "destructive" | "seco
 
 export default function NovedadesAsistencia() {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<NovedadeRow[]>([]);
   const [filterType, setFilterType] = useState("all");
@@ -342,7 +344,7 @@ function ReplaceDialog({ novedad, onClose, onAssigned }: { novedad: NovedadeRow;
       const { data: orig } = await supabase.from("employees").select("job_position_id").eq("id", novedad.employee_id).maybeSingle();
       const jp = orig?.job_position_id;
       // Candidatos: mismo cargo, activos, distinto al original.
-      let q = supabase.from("employees").select("id, full_name, photo_url, phone").eq("status", "activo").neq("id", novedad.employee_id);
+      let q = supabase.from("employees").select("id, full_name, photo_url, phone").eq("status", "activo").eq("is_special", isSpecial).neq("id", novedad.employee_id);
       if (jp) q = q.eq("job_position_id", jp);
       const { data: emps } = await q;
       // Quiénes ya tienen turno ese día.

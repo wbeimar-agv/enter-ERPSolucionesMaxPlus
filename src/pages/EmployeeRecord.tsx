@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import QRCode from "qrcode";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -218,6 +219,7 @@ const EmployeeRecord = () => {
   const navigate = useNavigate();
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
+  const isSpecial = useSpecialMode();
   const [loading, setLoading] = useState(true);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -366,7 +368,7 @@ const EmployeeRecord = () => {
     ] = await Promise.all([
       supabase.from("employees").select("*").eq("id", id).maybeSingle(),
       supabase.from("assignments").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
-      supabase.from("clients").select("*"),
+      supabase.from("clients").select("*").eq("is_special", isSpecial),
       supabase.from("payroll_events").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
       supabase.from("uniform_deliveries").select("*").eq("employee_id", id).order("scheduled_date", { ascending: false }),
       supabase.from("memos").select("*").eq("employee_id", id).order("issued_at", { ascending: false }),

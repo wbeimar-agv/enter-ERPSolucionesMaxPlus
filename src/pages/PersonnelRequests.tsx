@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -61,6 +62,7 @@ const statusVariant: Record<string, "warning" | "default" | "success" | "destruc
 
 const PersonnelRequests = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const [requests, setRequests] = useState<PersonnelRequest[]>([]);
   const [requestTypes, setRequestTypes] = useState<PersonnelRequestType[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
@@ -90,7 +92,7 @@ const PersonnelRequests = () => {
       supabase.from("personnel_request_types").select("*").eq("status", "activo").order("name"),
       supabase.from("areas").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*").order("name"),
-      supabase.from("clients").select("*").eq("status", "activo").order("name"),
+      supabase.from("clients").select("*").eq("status", "activo").eq("is_special", isSpecial).order("name"),
     ]);
     if (requestsRes.error) {
       toast.error("No se pudieron cargar las solicitudes de personal", { description: requestsRes.error.message });

@@ -54,6 +54,7 @@ import PresenciaCheck from "./pages/PresenciaCheck";
 import ClientePortal from "./pages/ClientePortal";
 import ChecklistTurno from "./pages/ChecklistTurno";
 import EmpleadoPortal from "./pages/EmpleadoPortal";
+import { SpecialModeProvider } from "./contexts/special-mode";
 
 export const routers = [
   {
@@ -523,6 +524,178 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin"]} moduleKey="usuarios">
             <AuditLog />
+          </RoleGuard>
+        ),
+      },
+      // --- Módulo Empresas especial (mismas páginas, filtradas por is_special) ---
+      {
+        path: "especial/clientes",
+        name: "special-clients",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios" submoduleKey="clientes">
+            <SpecialModeProvider><Clients /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/clientes/:id",
+        name: "special-client-record",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="negocios" submoduleKey="clientes">
+            <SpecialModeProvider><ClientRecord /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/empleados",
+        name: "special-employees",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal" submoduleKey="empleados">
+            <SpecialModeProvider><Employees /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/empleados/:id",
+        name: "special-employee-record",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="personal" submoduleKey="empleados">
+            <SpecialModeProvider><EmployeeRecord /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/entrevistas",
+        name: "special-interviews",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+            <SpecialModeProvider><Interviews /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/entrevistas/:id",
+        name: "special-interview-detail",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+            <SpecialModeProvider><InterviewDetail /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/dotacion",
+        name: "special-uniform-deliveries",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]} moduleKey="personal" submoduleKey="dotacion">
+            <SpecialModeProvider><UniformDeliveries /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/empleados/contratos",
+        name: "special-employee-contracts",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+            <SpecialModeProvider><EmployeeContracts /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/empleados/contratos/:id",
+        name: "special-employee-contract-detail",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="personal">
+            <SpecialModeProvider><EmployeeContractDetail /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/memorandos",
+        name: "special-memos",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]} moduleKey="personal" submoduleKey="memorandos">
+            <SpecialModeProvider><Memos /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/plan-trabajo",
+        name: "special-work-plans",
+        element: (
+          <RoleGuard allow={["admin", "coordinador_rrhh", "supervisor", "director_operativo"]} moduleKey="operacion" submoduleKey="plan_trabajo">
+            <SpecialModeProvider><WorkPlans /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/bitacora",
+        name: "special-logbook",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]} moduleKey="operacion" submoduleKey="bitacora">
+            <SpecialModeProvider><Logbook /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/marcaciones",
+        name: "special-attendance",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]} moduleKey="operacion" submoduleKey="marcaciones">
+            <SpecialModeProvider><Attendance /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/asistencia/novedades",
+        name: "special-novedades-asistencia",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="operacion" submoduleKey="novedades_asistencia">
+            <SpecialModeProvider><NovedadesAsistencia /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/asistencia/monitoreo",
+        name: "special-monitoreo",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor"]} moduleKey="operacion" submoduleKey="monitoreo">
+            <SpecialModeProvider><Monitoreo /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/asistencia/cierre",
+        name: "special-cierre-asistencia",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="operacion" submoduleKey="cierre_asistencia">
+            <SpecialModeProvider><CierreAsistencia /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/empleados/solicitudes-personal",
+        name: "special-personnel-requests",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="operacion" submoduleKey="solicitudes_personal">
+            <SpecialModeProvider><PersonnelRequests /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/novedades",
+        name: "special-payroll",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"]} moduleKey="nomina">
+            <SpecialModeProvider><Payroll /></SpecialModeProvider>
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "especial/reportes",
+        name: "special-reports",
+        element: (
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="reportes">
+            <SpecialModeProvider><Reports /></SpecialModeProvider>
           </RoleGuard>
         ),
       },

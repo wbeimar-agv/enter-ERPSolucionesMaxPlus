@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ const statusVariant: Record<PayrollEventStatus, "warning" | "success" | "destruc
 
 const Payroll = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const [events, setEvents] = useState<PayrollEvent[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -87,7 +89,7 @@ const Payroll = () => {
     setLoading(true);
     const [eventsRes, employeesRes, eventTypesRes] = await Promise.all([
       supabase.from("payroll_events").select("*").order("created_at", { ascending: false }),
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
       supabase.from("payroll_event_types").select("*").order("name"),
     ]);
     if (eventsRes.error) {

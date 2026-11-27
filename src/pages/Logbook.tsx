@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -97,6 +98,7 @@ const statusVariant: Record<LogbookEntryStatus, "warning" | "secondary" | "succe
 
 const Logbook = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const [entries, setEntries] = useState<EntryWithRelations[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -185,7 +187,7 @@ const Logbook = () => {
         .from("logbook_entries")
         .select("*, logbook_types(*), clients(name)")
         .order("reported_at", { ascending: false }),
-      supabase.from("clients").select("id, name, contact_email, photo_url").order("name"),
+      supabase.from("clients").select("id, name, contact_email, photo_url").eq("is_special", isSpecial).order("name"),
       supabase.from("logbook_types").select("*").order("name"),
       profile?.id
         ? supabase.rpc("get_current_job_position_id", { _user_id: profile.id })

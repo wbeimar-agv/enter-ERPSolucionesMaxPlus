@@ -4889,6 +4889,7 @@ export type Database = {
           created_at: string
           department_id: string | null
           id: string
+          is_special: boolean
           legal_rep_city_id: string | null
           legal_rep_department_id: string | null
           legal_rep_document_id: string | null
@@ -4917,6 +4918,7 @@ export type Database = {
           created_at?: string
           department_id?: string | null
           id?: string
+          is_special?: boolean
           legal_rep_city_id?: string | null
           legal_rep_department_id?: string | null
           legal_rep_document_id?: string | null
@@ -4945,6 +4947,7 @@ export type Database = {
           created_at?: string
           department_id?: string | null
           id?: string
+          is_special?: boolean
           legal_rep_city_id?: string | null
           legal_rep_department_id?: string | null
           legal_rep_document_id?: string | null
@@ -6202,6 +6205,7 @@ export type Database = {
           gender: string | null
           hire_date: string | null
           id: string
+          is_special: boolean
           job_position_id: string | null
           notes: string | null
           payment_bank_account_id: string | null
@@ -6245,6 +6249,7 @@ export type Database = {
           gender?: string | null
           hire_date?: string | null
           id?: string
+          is_special?: boolean
           job_position_id?: string | null
           notes?: string | null
           payment_bank_account_id?: string | null
@@ -6288,6 +6293,7 @@ export type Database = {
           gender?: string | null
           hire_date?: string | null
           id?: string
+          is_special?: boolean
           job_position_id?: string | null
           notes?: string | null
           payment_bank_account_id?: string | null

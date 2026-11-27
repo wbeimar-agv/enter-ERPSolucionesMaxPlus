@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ const PAY_PERIOD_LABELS: Record<PayPeriod, string> = {
 
 const PayrollRuns = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -151,9 +153,9 @@ const PayrollRuns = () => {
     setLoading(true);
     const [runRes, empRes, wageRes, cliRes, asgRes] = await Promise.all([
       supabase.from("payroll_runs").select("*").eq("year", year).eq("month", month).eq("pay_period", payPeriod).maybeSingle(),
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
       supabase.from("wage_rate_parameters").select("code, value").eq("vigencia_year", year),
-      supabase.from("clients").select("*").order("name"),
+      supabase.from("clients").select("*").eq("is_special", isSpecial).order("name"),
       supabase.from("assignments").select("*"),
     ]);
     const currentRun = (runRes.data ?? null) as PayrollRun | null;
@@ -223,7 +225,7 @@ const PayrollRuns = () => {
           supabase.from("wage_rate_parameters").select("*").eq("vigencia_year", year),
           supabase.from("payroll_period_settings").select("*").eq("vigencia_year", year).maybeSingle(),
           supabase.from("special_dates").select("date").eq("status", "activo"),
-          supabase.from("employees").select("*").eq("status", "activo"),
+          supabase.from("employees").select("*").eq("status", "activo").eq("is_special", isSpecial),
           supabase.from("service_costing").select("*").eq("status", "activo").eq("applies_to_payroll", true),
         ]);
 

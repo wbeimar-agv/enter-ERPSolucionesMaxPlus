@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,7 @@ const PROGRAMADAS = "programadas";
 
 const UniformDeliveries = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const [deliveries, setDeliveries] = useState<UniformDelivery[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -134,7 +136,7 @@ const UniformDeliveries = () => {
     setLoading(true);
     const [deliveriesRes, employeesRes, areasRes, positionsRes, issueTypesRes] = await Promise.all([
       supabase.from("uniform_deliveries").select("*").order("scheduled_date", { ascending: false }),
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
       supabase.from("areas").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
       supabase.from("uniform_issue_types").select("*").order("name"),

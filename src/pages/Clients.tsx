@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { can, roleAllows } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { useNavigate } from "react-router-dom";
@@ -76,6 +77,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const Clients = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const navigate = useNavigate();
   const { companyProfile } = useCompanyProfile();
   const [clients, setClients] = useState<Client[]>([]);
@@ -124,7 +126,7 @@ const Clients = () => {
       departmentsRes,
       neighborhoodsRes,
     ] = await Promise.all([
-      supabase.from("clients").select("*").order("name"),
+      supabase.from("clients").select("*").eq("is_special", isSpecial).order("name"),
       supabase.from("client_sites").select("*").order("name"),
       supabase.from("client_contracts").select("*").order("start_date", { ascending: false }),
       supabase.from("client_contract_services").select("*"),

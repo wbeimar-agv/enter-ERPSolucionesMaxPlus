@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { can } from "@/lib/access";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ import { FileSignature, Loader2, Mail, MessageCircle, PenLine, Plus, ScrollText,
 
 const Memos = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const [memos, setMemos] = useState<Memo[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [memoTypes, setMemoTypes] = useState<MemoType[]>([]);
@@ -75,7 +77,7 @@ const Memos = () => {
     setLoading(true);
     const [memosRes, employeesRes, typesRes, jobPositionsRes, commitmentsRes] = await Promise.all([
       supabase.from("memos").select("*").order("issued_at", { ascending: false }),
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
       supabase.from("memo_types").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*"),
       supabase.from("memo_commitments").select("*"),

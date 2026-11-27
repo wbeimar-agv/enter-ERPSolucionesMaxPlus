@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { can, roleAllows } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +83,7 @@ const initialsOf = (name: string) =>
 
 const Employees = () => {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -124,7 +126,7 @@ const Employees = () => {
     setLoading(true);
     const [employeesRes, jobPositionsRes, areasRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes] =
       await Promise.all([
-        supabase.from("employees").select("*").order("full_name"),
+        supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
         supabase.from("job_positions").select("*").order("name"),
         supabase.from("areas").select("*").order("name"),
         supabase.from("eps_providers").select("*"),
@@ -281,7 +283,7 @@ const Employees = () => {
     setPrintingAll(true);
     try {
       const [clientsRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes, profilesRes] = await Promise.all([
-        supabase.from("clients").select("*"),
+        supabase.from("clients").select("*").eq("is_special", isSpecial),
         supabase.from("eps_providers").select("*"),
         supabase.from("arl_providers").select("*"),
         supabase.from("pension_funds").select("*"),
