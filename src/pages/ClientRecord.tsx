@@ -84,6 +84,7 @@ const ClientRecord = () => {
   const [loading, setLoading] = useState(true);
   const [client, setClient] = useState<Client | null>(null);
   const [sites, setSites] = useState<ClientSite[]>([]);
+  const [checkpoints, setCheckpoints] = useState<{ id: string; name: string; site_id: string | null; signed_token: string | null; client_sites: { name: string; address: string | null } | null }[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [contracts, setContracts] = useState<ClientContract[]>([]);
   const [annexes, setAnnexes] = useState<ContractAnnex[]>([]);
@@ -127,13 +128,14 @@ const ClientRecord = () => {
   const load = async () => {
     if (!id) return;
     setLoading(true);
-    const [clientRes, sitesRes, quotesRes, contractsRes, serviceTypesRes, actasRes] = await Promise.all([
+    const [clientRes, sitesRes, quotesRes, contractsRes, serviceTypesRes, actasRes, checkpointsRes] = await Promise.all([
       supabase.from("clients").select("*").eq("id", id).maybeSingle(),
       supabase.from("client_sites").select("*").eq("client_id", id).order("name"),
       supabase.from("quotes").select("*").eq("client_id", id).order("created_at", { ascending: false }),
       supabase.from("client_contracts").select("*").eq("client_id", id).order("start_date", { ascending: false }),
       supabase.from("service_types").select("*"),
       supabase.from("client_delivery_acts").select("*").eq("client_id", id).order("created_at", { ascending: false }),
+      supabase.from("attendance_checkpoints").select("id, name, site_id, signed_token, client_sites(name, address)").eq("client_id", id).eq("status", "activo").order("name"),
     ]);
     if (clientRes.error || !clientRes.data) {
       toast.error("No se pudo cargar el cliente", { description: clientRes.error?.message });
@@ -141,6 +143,7 @@ const ClientRecord = () => {
       setClient(clientRes.data);
     }
     setSites(sitesRes.data ?? []);
+    setCheckpoints((checkpointsRes.data ?? []) as unknown as typeof checkpoints);
     setQuotes(quotesRes.data ?? []);
     setContracts(contractsRes.data ?? []);
     setServiceTypes(serviceTypesRes.data ?? []);
@@ -273,6 +276,40 @@ const ClientRecord = () => {
       toast.success(`Se generaron ${inputs.length} QR`);
     } catch (err) {
       toast.error("No se pudieron generar los QR", { description: String(err) });
+    } finally {
+      setQrBusy(null);
+    }
+  };
+
+  const handleDownloadCheckpointsPdf = async () => {
+    if (!client) return;
+    setQrBusy("all");
+    try {
+      const inputs: SiteQrPdfInput[] = [];
+      for (const cp of checkpoints) {
+        let token = cp.signed_token;
+        const site = cp.site_id ? sites.find((s) => s.id === cp.site_id) ?? null : null;
+        if (!token && site) {
+          token = await ensureSiteToken(site);
+        }
+        if (!token) continue;
+        inputs.push({
+          siteName: cp.name,
+          siteAddress: site?.address ?? null,
+          clientName: client.name,
+          signedToken: token,
+          domain: window.location.origin,
+          company: companyProfile,
+        });
+      }
+      if (inputs.length === 0) {
+        toast.error("No hay puntos de marcación para descargar");
+        return;
+      }
+      await generateAllSiteQrsPdf(inputs);
+      toast.success("PDF de puntos de marcación descargado");
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", { description: String(err) });
     } finally {
       setQrBusy(null);
     }
@@ -468,6 +505,12 @@ const ClientRecord = () => {
             <p className="text-sm text-muted-foreground">Hoja de vida del cliente</p>
           </div>
           <div className="flex items-center gap-2">
+            {canManageCheckpoints && checkpoints.length > 0 && (
+              <Button size="sm" variant="outline" onClick={handleDownloadCheckpointsPdf} disabled={qrBusy === "all"}>
+                {qrBusy === "all" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                Descargar PDF
+              </Button>
+            )}
             {canEdit && (
               <Button size="sm" variant="outline" onClick={handlePortalLink} disabled={portalBusy}>
                 {portalBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
@@ -491,6 +534,12 @@ const ClientRecord = () => {
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <MapPin className="h-4 w-4" /> {client.address || "—"}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
+            <MapPin className="h-4 w-4" /> Puntos de marcación:{" "}
+            <span className="text-foreground">
+              {checkpoints.length === 0 ? "Sin puntos asignados" : checkpoints.map((c) => `${c.name}${c.client_sites?.name ? ` · ${c.client_sites.name}` : ""}`).join("   |   ")}
+            </span>
           </div>
         </CardContent>
       </Card>
