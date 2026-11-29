@@ -67,13 +67,35 @@ export async function captureSelfie(): Promise<string | null> {
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob: Blob = await new Promise((resolve) =>
+    const rawBlob: Blob = await new Promise((resolve) =>
       canvas.toBlob((b) => resolve(b as Blob), "image/jpeg", 0.8)
     );
+
+    // Estampar el visado (logo + fecha/hora + GPS) en la selfie antes de subir.
+    let uploadBlob = rawBlob;
+    try {
+      const { applyVisado, captureGps } = await import("@/lib/photo-visado");
+      const [gps, companyRes] = await Promise.all([
+        captureGps(),
+        supabase.from("company_profile").select("legal_name, nit, logo_url").maybeSingle(),
+      ]);
+      const company = companyRes.data as { legal_name: string | null; nit: string | null; logo_url: string | null } | null;
+      uploadBlob = await applyVisado(rawBlob, {
+        company: company ?? null,
+        timestamp: new Date(),
+        latitude: gps?.latitude ?? null,
+        longitude: gps?.longitude ?? null,
+        accuracy: gps?.accuracy ?? null,
+        contextLines: ["Marcación"],
+      });
+    } catch {
+      // Si falla el visado, se sube la foto original.
+    }
+
     const path = `marcacion-${Date.now()}.jpg`;
     const { data, error } = await supabase.storage
       .from("profile-photos")
-      .upload(path, blob, { contentType: "image/jpeg" });
+      .upload(path, uploadBlob, { contentType: "image/jpeg" });
     if (error) return null;
     return supabase.storage.from("profile-photos").getPublicUrl(data.path).data.publicUrl;
   } finally {

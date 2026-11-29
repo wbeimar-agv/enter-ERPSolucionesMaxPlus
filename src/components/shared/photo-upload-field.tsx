@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, X } from "lucide-react";
+import { Camera, X, Loader2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
+import { usePhotoVisado } from "@/hooks/use-photo-visado";
 
 interface PhotoUploadFieldProps {
   /** Field label rendered above the preview/picker. */
@@ -17,6 +18,8 @@ interface PhotoUploadFieldProps {
   /** Tailwind height class for the preview, e.g. "h-32". */
   previewHeightClass?: string;
   disabled?: boolean;
+  /** Si se provee, estampa el visado (logo + fecha/hora + GPS + contexto) en la foto. */
+  visadoContext?: string[];
 }
 
 /**
@@ -24,6 +27,10 @@ interface PhotoUploadFieldProps {
  * markup used by the sign/evidence dialogs: a dashed "Tomar o subir foto" picker
  * (with `capture="environment"` so mobile opens the camera), a rounded preview
  * with a destructive remove button, and the Camera icon.
+ *
+ * Si `visadoContext` está definido, las fotos se estampan con el visado
+ * (marca de agua con logo, fecha/hora, coordenadas e información de contexto)
+ * antes de entregarlas al caller.
  *
  * Controlled: the caller passes the saved `value` and listens to `onFileSelected`.
  * Internal state only tracks the locally-selected file's preview; reset it by
@@ -35,10 +42,13 @@ export function PhotoUploadField({
   onFileSelected,
   previewHeightClass = "h-32",
   disabled = false,
+  visadoContext,
 }: PhotoUploadFieldProps) {
+  const { visarPhoto } = usePhotoVisado();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [removed, setRemoved] = useState(false);
+  const [visando, setVisando] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Reset local selection whenever the saved value changes (e.g. the dialog is
@@ -50,13 +60,31 @@ export function PhotoUploadField({
     setRemoved(false);
   }, [value]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setSelectedFile(file);
-    setPreview(URL.createObjectURL(file));
     setRemoved(false);
-    onFileSelected(file);
+
+    if (visadoContext) {
+      setVisando(true);
+      try {
+        const blob = await visarPhoto(file, { contextLines: visadoContext });
+        const visadoFile = new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" });
+        setSelectedFile(visadoFile);
+        setPreview(URL.createObjectURL(visadoFile));
+        onFileSelected(visadoFile);
+      } catch {
+        setSelectedFile(file);
+        setPreview(URL.createObjectURL(file));
+        onFileSelected(file);
+      } finally {
+        setVisando(false);
+      }
+    } else {
+      setSelectedFile(file);
+      setPreview(URL.createObjectURL(file));
+      onFileSelected(file);
+    }
     // Allow re-selecting the same file (the change event won't fire otherwise).
     if (inputRef.current) inputRef.current.value = "";
   };
@@ -93,8 +121,8 @@ export function PhotoUploadField({
         </div>
       ) : (
         <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-module-border p-3 text-sm text-muted-foreground hover:bg-module-soft">
-          <Camera className="h-4 w-4 text-module" />
-          Tomar o subir foto
+          {visando ? <Loader2 className="h-4 w-4 animate-spin text-module" /> : <Camera className="h-4 w-4 text-module" />}
+          {visando ? "Estampando visado…" : "Tomar o subir foto"}
           <input
             ref={inputRef}
             type="file"
@@ -102,7 +130,7 @@ export function PhotoUploadField({
             capture="environment"
             className="hidden"
             onChange={handleFileChange}
-            disabled={disabled}
+            disabled={disabled || visando}
           />
         </label>
       )}

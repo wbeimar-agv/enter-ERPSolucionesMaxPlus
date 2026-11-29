@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { usePhotoVisado } from "@/hooks/use-photo-visado";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,6 +48,7 @@ export function ManualDeliveryDialog({
   onSaved,
 }: ManualDeliveryDialogProps) {
   const { profile } = useAuth();
+  const { visarPhoto } = usePhotoVisado();
   const [employeeId, setEmployeeId] = useState("");
   const [issueTypeId, setIssueTypeId] = useState("");
   const [itemsDescription, setItemsDescription] = useState("");
@@ -70,9 +72,19 @@ export function ManualDeliveryDialog({
 
   const selectedIssueType = issueTypes.find((t) => t.id === issueTypeId);
 
-  const handlePhoto = (file: File) => {
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+  const handlePhoto = async (file: File) => {
+    const empName = employeeId ? activeEmployees.find((e) => e.id === employeeId)?.full_name : undefined;
+    try {
+      const blob = await visarPhoto(file, {
+        contextLines: [empName, itemsDescription || undefined, "Dotación"].filter(Boolean),
+      });
+      const visadoFile = new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" });
+      setPhotoFile(visadoFile);
+      setPhotoPreview(URL.createObjectURL(visadoFile));
+    } catch {
+      setPhotoFile(file);
+      setPhotoPreview(URL.createObjectURL(file));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

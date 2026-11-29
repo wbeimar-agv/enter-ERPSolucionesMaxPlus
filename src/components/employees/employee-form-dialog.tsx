@@ -470,6 +470,11 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               setPhotoFile(file);
               setPhotoRemoved(file === null);
             }}
+            visadoContext={[
+              form.watch("full_name") || undefined,
+              form.watch("document_id") ? `CC ${form.watch("document_id")}` : undefined,
+              "Empleado",
+            ].filter(Boolean)}
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">

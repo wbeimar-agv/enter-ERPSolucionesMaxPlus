@@ -298,6 +298,10 @@ export function ResolveLogbookDialog({
             label="Evidencia de la solución (después)"
             value={evidence}
             onChange={setEvidence}
+            visadoContext={[
+              logbookType?.name,
+              entry?.description?.slice(0, 60),
+            ].filter(Boolean)}
           />
 
           <DialogFooter>

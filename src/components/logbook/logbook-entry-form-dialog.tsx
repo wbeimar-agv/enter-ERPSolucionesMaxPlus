@@ -324,6 +324,10 @@ export function LogbookEntryFormDialog({
             label={editingEntry ? "Nueva evidencia (antes) — opcional" : "Evidencia (antes)"}
             value={evidence}
             onChange={setEvidence}
+            visadoContext={[
+              clientId ? clients.find((c) => c.id === clientId)?.name : undefined,
+              logbookTypeId ? logbookTypes.find((t) => t.id === logbookTypeId)?.name : undefined,
+            ].filter(Boolean)}
           />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

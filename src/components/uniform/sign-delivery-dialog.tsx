@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { usePhotoVisado } from "@/hooks/use-photo-visado";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +53,7 @@ export function SignDeliveryDialog({
   defaultName,
   onSigned,
 }: SignDeliveryDialogProps) {
+  const { visarPhoto } = usePhotoVisado();
   const [signedByName, setSignedByName] = useState(defaultName);
   const [signature, setSignature] = useState<string | null>(null);
   const [deliveredDate, setDeliveredDate] = useState<string>(new Date().toISOString().slice(0, 10));
@@ -124,9 +126,22 @@ export function SignDeliveryDialog({
     updateDeliveryItem(key, { size_id: sizeId, inventory_item_id: autoItemId });
   };
 
-  const handlePhoto = (file: File) => {
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+  const handlePhoto = async (file: File) => {
+    try {
+      const blob = await visarPhoto(file, {
+        contextLines: [
+          signedByName || undefined,
+          delivery?.period_label,
+          "Dotación",
+        ].filter(Boolean),
+      });
+      const visadoFile = new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" });
+      setPhotoFile(visadoFile);
+      setPhotoPreview(URL.createObjectURL(visadoFile));
+    } catch {
+      setPhotoFile(file);
+      setPhotoPreview(URL.createObjectURL(file));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
