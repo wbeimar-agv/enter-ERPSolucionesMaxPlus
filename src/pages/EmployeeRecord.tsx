@@ -56,6 +56,7 @@ import {
   generateSeveranceWithdrawalAuthPdf,
   generateProbationTerminationPdf,
   generateContractExpirationTerminationPdf,
+  generateCircularQrPdf,
   runPdfAction,
 } from "@/lib/pdf";
 import { copyToClipboard } from "@/lib/utils";
@@ -324,6 +325,29 @@ const EmployeeRecord = () => {
       toast.error("No se pudo generar el QR", { description: e instanceof Error ? e.message : String(e) });
     } finally { setEmpPortalBusy(false); }
   };
+
+  // Genera la Circular QR: documento de bienvenida con el QR único del empleado.
+  const handleCircularQr = async (preview: boolean) => {
+    if (!employee) return;
+    setEmpPortalBusy(true);
+    try {
+      let t = employee.portal_token;
+      if (!t) {
+        t = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+        const { error } = await supabase.from("employees").update({ portal_token: t, portal_token_generated_at: new Date().toISOString() }).eq("id", employee.id);
+        if (error) throw error;
+      }
+      const url = `${window.location.origin}/empleado/${t}`;
+      await runPdfAction(() => generateCircularQrPdf({
+        company: companyProfile,
+        employeeName: employee.full_name,
+        portalUrl: url,
+      }), preview);
+    } catch (e) {
+      toast.error("No se pudo generar la circular QR", { description: e instanceof Error ? e.message : String(e) });
+    } finally { setEmpPortalBusy(false); }
+  };
+
   const canManageMemos = (!!profile?.access_profile) || (profile ? CAN_MANAGE_MEMOS.includes(profile.role) : false);
 
   const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
@@ -1050,6 +1074,12 @@ const EmployeeRecord = () => {
               <Button size="sm" variant="outline" onClick={handleEmpPortal} disabled={empPortalBusy}>
                 <QrCode className="h-4 w-4" />
                 Portal del empleado
+              </Button>
+            )}
+            {canRegisterDevice && (
+              <Button size="sm" variant="outline" onClick={() => handleCircularQr(false)} disabled={empPortalBusy}>
+                <FileText className="h-4 w-4" />
+                Circular QR
               </Button>
             )}
           </div>

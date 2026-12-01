@@ -6021,3 +6021,192 @@ function formatDateLong(dateStr: string): string {
   return date.toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
 }
 
+/**
+ * Genera la "Circular QR" — un documento de bienvenida que invita al empleado a
+ * usar el portal del empleado mediante su código QR único. Incluye encabezado y
+ * pie de página con los datos de la empresa (logo, razón social, NIT, contacto),
+ * un saludo personalizado con el nombre del empleado, instrucciones de uso y el
+ * QR real del portal del empleado.
+ */
+export async function generateCircularQrPdf(opts: {
+  company: Pick<CompanyProfile, "legal_name" | "nit" | "logo_url" | "address" | "email" | "mobile_phone" | "office_phone" | "hr_phone" | "header_color"> | null;
+  employeeName: string;
+  portalUrl: string;
+}): Promise<void> {
+  const { company, employeeName, portalUrl } = opts;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 15;
+  const contentW = pageW - margin * 2;
+
+  // --- Color de marca (de company_profile.header_color o default) ---
+  const hc: RGB = (company?.header_color && hexToRgb(company.header_color)) || DEFAULT_BRAND_COLOR;
+
+  // --- Encabezado con datos de la empresa ---
+  const headerH = 28;
+  doc.setFillColor(hc[0], hc[1], hc[2]);
+  doc.rect(0, 0, pageW, headerH, "F");
+
+  // Logo
+  let logoX = margin;
+  if (company?.logo_url) {
+    try {
+      const logoData = await loadImageAsDataUrl(company.logo_url);
+      if (logoData) {
+        doc.addImage(logoData, "PNG", logoX, 4, 20, 20);
+        logoX += 24;
+      }
+    } catch { /* sin logo */ }
+  }
+
+  // Razón social + NIT
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(13);
+  doc.text(company?.legal_name ?? "Empresa", logoX, 11);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  if (company?.nit) doc.text(`NIT: ${company.nit}`, logoX, 17);
+  if (company?.address) doc.text(company.address.slice(0, 60), logoX, 22);
+
+  // --- Saludo al empleado ---
+  let y = headerH + 12;
+  doc.setTextColor(hc[0], hc[1], hc[2]);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  const greeting = `¡${employeeName.toUpperCase()}!`;
+  doc.text(greeting, pageW / 2, y, { align: "center" });
+  y += 7;
+  doc.setFontSize(13);
+  doc.text("¡TU INFORMACIÓN LABORAL, AHORA MÁS CERCA DE TI!", pageW / 2, y, { align: "center" });
+  y += 10;
+
+  // --- Cuerpo: bienvenida ---
+  doc.setTextColor(50, 50, 50);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10.5);
+  const welcome = `Te damos la bienvenida a una nueva forma de estar conectado con ${company?.legal_name ?? "la empresa"}. Hemos implementado un código QR único que te permitirá consultar tu información laboral directamente desde tu celular, sin necesidad de desplazarte hasta nuestras oficinas.`;
+  const welcomeLines = doc.splitTextToSize(welcome, contentW);
+  doc.text(welcomeLines, margin, y);
+  y += welcomeLines.length * 5 + 6;
+
+  // --- QR del portal del empleado ---
+  const qrSize = 55;
+  const qrX = (pageW - qrSize) / 2;
+  doc.setFillColor(245, 245, 245);
+  doc.roundedRect(qrX - 4, y - 2, qrSize + 8, qrSize + 8, 2, 2, "F");
+  try {
+    const qrDataUrl = await QRCode.toDataURL(portalUrl, { width: 400, margin: 1 });
+    doc.addImage(qrDataUrl, "PNG", qrX, y, qrSize, qrSize);
+  } catch { /* sin QR */ }
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(hc[0], hc[1], hc[2]);
+  doc.text("Escanea este código QR con tu celular", pageW / 2, y + qrSize + 6, { align: "center" });
+  y += qrSize + 14;
+
+  // --- Beneficios ---
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(hc[0], hc[1], hc[2]);
+  doc.text("¿QUÉ BENEFICIOS TIENES AL UTILIZARLO?", margin, y);
+  y += 6;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(50, 50, 50);
+  const benefits = [
+    ["AHORRO DE TIEMPO", "Consulta tu información sin desplazamientos innecesarios."],
+    ["ACCESO INMEDIATO", "Ingresa desde tu celular cuando necesites revisar tus datos."],
+    ["MAYOR AUTONOMÍA", "Consulta documentos e información laboral por tu cuenta."],
+    ["ORGANIZACIÓN", "Encuentra en un solo lugar diferentes aspectos de tu trabajo."],
+    ["COMUNICACIÓN", "Mantente informado sobre tus novedades y actividades laborales."],
+  ];
+  for (const [title, desc] of benefits) {
+    doc.setFont("helvetica", "bold");
+    doc.text(`• ${title}`, margin, y);
+    doc.setFont("helvetica", "normal");
+    doc.text(desc, margin + 45, y);
+    y += 5.5;
+  }
+  y += 4;
+
+  // --- Instrucciones ---
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(hc[0], hc[1], hc[2]);
+  doc.text("¿CÓMO INGRESAR MEDIANTE EL CÓDIGO QR?", margin, y);
+  y += 6;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(50, 50, 50);
+  const steps = [
+    "Desbloquea tu celular.",
+    "Abre la aplicación de la cámara.",
+    "Ubica el código QR que aparece en este documento.",
+    "Apunta la cámara hacia el código, procurando que aparezca completo.",
+    "Espera unos segundos hasta que aparezca un enlace.",
+    "Presiona el enlace que aparece en la pantalla.",
+    "Allí podrás consultar: Bitácora, Novedades, Colillas, Turnos, Memorandos, Dotación, Contrato, Plan de trabajo y tus datos personales.",
+  ];
+  for (let i = 0; i < steps.length; i++) {
+    doc.text(`${i + 1}. ${steps[i]}`, margin, y);
+    y += 5;
+  }
+  y += 4;
+
+  // --- Recomendaciones ---
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(hc[0], hc[1], hc[2]);
+  doc.text("RECOMENDACIONES IMPORTANTES", margin, y);
+  y += 6;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(50, 50, 50);
+  const recs = [
+    "Utiliza siempre el código QR oficial suministrado por la empresa.",
+    "No lo compartas: tu código es único e intransferible.",
+    "Evita ingresar desde dispositivos públicos o de otras personas.",
+    "Verifica que estés consultando tu propia información.",
+    "Reporta cualquier inconsistencia o dificultad de acceso.",
+    "Mantén actualizados tus datos personales ante Recursos Humanos.",
+  ];
+  for (const r of recs) {
+    doc.text(`• ${r}`, margin, y);
+    y += 5;
+  }
+
+  // --- Cierre ---
+  y += 6;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.setTextColor(hc[0], hc[1], hc[2]);
+  const closing = company?.legal_name
+    ? `¡EN ${company.legal_name.toUpperCase()} AVANZAMOS CONTIGO!`
+    : "¡AVANZAMOS CONTIGO!";
+  doc.text(closing, pageW / 2, y, { align: "center" });
+
+  // --- Pie de página con datos de la empresa ---
+  const footerH = 20;
+  doc.setFillColor(hc[0], hc[1], hc[2]);
+  doc.rect(0, pageH - footerH, pageW, footerH, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  const phones = [company?.mobile_phone, company?.office_phone, company?.hr_phone].filter(Boolean).join(" · ");
+  let footerY = pageH - footerH + 7;
+  if (phones) {
+    doc.text(`WhatsApp / Teléfono: ${phones}`, pageW / 2, footerY, { align: "center" });
+    footerY += 5;
+  }
+  if (company?.email) {
+    doc.text(`Correo: ${company.email}`, pageW / 2, footerY, { align: "center" });
+    footerY += 5;
+  }
+  doc.setFont("helvetica", "bold");
+  doc.text(company?.legal_name ?? "", pageW / 2, footerY, { align: "center" });
+
+  saveDoc(doc, `Circular-QR-${employeeName.replace(/\s+/g, "-")}.pdf`);
+}
+
