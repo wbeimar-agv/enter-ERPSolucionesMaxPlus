@@ -306,9 +306,14 @@ const EmployeeRecord = () => {
     if (!employee) return;
     setEmpPortalBusy(true);
     try {
-      const t = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-      const { error } = await supabase.from("employees").update({ portal_token: t, portal_token_generated_at: new Date().toISOString() }).eq("id", employee.id);
-      if (error) throw error;
+      // Reutilizar el token existente si ya hay uno; solo generar uno nuevo si
+      // no existe. Así el enlace es único y permanente por empleado.
+      let t = employee.portal_token;
+      if (!t) {
+        t = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+        const { error } = await supabase.from("employees").update({ portal_token: t, portal_token_generated_at: new Date().toISOString() }).eq("id", employee.id);
+        if (error) throw error;
+      }
       const url = `${window.location.origin}/empleado/${t}`;
       setEmpPortalUrl(url);
       const dataUrl = await QRCode.toDataURL(url, { width: 480, margin: 1 });
@@ -2252,7 +2257,7 @@ const EmployeeRecord = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><QrCode className="h-5 w-5 text-primary" /> Portal del empleado</DialogTitle>
             <DialogDescription>
-              El empleado escanea este QR y ve sus datos, plan de trabajo, novedades, colillas de pago, dotación, memorandos y contratos — sin iniciar sesión. Regenerar invalida el enlace anterior.
+              El empleado escanea este QR y ve sus datos, plan de trabajo, novedades, colillas de pago, dotación, memorandos y contratos — sin iniciar sesión. El enlace es único y permanente por empleado: al volver a generarlo se muestra siempre el mismo QR.
             </DialogDescription>
           </DialogHeader>
           {empPortalQr && (
