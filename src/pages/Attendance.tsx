@@ -480,6 +480,7 @@ function MyRecordsTab({
 /* ------------------------------------------------------------------ */
 
 function ReportTab({ company }: { company: CompanyProfile | null }) {
+  const isSpecial = useSpecialMode();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -1011,6 +1012,7 @@ type Alert = {
 };
 
 function AlertsTab({ company }: { company: CompanyProfile | null }) {
+  const isSpecial = useSpecialMode();
   const today = localDateStr(new Date());
   const [date, setDate] = useState(today);
   const [loading, setLoading] = useState(true);
