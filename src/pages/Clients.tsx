@@ -179,14 +179,24 @@ const Clients = () => {
 
   const filtered = useMemo(
     () =>
-      clients.filter(
-        (c) =>
-          !search ||
-          c.name.toLowerCase().includes(search.toLowerCase()) ||
-          (citiesMap.get(c.city_id ?? "")?.name ?? "").toLowerCase().includes(search.toLowerCase())
-      ),
+      clients
+        .filter(
+          (c) =>
+            !search ||
+            c.name.toLowerCase().includes(search.toLowerCase()) ||
+            (citiesMap.get(c.city_id ?? "")?.name ?? "").toLowerCase().includes(search.toLowerCase())
+        )
+        .sort((a, b) => {
+          // Activos primero, inactivos al final; dentro de cada grupo, por nombre.
+          if (a.status === "activo" && b.status !== "activo") return -1;
+          if (a.status !== "activo" && b.status === "activo") return 1;
+          return a.name.localeCompare(b.name, "es");
+        }),
     [clients, search, citiesMap]
   );
+
+  const activeClients = useMemo(() => filtered.filter((c) => c.status === "activo"), [filtered]);
+  const inactiveClients = useMemo(() => filtered.filter((c) => c.status !== "activo"), [filtered]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -424,8 +434,9 @@ const Clients = () => {
               No hay clientes que coincidan con la búsqueda.
             </p>
           ) : (
-            <div className="divide-y divide-border">
-              {filtered.map((client) => {
+            <>
+            {(() => {
+              const renderRow = (client: Client) => {
                 const clientSites = sites[client.id] ?? [];
                 const isOpen = !!expanded[client.id];
                 return (
@@ -619,8 +630,29 @@ const Clients = () => {
                     </CollapsibleContent>
                   </Collapsible>
                 );
-              })}
-            </div>
+              };
+              return (
+                <div className="space-y-4">
+                  {activeClients.length > 0 && (
+                    <div>
+                      <p className="mb-2 text-sm font-semibold text-foreground">Clientes activos ({activeClients.length})</p>
+                      <div className="divide-y divide-border">
+                        {activeClients.map(renderRow)}
+                      </div>
+                    </div>
+                  )}
+                  {inactiveClients.length > 0 && (
+                    <div>
+                      <p className="mb-2 border-t border-border pt-2 text-sm font-semibold text-muted-foreground">Clientes inactivos ({inactiveClients.length})</p>
+                      <div className="divide-y divide-border">
+                        {inactiveClients.map(renderRow)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            </>
           )}
         </CardContent>
       </Card>
