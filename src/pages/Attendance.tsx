@@ -117,7 +117,8 @@ function computeWorked(
 
 const Attendance = () => {
   const { profile } = useAuth();
-  const isSpecial = useSpecialMode();
+  // Filtra empleados/clientes por modo especial (Empresas especial vs normal).
+  const isSpecial: boolean = useSpecialMode();
   const { companyProfile } = useCompanyProfile();
   const canManageCheckpoints = profile ? CAN_MANAGE_ATTENDANCE_CHECKPOINTS.includes(profile.role) : false;
   const canViewReport = profile ? CAN_VIEW_ATTENDANCE_REPORT.includes(profile.role) : false;
