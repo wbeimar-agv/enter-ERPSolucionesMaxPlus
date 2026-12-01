@@ -331,6 +331,7 @@ function Kpi({ icon, label, value, tone }: { icon: React.ReactNode; label: strin
 
 function ReplaceDialog({ novedad, onClose, onAssigned }: { novedad: NovedadeRow; onClose: () => void; onAssigned: () => void }) {
   const { profile } = useAuth();
+  const isSpecial = useSpecialMode();
   const [loading, setLoading] = useState(true);
   const [candidates, setCandidates] = useState<{ id: string; full_name: string; photo_url: string | null; phone: string | null; assigned: boolean }[]>([]);
   const [assigning, setAssigning] = useState<string | null>(null);

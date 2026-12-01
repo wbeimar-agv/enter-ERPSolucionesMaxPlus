@@ -919,7 +919,7 @@ const Reports = () => {
         company: companyProfile,
         wageParams,
         periodLabel: "Mes completo (consolidado)",
-      }), preview);
+      }), false);
     } finally {
       setNomLoading(null);
     }

@@ -271,6 +271,7 @@ export function MemoCommitmentDialog({
             jobPositionsMap={jobPositionsMap}
             onDownload={(preview) => handleDownload(existing!, preview)}
             downloading={downloading}
+            onClose={() => onOpenChange(false)}
           />
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -427,9 +428,10 @@ interface ViewModeBodyProps {
   jobPositionsMap: Map<string, string>;
   onDownload: (preview?: boolean) => void;
   downloading: boolean;
+  onClose: () => void;
 }
 
-function ViewModeBody({ existing, employeeName, jobPositionsMap, onDownload, downloading }: ViewModeBodyProps) {
+function ViewModeBody({ existing, employeeName, jobPositionsMap, onDownload, downloading, onClose }: ViewModeBodyProps) {
   const items = parseCommitments(existing.commitments_text);
   return (
     <div className="space-y-4">
@@ -494,7 +496,7 @@ function ViewModeBody({ existing, employeeName, jobPositionsMap, onDownload, dow
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+        <Button type="button" variant="outline" onClick={() => onClose()}>
           Cerrar
         </Button>
         <Button
