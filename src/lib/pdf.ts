@@ -6039,16 +6039,34 @@ export async function generateCircularQrPdf(opts: {
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 15;
   const contentW = pageW - margin * 2;
+  const footerH = 20;
+  const footerY = pageH - footerH;
 
-  // --- Color de marca (de company_profile.header_color o default) ---
+  // Helper: dibuja texto envuelto al ancho de contenido y avanza y.
+  // Si no cabe antes del pie de página, añade una hoja nueva.
+  const drawWrapped = (text: string, opts2: { x?: number; fontSize?: number; fontStyle?: "normal" | "bold" | "italic"; color?: [number, number, number]; align?: "left" | "center"; lineH?: number; maxWidth?: number }) => {
+    const x = opts2.x ?? margin;
+    const mw = opts2.maxWidth ?? contentW;
+    const lh = opts2.lineH ?? 5;
+    doc.setFont("helvetica", opts2.fontStyle ?? "normal");
+    doc.setFontSize(opts2.fontSize ?? 10);
+    if (opts2.color) doc.setTextColor(opts2.color[0], opts2.color[1], opts2.color[2]);
+    const lines = doc.splitTextToSize(text, mw);
+    for (const line of lines) {
+      if (y + lh > footerY - 4) { doc.addPage(); y = 15; }
+      doc.text(line, x, y, { align: opts2.align ?? "left" });
+      y += lh;
+    }
+  };
+
+  // --- Color de marca ---
   const hc: RGB = (company?.header_color && hexToRgb(company.header_color)) || DEFAULT_BRAND_COLOR;
 
-  // --- Encabezado con datos de la empresa ---
+  // --- Encabezado ---
   const headerH = 28;
   doc.setFillColor(hc[0], hc[1], hc[2]);
   doc.rect(0, 0, pageW, headerH, "F");
 
-  // Logo
   let logoX = margin;
   if (company?.logo_url) {
     try {
@@ -6060,62 +6078,47 @@ export async function generateCircularQrPdf(opts: {
     } catch { /* sin logo */ }
   }
 
-  // Razón social + NIT
+  // Texto del encabezado (truncado para que no se desborde).
+  const headerTextW = pageW - logoX - margin;
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text(company?.legal_name ?? "Empresa", logoX, 11);
+  doc.setFontSize(12);
+  const nameLines = doc.splitTextToSize(company?.legal_name ?? "Empresa", headerTextW);
+  doc.text(nameLines.slice(0, 1), logoX, 12);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
+  doc.setFontSize(8);
   if (company?.nit) doc.text(`NIT: ${company.nit}`, logoX, 17);
-  if (company?.address) doc.text(company.address.slice(0, 60), logoX, 22);
+  if (company?.address) {
+    const addrLines = doc.splitTextToSize(company.address, headerTextW);
+    doc.text(addrLines.slice(0, 1), logoX, 22);
+  }
 
-  // --- Saludo al empleado ---
-  let y = headerH + 12;
-  doc.setTextColor(hc[0], hc[1], hc[2]);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  const greeting = `¡${employeeName.toUpperCase()}!`;
-  doc.text(greeting, pageW / 2, y, { align: "center" });
-  y += 7;
-  doc.setFontSize(13);
-  doc.text("¡TU INFORMACIÓN LABORAL, AHORA MÁS CERCA DE TI!", pageW / 2, y, { align: "center" });
-  y += 10;
+  // --- Saludo ---
+  let y = headerH + 14;
+  drawWrapped(`¡${employeeName.toUpperCase()}!`, { fontSize: 15, fontStyle: "bold", color: [hc[0], hc[1], hc[2]], align: "center", lineH: 7 });
+  drawWrapped("¡TU INFORMACIÓN LABORAL, AHORA MÁS CERCA DE TI!", { fontSize: 12, fontStyle: "bold", color: [hc[0], hc[1], hc[2]], align: "center", lineH: 6 });
+  y += 4;
 
-  // --- Cuerpo: bienvenida ---
-  doc.setTextColor(50, 50, 50);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10.5);
-  const welcome = `Te damos la bienvenida a una nueva forma de estar conectado con ${company?.legal_name ?? "la empresa"}. Hemos implementado un código QR único que te permitirá consultar tu información laboral directamente desde tu celular, sin necesidad de desplazarte hasta nuestras oficinas.`;
-  const welcomeLines = doc.splitTextToSize(welcome, contentW);
-  doc.text(welcomeLines, margin, y);
-  y += welcomeLines.length * 5 + 6;
+  // --- Bienvenida ---
+  drawWrapped(`Te damos la bienvenida a una nueva forma de estar conectado con ${company?.legal_name ?? "la empresa"}. Hemos implementado un código QR único que te permitirá consultar tu información laboral directamente desde tu celular, sin necesidad de desplazarte hasta nuestras oficinas.`, { fontSize: 10, color: [50, 50, 50], lineH: 5 });
+  y += 4;
 
-  // --- QR del portal del empleado ---
-  const qrSize = 55;
+  // --- QR ---
+  const qrSize = 50;
   const qrX = (pageW - qrSize) / 2;
+  if (y + qrSize + 10 > footerY - 4) { doc.addPage(); y = 15; }
   doc.setFillColor(245, 245, 245);
   doc.roundedRect(qrX - 4, y - 2, qrSize + 8, qrSize + 8, 2, 2, "F");
   try {
     const qrDataUrl = await QRCode.toDataURL(portalUrl, { width: 400, margin: 1 });
     doc.addImage(qrDataUrl, "PNG", qrX, y, qrSize, qrSize);
   } catch { /* sin QR */ }
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setTextColor(hc[0], hc[1], hc[2]);
-  doc.text("Escanea este código QR con tu celular", pageW / 2, y + qrSize + 6, { align: "center" });
-  y += qrSize + 14;
+  drawWrapped("Escanea este código QR con tu celular", { fontSize: 9, fontStyle: "bold", color: [hc[0], hc[1], hc[2]], align: "center", lineH: 5 });
+  y += 6;
 
   // --- Beneficios ---
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(hc[0], hc[1], hc[2]);
-  doc.text("¿QUÉ BENEFICIOS TIENES AL UTILIZARLO?", margin, y);
-  y += 6;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  doc.setTextColor(50, 50, 50);
-  const benefits = [
+  drawWrapped("¿QUÉ BENEFICIOS TIENES AL UTILIZARLO?", { fontSize: 11, fontStyle: "bold", color: [hc[0], hc[1], hc[2]], lineH: 6 });
+  const benefits: [string, string][] = [
     ["AHORRO DE TIEMPO", "Consulta tu información sin desplazamientos innecesarios."],
     ["ACCESO INMEDIATO", "Ingresa desde tu celular cuando necesites revisar tus datos."],
     ["MAYOR AUTONOMÍA", "Consulta documentos e información laboral por tu cuenta."],
@@ -6123,23 +6126,22 @@ export async function generateCircularQrPdf(opts: {
     ["COMUNICACIÓN", "Mantente informado sobre tus novedades y actividades laborales."],
   ];
   for (const [title, desc] of benefits) {
+    if (y + 8 > footerY - 4) { doc.addPage(); y = 15; }
+    // Título en negrita + descripción envuelta en la misma línea.
     doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(50, 50, 50);
     doc.text(`• ${title}`, margin, y);
     doc.setFont("helvetica", "normal");
-    doc.text(desc, margin + 45, y);
-    y += 5.5;
+    const descW = contentW - 45;
+    const descLines = doc.splitTextToSize(desc, descW);
+    doc.text(descLines, margin + 45, y);
+    y += Math.max(5, descLines.length * 4.5);
   }
   y += 4;
 
   // --- Instrucciones ---
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(hc[0], hc[1], hc[2]);
-  doc.text("¿CÓMO INGRESAR MEDIANTE EL CÓDIGO QR?", margin, y);
-  y += 6;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  doc.setTextColor(50, 50, 50);
+  drawWrapped("¿CÓMO INGRESAR MEDIANTE EL CÓDIGO QR?", { fontSize: 11, fontStyle: "bold", color: [hc[0], hc[1], hc[2]], lineH: 6 });
   const steps = [
     "Desbloquea tu celular.",
     "Abre la aplicación de la cámara.",
@@ -6150,20 +6152,12 @@ export async function generateCircularQrPdf(opts: {
     "Allí podrás consultar: Bitácora, Novedades, Colillas, Turnos, Memorandos, Dotación, Contrato, Plan de trabajo y tus datos personales.",
   ];
   for (let i = 0; i < steps.length; i++) {
-    doc.text(`${i + 1}. ${steps[i]}`, margin, y);
-    y += 5;
+    drawWrapped(`${i + 1}. ${steps[i]}`, { fontSize: 9.5, color: [50, 50, 50], lineH: 4.5 });
   }
   y += 4;
 
   // --- Recomendaciones ---
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(hc[0], hc[1], hc[2]);
-  doc.text("RECOMENDACIONES IMPORTANTES", margin, y);
-  y += 6;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  doc.setTextColor(50, 50, 50);
+  drawWrapped("RECOMENDACIONES IMPORTANTES", { fontSize: 11, fontStyle: "bold", color: [hc[0], hc[1], hc[2]], lineH: 6 });
   const recs = [
     "Utiliza siempre el código QR oficial suministrado por la empresa.",
     "No lo compartas: tu código es único e intransferible.",
@@ -6173,39 +6167,37 @@ export async function generateCircularQrPdf(opts: {
     "Mantén actualizados tus datos personales ante Recursos Humanos.",
   ];
   for (const r of recs) {
-    doc.text(`• ${r}`, margin, y);
-    y += 5;
+    drawWrapped(`• ${r}`, { fontSize: 9.5, color: [50, 50, 50], lineH: 4.5 });
   }
 
   // --- Cierre ---
-  y += 6;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.setTextColor(hc[0], hc[1], hc[2]);
+  y += 4;
   const closing = company?.legal_name
     ? `¡EN ${company.legal_name.toUpperCase()} AVANZAMOS CONTIGO!`
     : "¡AVANZAMOS CONTIGO!";
-  doc.text(closing, pageW / 2, y, { align: "center" });
+  drawWrapped(closing, { fontSize: 11, fontStyle: "bold", color: [hc[0], hc[1], hc[2]], align: "center", lineH: 6 });
 
-  // --- Pie de página con datos de la empresa ---
-  const footerH = 20;
-  doc.setFillColor(hc[0], hc[1], hc[2]);
-  doc.rect(0, pageH - footerH, pageW, footerH, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  const phones = [company?.mobile_phone, company?.office_phone, company?.hr_phone].filter(Boolean).join(" · ");
-  let footerY = pageH - footerH + 7;
-  if (phones) {
-    doc.text(`WhatsApp / Teléfono: ${phones}`, pageW / 2, footerY, { align: "center" });
-    footerY += 5;
+  // --- Pie de página (en cada hoja) ---
+  const drawFooter = () => {
+    doc.setFillColor(hc[0], hc[1], hc[2]);
+    doc.rect(0, footerY, pageW, footerH, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    const phones = [company?.mobile_phone, company?.office_phone, company?.hr_phone].filter(Boolean).join(" · ");
+    let fy = footerY + 6;
+    if (phones) { doc.text(`WhatsApp / Teléfono: ${phones}`, pageW / 2, fy, { align: "center" }); fy += 5; }
+    if (company?.email) { doc.text(`Correo: ${company.email}`, pageW / 2, fy, { align: "center" }); fy += 5; }
+    doc.setFont("helvetica", "bold");
+    doc.text(company?.legal_name ?? "", pageW / 2, fy, { align: "center" });
+  };
+
+  // Dibujar pie en la hoja actual y en todas las hojas anteriores.
+  const pageCount = doc.getNumberOfPages();
+  for (let p = 1; p <= pageCount; p++) {
+    doc.setPage(p);
+    drawFooter();
   }
-  if (company?.email) {
-    doc.text(`Correo: ${company.email}`, pageW / 2, footerY, { align: "center" });
-    footerY += 5;
-  }
-  doc.setFont("helvetica", "bold");
-  doc.text(company?.legal_name ?? "", pageW / 2, footerY, { align: "center" });
 
   saveDoc(doc, `Circular-QR-${employeeName.replace(/\s+/g, "-")}.pdf`);
 }
