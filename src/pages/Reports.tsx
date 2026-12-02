@@ -40,6 +40,7 @@ import {
   generatePayrollRunSummaryPdf,
   generateAllPayslipsPdf,
   generateWorkPlansByClientPdf,
+  generateEmployeeQrCardsPdf,
   runPdfAction,
 } from "@/lib/pdf";
 import { PdfVerButton } from "@/components/pdf-ver-button";
@@ -733,6 +734,26 @@ const Reports = () => {
     }
   };
 
+  // Carnés QR de empleados para impresión y corte.
+  const handlePrintQrCards = async (preview = false) => {
+    setGeneratingPdf("qrcards");
+    try {
+      const withToken = employees.filter((e) => e.status === "activo");
+      await runPdfAction(() => generateEmployeeQrCardsPdf({
+        employees: withToken.map((e) => ({
+          id: e.id,
+          full_name: e.full_name,
+          document_id: e.document_id,
+          phone: e.phone,
+          portal_token: e.portal_token,
+        })),
+        company: companyProfile,
+      }), preview);
+    } finally {
+      setGeneratingPdf(null);
+    }
+  };
+
   // ============ Nómina: reportes de turnos y liquidación ============
 
   const isoOfNom = (y: number, m: number, d: number) =>
@@ -1263,6 +1284,25 @@ const Reports = () => {
                       <PdfVerButton
                         onClick={() => handlePrintAllDeliveries(true)}
                         disabled={generatingPdf === "deliveries"}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="justify-start flex-1"
+                        onClick={() => handlePrintQrCards()}
+                        disabled={generatingPdf === "qrcards"}
+                      >
+                        {generatingPdf === "qrcards" ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <FileDown className="h-4 w-4" />
+                        )}
+                        Carnés QR de empleados
+                      </Button>
+                      <PdfVerButton
+                        onClick={() => handlePrintQrCards(true)}
+                        disabled={generatingPdf === "qrcards"}
                       />
                     </div>
                   </div>

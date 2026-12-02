@@ -6210,3 +6210,121 @@ export async function generateCircularQrPdf(opts: {
   saveDoc(doc, `Circular-QR-${employeeName.replace(/\s+/g, "-")}.pdf`);
 }
 
+/**
+ * Genera un PDF de carnés QR para impresión y corte. Cada carné contiene el QR
+ * único del portal del empleado, su nombre, cédula y celular, con una línea
+ * punteada alrededor para cortar. Se organizan varios carnés por hoja (2
+ * columnas × 4 filas = 8 por página A4), optimizado para imprimir y cortar
+ * para pegar detrás de un carnet físico.
+ */
+export async function generateEmployeeQrCardsPdf(opts: {
+  employees: Array<{ id: string; full_name: string; document_id: string; phone: string | null; portal_token: string | null }>;
+  company: Pick<CompanyProfile, "legal_name" | "logo_url" | "nit"> | null;
+}): Promise<void> {
+  const { employees, company } = opts;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+
+  // Layout: 2 columnas × 4 filas = 8 carnés por hoja.
+  const margin = 8;
+  const gap = 4;
+  const cols = 2;
+  const rows = 4;
+  const cardW = (pageW - margin * 2 - gap * (cols - 1)) / cols;
+  const cardH = (pageH - margin * 2 - gap * (rows - 1)) / rows;
+
+  // Logo de la empresa (cargado una sola vez).
+  let logoData: string | null = null;
+  if (company?.logo_url) {
+    try { logoData = await loadImageAsDataUrl(company.logo_url); } catch { /* sin logo */ }
+  }
+
+  const hc: RGB = (company && (company as Record<string, unknown>).header_color && hexToRgb((company as Record<string, unknown>).header_color as string)) || DEFAULT_BRAND_COLOR;
+
+  let idx = 0;
+  for (const emp of employees) {
+    // Generar URL del portal del empleado.
+    if (!emp.portal_token) continue; // saltar empleados sin token
+    const portalUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/empleado/${emp.portal_token}`;
+
+    // Posición del carné en la cuadrícula.
+    const col = idx % cols;
+    const row = Math.floor(idx / cols) % rows;
+    if (idx > 0 && col === 0 && row === 0) doc.addPage();
+    const x = margin + col * (cardW + gap);
+    const y = margin + (row % rows) * (cardH + gap);
+
+    // --- Borde punteado para corte ---
+    doc.setLineDashPattern([2, 1.5], 0);
+    doc.setDrawColor(150, 150, 150);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(x, y, cardW, cardH, 3, 3, "S");
+    doc.setLineDashPattern([], 0);
+
+    // --- Banda superior de color con nombre de la empresa ---
+    const bandH = 9;
+    doc.setFillColor(hc[0], hc[1], hc[2]);
+    doc.roundedRect(x, y, cardW, bandH, 3, 3, "F");
+    doc.setFillColor(hc[0], hc[1], hc[2]);
+    doc.rect(x, y + bandH - 4, cardW, 4, "F"); // tapar el redondeo inferior de la banda
+
+    let textX = x + 3;
+    if (logoData) {
+      try {
+        doc.addImage(logoData, "PNG", x + 2, y + 1, 7, 7);
+        textX += 8;
+      } catch { /* sin logo */ }
+    }
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+    const companyName = (company?.legal_name ?? "Empresa").slice(0, 38);
+    doc.text(companyName, textX, y + 5.5);
+
+    // --- QR ---
+    const qrSize = Math.min(cardW * 0.55, cardH * 0.45, 30);
+    const qrX = x + (cardW - qrSize) / 2;
+    const qrY = y + bandH + 3;
+    try {
+      const qrDataUrl = await QRCode.toDataURL(portalUrl, { width: 300, margin: 0 });
+      doc.addImage(qrDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
+    } catch { /* sin QR */ }
+
+    // --- Datos del empleado debajo del QR ---
+    let dy = qrY + qrSize + 4;
+    doc.setTextColor(40, 40, 40);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    const nameLines = doc.splitTextToSize(emp.full_name, cardW - 6);
+    doc.text(nameLines.slice(0, 2), x + cardW / 2, dy, { align: "center" });
+    dy += nameLines.length > 1 ? 8 : 4.5;
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(80, 80, 80);
+    doc.text(`CC: ${emp.document_id}`, x + cardW / 2, dy, { align: "center" });
+    dy += 4;
+    if (emp.phone) {
+      doc.text(`Cel: ${emp.phone}`, x + cardW / 2, dy, { align: "center" });
+      dy += 4;
+    }
+
+    // --- Pie del carné ---
+    doc.setFontSize(5.5);
+    doc.setTextColor(120, 120, 120);
+    doc.text("Escanea para ver tu portal del empleado", x + cardW / 2, y + cardH - 3, { align: "center" });
+
+    idx++;
+  }
+
+  if (idx === 0) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(12);
+    doc.setTextColor(100, 100, 100);
+    doc.text("No hay empleados con QR de portal generado.", pageW / 2, pageH / 2, { align: "center" });
+  }
+
+  saveDoc(doc, `Carnes-QR-Empleados.pdf`);
+}
+
