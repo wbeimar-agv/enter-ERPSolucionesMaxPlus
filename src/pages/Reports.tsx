@@ -735,12 +735,34 @@ const Reports = () => {
   };
 
   // Carnés QR de empleados para impresión y corte.
+  // Genera automáticamente el token del portal para los empleados que no lo tengan.
   const handlePrintQrCards = async (preview = false) => {
     setGeneratingPdf("qrcards");
     try {
-      const withToken = employees.filter((e) => e.status === "activo");
+      const active = employees.filter((e) => e.status === "activo");
+
+      // Generar tokens faltantes para empleados que aún no tienen portal_token.
+      const withoutToken = active.filter((e) => !e.portal_token);
+      if (withoutToken.length > 0) {
+        let generated = 0;
+        for (const emp of withoutToken) {
+          const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+          const { error } = await supabase
+            .from("employees")
+            .update({ portal_token: token, portal_token_generated_at: new Date().toISOString() })
+            .eq("id", emp.id);
+          if (!error) {
+            emp.portal_token = token;
+            generated++;
+          }
+        }
+        if (generated > 0) {
+          toast.success(`${generated} token(s) de portal generados automáticamente`);
+        }
+      }
+
       await runPdfAction(() => generateEmployeeQrCardsPdf({
-        employees: withToken.map((e) => ({
+        employees: active.map((e) => ({
           id: e.id,
           full_name: e.full_name,
           document_id: e.document_id,
