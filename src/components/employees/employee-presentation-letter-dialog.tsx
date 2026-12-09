@@ -33,6 +33,14 @@ import {
   type JobPosition,
 } from "@/lib/types";
 
+/** Actividad del plan de trabajo resumida para la carta de presentación. */
+interface WorkPlanActivitySummary {
+  activityName: string;
+  daysOfWeek: string[];
+  startTime: string | null;
+  endTime: string | null;
+}
+
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -61,6 +69,7 @@ export function EmployeePresentationLetterDialog({
   const [startDate, setStartDate] = useState("");
   const [scope, setScope] = useState<"reemplazo_temporal" | "personal_permanente">("personal_permanente");
   const [generating, setGenerating] = useState(false);
+  const [workPlanActivities, setWorkPlanActivities] = useState<WorkPlanActivitySummary[]>([]);
 
   const clientsMap = clients.length > 0
     ? new Map(clients.map((c) => [c.id, c]))
@@ -90,6 +99,62 @@ export function EmployeePresentationLetterDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, employee.id]);
+
+  // Cargar actividades del plan de trabajo del empleado (según su cargo).
+  useEffect(() => {
+    if (!open || !employee.id) {
+      setWorkPlanActivities([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      // Buscar el plan de trabajo del empleado (por employee_id o job_position_id).
+      const planQuery = supabase
+        .from("work_plans")
+        .select("id, employee_id, job_position_id, status")
+        .eq("employee_id", employee.id);
+      const { data: plansByEmp } = await planQuery;
+      let plans = plansByEmp ?? [];
+      // Si no hay plan directo del empleado, buscar por cargo.
+      if (plans.length === 0 && employee.job_position_id) {
+        const { data: plansByPos } = await supabase
+          .from("work_plans")
+          .select("id, employee_id, job_position_id, status")
+          .eq("job_position_id", employee.job_position_id);
+        plans = plansByPos ?? [];
+      }
+      if (plans.length === 0 || cancelled) {
+        setWorkPlanActivities([]);
+        return;
+      }
+      // Tomar el primer plan (más relevante) y cargar sus actividades.
+      const planId = plans[0].id;
+      const { data: acts } = await supabase
+        .from("work_plan_activities")
+        .select("activity_id, days_of_week, start_time, end_time")
+        .eq("work_plan_id", planId);
+      if (cancelled || !acts || acts.length === 0) {
+        setWorkPlanActivities([]);
+        return;
+      }
+      // Cargar nombres de las actividades.
+      const activityIds = acts.map((a) => a.activity_id);
+      const { data: actNames } = await supabase
+        .from("activities")
+        .select("id, name")
+        .in("id", activityIds);
+      const nameMap = new Map((actNames ?? []).map((a: { id: string; name: string }) => [a.id, a.name]));
+      const summaries: WorkPlanActivitySummary[] = acts.map((a) => ({
+        activityName: nameMap.get(a.activity_id) ?? "Actividad",
+        daysOfWeek: (a.days_of_week as string[]) ?? [],
+        startTime: a.start_time ?? null,
+        endTime: a.end_time ?? null,
+      }));
+      if (!cancelled) setWorkPlanActivities(summaries);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, employee.id, employee.job_position_id]);
 
   const handleAssignmentChange = (assignmentId: string) => {
     setSelectedAssignmentId(assignmentId);
@@ -132,6 +197,7 @@ export function EmployeePresentationLetterDialog({
         startDate,
         scope,
         company,
+        workPlanActivities: workPlanActivities.length > 0 ? workPlanActivities : undefined,
       }), preview);
 
       if (!preview) {

@@ -4896,11 +4896,13 @@ export interface EmployeePresentationLetterInput {
   startDate: string;
   scope: "reemplazo_temporal" | "personal_permanente";
   company?: CompanyProfile | null;
+  /** Actividades del plan de trabajo del empleado (según cargo) para mostrar horario y días resumidos. */
+  workPlanActivities?: Array<{ activityName: string; daysOfWeek: string[]; startTime: string | null; endTime: string | null }>;
 }
 
 /** Genera la carta de presentación del empleado dirigida al cliente y la descarga como PDF. */
 export async function generateEmployeePresentationLetterPdf(input: EmployeePresentationLetterInput) {
-  const { employee, client, jobPositionName, areaName, serviceTypeLabel, assignment, startDate, scope, company } = input;
+  const { employee, client, jobPositionName, areaName, serviceTypeLabel, assignment, startDate, scope, company, workPlanActivities } = input;
   const colors = resolveColors(company);
   const doc = new jsPDF();
   const logo = company?.logo_url ? await loadImageAsDataUrl(company.logo_url) : null;
@@ -5002,6 +5004,38 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
     ],
     colors
   );
+
+  // --- Resumen de horario y días según el plan de trabajo del cargo ---
+  if (workPlanActivities && workPlanActivities.length > 0) {
+    y += 6;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(...colors.brand);
+    doc.text("Plan de trabajo — Horario y actividades", 14, y);
+    y += 5;
+
+    // Tabla resumida: Actividad | Días | Horario
+    autoTable(doc, {
+      startY: y,
+      head: [["Actividad", "Días", "Horario"]],
+      body: workPlanActivities.map((a) => {
+        const days = (a.daysOfWeek ?? [])
+          .map((d) => DAYS_OF_WEEK.find((dw) => dw.value === d)?.label ?? d)
+          .join(", ");
+        const time = a.startTime && a.endTime
+          ? `${a.startTime.slice(0, 5)} - ${a.endTime.slice(0, 5)}`
+          : "—";
+        return [a.activityName, days || "—", time];
+      }),
+      theme: "grid",
+      headStyles: { fillColor: colors.brand, fontSize: 8, textColor: 255 },
+      bodyStyles: { fontSize: 8, textColor: [40, 40, 40] },
+      columnStyles: { 0: { cellWidth: 70 }, 1: { cellWidth: 60 }, 2: { cellWidth: 35 } },
+      margin: { left: 14, right: 14 },
+    });
+    // @ts-expect-error — autoTable adds lastAutoTable to doc
+    y = (doc.lastAutoTable?.finalY ?? y) + 8;
+  }
 
   y += 8;
   doc.setFontSize(9);
