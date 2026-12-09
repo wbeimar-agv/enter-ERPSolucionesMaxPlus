@@ -4980,7 +4980,6 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
   y += introLines.length * 5 + 8;
 
   // Matriz de datos
-  const daysLabel = (assignment.days_of_week ?? []).map((d) => DAYS_OF_WEEK.find((dw) => dw.value === d)?.label ?? d).join(", ");
   y = drawMatrix(
     doc,
     y,
@@ -4997,8 +4996,6 @@ export async function generateEmployeePresentationLetterPdf(input: EmployeePrese
       ["NIT del cliente", client.nit ?? "—"],
       ["Dirección del cliente", client.address ?? "—"],
       ["Contacto del cliente", client.contact_name ?? "—"],
-      ["Horario", assignment.shift_start_time && assignment.shift_end_time ? `${assignment.shift_start_time.slice(0, 5)} - ${assignment.shift_end_time.slice(0, 5)}` : "—"],
-      ["Días", daysLabel || "—"],
       ["Alcance", scope === "reemplazo_temporal" ? "Reemplazo temporal" : "Personal asignado permanente"],
       ["Vigencia", scope === "reemplazo_temporal" && assignment.end_date ? `${startDate} → ${assignment.end_date}` : `${startDate} → indefinido`],
     ],
