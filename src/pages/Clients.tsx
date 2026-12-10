@@ -53,6 +53,7 @@ import {
   type ContractAddonOption,
   type Department,
   type Neighborhood,
+  type Quote,
   type ServiceType,
 } from "@/lib/types";
 import {
@@ -83,6 +84,7 @@ const Clients = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [sites, setSites] = useState<Record<string, ClientSite[]>>({});
   const [contracts, setContracts] = useState<Record<string, ClientContract[]>>({});
+  const [quotes, setQuotes] = useState<Record<string, Quote[]>>({});
   const [contractServices, setContractServices] = useState<Record<string, ClientContractService[]>>({});
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [cities, setCities] = useState<City[]>([]);
@@ -118,6 +120,7 @@ const Clients = () => {
       clientsRes,
       sitesRes,
       contractsRes,
+      quotesRes,
       contractServicesRes,
       serviceTypesRes,
       citiesRes,
@@ -129,6 +132,7 @@ const Clients = () => {
       supabase.from("clients").select("*").eq("is_special", isSpecial).order("name"),
       supabase.from("client_sites").select("*").order("name"),
       supabase.from("client_contracts").select("*").order("start_date", { ascending: false }),
+      supabase.from("quotes").select("*").order("created_at", { ascending: false }),
       supabase.from("client_contract_services").select("*"),
       supabase.from("service_types").select("*"),
       supabase.from("cities").select("*"),
@@ -157,6 +161,14 @@ const Clients = () => {
         groupedContracts[contract.client_id].push(contract);
       }
       setContracts(groupedContracts);
+    }
+    if (!quotesRes.error) {
+      const groupedQuotes: Record<string, Quote[]> = {};
+      for (const quote of quotesRes.data ?? []) {
+        groupedQuotes[quote.client_id] = groupedQuotes[quote.client_id] || [];
+        groupedQuotes[quote.client_id].push(quote);
+      }
+      setQuotes(groupedQuotes);
     }
     const groupedServices: Record<string, ClientContractService[]> = {};
     for (const row of contractServicesRes.data ?? []) {
@@ -197,6 +209,25 @@ const Clients = () => {
 
   const activeClients = useMemo(() => filtered.filter((c) => c.status === "activo"), [filtered]);
   const inactiveClients = useMemo(() => filtered.filter((c) => c.status !== "activo"), [filtered]);
+
+  // Semáforo: determina qué le falta a cada cliente (contrato y/o cotización).
+  type SemaforoStatus = "completo" | "sin_contrato" | "sin_cotizacion" | "sin_ambos";
+  const getClientSemaforo = (client: Client): SemaforoStatus => {
+    const hasContract = (contracts[client.id] ?? []).length > 0;
+    const hasQuote = (quotes[client.id] ?? []).length > 0;
+    if (!hasContract && !hasQuote) return "sin_ambos";
+    if (!hasContract) return "sin_contrato";
+    if (!hasQuote) return "sin_cotizacion";
+    return "completo";
+  };
+
+  const semaforoSummary = useMemo(() => {
+    const counts = { completo: 0, sin_contrato: 0, sin_cotizacion: 0, sin_ambos: 0 };
+    for (const client of filtered) {
+      counts[getClientSemaforo(client)]++;
+    }
+    return counts;
+  }, [filtered, contracts, quotes]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -406,6 +437,46 @@ const Clients = () => {
         )}
       </div>
 
+      {/* Resumen de semaforización de clientes según contrato y cotización */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-3">
+          <span className="h-3 w-3 shrink-0 rounded-full bg-success" />
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Completo</p>
+            <p className="text-sm font-semibold text-foreground">
+              {semaforoSummary.completo} <span className="text-xs font-normal text-muted-foreground">con contrato y cotización</span>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-3">
+          <span className="h-3 w-3 shrink-0 rounded-full bg-warning" />
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Sin cotización</p>
+            <p className="text-sm font-semibold text-foreground">
+              {semaforoSummary.sin_cotizacion} <span className="text-xs font-normal text-muted-foreground">solo contrato</span>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-3">
+          <span className="h-3 w-3 shrink-0 rounded-full bg-orange-500" />
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Sin contrato</p>
+            <p className="text-sm font-semibold text-foreground">
+              {semaforoSummary.sin_contrato} <span className="text-xs font-normal text-muted-foreground">solo cotización</span>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-3">
+          <span className="h-3 w-3 shrink-0 rounded-full bg-destructive" />
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Sin ambos</p>
+            <p className="text-sm font-semibold text-foreground">
+              {semaforoSummary.sin_ambos} <span className="text-xs font-normal text-muted-foreground">ni contrato ni cotización</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
       <Card>
         <CardHeader className="gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -439,6 +510,14 @@ const Clients = () => {
               const renderRow = (client: Client) => {
                 const clientSites = sites[client.id] ?? [];
                 const isOpen = !!expanded[client.id];
+                const semaforo = getClientSemaforo(client);
+                const semaforoConfig: Record<SemaforoStatus, { color: string; label: string; dot: string }> = {
+                  completo: { color: "bg-success/10 text-success border-success/30", label: "Completo", dot: "bg-success" },
+                  sin_cotizacion: { color: "bg-warning/10 text-warning border-warning/30", label: "Sin cotización", dot: "bg-warning" },
+                  sin_contrato: { color: "bg-orange-500/10 text-orange-600 border-orange-500/30", label: "Sin contrato", dot: "bg-orange-500" },
+                  sin_ambos: { color: "bg-destructive/10 text-destructive border-destructive/30", label: "Sin contrato y cotización", dot: "bg-destructive" },
+                };
+                const cfg = semaforoConfig[semaforo];
                 return (
                   <Collapsible key={client.id} open={isOpen} onOpenChange={(v) => setExpanded((s) => ({ ...s, [client.id]: v }))}>
                     <div className="flex items-center gap-3 py-3">
@@ -503,12 +582,19 @@ const Clients = () => {
                             <Building2 className="h-4 w-4" />
                           </AvatarFallback>
                         </Avatar>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="truncate font-medium text-foreground">{client.name}</span>
                             <Badge variant={client.status === "activo" ? "success" : "secondary"}>
                               {client.status === "activo" ? "Activo" : "Inactivo"}
                             </Badge>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${cfg.color}`}
+                              title={cfg.label}
+                            >
+                              <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
+                              {cfg.label}
+                            </span>
                           </div>
                           <p className="truncate text-xs text-muted-foreground">
                             {citiesMap.get(client.city_id ?? "")?.name ?? "Sin ciudad"} · {clientSites.length} sede(s)
