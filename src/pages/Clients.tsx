@@ -72,6 +72,7 @@ import {
   Download,
   Upload,
   FileScan,
+  ScanLine,
   Eye,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -652,6 +653,7 @@ const Clients = () => {
                               const servicesLabel = services
                                 .map((s) => `${serviceTypesMap.get(s.service_type_id) ?? "—"} (${s.staff_count})`)
                                 .join(", ");
+                              const hasScanned = !!contract.scanned_pdf_url;
                               return (
                                 <div
                                   key={contract.id}
@@ -664,7 +666,11 @@ const Clients = () => {
                                     }}
                                     className="flex flex-1 items-center gap-2 text-left hover:opacity-80"
                                   >
-                                    <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                    {hasScanned ? (
+                                      <ScanLine className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                    ) : (
+                                      <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                    )}
                                     <span className="font-medium">
                                       {contract.contract_number || "Sin número"}
                                     </span>
@@ -672,6 +678,12 @@ const Clients = () => {
                                       {contract.start_date} {contract.end_date ? `→ ${contract.end_date}` : ""}
                                       {servicesLabel ? ` · ${servicesLabel}` : ""}
                                     </span>
+                                    {hasScanned && (
+                                      <Badge variant="secondary" className="gap-1">
+                                        <ScanLine className="h-3 w-3" />
+                                        Escaneado
+                                      </Badge>
+                                    )}
                                     <Badge
                                       variant={contract.status === "vigente" ? "success" : "secondary"}
                                       className="ml-auto"
@@ -679,24 +691,49 @@ const Clients = () => {
                                       {CONTRACT_STATUS_LABELS[contract.status]}
                                     </Badge>
                                   </button>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 shrink-0"
-                                    onClick={() => handleContractPdf(client, contract)}
-                                    title="Descargar PDF"
-                                  >
-                                    <Download className="h-3.5 w-3.5" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 shrink-0"
-                                    onClick={() => handleContractPdf(client, contract, true)}
-                                    title="Ver PDF"
-                                  >
-                                    <Eye className="h-3.5 w-3.5" />
-                                  </Button>
+                                  {hasScanned ? (
+                                    <>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-7 w-7 shrink-0"
+                                        onClick={() => window.open(contract.scanned_pdf_url!, "_blank", "noopener,noreferrer")}
+                                        title="Descargar PDF escaneado"
+                                      >
+                                        <Download className="h-3.5 w-3.5" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-7 w-7 shrink-0"
+                                        onClick={() => window.open(contract.scanned_pdf_url!, "_blank", "noopener,noreferrer")}
+                                        title="Ver PDF escaneado"
+                                      >
+                                        <Eye className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-7 w-7 shrink-0"
+                                        onClick={() => handleContractPdf(client, contract)}
+                                        title="Descargar PDF"
+                                      >
+                                        <Download className="h-3.5 w-3.5" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-7 w-7 shrink-0"
+                                        onClick={() => handleContractPdf(client, contract, true)}
+                                        title="Ver PDF"
+                                      >
+                                        <Eye className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </>
+                                  )}
                                   {canDelete && (
                                     <Button
                                       variant="ghost"

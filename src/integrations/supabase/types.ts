@@ -4348,6 +4348,7 @@ export type Database = {
           monthly_rate: number | null
           notes: string | null
           public_token: string | null
+          scanned_pdf_url: string | null
           service_type: Database["public"]["Enums"]["employee_specialty"] | null
           staff_count: number | null
           start_date: string
@@ -4374,6 +4375,7 @@ export type Database = {
           monthly_rate?: number | null
           notes?: string | null
           public_token?: string | null
+          scanned_pdf_url?: string | null
           service_type?:
             | Database["public"]["Enums"]["employee_specialty"]
             | null
@@ -4402,6 +4404,7 @@ export type Database = {
           monthly_rate?: number | null
           notes?: string | null
           public_token?: string | null
+          scanned_pdf_url?: string | null
           service_type?:
             | Database["public"]["Enums"]["employee_specialty"]
             | null
@@ -12908,7 +12911,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_26: {
+      messages_2026_12_06: {
         Row: {
           event: string | null
           extension: string
@@ -12941,7 +12944,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_27: {
+      messages_2026_12_07: {
         Row: {
           event: string | null
           extension: string
@@ -12974,7 +12977,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_28: {
+      messages_2026_12_08: {
         Row: {
           event: string | null
           extension: string
@@ -13007,7 +13010,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_29: {
+      messages_2026_12_09: {
         Row: {
           event: string | null
           extension: string
@@ -13040,7 +13043,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_11_30: {
+      messages_2026_12_10: {
         Row: {
           event: string | null
           extension: string

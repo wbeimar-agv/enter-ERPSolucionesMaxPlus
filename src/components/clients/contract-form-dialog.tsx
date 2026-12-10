@@ -29,7 +29,7 @@ import {
 import { SignContractDialog } from "@/components/clients/sign-contract-dialog";
 import { amountToWordsCOP } from "@/lib/number-to-words";
 import { copyToClipboard } from "@/lib/utils";
-import { Loader2, Plus, PenLine, CheckCircle2, X, FileText, Link2, Copy } from "lucide-react";
+import { Loader2, Plus, PenLine, CheckCircle2, X, FileText, Link2, Copy, UploadCloud, ScanLine, ExternalLink } from "lucide-react";
 import {
   DAYS_OF_WEEK,
   type Client,
@@ -96,6 +96,8 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
   const [legalRepDepartmentName, setLegalRepDepartmentName] = useState("");
   const [legalRepCityName, setLegalRepCityName] = useState("");
   const [linkGenerating, setLinkGenerating] = useState(false);
+  const [scannedPdfUploading, setScannedPdfUploading] = useState(false);
+  const [scannedPdfUrl, setScannedPdfUrl] = useState<string | null>(contract?.scanned_pdf_url ?? null);
   const isEdit = !!contract;
 
   const costingMap = useMemo(
@@ -107,6 +109,7 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
 
   useEffect(() => {
     setCurrentContract(contract);
+    setScannedPdfUrl(contract?.scanned_pdf_url ?? null);
   }, [contract]);
 
   useEffect(() => {
@@ -426,6 +429,68 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
       quantity: 1,
     }));
     if (rows.length > 0) await supabase.from("client_delivery_act_items").insert(rows);
+  };
+
+  const handleScannedPdfUpload = async (file: File) => {
+    if (!currentContract?.id) {
+      toast.error("Guarda primero el contrato", {
+        description: "Crea el contrato para poder adjuntar el PDF escaneado.",
+      });
+      return;
+    }
+    if (file.type !== "application/pdf") {
+      toast.error("Archivo no válido", { description: "Solo se permiten archivos PDF." });
+      return;
+    }
+    setScannedPdfUploading(true);
+    try {
+      const objectPath = `contracts-scanned/${currentContract.id}/${crypto.randomUUID()}.pdf`;
+      const { error: uploadErr } = await supabase.storage
+        .from("documents")
+        .upload(objectPath, file, { contentType: "application/pdf", upsert: false });
+      if (uploadErr) throw uploadErr;
+      const { data: urlData } = supabase.storage.from("documents").getPublicUrl(objectPath);
+      const url = urlData.publicUrl;
+      const { error: updateErr } = await supabase
+        .from("client_contracts")
+        .update({ scanned_pdf_url: url })
+        .eq("id", currentContract.id);
+      if (updateErr) throw updateErr;
+      setScannedPdfUrl(url);
+      setCurrentContract({ ...currentContract, scanned_pdf_url: url });
+      toast.success("Contrato escaneado cargado", {
+        description: "El PDF escaneado se adjuntó al contrato.",
+      });
+      onSaved();
+    } catch (err) {
+      toast.error("No se pudo cargar el PDF escaneado", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setScannedPdfUploading(false);
+    }
+  };
+
+  const handleRemoveScannedPdf = async () => {
+    if (!currentContract?.id) return;
+    setScannedPdfUploading(true);
+    try {
+      const { error: updateErr } = await supabase
+        .from("client_contracts")
+        .update({ scanned_pdf_url: null })
+        .eq("id", currentContract.id);
+      if (updateErr) throw updateErr;
+      setScannedPdfUrl(null);
+      setCurrentContract({ ...currentContract, scanned_pdf_url: null });
+      toast.success("PDF escaneado retirado");
+      onSaved();
+    } catch (err) {
+      toast.error("No se pudo retirar el PDF escaneado", {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setScannedPdfUploading(false);
+    }
   };
 
   const onSubmit = async (values: FormValues) => {
@@ -865,6 +930,76 @@ export function ContractFormDialog({ open, onOpenChange, client, contract, onSav
                   {currentContract.public_token ? "Copiar enlace" : "Generar enlace"}
                 </Button>
               </div>
+            </div>
+          )}
+
+          {currentContract && (
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm">
+                  <ScanLine className="h-4 w-4 text-muted-foreground" />
+                  <span>Contrato escaneado (PDF)</span>
+                  {scannedPdfUrl && (
+                    <Badge variant="secondary">Cargado</Badge>
+                  )}
+                </div>
+                <input
+                  type="file"
+                  id="scanned-contract-input"
+                  className="hidden"
+                  accept="application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleScannedPdfUpload(file);
+                    e.target.value = "";
+                  }}
+                />
+                <div className="flex gap-2">
+                  {scannedPdfUrl && (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => window.open(scannedPdfUrl, "_blank", "noopener,noreferrer")}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Ver PDF
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={scannedPdfUploading}
+                        onClick={handleRemoveScannedPdf}
+                        className="text-destructive hover:text-destructive"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Quitar
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={scannedPdfUploading}
+                    onClick={() => document.getElementById("scanned-contract-input")?.click()}
+                  >
+                    {scannedPdfUploading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <UploadCloud className="h-3.5 w-3.5" />
+                    )}
+                    {scannedPdfUrl ? "Reemplazar" : "Cargar PDF"}
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Adjunta un contrato físico escaneado en PDF. Funciona como contrato cargado y mantiene los mismos
+                controles (tipo, fechas, estado, servicios, personal, tarifa, valores agregados y firmas) que el
+                contrato generado por sistema.
+              </p>
             </div>
           )}
 

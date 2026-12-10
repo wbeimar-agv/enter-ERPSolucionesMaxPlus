@@ -1,0 +1,6 @@
+-- Permite registrar un contrato de cliente escaneado (PDF cargado) en lugar del
+-- generado por sistema. Se conservan los mismos campos de control (tipo, fechas,
+-- estado, servicios, personal, tarifa, valores agregados, firmas) y el PDF
+-- escaneado queda referenciado para su descarga/visualización.
+alter table public.client_contracts
+  add column if not exists scanned_pdf_url text;
