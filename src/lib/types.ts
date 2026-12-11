@@ -653,8 +653,6 @@ export const CAN_APPROVE_UNDER_COST: AppRole[] = ["admin", "gerencia"];
 export type CostingConcept = Tables<"costing_concepts">;
 export type CostingSheet = Tables<"costing_sheets">;
 export type CostingSheetLine = Tables<"costing_sheet_lines">;
-export type JobPosition = Tables<"job_positions">;
-export type ArlRisk = Tables<"arl_risks">;
 export const CAN_MANAGE_COSTEO: AppRole[] = ["admin", "costos"];
 
 // Nómina electrónica DSPNE (Fase 3)
