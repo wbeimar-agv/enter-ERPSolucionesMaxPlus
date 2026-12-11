@@ -42,6 +42,8 @@ import {
   Tags,
   Scale,
   HandCoins,
+  Calculator,
+  PhoneCall,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
@@ -334,6 +336,22 @@ const NAV_ENTRIES: NavEntry[] = [
         icon: Wallet,
         roles: ["admin", "coordinador_rrhh", "director_operativo"],
       },
+      {
+        type: "link",
+        key: "nomina_electronica",
+        to: "/nomina/nomina-electronica",
+        label: "Nómina electrónica",
+        icon: ReceiptText,
+        roles: ["admin", "aprobador_nomina", "coordinador_rrhh", "contador", "gerencia"],
+      },
+      {
+        type: "link",
+        key: "homologacion",
+        to: "/nomina/homologacion",
+        label: "Homologación DIAN",
+        icon: Tags,
+        roles: ["admin", "aprobador_nomina", "coordinador_rrhh"],
+      },
     ],
   },
   {
@@ -377,11 +395,44 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "cobranza",
+        to: "/facturacion/cobranza",
+        label: "Cobranza",
+        icon: PhoneCall,
+        roles: ["admin", "gestor_cobranza", "contador", "gerencia"],
+      },
+      {
+        type: "link",
         key: "pagos",
         to: "/facturacion/pagos",
         label: "Pagos",
         icon: HandCoins,
         roles: ["admin", "tesoreria", "contador", "director_operativo"],
+      },
+      {
+        type: "link",
+        key: "tableros",
+        to: "/tableros",
+        label: "Tableros",
+        icon: Gauge,
+        roles: ["admin", "gerencia", "contador", "director_operativo"],
+      },
+    ],
+  },
+  {
+    type: "group",
+    moduleKey: "costeo",
+    key: "costeo",
+    label: "Costeo",
+    icon: Calculator,
+    children: [
+      {
+        type: "link",
+        key: "hoja_costeo",
+        to: "/costeo",
+        label: "Costeo por cargo",
+        icon: Calculator,
+        roles: ["admin", "costos", "contador", "gerencia", "director_operativo"],
       },
     ],
   },

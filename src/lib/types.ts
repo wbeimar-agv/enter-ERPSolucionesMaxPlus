@@ -227,6 +227,7 @@ export type ModuleKey =
   | "sgsst"
   | "nomina"
   | "facturacion"
+  | "costeo"
   | "reportes"
   | "scorecard"
   | "tablas_maestras"
@@ -480,6 +481,7 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   sgsst: "SGSST",
   nomina: "Nómina",
   facturacion: "Facturación",
+  costeo: "Costeo",
   reportes: "Reportes",
   scorecard: "Balanced Scorecard",
   tablas_maestras: "Tablas maestras",
@@ -646,3 +648,33 @@ export const CAN_MANAGE_CARTERA: AppRole[] = ["admin", "contador", "tesoreria", 
 export const CAN_MANAGE_PAGOS: AppRole[] = ["admin", "tesoreria", "contador"];
 export const CAN_MANAGE_DIAN_CONFIG: AppRole[] = ["admin"];
 export const CAN_APPROVE_UNDER_COST: AppRole[] = ["admin", "gerencia"];
+
+// Costeo (Fase 2)
+export type CostingConcept = Tables<"costing_concepts">;
+export type CostingSheet = Tables<"costing_sheets">;
+export type CostingSheetLine = Tables<"costing_sheet_lines">;
+export type JobPosition = Tables<"job_positions">;
+export type ArlRisk = Tables<"arl_risks">;
+export const CAN_MANAGE_COSTEO: AppRole[] = ["admin", "costos"];
+
+// Nómina electrónica DSPNE (Fase 3)
+export type DianNominaConfig = Tables<"dian_nomina_config">;
+export type NominaConceptCatalog = Tables<"nomina_concepts_catalog">;
+export type NominaDocument = Tables<"nomina_documents">;
+export type PayrollEventTypeRow = Tables<"payroll_event_types">;
+export const CAN_MANAGE_NOMINA_ELECTRONICA: AppRole[] = ["admin", "aprobador_nomina", "coordinador_rrhh"];
+export const NOMINA_DOC_STATUS_LABELS: Record<string, string> = {
+  borrador: "Borrador",
+  generado: "Generado",
+  firmado: "Firmado",
+  enviado: "Enviado",
+  aceptado: "Aceptado",
+  rechazado: "Rechazado",
+  error_comunicacion: "Error de comunicación",
+};
+
+// Cobranza (Fase 4)
+export type CollectionStage = Tables<"collection_stages">;
+export type CollectionAttempt = Tables<"collection_attempts">;
+export type PaymentPromise = Tables<"payment_promises">;
+export const CAN_MANAGE_COBRANZA: AppRole[] = ["admin", "gestor_cobranza", "contador"];

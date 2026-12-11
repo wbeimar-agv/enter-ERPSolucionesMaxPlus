@@ -19,7 +19,7 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Loader2, Plus, ReceiptText, MoreVertical, Eye, Pencil, AlertTriangle, Zap, FileMinus, FilePlus } from "lucide-react";
+import { Loader2, Plus, ReceiptText, MoreVertical, Eye, Pencil, AlertTriangle, Zap, FileMinus, FilePlus, Download, Mail } from "lucide-react";
 import { NotaFormDialog } from "./NotaFormDialog";
 import {
   type Client, type ClientContract, type ClientContractService,
@@ -31,6 +31,7 @@ import {
   computeInvoiceTotals, validateLineCost, computeCUFE, cufeAmount, formatCOP,
   amountToWords, type InvoiceLineInput,
 } from "@/lib/billing";
+import { generateInvoicePdf } from "@/lib/billing-pdf";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 
 interface DraftLine {
@@ -168,6 +169,42 @@ const Invoices = () => {
   const openNew = () => { setEditing(null); setDialogOpen(true); };
   const openEdit = (inv: Invoice) => { setEditing(inv); setDialogOpen(true); };
 
+  const handleViewPdf = async (invoice: Invoice, preview: boolean) => {
+    const client = clientsMap.get(invoice.client_id);
+    const resolution = resolutions.find((r) => r.id === invoice.resolution_id);
+    const { data: lineData } = await supabase.from("invoice_lines").select("*").eq("invoice_id", invoice.id);
+    try {
+      await generateInvoicePdf(
+        { invoice, lines: (lineData ?? []) as InvoiceLine[], client, company: companyProfile, resolution },
+        preview
+      );
+    } catch (err) {
+      toast.error("No se pudo generar el PDF", { description: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const handleSendEmail = async (invoice: Invoice) => {
+    const client = clientsMap.get(invoice.client_id);
+    if (!client?.contact_email) {
+      toast.error("El cliente no tiene correo", { description: "Registra un correo de facturación al cliente." });
+      return;
+    }
+    setEmitting(invoice.id);
+    try {
+      const { data: fnData, error: fnError } = await supabase.functions.invoke("send-invoice-email", {
+        body: { invoice_id: invoice.id },
+      });
+      const errMsg = (fnData as { error?: string } | null)?.error ?? fnError?.message;
+      if (errMsg) throw new Error(errMsg);
+      toast.success("Factura enviada por correo", { description: client.contact_email });
+      fetchData();
+    } catch (err) {
+      toast.error("No se pudo enviar", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setEmitting(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -239,12 +276,20 @@ const Invoices = () => {
                                 <Pencil className="h-4 w-4" /> Editar
                               </DropdownMenuItem>
                               {inv.status === "validada" && (
-                                <DropdownMenuItem onClick={() => toast.info("CUFE", { description: inv.cufe ?? "" })}>
-                                  <Eye className="h-4 w-4" /> Ver CUFE
-                                </DropdownMenuItem>
-                              )}
-                              {inv.status === "validada" && (
                                 <>
+                                  <DropdownMenuItem onClick={() => toast.info("CUFE", { description: inv.cufe ?? "" })}>
+                                    <Eye className="h-4 w-4" /> Ver CUFE
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleViewPdf(inv, true)}>
+                                    <Eye className="h-4 w-4" /> Ver PDF
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleViewPdf(inv, false)}>
+                                    <Download className="h-4 w-4" /> Descargar PDF
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleSendEmail(inv)} disabled={emitting === inv.id}>
+                                    {emitting === inv.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                                    Enviar al cliente
+                                  </DropdownMenuItem>
                                   <DropdownMenuItem onClick={() => { setNotaTarget(inv); setNotaType("nota_credito"); setNotaOpen(true); }}>
                                     <FileMinus className="h-4 w-4" /> Nota crédito
                                   </DropdownMenuItem>

@@ -1,0 +1,74 @@
+-- ============================================================
+-- FASE 2 · Módulo de costeo (costo por cargo)
+-- ============================================================
+
+-- Ampliar maestra de cargos (job_positions) con atributos de costeo (aditivo)
+alter table public.job_positions add column if not exists nivel text;
+alter table public.job_positions add column if not exists cost_center_id uuid references public.cost_centers(id) on delete set null;
+alter table public.job_positions add column if not exists base_salary numeric default 0;
+alter table public.job_positions add column if not exists tipo_salario text default 'ordinario' check (tipo_salario in ('ordinario','integral'));
+alter table public.job_positions add column if not exists arl_risk_id uuid references public.arl_risks(id) on delete set null;
+alter table public.job_positions add column if not exists jornada_semanal int default 48;
+alter table public.job_positions add column if not exists aplica_auxilio_transporte boolean default true;
+
+-- Conceptos de costeo (ilimitados, parametrizables)
+create table if not exists public.costing_concepts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  concept_type text not null default 'salarial',
+  calc_method text not null default 'porcentaje_salario',
+  calc_value numeric not null default 0,
+  base_for_prestaciones boolean not null default false,
+  base_for_ss boolean not null default false,
+  periodicidad text not null default 'mensual',
+  cuenta_contable text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.costing_concepts enable row level security;
+create trigger trg_set_company_id before insert or update on public.costing_concepts for each row execute function public.set_company_id();
+create policy "costing_concepts_sel" on public.costing_concepts for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_concepts_ins" on public.costing_concepts for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_concepts_upd" on public.costing_concepts for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_concepts_del" on public.costing_concepts for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Hoja de costeo por cargo (versionada por vigencia)
+create table if not exists public.costing_sheets (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  job_position_id uuid not null references public.job_positions(id) on delete cascade,
+  version int not null default 1,
+  valid_from date not null default now()::date,
+  vigencia_year int not null default extract(year from now())::int,
+  costo_mensual numeric not null default 0,
+  costo_diario numeric not null default 0,
+  costo_hora numeric not null default 0,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.costing_sheets enable row level security;
+create trigger trg_set_company_id before insert or update on public.costing_sheets for each row execute function public.set_company_id();
+create policy "costing_sheets_sel" on public.costing_sheets for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_sheets_ins" on public.costing_sheets for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_sheets_upd" on public.costing_sheets for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_sheets_del" on public.costing_sheets for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Líneas de la hoja de costeo
+create table if not exists public.costing_sheet_lines (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  costing_sheet_id uuid not null references public.costing_sheets(id) on delete cascade,
+  costing_concept_id uuid references public.costing_concepts(id) on delete set null,
+  concept_name text not null,
+  concept_type text,
+  amount numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.costing_sheet_lines enable row level security;
+create trigger trg_set_company_id before insert or update on public.costing_sheet_lines for each row execute function public.set_company_id();
+create policy "costing_sheet_lines_sel" on public.costing_sheet_lines for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_sheet_lines_ins" on public.costing_sheet_lines for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_sheet_lines_upd" on public.costing_sheet_lines for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "costing_sheet_lines_del" on public.costing_sheet_lines for delete to public using (company_id = public.get_current_company_id(auth.uid()));

@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,12 +11,14 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Scale, Search } from "lucide-react";
+import { Loader2, Scale, Search, FileCheck2 } from "lucide-react";
 import {
   type Client, type Invoice, type PaymentApplication, type BillingNote, type InterestRate,
   INVOICE_STATUS_LABELS,
 } from "@/lib/types";
 import { formatCOP, daysOverdue, agingBucket, dailyInterest } from "@/lib/billing";
+import { generatePazYSalvoPdf } from "@/lib/billing-pdf";
+import { useCompanyProfile } from "@/hooks/use-company-profile";
 
 interface InvoiceBalance extends Invoice {
   applied: number;
@@ -29,6 +32,7 @@ interface InvoiceBalance extends Invoice {
 const BUCKETS = ["Corriente", "1-30", "31-60", "61-90", "91-180", "181-360", "+360"];
 
 const Cartera = () => {
+  const { companyProfile } = useCompanyProfile();
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [applications, setApplications] = useState<PaymentApplication[]>([]);
@@ -101,6 +105,26 @@ const Cartera = () => {
   const totalCartera = balances.reduce((s, b) => s + b.saldo, 0);
   const totalVencida = balances.filter((b) => b.overdueDays > 0).reduce((s, b) => s + b.saldo, 0);
 
+  // Provisión de cartera (deterioro) por edades con porcentajes por defecto
+  const PROVISION_PCT: Record<string, number> = {
+    "Corriente": 0, "1-30": 2, "31-60": 5, "61-90": 10, "91-180": 25, "181-360": 50, "+360": 100,
+  };
+  const provisionTotal = useMemo(
+    () => balances.reduce((s, b) => s + b.saldo * ((PROVISION_PCT[b.bucket] ?? 0) / 100), 0),
+    [balances]
+  );
+
+  const handlePazYSalvo = async (clientId: string) => {
+    const client = clientsMap.get(clientId);
+    if (!client) return;
+    const saldo = balances.filter((b) => b.client_id === clientId).reduce((s, b) => s + b.saldo, 0);
+    try {
+      await generatePazYSalvoPdf(client, saldo, companyProfile, false);
+    } catch (err) {
+      toast.error("No se pudo generar el documento");
+    }
+  };
+
   // Intereses de mora (bajo demanda) usando la tasa más reciente
   const interestTotals = useMemo(() => {
     const rate = interestRates[0];
@@ -129,6 +153,7 @@ const Cartera = () => {
         <SummaryCard label="Cartera total" value={formatCOP(totalCartera)} />
         <SummaryCard label="Cartera vencida" value={formatCOP(totalVencida)} variant={totalVencida > 0 ? "warning" : "success"} />
         <SummaryCard label="Intereses de mora" value={interestTotals.configured ? formatCOP(interestTotals.total) : "Sin tasa"} />
+        <SummaryCard label="Provisión cartera" value={formatCOP(provisionTotal)} variant="warning" />
         <SummaryCard label="Facturas activas" value={String(balances.length)} />
       </div>
 
@@ -173,6 +198,16 @@ const Cartera = () => {
                 <Label className="text-xs">Días gracia</Label>
                 <Input type="number" className="h-8 w-20" value={graceDays} onChange={(e) => setGraceDays(e.target.value)} />
               </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8"
+                disabled={clientFilter === "all"}
+                onClick={() => handlePazYSalvo(clientFilter)}
+              >
+                <FileCheck2 className="h-4 w-4" />
+                Paz y salvo
+              </Button>
             </div>
           </div>
         </CardHeader>

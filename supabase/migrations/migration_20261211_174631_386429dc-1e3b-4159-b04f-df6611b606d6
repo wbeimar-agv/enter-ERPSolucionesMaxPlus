@@ -1,0 +1,81 @@
+-- ============================================================
+-- FASE 4 · Cobranza y gestión de cartera
+-- ============================================================
+
+-- Etapas de cobranza (por días de mora)
+create table if not exists public.collection_stages (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  days_from int not null default 0,
+  days_to int not null default 15,
+  responsible_role text,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.collection_stages enable row level security;
+create trigger trg_set_company_id before insert or update on public.collection_stages for each row execute function public.set_company_id();
+create policy "col_stages_sel" on public.collection_stages for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "col_stages_ins" on public.collection_stages for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "col_stages_upd" on public.collection_stages for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "col_stages_del" on public.collection_stages for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Bitácora de gestiones de cobro
+create table if not exists public.collection_attempts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  attempt_type text not null,
+  result text not null,
+  attempt_date timestamptz not null default now(),
+  gestor_id uuid references public.profiles(id) on delete set null,
+  gestor_name text,
+  no_pay_reason text,
+  notes text,
+  next_action_date date,
+  next_action text,
+  created_at timestamptz not null default now()
+);
+alter table public.collection_attempts enable row level security;
+create trigger trg_set_company_id before insert or update on public.collection_attempts for each row execute function public.set_company_id();
+create policy "col_attempts_sel" on public.collection_attempts for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "col_attempts_ins" on public.collection_attempts for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "col_attempts_upd" on public.collection_attempts for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "col_attempts_del" on public.collection_attempts for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Promesas de pago
+create table if not exists public.payment_promises (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid not null references public.clients(id) on delete cascade,
+  promise_date date not null,
+  amount numeric not null default 0,
+  status text not null default 'pendiente',
+  fulfilled_at timestamptz,
+  gestor_name text,
+  notes text,
+  created_at timestamptz not null default now()
+);
+alter table public.payment_promises enable row level security;
+create trigger trg_set_company_id before insert or update on public.payment_promises for each row execute function public.set_company_id();
+create policy "promises_sel" on public.payment_promises for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "promises_ins" on public.payment_promises for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "promises_upd" on public.payment_promises for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "promises_del" on public.payment_promises for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Precarga de etapas por compañía
+do $$
+declare c record;
+begin
+  for c in select id from public.companies loop
+    insert into public.collection_stages (company_id, code, name, days_from, days_to, responsible_role)
+    select c.id, code, name, days_from, days_to, responsible_role from (values
+      ('recordatorio','Recordatorio amable',0,15,'gestor_cobranza'),
+      ('administrativo','Cobro administrativo',16,30,'gestor_cobranza'),
+      ('prejuridico','Cobro prejurídico',31,90,'contador'),
+      ('juridico','Jurídico',91,9999,'contador')
+    ) as t(code, name, days_from, days_to, responsible_role)
+    on conflict do nothing;
+  end loop;
+end $$;

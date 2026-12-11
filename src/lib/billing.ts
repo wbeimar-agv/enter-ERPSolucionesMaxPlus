@@ -294,3 +294,63 @@ export function dailyInterest(
   const effective = Math.min(annualRate, usuryRate);
   return capital * (effective / 100) * (days / 360);
 }
+
+// ============================================================
+// Costeo (Fase 2)
+// ============================================================
+export interface CostingConceptInput {
+  id: string;
+  name: string;
+  concept_type: string;
+  calc_method: string;
+  calc_value: number;
+  base_for_prestaciones: boolean;
+  base_for_ss: boolean;
+}
+
+/** Calcula el monto mensual de un concepto de costeo sobre un cargo. */
+export function computeConceptAmount(
+  concept: CostingConceptInput,
+  baseSalary: number,
+  integralSalary: boolean
+): number {
+  // Para salario integral, la base de SS y parafiscales es el 70%
+  const ssBase = integralSalary ? baseSalary * 0.7 : baseSalary;
+  const base = concept.base_for_ss ? ssBase : baseSalary;
+  switch (concept.calc_method) {
+    case "fijo":
+      return concept.calc_value;
+    case "anual_prorrateado":
+      return concept.calc_value / 12;
+    case "porcentaje_salario":
+      return base * (concept.calc_value / 100);
+    case "porcentaje_base":
+      return base * (concept.calc_value / 100);
+    default:
+      return base * (concept.calc_value / 100);
+  }
+}
+
+/** Calcula la hoja de costeo completa de un cargo. */
+export function computeCostingSheet(
+  concepts: CostingConceptInput[],
+  baseSalary: number,
+  integralSalary: boolean,
+  jornadaSemanal: number
+): { lines: { id: string; name: string; concept_type: string; amount: number }[]; costoMensual: number; costoDiario: number; costoHora: number } {
+  const lines = concepts.map((c) => ({
+    id: c.id,
+    name: c.name,
+    concept_type: c.concept_type,
+    amount: computeConceptAmount(c, baseSalary, integralSalary),
+  }));
+  const costoMensual = lines.reduce((s, l) => s + l.amount, 0);
+  const diasMes = 30;
+  const horasMes = (jornadaSemanal || 48) * 4.33;
+  return {
+    lines,
+    costoMensual,
+    costoDiario: costoMensual / diasMes,
+    costoHora: costoMensual === 0 ? 0 : costoMensual / horasMes,
+  };
+}

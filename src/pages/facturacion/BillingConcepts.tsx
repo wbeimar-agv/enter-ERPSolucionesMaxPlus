@@ -27,13 +27,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Plus, Pencil, Trash2, Tags } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Tags, Download } from "lucide-react";
 import {
   type BillingConcept,
   type DianUnit,
   type TaxRate,
   type InterestRate,
   type DianResolution,
+  type JobPosition,
 } from "@/lib/types";
 import { formatCOP } from "@/lib/billing";
 
@@ -46,24 +47,27 @@ const BillingConcepts = () => {
   const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
   const [interestRates, setInterestRates] = useState<InterestRate[]>([]);
   const [resolutions, setResolutions] = useState<DianResolution[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<BillingConcept | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const [c, u, t, i, r] = await Promise.all([
+    const [c, u, t, i, r, jp] = await Promise.all([
       supabase.from("billing_concepts").select("*").order("name"),
       supabase.from("dian_units").select("*").order("name"),
       supabase.from("tax_rates").select("*").order("vigencia_year", { ascending: false }),
       supabase.from("interest_rates").select("*").order("vigencia_year", { ascending: false }),
       supabase.from("dian_resolutions").select("*").order("created_at", { ascending: false }),
+      supabase.from("job_positions").select("*").order("name"),
     ]);
     setConcepts((c.data ?? []) as BillingConcept[]);
     setUnits((u.data ?? []) as DianUnit[]);
     setTaxRates((t.data ?? []) as TaxRate[]);
     setInterestRates((i.data ?? []) as InterestRate[]);
     setResolutions((r.data ?? []) as DianResolution[]);
+    setJobPositions((jp.data ?? []) as JobPosition[]);
     setLoading(false);
   }, []);
 
@@ -146,6 +150,7 @@ const BillingConcepts = () => {
         onOpenChange={setDialogOpen}
         concept={editing}
         units={units}
+        jobPositions={jobPositions}
         onSaved={fetchData}
       />
     </div>
@@ -242,19 +247,17 @@ function ConceptosTab({
 }
 
 function ConceptFormDialog({
-  open,
-  onOpenChange,
-  concept,
-  units,
-  onSaved,
+  open, onOpenChange, concept, units, jobPositions, onSaved,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   concept: BillingConcept | null;
   units: DianUnit[];
+  jobPositions: JobPosition[];
   onSaved: () => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [importingCost, setImportingCost] = useState(false);
   const [form, setForm] = useState({
     code: "",
     name: "",
@@ -272,6 +275,7 @@ function ConceptFormDialog({
     is_recurrent: true,
     cost_value: "0",
     min_margin_pct: "0",
+    cargo_id: "",
     status: "activo",
     valid_from: new Date().toISOString().slice(0, 10),
   });
@@ -295,6 +299,7 @@ function ConceptFormDialog({
         is_recurrent: concept.is_recurrent,
         cost_value: String(concept.cost_value),
         min_margin_pct: String(concept.min_margin_pct),
+        cargo_id: concept.cargo_id ?? "",
         status: concept.status,
         valid_from: concept.valid_from,
       });
@@ -316,6 +321,7 @@ function ConceptFormDialog({
         is_recurrent: true,
         cost_value: "0",
         min_margin_pct: "0",
+        cargo_id: "",
         status: "activo",
         valid_from: new Date().toISOString().slice(0, 10),
       });
@@ -325,6 +331,24 @@ function ConceptFormDialog({
   const cost = Number(form.cost_value) || 0;
   const margin = Number(form.min_margin_pct) || 0;
   const suggested = cost * (1 + margin / 100);
+
+  const handleImportCost = async () => {
+    if (!form.cargo_id) { toast.error("Selecciona un cargo asociado"); return; }
+    setImportingCost(true);
+    const { data } = await supabase
+      .from("costing_sheets")
+      .select("*")
+      .eq("job_position_id", form.cargo_id)
+      .eq("status", "activo")
+      .order("version", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    setImportingCost(false);
+    if (!data) { toast.error("El cargo no tiene hoja de costeo", { description: "Crea la hoja de costeo del cargo primero." }); return; }
+    const sheet = data as { costo_mensual: number };
+    setForm((f) => ({ ...f, cost_value: String(Math.round(sheet.costo_mensual)) }));
+    toast.success("Costo importado del costeo", { description: `Costo mensual: ${formatCOP(sheet.costo_mensual)}` });
+  };
 
   const handleSave = async () => {
     if (!form.code.trim() || !form.name.trim()) {
@@ -350,6 +374,7 @@ function ConceptFormDialog({
       cost_value: Number(form.cost_value) || 0,
       min_margin_pct: Number(form.min_margin_pct) || 0,
       suggested_price: suggested,
+      cargo_id: form.cargo_id || null,
       status: form.status as "activo" | "inactivo",
       valid_from: form.valid_from,
     };
@@ -420,8 +445,24 @@ function ConceptFormDialog({
           </div>
           <div className="space-y-2">
             <Label>Valor costo (COP)</Label>
-            <Input type="number" value={form.cost_value} onChange={(e) => setForm({ ...form, cost_value: e.target.value })} />
+            <div className="flex gap-2">
+              <Input type="number" value={form.cost_value} onChange={(e) => setForm({ ...form, cost_value: e.target.value })} />
+              <Button type="button" variant="outline" size="sm" disabled={importingCost || !form.cargo_id} onClick={handleImportCost}>
+                {importingCost ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                Importar
+              </Button>
+            </div>
             <p className="text-xs text-muted-foreground">Precio sugerido: {formatCOP(suggested)}</p>
+          </div>
+          <div className="space-y-2">
+            <Label>Cargo asociado (costeo)</Label>
+            <Select value={form.cargo_id || "none"} onValueChange={(v) => setForm({ ...form, cargo_id: v === "none" ? "" : v })}>
+              <SelectTrigger><SelectValue placeholder="Sin cargo" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sin cargo</SelectItem>
+                {jobPositions.map((j) => <SelectItem key={j.id} value={j.id}>{j.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-2">
             <Label>Margen mínimo %</Label>

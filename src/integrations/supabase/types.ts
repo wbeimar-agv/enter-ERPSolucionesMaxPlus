@@ -5321,6 +5321,116 @@ export type Database = {
           },
         ]
       }
+      collection_attempts: {
+        Row: {
+          attempt_date: string
+          attempt_type: string
+          client_id: string
+          company_id: string
+          created_at: string
+          gestor_id: string | null
+          gestor_name: string | null
+          id: string
+          next_action: string | null
+          next_action_date: string | null
+          no_pay_reason: string | null
+          notes: string | null
+          result: string
+        }
+        Insert: {
+          attempt_date?: string
+          attempt_type: string
+          client_id: string
+          company_id?: string
+          created_at?: string
+          gestor_id?: string | null
+          gestor_name?: string | null
+          id?: string
+          next_action?: string | null
+          next_action_date?: string | null
+          no_pay_reason?: string | null
+          notes?: string | null
+          result: string
+        }
+        Update: {
+          attempt_date?: string
+          attempt_type?: string
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          gestor_id?: string | null
+          gestor_name?: string | null
+          id?: string
+          next_action?: string | null
+          next_action_date?: string | null
+          no_pay_reason?: string | null
+          notes?: string | null
+          result?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collection_attempts_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collection_attempts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collection_attempts_gestor_id_fkey"
+            columns: ["gestor_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      collection_stages: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          days_from: number
+          days_to: number
+          id: string
+          name: string
+          responsible_role: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code: string
+          company_id?: string
+          created_at?: string
+          days_from?: number
+          days_to?: number
+          id?: string
+          name: string
+          responsible_role?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          days_from?: number
+          days_to?: number
+          id?: string
+          name?: string
+          responsible_role?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collection_stages_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       companies: {
         Row: {
           city: string | null
@@ -5825,6 +5935,168 @@ export type Database = {
           },
         ]
       }
+      costing_concepts: {
+        Row: {
+          base_for_prestaciones: boolean
+          base_for_ss: boolean
+          calc_method: string
+          calc_value: number
+          code: string
+          company_id: string
+          concept_type: string
+          created_at: string
+          cuenta_contable: string | null
+          id: string
+          name: string
+          periodicidad: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          base_for_prestaciones?: boolean
+          base_for_ss?: boolean
+          calc_method?: string
+          calc_value?: number
+          code: string
+          company_id?: string
+          concept_type?: string
+          created_at?: string
+          cuenta_contable?: string | null
+          id?: string
+          name: string
+          periodicidad?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          base_for_prestaciones?: boolean
+          base_for_ss?: boolean
+          calc_method?: string
+          calc_value?: number
+          code?: string
+          company_id?: string
+          concept_type?: string
+          created_at?: string
+          cuenta_contable?: string | null
+          id?: string
+          name?: string
+          periodicidad?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "costing_concepts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      costing_sheet_lines: {
+        Row: {
+          amount: number
+          company_id: string
+          concept_name: string
+          concept_type: string | null
+          costing_concept_id: string | null
+          costing_sheet_id: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          amount?: number
+          company_id?: string
+          concept_name: string
+          concept_type?: string | null
+          costing_concept_id?: string | null
+          costing_sheet_id: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          amount?: number
+          company_id?: string
+          concept_name?: string
+          concept_type?: string | null
+          costing_concept_id?: string | null
+          costing_sheet_id?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "costing_sheet_lines_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "costing_sheet_lines_costing_concept_id_fkey"
+            columns: ["costing_concept_id"]
+            referencedRelation: "costing_concepts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "costing_sheet_lines_costing_sheet_id_fkey"
+            columns: ["costing_sheet_id"]
+            referencedRelation: "costing_sheets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      costing_sheets: {
+        Row: {
+          company_id: string
+          costo_diario: number
+          costo_hora: number
+          costo_mensual: number
+          created_at: string
+          id: string
+          job_position_id: string
+          status: Database["public"]["Enums"]["employee_status"]
+          valid_from: string
+          version: number
+          vigencia_year: number
+        }
+        Insert: {
+          company_id?: string
+          costo_diario?: number
+          costo_hora?: number
+          costo_mensual?: number
+          created_at?: string
+          id?: string
+          job_position_id: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          valid_from?: string
+          version?: number
+          vigencia_year?: number
+        }
+        Update: {
+          company_id?: string
+          costo_diario?: number
+          costo_hora?: number
+          costo_mensual?: number
+          created_at?: string
+          id?: string
+          job_position_id?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          valid_from?: string
+          version?: number
+          vigencia_year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "costing_sheets_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "costing_sheets_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       credenciales_usuario: {
         Row: {
           clave: string | null
@@ -6040,6 +6312,64 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "dian_correction_concepts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_nomina_config: {
+        Row: {
+          ambiente: number
+          company_id: string
+          created_at: string
+          id: string
+          pin_secret_name: string | null
+          qr_url_hab: string
+          qr_url_prod: string
+          simulation_mode: boolean
+          software_id: string | null
+          software_name: string | null
+          test_set_id: string | null
+          updated_at: string
+          ws_url_hab: string
+          ws_url_prod: string
+        }
+        Insert: {
+          ambiente?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          pin_secret_name?: string | null
+          qr_url_hab?: string
+          qr_url_prod?: string
+          simulation_mode?: boolean
+          software_id?: string | null
+          software_name?: string | null
+          test_set_id?: string | null
+          updated_at?: string
+          ws_url_hab?: string
+          ws_url_prod?: string
+        }
+        Update: {
+          ambiente?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          pin_secret_name?: string | null
+          qr_url_hab?: string
+          qr_url_prod?: string
+          simulation_mode?: boolean
+          software_id?: string | null
+          software_name?: string | null
+          test_set_id?: string | null
+          updated_at?: string
+          ws_url_hab?: string
+          ws_url_prod?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_nomina_config_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
             referencedColumns: ["id"]
@@ -6791,6 +7121,7 @@ export type Database = {
       employees: {
         Row: {
           address: string | null
+          alto_riesgo_pension: boolean | null
           area_id: string | null
           arl_id: string | null
           arl_risk_id: string | null
@@ -6799,6 +7130,8 @@ export type Database = {
           bank_entity_id: string | null
           base_salary: number | null
           birth_date: string | null
+          city_id: string | null
+          codigo_interno: string | null
           company_id: string
           created_at: string
           document_id: string
@@ -6823,18 +7156,22 @@ export type Database = {
           photo_url: string | null
           portal_token: string | null
           portal_token_generated_at: string | null
+          salario_integral: boolean | null
           service_type_id: string | null
           severance_fund_id: string | null
           special_dates_bonus: number | null
           status: Database["public"]["Enums"]["employee_status"]
+          subtipo_trabajador: string | null
           termination_date: string | null
           termination_reason: string | null
           termination_reason_other: string | null
+          tipo_trabajador: string | null
           updated_at: string
           wellness_fund_id: string | null
         }
         Insert: {
           address?: string | null
+          alto_riesgo_pension?: boolean | null
           area_id?: string | null
           arl_id?: string | null
           arl_risk_id?: string | null
@@ -6843,6 +7180,8 @@ export type Database = {
           bank_entity_id?: string | null
           base_salary?: number | null
           birth_date?: string | null
+          city_id?: string | null
+          codigo_interno?: string | null
           company_id?: string
           created_at?: string
           document_id: string
@@ -6867,18 +7206,22 @@ export type Database = {
           photo_url?: string | null
           portal_token?: string | null
           portal_token_generated_at?: string | null
+          salario_integral?: boolean | null
           service_type_id?: string | null
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
+          subtipo_trabajador?: string | null
           termination_date?: string | null
           termination_reason?: string | null
           termination_reason_other?: string | null
+          tipo_trabajador?: string | null
           updated_at?: string
           wellness_fund_id?: string | null
         }
         Update: {
           address?: string | null
+          alto_riesgo_pension?: boolean | null
           area_id?: string | null
           arl_id?: string | null
           arl_risk_id?: string | null
@@ -6887,6 +7230,8 @@ export type Database = {
           bank_entity_id?: string | null
           base_salary?: number | null
           birth_date?: string | null
+          city_id?: string | null
+          codigo_interno?: string | null
           company_id?: string
           created_at?: string
           document_id?: string
@@ -6911,13 +7256,16 @@ export type Database = {
           photo_url?: string | null
           portal_token?: string | null
           portal_token_generated_at?: string | null
+          salario_integral?: boolean | null
           service_type_id?: string | null
           severance_fund_id?: string | null
           special_dates_bonus?: number | null
           status?: Database["public"]["Enums"]["employee_status"]
+          subtipo_trabajador?: string | null
           termination_date?: string | null
           termination_reason?: string | null
           termination_reason_other?: string | null
+          tipo_trabajador?: string | null
           updated_at?: string
           wellness_fund_id?: string | null
         }
@@ -6944,6 +7292,12 @@ export type Database = {
             foreignKeyName: "employees_bank_entity_id_fkey"
             columns: ["bank_entity_id"]
             referencedRelation: "bank_entities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_city_id_fkey"
+            columns: ["city_id"]
+            referencedRelation: "cities"
             referencedColumns: ["id"]
           },
           {
@@ -8959,36 +9313,57 @@ export type Database = {
       job_positions: {
         Row: {
           affects_inventory: boolean | null
+          aplica_auxilio_transporte: boolean | null
           area_id: string | null
+          arl_risk_id: string | null
+          base_salary: number | null
           can_request_personnel: boolean
           company_id: string
+          cost_center_id: string | null
           created_at: string
           id: string
           is_ruta: boolean
+          jornada_semanal: number | null
           name: string
+          nivel: string | null
           status: Database["public"]["Enums"]["employee_status"]
+          tipo_salario: string | null
         }
         Insert: {
           affects_inventory?: boolean | null
+          aplica_auxilio_transporte?: boolean | null
           area_id?: string | null
+          arl_risk_id?: string | null
+          base_salary?: number | null
           can_request_personnel?: boolean
           company_id?: string
+          cost_center_id?: string | null
           created_at?: string
           id?: string
           is_ruta?: boolean
+          jornada_semanal?: number | null
           name: string
+          nivel?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
+          tipo_salario?: string | null
         }
         Update: {
           affects_inventory?: boolean | null
+          aplica_auxilio_transporte?: boolean | null
           area_id?: string | null
+          arl_risk_id?: string | null
+          base_salary?: number | null
           can_request_personnel?: boolean
           company_id?: string
+          cost_center_id?: string | null
           created_at?: string
           id?: string
           is_ruta?: boolean
+          jornada_semanal?: number | null
           name?: string
+          nivel?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
+          tipo_salario?: string | null
         }
         Relationships: [
           {
@@ -8998,9 +9373,21 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "job_positions_arl_risk_id_fkey"
+            columns: ["arl_risk_id"]
+            referencedRelation: "arl_risks"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "job_positions_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_positions_cost_center_id_fkey"
+            columns: ["cost_center_id"]
+            referencedRelation: "cost_centers"
             referencedColumns: ["id"]
           },
         ]
@@ -9754,6 +10141,122 @@ export type Database = {
           },
         ]
       }
+      nomina_concepts_catalog: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          id: string
+          kind: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          kind: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nomina_concepts_catalog_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nomina_documents: {
+        Row: {
+          company_id: string
+          comprobante_total: number
+          created_at: string
+          cune: string | null
+          deduccion_total: number
+          devengado_total: number
+          dian_response: Json | null
+          employee_id: string
+          generated_at: string | null
+          id: string
+          numero: string | null
+          origin_cune: string | null
+          pdf_url: string | null
+          status: string
+          tipo_nota: number | null
+          tipo_xml: number
+          vigencia_month: number
+          vigencia_year: number
+          xml_url: string | null
+        }
+        Insert: {
+          company_id?: string
+          comprobante_total?: number
+          created_at?: string
+          cune?: string | null
+          deduccion_total?: number
+          devengado_total?: number
+          dian_response?: Json | null
+          employee_id: string
+          generated_at?: string | null
+          id?: string
+          numero?: string | null
+          origin_cune?: string | null
+          pdf_url?: string | null
+          status?: string
+          tipo_nota?: number | null
+          tipo_xml?: number
+          vigencia_month: number
+          vigencia_year: number
+          xml_url?: string | null
+        }
+        Update: {
+          company_id?: string
+          comprobante_total?: number
+          created_at?: string
+          cune?: string | null
+          deduccion_total?: number
+          devengado_total?: number
+          dian_response?: Json | null
+          employee_id?: string
+          generated_at?: string | null
+          id?: string
+          numero?: string | null
+          origin_cune?: string | null
+          pdf_url?: string | null
+          status?: string
+          tipo_nota?: number | null
+          tipo_xml?: number
+          vigencia_month?: number
+          vigencia_year?: number
+          xml_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nomina_documents_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nomina_documents_employee_id_fkey"
+            columns: ["employee_id"]
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       operador_habitaciones: {
         Row: {
           documento: string | null
@@ -10060,6 +10563,58 @@ export type Database = {
           },
         ]
       }
+      payment_promises: {
+        Row: {
+          amount: number
+          client_id: string
+          company_id: string
+          created_at: string
+          fulfilled_at: string | null
+          gestor_name: string | null
+          id: string
+          notes: string | null
+          promise_date: string
+          status: string
+        }
+        Insert: {
+          amount?: number
+          client_id: string
+          company_id?: string
+          created_at?: string
+          fulfilled_at?: string | null
+          gestor_name?: string | null
+          id?: string
+          notes?: string | null
+          promise_date: string
+          status?: string
+        }
+        Update: {
+          amount?: number
+          client_id?: string
+          company_id?: string
+          created_at?: string
+          fulfilled_at?: string | null
+          gestor_name?: string | null
+          id?: string
+          notes?: string | null
+          promise_date?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_promises_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_promises_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_reversals: {
         Row: {
           amount: number
@@ -10199,10 +10754,12 @@ export type Database = {
           code: string
           company_id: string
           created_at: string
+          dian_element: string | null
           id: string
           is_manual: boolean
           name: string
           pays_transport_allowance: boolean
+          reporta_nomina_electronica: boolean | null
           status: Database["public"]["Enums"]["employee_status"]
         }
         Insert: {
@@ -10212,10 +10769,12 @@ export type Database = {
           code: string
           company_id?: string
           created_at?: string
+          dian_element?: string | null
           id?: string
           is_manual?: boolean
           name: string
           pays_transport_allowance?: boolean
+          reporta_nomina_electronica?: boolean | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Update: {
@@ -10225,10 +10784,12 @@ export type Database = {
           code?: string
           company_id?: string
           created_at?: string
+          dian_element?: string | null
           id?: string
           is_manual?: boolean
           name?: string
           pays_transport_allowance?: boolean
+          reporta_nomina_electronica?: boolean | null
           status?: Database["public"]["Enums"]["employee_status"]
         }
         Relationships: [

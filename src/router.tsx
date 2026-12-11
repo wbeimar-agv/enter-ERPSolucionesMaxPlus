@@ -60,6 +60,11 @@ import BillingConcepts from "./pages/facturacion/BillingConcepts";
 import Invoices from "./pages/facturacion/Invoices";
 import Cartera from "./pages/facturacion/Cartera";
 import Pagos from "./pages/facturacion/Pagos";
+import Costeo from "./pages/facturacion/Costeo";
+import NominaElectronica from "./pages/facturacion/NominaElectronica";
+import HomologacionConceptos from "./pages/facturacion/HomologacionConceptos";
+import Cobranza from "./pages/facturacion/Cobranza";
+import Tableros from "./pages/facturacion/Tableros";
 
 export const routers = [
   {
@@ -380,6 +385,24 @@ export const routers = [
         ),
       },
       {
+        path: "nomina/nomina-electronica",
+        name: "nomina-electronica",
+        element: (
+          <RoleGuard allow={["admin", "aprobador_nomina", "coordinador_rrhh", "contador", "gerencia"]} moduleKey="nomina" submoduleKey="nomina_electronica">
+            <NominaElectronica />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "nomina/homologacion",
+        name: "homologacion",
+        element: (
+          <RoleGuard allow={["admin", "aprobador_nomina", "coordinador_rrhh"]} moduleKey="nomina" submoduleKey="homologacion">
+            <HomologacionConceptos />
+          </RoleGuard>
+        ),
+      },
+      {
         path: "novedades",
         name: "payroll",
         element: (
@@ -524,11 +547,38 @@ export const routers = [
         ),
       },
       {
+        path: "facturacion/cobranza",
+        name: "cobranza",
+        element: (
+          <RoleGuard allow={["admin", "gestor_cobranza", "contador", "gerencia"]} moduleKey="facturacion" submoduleKey="cobranza">
+            <Cobranza />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "tableros",
+        name: "tableros",
+        element: (
+          <RoleGuard allow={["admin", "gerencia", "contador", "director_operativo"]} moduleKey="facturacion" submoduleKey="facturas">
+            <Tableros />
+          </RoleGuard>
+        ),
+      },
+      {
         path: "facturacion/pagos",
         name: "pagos",
         element: (
           <RoleGuard allow={["admin", "tesoreria", "contador", "director_operativo"]} moduleKey="facturacion" submoduleKey="pagos">
             <Pagos />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "costeo",
+        name: "costeo",
+        element: (
+          <RoleGuard allow={["admin", "costos", "contador", "gerencia", "director_operativo"]} moduleKey="costeo" submoduleKey="hoja_costeo">
+            <Costeo />
           </RoleGuard>
         ),
       },

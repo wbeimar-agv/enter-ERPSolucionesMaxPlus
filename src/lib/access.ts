@@ -79,6 +79,8 @@ export const ACCESS_TREE: ModuleNode[] = [
       { key: "novedades", label: "Novedades" },
       { key: "liquidacion", label: "Liquidación" },
       { key: "reporte_pago_banco", label: "Reporte pago/banco" },
+      { key: "nomina_electronica", label: "Nómina electrónica" },
+      { key: "homologacion", label: "Homologación DIAN" },
     ],
   },
   { key: "reportes", label: "Reportes", submodules: [] },
@@ -91,7 +93,15 @@ export const ACCESS_TREE: ModuleNode[] = [
       { key: "conceptos", label: "Conceptos e impuestos" },
       { key: "facturas", label: "Facturas" },
       { key: "cartera", label: "Cartera" },
+      { key: "cobranza", label: "Cobranza" },
       { key: "pagos", label: "Pagos" },
+    ],
+  },
+  {
+    key: "costeo",
+    label: "Costeo",
+    submodules: [
+      { key: "hoja_costeo", label: "Costeo por cargo" },
     ],
   },
   {
