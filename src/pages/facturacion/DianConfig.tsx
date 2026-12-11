@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Landmark, Save, ShieldAlert, KeyRound, FileCertificate } from "lucide-react";
+import { Loader2, Landmark, Save, ShieldAlert, KeyRound, BadgeCheck } from "lucide-react";
 import { DIAN_AMBIENTES, type DianConfig } from "@/lib/types";
 
 const DianConfigPage = () => {
@@ -220,7 +220,7 @@ const DianConfigPage = () => {
         <CardContent className="space-y-3">
           <div className="flex items-center justify-between rounded-md border border-border p-3">
             <div className="flex items-center gap-2 text-sm">
-              <FileCertificate className="h-4 w-4 text-muted-foreground" />
+              <BadgeCheck className="h-4 w-4 text-muted-foreground" />
               <span>Certificado de firma digital</span>
               {certConfigured ? (
                 <Badge variant="success">Cargado</Badge>
