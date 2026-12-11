@@ -1,0 +1,228 @@
+-- ============================================================
+-- FASE 1 · Tablas transaccionales de facturación, cartera y pagos
+-- ============================================================
+
+-- Facturas electrónicas de venta
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  number text,
+  cufe text,
+  issue_date date not null default now()::date,
+  issue_time text not null default to_char(now() at time zone 'America/Bogota','HH24:MI:SS'),
+  due_date date,
+  invoice_type_code text not null default '01',
+  contract_id uuid references public.client_contracts(id) on delete set null,
+  client_id uuid references public.clients(id) on delete restrict,
+  resolution_id uuid references public.dian_resolutions(id) on delete set null,
+  ambiente int not null default 2,
+  status text not null default 'borrador',
+  payment_form text not null default 'credito',
+  payment_means_id uuid references public.dian_payment_means(id) on delete set null,
+  notes text,
+  purchase_order text,
+  advance_amount numeric not null default 0,
+  subtotal numeric not null default 0,
+  base_gravable numeric not null default 0,
+  total_iva numeric not null default 0,
+  total_inc numeric not null default 0,
+  total_retefuente numeric not null default 0,
+  total_reteiva numeric not null default 0,
+  total_reteica numeric not null default 0,
+  total_descuentos numeric not null default 0,
+  total_cargos numeric not null default 0,
+  total_pagar numeric not null default 0,
+  cost_total numeric not null default 0,
+  margin_total numeric not null default 0,
+  xml_url text,
+  zip_url text,
+  pdf_url text,
+  dian_response jsonb,
+  validation_rules jsonb,
+  sent_at timestamptz,
+  delivered_at timestamptz,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.invoices enable row level security;
+create trigger trg_set_company_id before insert or update on public.invoices for each row execute function public.set_company_id();
+create policy "invoices_sel" on public.invoices for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoices_ins" on public.invoices for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoices_upd" on public.invoices for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoices_del" on public.invoices for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Líneas de factura (snapshot de concepto para histórico)
+create table if not exists public.invoice_lines (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  concept_id uuid references public.billing_concepts(id) on delete set null,
+  concept_name text not null,
+  standard_item_code text,
+  unit_code text,
+  quantity numeric not null default 0,
+  unit_price numeric not null default 0,
+  discount numeric not null default 0,
+  iva_rate numeric not null default 0,
+  inc_rate numeric not null default 0,
+  retefuente_rate numeric not null default 0,
+  reteiva_rate numeric not null default 0,
+  reteica_rate numeric not null default 0,
+  line_extension numeric not null default 0,
+  line_tax numeric not null default 0,
+  cost_value numeric not null default 0,
+  margin numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.invoice_lines enable row level security;
+create trigger trg_set_company_id before insert or update on public.invoice_lines for each row execute function public.set_company_id();
+create policy "invoice_lines_sel" on public.invoice_lines for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_lines_ins" on public.invoice_lines for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_lines_upd" on public.invoice_lines for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_lines_del" on public.invoice_lines for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Descuentos y cargos de la factura
+create table if not exists public.invoice_allowance_charges (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  ac_type text not null,
+  reason_code text,
+  reason_name text,
+  amount numeric not null default 0,
+  base_amount numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.invoice_allowance_charges enable row level security;
+create trigger trg_set_company_id before insert or update on public.invoice_allowance_charges for each row execute function public.set_company_id();
+create policy "invoice_ac_sel" on public.invoice_allowance_charges for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_ac_ins" on public.invoice_allowance_charges for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_ac_upd" on public.invoice_allowance_charges for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_ac_del" on public.invoice_allowance_charges for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Impuestos y retenciones por factura
+create table if not exists public.invoice_taxes (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  tax_type text not null,
+  rate numeric not null default 0,
+  base_amount numeric not null default 0,
+  amount numeric not null default 0,
+  is_retention boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.invoice_taxes enable row level security;
+create trigger trg_set_company_id before insert or update on public.invoice_taxes for each row execute function public.set_company_id();
+create policy "invoice_taxes_sel" on public.invoice_taxes for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_taxes_ins" on public.invoice_taxes for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_taxes_upd" on public.invoice_taxes for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "invoice_taxes_del" on public.invoice_taxes for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Notas crédito y débito electrónicas
+create table if not exists public.billing_notes (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  note_type text not null,
+  number text,
+  cude text,
+  issue_date date not null default now()::date,
+  client_id uuid references public.clients(id) on delete restrict,
+  origin_invoice_id uuid references public.invoices(id) on delete restrict,
+  origin_cufe text,
+  origin_number text,
+  correction_concept_id uuid references public.dian_correction_concepts(id) on delete set null,
+  correction_concept_code text,
+  subtotal numeric not null default 0,
+  total_iva numeric not null default 0,
+  total_pagar numeric not null default 0,
+  status text not null default 'borrador',
+  dian_response jsonb,
+  pdf_url text,
+  xml_url text,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+alter table public.billing_notes enable row level security;
+create trigger trg_set_company_id before insert or update on public.billing_notes for each row execute function public.set_company_id();
+create policy "billing_notes_sel" on public.billing_notes for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "billing_notes_ins" on public.billing_notes for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "billing_notes_upd" on public.billing_notes for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "billing_notes_del" on public.billing_notes for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Pagos recibidos
+create table if not exists public.payments (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  payment_date date not null default now()::date,
+  amount numeric not null default 0,
+  payment_means_id uuid references public.dian_payment_means(id) on delete set null,
+  bank_account_id uuid references public.company_bank_accounts(id) on delete set null,
+  reference text,
+  client_id uuid references public.clients(id) on delete restrict,
+  voucher_url text,
+  status text not null default 'registrado',
+  applied_amount numeric not null default 0,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+alter table public.payments enable row level security;
+create trigger trg_set_company_id before insert or update on public.payments for each row execute function public.set_company_id();
+create policy "payments_sel" on public.payments for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "payments_ins" on public.payments for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "payments_upd" on public.payments for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "payments_del" on public.payments for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Aplicación de pagos a facturas (intereses primero, luego capital)
+create table if not exists public.payment_applications (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  payment_id uuid not null references public.payments(id) on delete cascade,
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  applied_to_interest numeric not null default 0,
+  applied_to_capital numeric not null default 0,
+  amount numeric not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.payment_applications enable row level security;
+create trigger trg_set_company_id before insert or update on public.payment_applications for each row execute function public.set_company_id();
+create policy "payment_app_sel" on public.payment_applications for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "payment_app_ins" on public.payment_applications for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "payment_app_upd" on public.payment_applications for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "payment_app_del" on public.payment_applications for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Recibos de caja
+create table if not exists public.cash_receipts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  receipt_number text not null,
+  payment_id uuid references public.payments(id) on delete set null,
+  client_id uuid references public.clients(id) on delete restrict,
+  amount numeric not null default 0,
+  receipt_date date not null default now()::date,
+  pdf_url text,
+  created_at timestamptz not null default now()
+);
+alter table public.cash_receipts enable row level security;
+create trigger trg_set_company_id before insert or update on public.cash_receipts for each row execute function public.set_company_id();
+create policy "cash_receipts_sel" on public.cash_receipts for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "cash_receipts_ins" on public.cash_receipts for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "cash_receipts_upd" on public.cash_receipts for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "cash_receipts_del" on public.cash_receipts for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Reversiones de pago (auditoría, nunca borra)
+create table if not exists public.payment_reversals (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  payment_id uuid not null references public.payments(id) on delete restrict,
+  reason text,
+  reversed_by uuid references public.profiles(id) on delete set null,
+  reversed_by_name text,
+  amount numeric not null default 0,
+  reversed_at timestamptz not null default now()
+);
+alter table public.payment_reversals enable row level security;
+create trigger trg_set_company_id before insert or update on public.payment_reversals for each row execute function public.set_company_id();
+create policy "payment_rev_sel" on public.payment_reversals for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "payment_rev_ins" on public.payment_reversals for insert to public with check (company_id = public.get_current_company_id(auth.uid()));

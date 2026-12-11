@@ -4117,6 +4117,261 @@ export type Database = {
           },
         ]
       }
+      billing_concepts: {
+        Row: {
+          cargo_id: string | null
+          charge_interest: boolean
+          code: string
+          company_id: string
+          cost_value: number
+          created_at: string
+          description: string | null
+          group_name: string | null
+          id: string
+          inc_rate: number
+          is_recurrent: boolean
+          iva_rate: number
+          ledger_account: string | null
+          min_margin_pct: number
+          name: string
+          retefuente_rate: number
+          reteica_rate: number
+          reteiva_rate: number
+          standard_item_code: string | null
+          status: Database["public"]["Enums"]["employee_status"]
+          suggested_price: number | null
+          unit_id: string | null
+          updated_at: string
+          valid_from: string
+          valid_to: string | null
+        }
+        Insert: {
+          cargo_id?: string | null
+          charge_interest?: boolean
+          code: string
+          company_id?: string
+          cost_value?: number
+          created_at?: string
+          description?: string | null
+          group_name?: string | null
+          id?: string
+          inc_rate?: number
+          is_recurrent?: boolean
+          iva_rate?: number
+          ledger_account?: string | null
+          min_margin_pct?: number
+          name: string
+          retefuente_rate?: number
+          reteica_rate?: number
+          reteiva_rate?: number
+          standard_item_code?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          suggested_price?: number | null
+          unit_id?: string | null
+          updated_at?: string
+          valid_from?: string
+          valid_to?: string | null
+        }
+        Update: {
+          cargo_id?: string | null
+          charge_interest?: boolean
+          code?: string
+          company_id?: string
+          cost_value?: number
+          created_at?: string
+          description?: string | null
+          group_name?: string | null
+          id?: string
+          inc_rate?: number
+          is_recurrent?: boolean
+          iva_rate?: number
+          ledger_account?: string | null
+          min_margin_pct?: number
+          name?: string
+          retefuente_rate?: number
+          reteica_rate?: number
+          reteiva_rate?: number
+          standard_item_code?: string | null
+          status?: Database["public"]["Enums"]["employee_status"]
+          suggested_price?: number | null
+          unit_id?: string | null
+          updated_at?: string
+          valid_from?: string
+          valid_to?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_concepts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_concepts_unit_id_fkey"
+            columns: ["unit_id"]
+            referencedRelation: "dian_units"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_notes: {
+        Row: {
+          client_id: string | null
+          company_id: string
+          correction_concept_code: string | null
+          correction_concept_id: string | null
+          created_at: string
+          created_by: string | null
+          cude: string | null
+          dian_response: Json | null
+          id: string
+          issue_date: string
+          note_type: string
+          number: string | null
+          origin_cufe: string | null
+          origin_invoice_id: string | null
+          origin_number: string | null
+          pdf_url: string | null
+          status: string
+          subtotal: number
+          total_iva: number
+          total_pagar: number
+          xml_url: string | null
+        }
+        Insert: {
+          client_id?: string | null
+          company_id?: string
+          correction_concept_code?: string | null
+          correction_concept_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          cude?: string | null
+          dian_response?: Json | null
+          id?: string
+          issue_date?: string
+          note_type: string
+          number?: string | null
+          origin_cufe?: string | null
+          origin_invoice_id?: string | null
+          origin_number?: string | null
+          pdf_url?: string | null
+          status?: string
+          subtotal?: number
+          total_iva?: number
+          total_pagar?: number
+          xml_url?: string | null
+        }
+        Update: {
+          client_id?: string | null
+          company_id?: string
+          correction_concept_code?: string | null
+          correction_concept_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          cude?: string | null
+          dian_response?: Json | null
+          id?: string
+          issue_date?: string
+          note_type?: string
+          number?: string | null
+          origin_cufe?: string | null
+          origin_invoice_id?: string | null
+          origin_number?: string | null
+          pdf_url?: string | null
+          status?: string
+          subtotal?: number
+          total_iva?: number
+          total_pagar?: number
+          xml_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_notes_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_notes_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_notes_correction_concept_id_fkey"
+            columns: ["correction_concept_id"]
+            referencedRelation: "dian_correction_concepts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_notes_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_notes_origin_invoice_id_fkey"
+            columns: ["origin_invoice_id"]
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cash_receipts: {
+        Row: {
+          amount: number
+          client_id: string | null
+          company_id: string
+          created_at: string
+          id: string
+          payment_id: string | null
+          pdf_url: string | null
+          receipt_date: string
+          receipt_number: string
+        }
+        Insert: {
+          amount?: number
+          client_id?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          payment_id?: string | null
+          pdf_url?: string | null
+          receipt_date?: string
+          receipt_number: string
+        }
+        Update: {
+          amount?: number
+          client_id?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          payment_id?: string | null
+          pdf_url?: string | null
+          receipt_date?: string
+          receipt_number?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_receipts_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_receipts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_receipts_payment_id_fkey"
+            columns: ["payment_id"]
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       checklist_areas: {
         Row: {
           created_at: string
@@ -4239,6 +4494,61 @@ export type Database = {
             foreignKeyName: "cities_department_id_fkey"
             columns: ["department_id"]
             referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_billing_config: {
+        Row: {
+          charge_interest: boolean
+          client_id: string | null
+          company_id: string
+          contract_id: string | null
+          created_at: string
+          dias_gracia: number
+          id: string
+          status: Database["public"]["Enums"]["employee_status"]
+          tasa_pactada: number
+        }
+        Insert: {
+          charge_interest?: boolean
+          client_id?: string | null
+          company_id?: string
+          contract_id?: string | null
+          created_at?: string
+          dias_gracia?: number
+          id?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          tasa_pactada?: number
+        }
+        Update: {
+          charge_interest?: boolean
+          client_id?: string | null
+          company_id?: string
+          contract_id?: string | null
+          created_at?: string
+          dias_gracia?: number
+          id?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          tasa_pactada?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_billing_config_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_billing_config_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_billing_config_contract_id_fkey"
+            columns: ["contract_id"]
+            referencedRelation: "client_contracts"
             referencedColumns: ["id"]
           },
         ]
@@ -5481,6 +5791,40 @@ export type Database = {
           },
         ]
       }
+      cost_centers: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cost_centers_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       credenciales_usuario: {
         Row: {
           clave: string | null
@@ -5589,6 +5933,267 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "departments_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_config: {
+        Row: {
+          ambiente: number
+          cert_expires_at: string | null
+          cert_secret_name: string | null
+          clave_tecnica_secret_name: string | null
+          company_id: string
+          created_at: string
+          id: string
+          pin_secret_name: string | null
+          qr_url_hab: string
+          qr_url_prod: string
+          reception_email: string | null
+          simulation_mode: boolean
+          software_id: string | null
+          software_name: string | null
+          test_set_id: string | null
+          updated_at: string
+          ws_url_hab: string
+          ws_url_prod: string
+        }
+        Insert: {
+          ambiente?: number
+          cert_expires_at?: string | null
+          cert_secret_name?: string | null
+          clave_tecnica_secret_name?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          pin_secret_name?: string | null
+          qr_url_hab?: string
+          qr_url_prod?: string
+          reception_email?: string | null
+          simulation_mode?: boolean
+          software_id?: string | null
+          software_name?: string | null
+          test_set_id?: string | null
+          updated_at?: string
+          ws_url_hab?: string
+          ws_url_prod?: string
+        }
+        Update: {
+          ambiente?: number
+          cert_expires_at?: string | null
+          cert_secret_name?: string | null
+          clave_tecnica_secret_name?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          pin_secret_name?: string | null
+          qr_url_hab?: string
+          qr_url_prod?: string
+          reception_email?: string | null
+          simulation_mode?: boolean
+          software_id?: string | null
+          software_name?: string | null
+          test_set_id?: string | null
+          updated_at?: string
+          ws_url_hab?: string
+          ws_url_prod?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_config_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_correction_concepts: {
+        Row: {
+          applies_to: string
+          code: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          applies_to?: string
+          code: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          applies_to?: string
+          code?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_correction_concepts_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_payment_means: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_payment_means_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_resolutions: {
+        Row: {
+          ambiente: number
+          clave_tecnica: string | null
+          company_id: string
+          created_at: string
+          id: string
+          last_number: number
+          prefix: string
+          range_from: number
+          range_to: number
+          resolution_date: string | null
+          resolution_number: string
+          status: Database["public"]["Enums"]["employee_status"]
+          valid_from: string | null
+          valid_to: string | null
+        }
+        Insert: {
+          ambiente?: number
+          clave_tecnica?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          last_number?: number
+          prefix: string
+          range_from: number
+          range_to: number
+          resolution_date?: string | null
+          resolution_number: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Update: {
+          ambiente?: number
+          clave_tecnica?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          last_number?: number
+          prefix?: string
+          range_from?: number
+          range_to?: number
+          resolution_date?: string | null
+          resolution_number?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          valid_from?: string | null
+          valid_to?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_resolutions_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_sequence_counters: {
+        Row: {
+          company_id: string
+          doc_type: string
+          last_number: number
+          year_two: number
+        }
+        Insert: {
+          company_id: string
+          doc_type: string
+          last_number?: number
+          year_two: number
+        }
+        Update: {
+          company_id?: string
+          doc_type?: string
+          last_number?: number
+          year_two?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_sequence_counters_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_units: {
+        Row: {
+          code: string
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          status: Database["public"]["Enums"]["employee_status"]
+        }
+        Insert: {
+          code: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Update: {
+          code?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_units_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
             referencedColumns: ["id"]
@@ -7318,6 +7923,46 @@ export type Database = {
           },
         ]
       }
+      interest_rates: {
+        Row: {
+          bank_rate: number
+          company_id: string
+          created_at: string
+          id: string
+          status: Database["public"]["Enums"]["employee_status"]
+          usury_rate: number
+          vigencia_month: number
+          vigencia_year: number
+        }
+        Insert: {
+          bank_rate: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          usury_rate: number
+          vigencia_month: number
+          vigencia_year: number
+        }
+        Update: {
+          bank_rate?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          status?: Database["public"]["Enums"]["employee_status"]
+          usury_rate?: number
+          vigencia_month?: number
+          vigencia_year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interest_rates_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       interview_answers: {
         Row: {
           answer_text: string | null
@@ -7912,6 +8557,358 @@ export type Database = {
             foreignKeyName: "inventory_responsibles_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_allowance_charges: {
+        Row: {
+          ac_type: string
+          amount: number
+          base_amount: number
+          company_id: string
+          created_at: string
+          id: string
+          invoice_id: string
+          reason_code: string | null
+          reason_name: string | null
+        }
+        Insert: {
+          ac_type: string
+          amount?: number
+          base_amount?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          invoice_id: string
+          reason_code?: string | null
+          reason_name?: string | null
+        }
+        Update: {
+          ac_type?: string
+          amount?: number
+          base_amount?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          invoice_id?: string
+          reason_code?: string | null
+          reason_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_allowance_charges_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_allowance_charges_invoice_id_fkey"
+            columns: ["invoice_id"]
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_lines: {
+        Row: {
+          company_id: string
+          concept_id: string | null
+          concept_name: string
+          cost_value: number
+          created_at: string
+          discount: number
+          id: string
+          inc_rate: number
+          invoice_id: string
+          iva_rate: number
+          line_extension: number
+          line_tax: number
+          margin: number
+          quantity: number
+          retefuente_rate: number
+          reteica_rate: number
+          reteiva_rate: number
+          standard_item_code: string | null
+          unit_code: string | null
+          unit_price: number
+        }
+        Insert: {
+          company_id?: string
+          concept_id?: string | null
+          concept_name: string
+          cost_value?: number
+          created_at?: string
+          discount?: number
+          id?: string
+          inc_rate?: number
+          invoice_id: string
+          iva_rate?: number
+          line_extension?: number
+          line_tax?: number
+          margin?: number
+          quantity?: number
+          retefuente_rate?: number
+          reteica_rate?: number
+          reteiva_rate?: number
+          standard_item_code?: string | null
+          unit_code?: string | null
+          unit_price?: number
+        }
+        Update: {
+          company_id?: string
+          concept_id?: string | null
+          concept_name?: string
+          cost_value?: number
+          created_at?: string
+          discount?: number
+          id?: string
+          inc_rate?: number
+          invoice_id?: string
+          iva_rate?: number
+          line_extension?: number
+          line_tax?: number
+          margin?: number
+          quantity?: number
+          retefuente_rate?: number
+          reteica_rate?: number
+          reteiva_rate?: number
+          standard_item_code?: string | null
+          unit_code?: string | null
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_lines_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_concept_id_fkey"
+            columns: ["concept_id"]
+            referencedRelation: "billing_concepts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_invoice_id_fkey"
+            columns: ["invoice_id"]
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_taxes: {
+        Row: {
+          amount: number
+          base_amount: number
+          company_id: string
+          created_at: string
+          id: string
+          invoice_id: string
+          is_retention: boolean
+          rate: number
+          tax_type: string
+        }
+        Insert: {
+          amount?: number
+          base_amount?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          invoice_id: string
+          is_retention?: boolean
+          rate?: number
+          tax_type: string
+        }
+        Update: {
+          amount?: number
+          base_amount?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          invoice_id?: string
+          is_retention?: boolean
+          rate?: number
+          tax_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_taxes_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_taxes_invoice_id_fkey"
+            columns: ["invoice_id"]
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          advance_amount: number
+          ambiente: number
+          base_gravable: number
+          client_id: string | null
+          company_id: string
+          contract_id: string | null
+          cost_total: number
+          created_at: string
+          created_by: string | null
+          cufe: string | null
+          delivered_at: string | null
+          dian_response: Json | null
+          due_date: string | null
+          id: string
+          invoice_type_code: string
+          issue_date: string
+          issue_time: string
+          margin_total: number
+          notes: string | null
+          number: string | null
+          payment_form: string
+          payment_means_id: string | null
+          pdf_url: string | null
+          purchase_order: string | null
+          resolution_id: string | null
+          sent_at: string | null
+          status: string
+          subtotal: number
+          total_cargos: number
+          total_descuentos: number
+          total_inc: number
+          total_iva: number
+          total_pagar: number
+          total_retefuente: number
+          total_reteica: number
+          total_reteiva: number
+          updated_at: string
+          validation_rules: Json | null
+          xml_url: string | null
+          zip_url: string | null
+        }
+        Insert: {
+          advance_amount?: number
+          ambiente?: number
+          base_gravable?: number
+          client_id?: string | null
+          company_id?: string
+          contract_id?: string | null
+          cost_total?: number
+          created_at?: string
+          created_by?: string | null
+          cufe?: string | null
+          delivered_at?: string | null
+          dian_response?: Json | null
+          due_date?: string | null
+          id?: string
+          invoice_type_code?: string
+          issue_date?: string
+          issue_time?: string
+          margin_total?: number
+          notes?: string | null
+          number?: string | null
+          payment_form?: string
+          payment_means_id?: string | null
+          pdf_url?: string | null
+          purchase_order?: string | null
+          resolution_id?: string | null
+          sent_at?: string | null
+          status?: string
+          subtotal?: number
+          total_cargos?: number
+          total_descuentos?: number
+          total_inc?: number
+          total_iva?: number
+          total_pagar?: number
+          total_retefuente?: number
+          total_reteica?: number
+          total_reteiva?: number
+          updated_at?: string
+          validation_rules?: Json | null
+          xml_url?: string | null
+          zip_url?: string | null
+        }
+        Update: {
+          advance_amount?: number
+          ambiente?: number
+          base_gravable?: number
+          client_id?: string | null
+          company_id?: string
+          contract_id?: string | null
+          cost_total?: number
+          created_at?: string
+          created_by?: string | null
+          cufe?: string | null
+          delivered_at?: string | null
+          dian_response?: Json | null
+          due_date?: string | null
+          id?: string
+          invoice_type_code?: string
+          issue_date?: string
+          issue_time?: string
+          margin_total?: number
+          notes?: string | null
+          number?: string | null
+          payment_form?: string
+          payment_means_id?: string | null
+          pdf_url?: string | null
+          purchase_order?: string | null
+          resolution_id?: string | null
+          sent_at?: string | null
+          status?: string
+          subtotal?: number
+          total_cargos?: number
+          total_descuentos?: number
+          total_inc?: number
+          total_iva?: number
+          total_pagar?: number
+          total_retefuente?: number
+          total_reteica?: number
+          total_reteiva?: number
+          updated_at?: string
+          validation_rules?: Json | null
+          xml_url?: string | null
+          zip_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_contract_id_fkey"
+            columns: ["contract_id"]
+            referencedRelation: "client_contracts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_payment_means_id_fkey"
+            columns: ["payment_means_id"]
+            referencedRelation: "dian_payment_means"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_resolution_id_fkey"
+            columns: ["resolution_id"]
+            referencedRelation: "dian_resolutions"
             referencedColumns: ["id"]
           },
         ]
@@ -8919,6 +9916,58 @@ export type Database = {
           },
         ]
       }
+      payment_applications: {
+        Row: {
+          amount: number
+          applied_to_capital: number
+          applied_to_interest: number
+          company_id: string
+          created_at: string
+          id: string
+          invoice_id: string
+          payment_id: string
+        }
+        Insert: {
+          amount?: number
+          applied_to_capital?: number
+          applied_to_interest?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          invoice_id: string
+          payment_id: string
+        }
+        Update: {
+          amount?: number
+          applied_to_capital?: number
+          applied_to_interest?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          invoice_id?: string
+          payment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_applications_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_applications_invoice_id_fkey"
+            columns: ["invoice_id"]
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_applications_payment_id_fkey"
+            columns: ["payment_id"]
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payment_format_fields: {
         Row: {
           column_label: string
@@ -9007,6 +10056,137 @@ export type Database = {
             foreignKeyName: "payment_formats_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_reversals: {
+        Row: {
+          amount: number
+          company_id: string
+          id: string
+          payment_id: string
+          reason: string | null
+          reversed_at: string
+          reversed_by: string | null
+          reversed_by_name: string | null
+        }
+        Insert: {
+          amount?: number
+          company_id?: string
+          id?: string
+          payment_id: string
+          reason?: string | null
+          reversed_at?: string
+          reversed_by?: string | null
+          reversed_by_name?: string | null
+        }
+        Update: {
+          amount?: number
+          company_id?: string
+          id?: string
+          payment_id?: string
+          reason?: string | null
+          reversed_at?: string
+          reversed_by?: string | null
+          reversed_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_reversals_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_reversals_payment_id_fkey"
+            columns: ["payment_id"]
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_reversals_reversed_by_fkey"
+            columns: ["reversed_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payments: {
+        Row: {
+          amount: number
+          applied_amount: number
+          bank_account_id: string | null
+          client_id: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          payment_date: string
+          payment_means_id: string | null
+          reference: string | null
+          status: string
+          voucher_url: string | null
+        }
+        Insert: {
+          amount?: number
+          applied_amount?: number
+          bank_account_id?: string | null
+          client_id?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          payment_date?: string
+          payment_means_id?: string | null
+          reference?: string | null
+          status?: string
+          voucher_url?: string | null
+        }
+        Update: {
+          amount?: number
+          applied_amount?: number
+          bank_account_id?: string | null
+          client_id?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          payment_date?: string
+          payment_means_id?: string | null
+          reference?: string | null
+          status?: string
+          voucher_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            referencedRelation: "company_bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_client_id_fkey"
+            columns: ["client_id"]
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_created_by_fkey"
+            columns: ["created_by"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_payment_means_id_fkey"
+            columns: ["payment_means_id"]
+            referencedRelation: "dian_payment_means"
             referencedColumns: ["id"]
           },
         ]
@@ -12056,6 +13236,46 @@ export type Database = {
           },
         ]
       }
+      tax_rates: {
+        Row: {
+          base_min_uvt: number
+          company_id: string
+          created_at: string
+          id: string
+          rate: number
+          status: Database["public"]["Enums"]["employee_status"]
+          tax_type: string
+          vigencia_year: number
+        }
+        Insert: {
+          base_min_uvt?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          rate: number
+          status?: Database["public"]["Enums"]["employee_status"]
+          tax_type: string
+          vigencia_year: number
+        }
+        Update: {
+          base_min_uvt?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          rate?: number
+          status?: Database["public"]["Enums"]["employee_status"]
+          tax_type?: string
+          vigencia_year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_rates_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tipo_dotaciones: {
         Row: {
           created_at: string
@@ -12826,6 +14046,14 @@ export type Database = {
         | "coordinador_rrhh"
         | "supervisor"
         | "empleado"
+        | "gerencia"
+        | "contador"
+        | "costos"
+        | "facturador"
+        | "tesoreria"
+        | "gestor_cobranza"
+        | "aprobador_nomina"
+        | "admin_maestras"
       assignment_status: "activa" | "finalizada"
       contract_status: "vigente" | "vencido" | "terminado"
       delivery_act_kind: "entrega" | "devolucion"
@@ -14114,6 +15342,14 @@ export const Constants = {
         "coordinador_rrhh",
         "supervisor",
         "empleado",
+        "gerencia",
+        "contador",
+        "costos",
+        "facturador",
+        "tesoreria",
+        "gestor_cobranza",
+        "aprobador_nomina",
+        "admin_maestras",
       ],
       assignment_status: ["activa", "finalizada"],
       contract_status: ["vigente", "vencido", "terminado"],

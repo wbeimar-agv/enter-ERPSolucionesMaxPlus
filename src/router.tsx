@@ -55,6 +55,11 @@ import ClientePortal from "./pages/ClientePortal";
 import ChecklistTurno from "./pages/ChecklistTurno";
 import EmpleadoPortal from "./pages/EmpleadoPortal";
 import { SpecialModeProvider } from "./contexts/special-mode";
+import DianConfig from "./pages/facturacion/DianConfig";
+import BillingConcepts from "./pages/facturacion/BillingConcepts";
+import Invoices from "./pages/facturacion/Invoices";
+import Cartera from "./pages/facturacion/Cartera";
+import Pagos from "./pages/facturacion/Pagos";
 
 export const routers = [
   {
@@ -479,6 +484,51 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="reportes">
             <Reports />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "facturacion/configuracion-dian",
+        name: "dian-config",
+        element: (
+          <RoleGuard allow={["admin"]} moduleKey="facturacion" submoduleKey="config_dian">
+            <DianConfig />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "facturacion/conceptos",
+        name: "billing-concepts",
+        element: (
+          <RoleGuard allow={["admin", "facturador", "contador", "admin_maestras", "director_operativo"]} moduleKey="facturacion" submoduleKey="conceptos">
+            <BillingConcepts />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "facturacion/facturas",
+        name: "invoices",
+        element: (
+          <RoleGuard allow={["admin", "facturador", "contador", "director_operativo", "gerencia"]} moduleKey="facturacion" submoduleKey="facturas">
+            <Invoices />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "facturacion/cartera",
+        name: "cartera",
+        element: (
+          <RoleGuard allow={["admin", "contador", "tesoreria", "gestor_cobranza", "gerencia", "director_operativo"]} moduleKey="facturacion" submoduleKey="cartera">
+            <Cartera />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "facturacion/pagos",
+        name: "pagos",
+        element: (
+          <RoleGuard allow={["admin", "tesoreria", "contador", "director_operativo"]} moduleKey="facturacion" submoduleKey="pagos">
+            <Pagos />
           </RoleGuard>
         ),
       },

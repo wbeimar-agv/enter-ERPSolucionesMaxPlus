@@ -1,0 +1,10 @@
+-- Roles nuevos para el módulo de facturación/cartera/pagos/costeo/nómina electrónica.
+-- Migración ADITIVA: preserva los 5 roles existentes y todos los usuarios actuales.
+alter type public.app_role add value if not exists 'gerencia';
+alter type public.app_role add value if not exists 'contador';
+alter type public.app_role add value if not exists 'costos';
+alter type public.app_role add value if not exists 'facturador';
+alter type public.app_role add value if not exists 'tesoreria';
+alter type public.app_role add value if not exists 'gestor_cobranza';
+alter type public.app_role add value if not exists 'aprobador_nomina';
+alter type public.app_role add value if not exists 'admin_maestras';

@@ -84,6 +84,17 @@ export const ACCESS_TREE: ModuleNode[] = [
   { key: "reportes", label: "Reportes", submodules: [] },
   { key: "scorecard", label: "Balanced Scorecard", submodules: [] },
   {
+    key: "facturacion",
+    label: "Facturación",
+    submodules: [
+      { key: "config_dian", label: "Configuración DIAN" },
+      { key: "conceptos", label: "Conceptos e impuestos" },
+      { key: "facturas", label: "Facturas" },
+      { key: "cartera", label: "Cartera" },
+      { key: "pagos", label: "Pagos" },
+    ],
+  },
+  {
     key: "tablas_maestras",
     label: "Tablas maestras",
     submodules: [

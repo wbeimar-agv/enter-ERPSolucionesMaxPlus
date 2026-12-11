@@ -1,0 +1,259 @@
+-- ============================================================
+-- FASE 1 · Facturación electrónica DIAN + Cartera + Pagos
+-- Tablas maestras y de configuración (con RLS por compañía)
+-- ============================================================
+
+-- Centros de costo (maestra compartida con fases futuras)
+create table if not exists public.cost_centers (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.cost_centers enable row level security;
+create trigger trg_set_company_id before insert or update on public.cost_centers for each row execute function public.set_company_id();
+create policy "cost_centers_select_company" on public.cost_centers for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "cost_centers_insert" on public.cost_centers for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "cost_centers_update" on public.cost_centers for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "cost_centers_delete" on public.cost_centers for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Catálogos DIAN oficiales (por compañía, precargados)
+create table if not exists public.dian_units (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.dian_units enable row level security;
+create trigger trg_set_company_id before insert or update on public.dian_units for each row execute function public.set_company_id();
+create policy "dian_units_sel" on public.dian_units for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_units_ins" on public.dian_units for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_units_upd" on public.dian_units for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_units_del" on public.dian_units for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+create table if not exists public.dian_payment_means (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.dian_payment_means enable row level security;
+create trigger trg_set_company_id before insert or update on public.dian_payment_means for each row execute function public.set_company_id();
+create policy "dian_pm_sel" on public.dian_payment_means for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_pm_ins" on public.dian_payment_means for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_pm_upd" on public.dian_payment_means for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_pm_del" on public.dian_payment_means for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+create table if not exists public.dian_correction_concepts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  applies_to text not null default 'nota_credito',
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.dian_correction_concepts enable row level security;
+create trigger trg_set_company_id before insert or update on public.dian_correction_concepts for each row execute function public.set_company_id();
+create policy "dian_cc_sel" on public.dian_correction_concepts for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_cc_ins" on public.dian_correction_concepts for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_cc_upd" on public.dian_correction_concepts for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_cc_del" on public.dian_correction_concepts for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Conceptos de facturación (con vigencia)
+create table if not exists public.billing_concepts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  code text not null,
+  name text not null,
+  description text,
+  group_name text,
+  unit_id uuid references public.dian_units(id),
+  standard_item_code text,
+  ledger_account text,
+  iva_rate numeric not null default 0,
+  inc_rate numeric not null default 0,
+  retefuente_rate numeric not null default 0,
+  reteiva_rate numeric not null default 0,
+  reteica_rate numeric not null default 0,
+  charge_interest boolean not null default false,
+  is_recurrent boolean not null default true,
+  cost_value numeric not null default 0,
+  min_margin_pct numeric not null default 0,
+  suggested_price numeric,
+  cargo_id uuid,
+  status public.employee_status not null default 'activo',
+  valid_from date not null default now()::date,
+  valid_to date,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.billing_concepts enable row level security;
+create trigger trg_set_company_id before insert or update on public.billing_concepts for each row execute function public.set_company_id();
+create policy "billing_concepts_sel" on public.billing_concepts for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "billing_concepts_ins" on public.billing_concepts for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "billing_concepts_upd" on public.billing_concepts for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "billing_concepts_del" on public.billing_concepts for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Impuestos y retenciones por vigencia
+create table if not exists public.tax_rates (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  tax_type text not null,
+  rate numeric not null,
+  base_min_uvt numeric not null default 0,
+  vigencia_year int not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.tax_rates enable row level security;
+create trigger trg_set_company_id before insert or update on public.tax_rates for each row execute function public.set_company_id();
+create policy "tax_rates_sel" on public.tax_rates for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "tax_rates_ins" on public.tax_rates for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "tax_rates_upd" on public.tax_rates for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "tax_rates_del" on public.tax_rates for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Configuración DIAN software propio (una fila por compañía)
+create table if not exists public.dian_config (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  software_name text,
+  software_id text,
+  test_set_id text,
+  ambiente int not null default 2,
+  ws_url_hab text not null default 'https://vpfe-hab.dian.gov.co/WcfDianCustomerServices.svc',
+  ws_url_prod text not null default 'https://vpfe.dian.gov.co/WcfDianCustomerServices.svc',
+  qr_url_hab text not null default 'https://catalogo-vpfe-hab.dian.gov.co/User/Search?q=',
+  qr_url_prod text not null default 'https://catalogo-vpfe.dian.gov.co/User/Search?q=',
+  reception_email text,
+  cert_secret_name text,
+  pin_secret_name text,
+  clave_tecnica_secret_name text,
+  simulation_mode boolean not null default true,
+  cert_expires_at date,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (company_id)
+);
+alter table public.dian_config enable row level security;
+create trigger trg_set_company_id before insert or update on public.dian_config for each row execute function public.set_company_id();
+create policy "dian_config_sel" on public.dian_config for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_config_ins" on public.dian_config for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_config_upd" on public.dian_config for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_config_del" on public.dian_config for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Resoluciones de numeración DIAN
+create table if not exists public.dian_resolutions (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  resolution_number text not null,
+  resolution_date date,
+  prefix text not null,
+  range_from int not null,
+  range_to int not null,
+  valid_from date,
+  valid_to date,
+  clave_tecnica text,
+  ambiente int not null default 2,
+  last_number int not null default 0,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.dian_resolutions enable row level security;
+create trigger trg_set_company_id before insert or update on public.dian_resolutions for each row execute function public.set_company_id();
+create policy "dian_res_sel" on public.dian_resolutions for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_res_ins" on public.dian_resolutions for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_res_upd" on public.dian_resolutions for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_res_del" on public.dian_resolutions for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Consecutivos de archivo DIAN por tipo/año (software propio = "000")
+create table if not exists public.dian_sequence_counters (
+  company_id uuid not null references public.companies(id) on delete cascade,
+  doc_type text not null,
+  year_two int not null,
+  last_number int not null default 0,
+  primary key (company_id, doc_type, year_two)
+);
+alter table public.dian_sequence_counters enable row level security;
+create policy "dian_seq_sel" on public.dian_sequence_counters for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "dian_seq_upd" on public.dian_sequence_counters for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+
+-- Tasas de interés de mora (tasa bancaria, usura, moratoria)
+create table if not exists public.interest_rates (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  vigencia_year int not null,
+  vigencia_month int not null,
+  bank_rate numeric not null,
+  usury_rate numeric not null,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.interest_rates enable row level security;
+create trigger trg_set_company_id before insert or update on public.interest_rates for each row execute function public.set_company_id();
+create policy "interest_rates_sel" on public.interest_rates for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "interest_rates_ins" on public.interest_rates for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "interest_rates_upd" on public.interest_rates for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "interest_rates_del" on public.interest_rates for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Configuración de cobranza por cliente/contrato
+create table if not exists public.client_billing_config (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null default public.get_current_company_id(auth.uid()) references public.companies(id) on delete cascade,
+  client_id uuid references public.clients(id) on delete cascade,
+  contract_id uuid references public.client_contracts(id) on delete cascade,
+  charge_interest boolean not null default false,
+  tasa_pactada numeric not null default 0,
+  dias_gracia int not null default 0,
+  status public.employee_status not null default 'activo',
+  created_at timestamptz not null default now()
+);
+alter table public.client_billing_config enable row level security;
+create trigger trg_set_company_id before insert or update on public.client_billing_config for each row execute function public.set_company_id();
+create policy "client_billing_sel" on public.client_billing_config for select to public using (company_id = public.get_current_company_id(auth.uid()));
+create policy "client_billing_ins" on public.client_billing_config for insert to public with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "client_billing_upd" on public.client_billing_config for update to public using (company_id = public.get_current_company_id(auth.uid())) with check (company_id = public.get_current_company_id(auth.uid()));
+create policy "client_billing_del" on public.client_billing_config for delete to public using (company_id = public.get_current_company_id(auth.uid()));
+
+-- Precarga de catálogos DIAN por compañía existente
+do $$
+declare
+  c record;
+begin
+  for c in select id from public.companies loop
+    insert into public.dian_units (company_id, code, name)
+    select c.id, code, name from (values
+      ('ACT','Actividad'), ('E48','Servicio'), ('H87','Pieza'), ('DAY','Día'),
+      ('MON','Mes'), ('HUR','Hora'), ('KGM','Kilogramo'), ('MTR','Metro')
+    ) as t(code, name)
+    on conflict do nothing;
+
+    insert into public.dian_payment_means (company_id, code, name)
+    select c.id, code, name from (values
+      ('1','Sin mediación de pago'), ('10','Efectivo'), ('42','Consignación bancaria'),
+      ('40','Transferencia bancaria'), ('49','Pago celular'), ('47','Tarjeta débito'),
+      ('20','Tarjeta crédito'), ('ZZZ','Otros')
+    ) as t(code, name)
+    on conflict do nothing;
+
+    insert into public.dian_correction_concepts (company_id, code, name, applies_to)
+    select c.id, code, name, applies_to from (values
+      ('1','Devolución de mercancía','nota_credito'),
+      ('2','Anulación de factura electrónica','nota_credito'),
+      ('3','Rebaja total o parcial','nota_credito'),
+      ('4','Descuento total o parcial','nota_credito'),
+      ('5','Resolución Dian','nota_credito'),
+      ('1','Intereses de mora','nota_debito'),
+      ('2','Gastos por cobro','nota_debito'),
+      ('3','Cambio de valor','nota_debito'),
+      ('4','Otros','nota_debito')
+    ) as t(code, name, applies_to)
+    on conflict do nothing;
+  end loop;
+end $$;

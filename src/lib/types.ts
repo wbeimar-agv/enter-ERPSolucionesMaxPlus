@@ -224,7 +224,9 @@ export type ModuleKey =
   | "negocios"
   | "personal"
   | "operacion"
+  | "sgsst"
   | "nomina"
+  | "facturacion"
   | "reportes"
   | "scorecard"
   | "tablas_maestras"
@@ -250,14 +252,30 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   coordinador_rrhh: "Coordinador RRHH",
   supervisor: "Supervisor",
   empleado: "Empleado",
+  gerencia: "Gerencia",
+  contador: "Contador",
+  costos: "Costos",
+  facturador: "Facturador",
+  tesoreria: "Tesorería",
+  gestor_cobranza: "Gestor de cobranza",
+  aprobador_nomina: "Aprobador de nómina",
+  admin_maestras: "Administrador de maestras",
 };
 
 export const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
-  admin: "Acceso total a todos los módulos: Negocios, Personal, Nómina, Reportes, Tablas maestras y Usuarios y accesos.",
+  admin: "Acceso total a todos los módulos: Negocios, Personal, Nómina, Facturación, Reportes, Tablas maestras y Usuarios y accesos.",
   director_operativo: "Acceso operativo: Negocios, Personal, Nómina y Reportes.",
   coordinador_rrhh: "Acceso de talento humano: Personal, Nómina, Reportes y Tablas maestras.",
   supervisor: "Acceso de campo: Clientes, Empleados, Programación, Novedades y Dotación.",
   empleado: "Acceso limitado a su propia información: Programación, Novedades y Dotación.",
+  gerencia: "Tableros, rentabilidad y aprobación de excepciones (venta bajo costo, condonaciones, castigos).",
+  contador: "Impuestos, retenciones, conciliaciones y reportes contables y de cartera.",
+  costos: "Maestra de cargos, conceptos de costeo, hojas de costeo y parámetros legales.",
+  facturador: "Emisión de facturas y notas crédito/débito electrónicas.",
+  tesoreria: "Registro y aplicación de pagos, recibos de caja y conciliación bancaria.",
+  gestor_cobranza: "Gestiones de cobro, promesas de pago y seguimiento de cartera.",
+  aprobador_nomina: "Aprobación de liquidaciones y nómina electrónica.",
+  admin_maestras: "Administración de tablas maestras y catálogos DIAN.",
 };
 
 export const SPECIALTY_LABELS: Record<EmployeeSpecialty, string> = {
@@ -458,11 +476,15 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   dashboard: "Panel principal",
   negocios: "Negocios",
   personal: "Personal",
+  operacion: "Operación",
+  sgsst: "SGSST",
   nomina: "Nómina",
+  facturacion: "Facturación",
   reportes: "Reportes",
   scorecard: "Balanced Scorecard",
   tablas_maestras: "Tablas maestras",
   usuarios: "Usuarios y accesos",
+  empresas_especial: "Empresas especial",
 };
 
 export const WAGE_UNIT_LABELS: Record<WageUnit, string> = {
@@ -568,3 +590,59 @@ export function todayLocalISO(): string {
   const dd = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
+
+// ============================================================
+// Facturación electrónica DIAN + Cartera + Pagos (Fase 1)
+// ============================================================
+export type BillingConcept = Tables<"billing_concepts">;
+export type DianUnit = Tables<"dian_units">;
+export type DianPaymentMean = Tables<"dian_payment_means">;
+export type DianCorrectionConcept = Tables<"dian_correction_concepts">;
+export type DianConfig = Tables<"dian_config">;
+export type DianResolution = Tables<"dian_resolutions">;
+export type InterestRate = Tables<"interest_rates">;
+export type ClientBillingConfig = Tables<"client_billing_config">;
+export type Invoice = Tables<"invoices">;
+export type InvoiceLine = Tables<"invoice_lines">;
+export type InvoiceAllowanceCharge = Tables<"invoice_allowance_charges">;
+export type InvoiceTax = Tables<"invoice_taxes">;
+export type BillingNote = Tables<"billing_notes">;
+export type Payment = Tables<"payments">;
+export type PaymentApplication = Tables<"payment_applications">;
+export type CashReceipt = Tables<"cash_receipts">;
+export type PaymentReversal = Tables<"payment_reversals">;
+export type CostCenter = Tables<"cost_centers">;
+export type TaxRate = Tables<"tax_rates">;
+
+export const INVOICE_STATUS_LABELS: Record<string, string> = {
+  borrador: "Borrador",
+  prefactura: "Prefactura",
+  firmada: "Firmada",
+  enviada: "Enviada",
+  validada: "Validada DIAN",
+  rechazada: "Rechazada",
+  contingencia: "En contingencia",
+  error_comunicacion: "Error de comunicación",
+};
+
+export const INVOICE_STATUS_VARIANTS: Record<string, "secondary" | "warning" | "success" | "destructive"> = {
+  borrador: "secondary",
+  prefactura: "secondary",
+  firmada: "warning",
+  enviada: "warning",
+  validada: "success",
+  rechazada: "destructive",
+  contingencia: "warning",
+  error_comunicacion: "destructive",
+};
+
+export const DIAN_AMBIENTES: Record<number, string> = {
+  2: "Habilitación (Pruebas)",
+  1: "Producción",
+};
+
+export const CAN_MANAGE_FACTURACION: AppRole[] = ["admin", "facturador", "contador", "director_operativo"];
+export const CAN_MANAGE_CARTERA: AppRole[] = ["admin", "contador", "tesoreria", "gestor_cobranza"];
+export const CAN_MANAGE_PAGOS: AppRole[] = ["admin", "tesoreria", "contador"];
+export const CAN_MANAGE_DIAN_CONFIG: AppRole[] = ["admin"];
+export const CAN_APPROVE_UNDER_COST: AppRole[] = ["admin", "gerencia"];
