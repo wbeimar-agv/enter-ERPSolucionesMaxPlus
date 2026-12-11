@@ -90,6 +90,7 @@ export const ACCESS_TREE: ModuleNode[] = [
     label: "Facturación",
     submodules: [
       { key: "config_dian", label: "Configuración DIAN" },
+      { key: "habilitacion_dian", label: "Habilitación DIAN" },
       { key: "conceptos", label: "Conceptos e impuestos" },
       { key: "facturas", label: "Facturas" },
       { key: "cartera", label: "Cartera" },

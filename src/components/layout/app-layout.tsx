@@ -370,6 +370,14 @@ const NAV_ENTRIES: NavEntry[] = [
       },
       {
         type: "link",
+        key: "habilitacion_dian",
+        to: "/facturacion/habilitacion-dian",
+        label: "Habilitación DIAN",
+        icon: ClipboardCheck,
+        roles: ["admin"],
+      },
+      {
+        type: "link",
         key: "conceptos",
         to: "/facturacion/conceptos",
         label: "Conceptos e impuestos",

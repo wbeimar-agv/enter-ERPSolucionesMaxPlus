@@ -56,6 +56,7 @@ import ChecklistTurno from "./pages/ChecklistTurno";
 import EmpleadoPortal from "./pages/EmpleadoPortal";
 import { SpecialModeProvider } from "./contexts/special-mode";
 import DianConfig from "./pages/facturacion/DianConfig";
+import HabilitacionDian from "./pages/facturacion/HabilitacionDian";
 import BillingConcepts from "./pages/facturacion/BillingConcepts";
 import Invoices from "./pages/facturacion/Invoices";
 import Cartera from "./pages/facturacion/Cartera";
@@ -516,6 +517,15 @@ export const routers = [
         element: (
           <RoleGuard allow={["admin"]} moduleKey="facturacion" submoduleKey="config_dian">
             <DianConfig />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: "facturacion/habilitacion-dian",
+        name: "habilitacion-dian",
+        element: (
+          <RoleGuard allow={["admin"]} moduleKey="facturacion" submoduleKey="habilitacion_dian">
+            <HabilitacionDian />
           </RoleGuard>
         ),
       },
