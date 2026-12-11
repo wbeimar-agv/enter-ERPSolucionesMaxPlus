@@ -1,0 +1,38 @@
+-- Llave de cifrado por compañía (auto-generada por el backend function al primer uso).
+CREATE TABLE IF NOT EXISTS dian_vault_keys (
+  company_id uuid PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+  key_b64 text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE dian_vault_keys ENABLE ROW LEVEL SECURITY;
+CREATE POLICY dian_vault_keys_sel ON dian_vault_keys
+  FOR SELECT USING (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));
+CREATE POLICY dian_vault_keys_ins ON dian_vault_keys
+  FOR INSERT WITH CHECK (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));
+CREATE POLICY dian_vault_keys_upd ON dian_vault_keys
+  FOR UPDATE USING (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()))
+  WITH CHECK (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));
+CREATE POLICY dian_vault_keys_del ON dian_vault_keys
+  FOR DELETE USING (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));
+
+-- Credenciales DIAN cifradas (certificado .p12, PIN, clave técnica).
+-- value_encrypted almacena base64(IV + ciphertext AES-GCM).
+CREATE TABLE IF NOT EXISTS dian_credentials (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  value_encrypted text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (company_id, name)
+);
+ALTER TABLE dian_credentials ENABLE ROW LEVEL SECURITY;
+CREATE POLICY dian_credentials_sel ON dian_credentials
+  FOR SELECT USING (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));
+CREATE POLICY dian_credentials_ins ON dian_credentials
+  FOR INSERT WITH CHECK (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));
+CREATE POLICY dian_credentials_upd ON dian_credentials
+  FOR UPDATE USING (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()))
+  WITH CHECK (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));
+CREATE POLICY dian_credentials_del ON dian_credentials
+  FOR DELETE USING (has_role(auth.uid(), 'admin'::app_role) AND company_id = get_current_company_id(auth.uid()));

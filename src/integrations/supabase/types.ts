@@ -6318,6 +6318,40 @@ export type Database = {
           },
         ]
       }
+      dian_credentials: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+          value_encrypted: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          name: string
+          updated_at?: string
+          value_encrypted: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          updated_at?: string
+          value_encrypted?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_credentials_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dian_nomina_config: {
         Row: {
           ambiente: number
@@ -6524,6 +6558,31 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "dian_units_company_id_fkey"
+            columns: ["company_id"]
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dian_vault_keys: {
+        Row: {
+          company_id: string
+          created_at: string
+          key_b64: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          key_b64: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          key_b64?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dian_vault_keys_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
             referencedColumns: ["id"]

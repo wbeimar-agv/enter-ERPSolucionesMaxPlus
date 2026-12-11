@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -46,6 +48,10 @@ import {
   Rocket,
   CircleDot,
   ArrowRight,
+  Upload,
+  Trash2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import {
   computeCUFE,
@@ -171,6 +177,20 @@ const HabilitacionDianPage = () => {
   const [running, setRunning] = useState(false);
   const [testResults, setTestResults] = useState<TestDocResult[] | null>(null);
   const [switching, setSwitching] = useState(false);
+
+  // Estado de carga de credenciales (UI).
+  const [credSaving, setCredSaving] = useState<string | null>(null);
+  const [credRemoving, setCredRemoving] = useState<string | null>(null);
+  const [pinValue, setPinValue] = useState("");
+  const [claveValue, setClaveValue] = useState("");
+  const [certFile, setCertFile] = useState<File | null>(null);
+  const [showPin, setShowPin] = useState(false);
+  const [showClave, setShowClave] = useState(false);
+
+  const refetchConfig = async () => {
+    const { data } = await supabase.from("dian_config").select("*").maybeSingle();
+    setConfig(data ?? null);
+  };
 
   useEffect(() => {
     (async () => {
@@ -412,6 +432,69 @@ const HabilitacionDianPage = () => {
     });
   };
 
+  /** Lee un archivo .p12 como base64. */
+  const fileToBase64 = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        const commaIdx = result.indexOf(",");
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+      };
+      reader.onerror = () => reject(new Error("No se pudo leer el archivo"));
+      reader.readAsDataURL(file);
+    });
+
+  /** Guarda una credencial cifrada vía el backend function. */
+  const saveCredential = async (name: string, value: string) => {
+    if (!value) {
+      toast.error("El valor no puede estar vacío");
+      return;
+    }
+    setCredSaving(name);
+    try {
+      const { error } = await supabase.functions.invoke("dian-manage-credential", {
+        body: { name, value },
+        headers: { "Content-Type": "application/json" },
+      });
+      if (error) throw error;
+      await refetchConfig();
+      if (name === SECRET_NAMES.pin) setPinValue("");
+      if (name === SECRET_NAMES.clave) setClaveValue("");
+      if (name === SECRET_NAMES.cert) setCertFile(null);
+      toast.success("Credencial guardada", {
+        description: "Se almacenó cifrada en el backend.",
+      });
+    } catch (err) {
+      toast.error("No se pudo guardar la credencial", {
+        description: err instanceof Error ? err.message : "Error desconocido",
+      });
+    } finally {
+      setCredSaving(null);
+    }
+  };
+
+  /** Elimina una credencial del backend. */
+  const removeCredential = async (name: string) => {
+    setCredRemoving(name);
+    try {
+      const { error } = await supabase.functions.invoke("dian-manage-credential", {
+        body: { name },
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (error) throw error;
+      await refetchConfig();
+      toast.success("Credencial eliminada");
+    } catch (err) {
+      toast.error("No se pudo eliminar la credencial", {
+        description: err instanceof Error ? err.message : "Error desconocido",
+      });
+    } finally {
+      setCredRemoving(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -531,41 +614,225 @@ const HabilitacionDianPage = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <KeyRound className="h-4 w-4" />
-            Certificado digital y credenciales (secretos)
+            Certificado digital y credenciales
           </CardTitle>
           <CardDescription>
-            Estos tres secretos se cargan por el flujo seguro del backend — nunca se escriben en el código ni
-            en el chat. El sistema guarda solo el <em>nombre</em> de cada secreto en la configuración DIAN.
+            Carga el certificado de firma y las claves desde esta pantalla. Se almacenan cifradas (AES-GCM)
+            en el backend; el valor nunca se guarda en texto plano ni se muestra después de cargarlo.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          {(
-            [
-              { id: "cert", icon: BadgeCheck, label: "Certificado de firma digital (.p12)", name: SECRET_NAMES.cert, configured: !!config?.cert_secret_name, hint: "Expedido por un PSC autorizado (ej. Certicámara, ANF). Contiene la llave privada para firmar XAdES." },
-              { id: "pin", icon: KeyRound, label: "PIN del software", name: SECRET_NAMES.pin, configured: !!config?.pin_secret_name, hint: "PIN entregado por la DIAN al registrar el software; entra en el cálculo del SoftwareSecurityCode." },
-              { id: "clave", icon: KeyRound, label: "Clave técnica", name: SECRET_NAMES.clave, configured: !!config?.clave_tecnica_secret_name, hint: "Clave asignada con la resolución de numeración; entra en el cálculo del CUFE." },
-            ] as const
-          ).map((item) => (
-            <div key={item.id} className="flex items-center justify-between rounded-md border border-border p-3">
-              <div className="flex items-start gap-2">
-                <item.icon className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                <div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium text-foreground">{item.label}</span>
-                    {item.configured ? (
-                      <Badge variant="success" className="text-[10px]">cargado</Badge>
+        <CardContent className="space-y-4">
+          {/* Certificado .p12 */}
+          <div className="rounded-md border border-border p-4">
+            <div className="flex items-start gap-2">
+              <BadgeCheck className="mt-0.5 h-4 w-4 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-foreground">Certificado de firma digital (.p12 / .pfx)</span>
+                  {config?.cert_secret_name ? (
+                    <Badge variant="success" className="text-[10px]">cargado</Badge>
+                  ) : (
+                    <Badge variant="secondary" className="text-[10px]">no cargado</Badge>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Expedido por un PSC autorizado (ej. Certicámara, ANF). Contiene la llave privada para firmar XAdES.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Label
+                    htmlFor="cert-file"
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+                  >
+                    <Upload className="h-4 w-4" />
+                    {certFile ? certFile.name : "Seleccionar archivo .p12"}
+                  </Label>
+                  <Input
+                    id="cert-file"
+                    type="file"
+                    accept=".p12,.pfx,application/x-pkcs12"
+                    className="hidden"
+                    onChange={(e) => setCertFile(e.target.files?.[0] ?? null)}
+                  />
+                  <Button
+                    size="sm"
+                    disabled={!certFile || credSaving === SECRET_NAMES.cert}
+                    onClick={async () => {
+                      if (!certFile) return;
+                      const b64 = await fileToBase64(certFile);
+                      saveCredential(SECRET_NAMES.cert, b64);
+                    }}
+                  >
+                    {credSaving === SECRET_NAMES.cert ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
-                      <Badge variant="secondary" className="text-[10px]">no cargado</Badge>
+                      <Upload className="h-4 w-4" />
                     )}
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Nombre del secreto: <code className="rounded bg-muted px-1 font-mono text-[11px]">{item.name}</code>
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{item.hint}</p>
+                    Cargar certificado
+                  </Button>
+                  {config?.cert_secret_name && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={credRemoving === SECRET_NAMES.cert}
+                      onClick={() => removeCredential(SECRET_NAMES.cert)}
+                    >
+                      {credRemoving === SECRET_NAMES.cert ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
+                      Eliminar
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
-          ))}
+          </div>
+
+          {/* PIN del software */}
+          <div className="rounded-md border border-border p-4">
+            <div className="flex items-start gap-2">
+              <KeyRound className="mt-0.5 h-4 w-4 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-foreground">PIN del software</span>
+                  {config?.pin_secret_name ? (
+                    <Badge variant="success" className="text-[10px]">cargado</Badge>
+                  ) : (
+                    <Badge variant="secondary" className="text-[10px]">no cargado</Badge>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  PIN entregado por la DIAN al registrar el software; entra en el cálculo del SoftwareSecurityCode.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Input
+                      type={showPin ? "text" : "password"}
+                      value={pinValue}
+                      onChange={(e) => setPinValue(e.target.value)}
+                      placeholder="PIN del software"
+                      className="w-56 pr-9"
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPin((v) => !v)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={showPin ? "Ocultar" : "Mostrar"}
+                    >
+                      {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={!pinValue || credSaving === SECRET_NAMES.pin}
+                    onClick={() => saveCredential(SECRET_NAMES.pin, pinValue)}
+                  >
+                    {credSaving === SECRET_NAMES.pin ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4" />
+                    )}
+                    Guardar PIN
+                  </Button>
+                  {config?.pin_secret_name && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={credRemoving === SECRET_NAMES.pin}
+                      onClick={() => removeCredential(SECRET_NAMES.pin)}
+                    >
+                      {credRemoving === SECRET_NAMES.pin ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
+                      Eliminar
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Clave técnica */}
+          <div className="rounded-md border border-border p-4">
+            <div className="flex items-start gap-2">
+              <KeyRound className="mt-0.5 h-4 w-4 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-foreground">Clave técnica</span>
+                  {config?.clave_tecnica_secret_name ? (
+                    <Badge variant="success" className="text-[10px]">cargado</Badge>
+                  ) : (
+                    <Badge variant="secondary" className="text-[10px]">no cargado</Badge>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Clave asignada con la resolución de numeración; entra en el cálculo del CUFE.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Input
+                      type={showClave ? "text" : "password"}
+                      value={claveValue}
+                      onChange={(e) => setClaveValue(e.target.value)}
+                      placeholder="Clave técnica"
+                      className="w-56 pr-9"
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowClave((v) => !v)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      aria-label={showClave ? "Ocultar" : "Mostrar"}
+                    >
+                      {showClave ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={!claveValue || credSaving === SECRET_NAMES.clave}
+                    onClick={() => saveCredential(SECRET_NAMES.clave, claveValue)}
+                  >
+                    {credSaving === SECRET_NAMES.clave ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Upload className="h-4 w-4" />
+                    )}
+                    Guardar clave
+                  </Button>
+                  {config?.clave_tecnica_secret_name && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={credRemoving === SECRET_NAMES.clave}
+                      onClick={() => removeCredential(SECRET_NAMES.clave)}
+                    >
+                      {credRemoving === SECRET_NAMES.clave ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
+                      Eliminar
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <Alert variant="default">
+            <Lock className="h-4 w-4" />
+            <AlertTitle>Almacenamiento cifrado</AlertTitle>
+            <AlertDescription>
+              Cada credencial se cifra con AES-GCM antes de guardarse, usando una llave exclusiva de tu
+              empresa. Solo el backend puede descifrarla para firmar y transmitir. Los campos de texto se
+              limpian al guardar y el valor no se vuelve a mostrar.
+            </AlertDescription>
+          </Alert>
+
           {config?.cert_expires_at && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <ShieldAlert className="h-3.5 w-3.5" />
