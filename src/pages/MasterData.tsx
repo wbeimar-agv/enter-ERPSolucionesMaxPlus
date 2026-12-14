@@ -33,6 +33,7 @@ import { InductionQuestionsPanel } from "@/components/master-data/induction-ques
 import DianConfig from "@/pages/facturacion/DianConfig";
 import HabilitacionDian from "@/pages/facturacion/HabilitacionDian";
 import BillingConcepts from "@/pages/facturacion/BillingConcepts";
+import { IcaRatesPanel } from "@/components/master-data/ica-rates-panel";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_INVENTORY,
@@ -417,11 +418,15 @@ const MasterData = () => {
               <Tabs defaultValue="conceptos-fact">
                 <TabsList className="flex-wrap">
                   <TabsTrigger value="conceptos-fact">Conceptos e impuestos</TabsTrigger>
+                  <TabsTrigger value="ica-municipio">ICA por municipio</TabsTrigger>
                   <TabsTrigger value="config-dian">Configuración DIAN</TabsTrigger>
                   <TabsTrigger value="habilitacion">Habilitación DIAN</TabsTrigger>
                 </TabsList>
                 <TabsContent value="conceptos-fact" className="pt-4">
                   <BillingConcepts />
+                </TabsContent>
+                <TabsContent value="ica-municipio" className="pt-4">
+                  <IcaRatesPanel />
                 </TabsContent>
                 <TabsContent value="config-dian" className="pt-4">
                   <DianConfig />

@@ -25,7 +25,7 @@ import { NotaFormDialog } from "./NotaFormDialog";
 import {
   type Client, type ClientContract, type ClientContractService,
   type BillingConcept, type Invoice, type InvoiceLine,
-  type DianResolution, type DianPaymentMean, type DianConfig,
+  type DianResolution, type DianPaymentMean, type DianConfig, type TaxRate,
   INVOICE_STATUS_LABELS, INVOICE_STATUS_VARIANTS, CAN_MANAGE_FACTURACION,
 } from "@/lib/types";
 import {
@@ -62,6 +62,7 @@ const Invoices = () => {
   const [concepts, setConcepts] = useState<BillingConcept[]>([]);
   const [resolutions, setResolutions] = useState<DianResolution[]>([]);
   const [paymentMeans, setPaymentMeans] = useState<DianPaymentMean[]>([]);
+  const [icaRates, setIcaRates] = useState<TaxRate[]>([]);
   const [dianConfig, setDianConfig] = useState<DianConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -76,19 +77,21 @@ const Invoices = () => {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const [inv, cl, co, re, pm, dc] = await Promise.all([
+    const [inv, cl, co, re, pm, dc, ica] = await Promise.all([
       supabase.from("invoices").select("*").order("created_at", { ascending: false }),
       supabase.from("clients").select("id, name, nit, contact_email, status, is_special").eq("status", "activo").order("name"),
       supabase.from("billing_concepts").select("*").eq("status", "activo").order("name"),
       supabase.from("dian_resolutions").select("*").eq("status", "activo").order("created_at", { ascending: false }),
       supabase.from("dian_payment_means").select("*").eq("status", "activo").order("name"),
       supabase.from("dian_config").select("*").maybeSingle(),
+      supabase.from("tax_rates").select("*").in("tax_type", ["ICA", "ReteICA"]).order("municipality"),
     ]);
     setInvoices((inv.data ?? []) as Invoice[]);
     setClients((cl.data ?? []) as Client[]);
     setConcepts((co.data ?? []) as BillingConcept[]);
     setResolutions((re.data ?? []) as DianResolution[]);
     setPaymentMeans((pm.data ?? []) as DianPaymentMean[]);
+    setIcaRates((ica.data ?? []) as TaxRate[]);
     setDianConfig((dc.data ?? null) as DianConfig | null);
     setLoading(false);
   }, []);
@@ -325,6 +328,7 @@ const Invoices = () => {
         clients={clients}
         concepts={concepts}
         paymentMeans={paymentMeans}
+        icaRates={icaRates}
         companyNit={companyProfile?.nit ?? ""}
         onSaved={fetchData}
       />
@@ -350,7 +354,7 @@ const Invoices = () => {
 
 // ---------------- Formulario de factura ----------------
 function InvoiceFormDialog({
-  open, onOpenChange, editing, clients, concepts, paymentMeans, companyNit, onSaved,
+  open, onOpenChange, editing, clients, concepts, paymentMeans, icaRates, companyNit, onSaved,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -358,6 +362,7 @@ function InvoiceFormDialog({
   clients: Client[];
   concepts: BillingConcept[];
   paymentMeans: DianPaymentMean[];
+  icaRates: TaxRate[];
   companyNit: string;
   onSaved: () => void;
 }) {
@@ -422,6 +427,14 @@ function InvoiceFormDialog({
   }, [contractId]);
 
   const conceptsMap = useMemo(() => new Map(concepts.map((c) => [c.id, c])), [concepts]);
+  const uniqueIcaRates = useMemo(() => {
+    const seen = new Set<number>();
+    return icaRates.filter((r) => {
+      if (seen.has(r.rate)) return false;
+      seen.add(r.rate);
+      return true;
+    });
+  }, [icaRates]);
 
   const lineInputs: InvoiceLineInput[] = lines.map((l) => ({
     concept_id: l.concept_id || null,
@@ -718,6 +731,20 @@ function InvoiceFormDialog({
                     {l.iva_mode === "aiu" && (
                       <span>Base IVA: {formatCOP(totals.lineIvaBases[idx] ?? 0)}</span>
                     )}
+                    <div className="flex items-center gap-1">
+                      <span>ICA:</span>
+                      <Select value={l.reteica_rate || "0"} onValueChange={(v) => updateLine(l.key, { reteica_rate: v })}>
+                        <SelectTrigger className="h-6 w-44 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">Sin ICA</SelectItem>
+                          {uniqueIcaRates.map((r) => (
+                            <SelectItem key={r.id} value={String(r.rate)}>
+                              {r.municipality ?? "General"} — {r.rate}%
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <span>Costo: {formatCOP(l.cost_value)}</span>
                     <span>Margen: {formatCOP(totals.lineMargins[idx] ?? 0)}</span>
                   </div>
