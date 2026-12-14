@@ -232,10 +232,10 @@ const Dashboard = () => {
   }
 
   const cards = [
-    { label: "Empleados activos", value: stats.activeEmployees, icon: Users },
-    { label: "Clientes activos", value: stats.activeClients, icon: Building2 },
-    { label: "Asignaciones activas", value: stats.activeAssignments, icon: CalendarClock },
-    { label: "Novedades pendientes", value: stats.pendingPayroll, icon: ClipboardList },
+    { label: "Empleados activos", value: stats.activeEmployees, icon: Users, to: "/empleados" },
+    { label: "Clientes activos", value: stats.activeClients, icon: Building2, to: "/clientes" },
+    { label: "Asignaciones activas", value: stats.activeAssignments, icon: CalendarClock, to: "/nomina/turnos" },
+    { label: "Novedades pendientes", value: stats.pendingPayroll, icon: ClipboardList, to: "/novedades" },
   ];
 
   const today = new Date().toISOString().slice(0, 10);
@@ -330,7 +330,11 @@ const Dashboard = () => {
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((card) => (
-          <Card key={card.label}>
+          <Card
+            key={card.label}
+            className="cursor-pointer transition-colors hover:bg-accent/50"
+            onClick={() => navigate(card.to)}
+          >
             <CardContent className="flex items-center justify-between p-6">
               <div>
                 <p className="text-sm text-muted-foreground">{card.label}</p>
