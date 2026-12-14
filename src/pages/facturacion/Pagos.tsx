@@ -19,7 +19,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Plus, HandCoins, UploadCloud, Eye, Undo2 } from "lucide-react";
+import { Loader2, Plus, HandCoins, UploadCloud, Eye, Undo2, Upload } from "lucide-react";
+import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 import {
   type Client, type Invoice, type Payment, type PaymentApplication,
   type DianPaymentMean, type CompanyBankAccount, CAN_MANAGE_PAGOS,
@@ -39,6 +40,7 @@ const Pagos = () => {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [reverseTarget, setReverseTarget] = useState<Payment | null>(null);
   const [reverseReason, setReverseReason] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
 
   const canCreate = profile ? roleAllows(profile, CAN_MANAGE_PAGOS) && can(profile, "facturacion", "pagos", "create") : false;
   const canReverse = profile ? roleAllows(profile, CAN_MANAGE_PAGOS) && can(profile, "facturacion", "pagos", "update") : false;
@@ -89,6 +91,115 @@ const Pagos = () => {
     fetchData();
   };
 
+  const handleImportPayments = async (rows: Record<string, string>[]): Promise<ImportResult> => {
+    const errors: string[] = [];
+    let success = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowLabel = `Fila ${i + 2}`;
+
+      // Match client by NIT
+      const nit = (row.cliente_nit || row.nit || "").trim();
+      const client = clients.find((c) => c.nit === nit);
+      if (!client) {
+        errors.push(`${rowLabel}: no se encontró cliente con NIT "${nit}"`);
+        continue;
+      }
+
+      // Parse amount
+      const amt = Number((row.valor || row.amount || "0").replace(/[^\d.-]/g, "")) || 0;
+      if (amt <= 0) {
+        errors.push(`${rowLabel} (${nit}): valor inválido`);
+        continue;
+      }
+
+      // Match payment means (optional)
+      const meansName = (row.medio_pago || "").trim().toLowerCase();
+      const means = meansName
+        ? paymentMeans.find((pm) => pm.name.toLowerCase().includes(meansName))
+        : null;
+
+      // Match bank account (optional)
+      const bankName = (row.banco || "").trim().toLowerCase();
+      const bank = bankName
+        ? bankAccounts.find((ba) => ba.bank_name.toLowerCase().includes(bankName))
+        : null;
+
+      const paymentDate = (row.fecha_pago || row.fecha || "").trim() || new Date().toISOString().slice(0, 10);
+      const reference = (row.referencia || row.ref || "").trim() || null;
+
+      try {
+        const { data: payRow, error } = await supabase
+          .from("payments")
+          .insert({
+            payment_date: paymentDate,
+            amount: amt,
+            payment_means_id: means?.id || null,
+            bank_account_id: bank?.id || null,
+            reference,
+            client_id: client.id,
+            status: "registrado",
+          })
+          .select()
+          .single();
+        if (error || !payRow) {
+          errors.push(`${rowLabel} (${nit}): ${error?.message ?? "error al crear el pago"}`);
+          continue;
+        }
+
+        // Aplicar FIFO a facturas con saldo del cliente
+        const clientInvoices = invoices.filter(
+          (inv) => inv.client_id === client.id && ["validada", "enviada", "firmada", "contingencia"].includes(inv.status),
+        );
+        const targets: ApplyTarget[] = clientInvoices
+          .filter((inv) => inv.due_date)
+          .map((inv) => ({
+            invoice_id: inv.id,
+            number: inv.number ?? inv.id.slice(0, 8),
+            issue_date: inv.due_date!,
+            capital_balance: inv.total_pagar,
+            interest_balance: 0,
+          }));
+        const fifoResult = applyPaymentFifo(targets, amt);
+
+        if (fifoResult.applications.length > 0) {
+          const apps = fifoResult.applications.map((a) => ({
+            payment_id: payRow.id,
+            invoice_id: a.invoice_id,
+            applied_to_interest: a.applied_to_interest,
+            applied_to_capital: a.applied_to_capital,
+            amount: a.applied_to_interest + a.applied_to_capital,
+          }));
+          await supabase.from("payment_applications").insert(apps);
+          const totalApplied = fifoResult.applications.reduce(
+            (s, a) => s + a.applied_to_interest + a.applied_to_capital, 0,
+          );
+          await supabase
+            .from("payments")
+            .update({ status: "aplicado", applied_amount: totalApplied })
+            .eq("id", payRow.id);
+
+          // Recibo de caja
+          const { count: rcCount } = await supabase.from("cash_receipts").select("*", { count: "exact", head: true });
+          const rcSeq = (rcCount ?? 0) + 1;
+          const receiptNumber = `RC${new Date().getFullYear()}${String(rcSeq).padStart(6, "0")}`;
+          await supabase.from("cash_receipts").insert({
+            receipt_number: receiptNumber,
+            payment_id: payRow.id,
+            client_id: client.id,
+            amount: totalApplied,
+            receipt_date: paymentDate,
+          });
+        }
+        success++;
+      } catch (err) {
+        errors.push(`${rowLabel} (${nit}): ${err instanceof Error ? err.message : "error desconocido"}`);
+      }
+    }
+    return { success, errors };
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -99,7 +210,10 @@ const Pagos = () => {
           <p className="text-sm text-muted-foreground">Registro de pagos con comprobante y aplicación automática FIFO.</p>
         </div>
         {canCreate && (
-          <Button onClick={() => setDialogOpen(true)}><Plus className="h-4 w-4" /> Nuevo pago</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="h-4 w-4" /> Importar pagos</Button>
+            <Button onClick={() => setDialogOpen(true)}><Plus className="h-4 w-4" /> Nuevo pago</Button>
+          </div>
         )}
       </div>
 
@@ -176,6 +290,18 @@ const Pagos = () => {
         bankAccounts={bankAccounts}
         invoices={invoices}
         onSaved={fetchData}
+      />
+
+      <ImportExcelDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title="Importar pagos"
+        description="Descarga la plantilla, llena los datos de los pagos y súbelos. Los pagos se aplican automáticamente (FIFO) a las facturas con saldo del cliente."
+        templateHeaders={["fecha_pago", "cliente_nit", "valor", "medio_pago", "banco", "referencia"]}
+        templateFileName="plantilla-importar-pagos"
+        templateExampleRow={["2026-12-15", "900123456", "1500000", "Transferencia", "Bancolombia", "TRF-001"]}
+        onImport={handleImportPayments}
+        onImported={fetchData}
       />
 
       {/* Dialog ver aplicación */}
