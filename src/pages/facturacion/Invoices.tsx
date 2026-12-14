@@ -186,7 +186,7 @@ const Invoices = () => {
     const { data: lineData } = await supabase.from("invoice_lines").select("*").eq("invoice_id", invoice.id);
     try {
       await generateInvoicePdf(
-        { invoice, lines: (lineData ?? []) as InvoiceLine[], client, company: companyProfile, resolution },
+        { invoice, lines: (lineData ?? []) as InvoiceLine[], client, company: companyProfile, resolution, bankAccounts },
         preview
       );
     } catch (err) {

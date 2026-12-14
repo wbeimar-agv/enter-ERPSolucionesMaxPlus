@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import QRCode from "qrcode";
-import type { CompanyProfile, Client, Invoice, InvoiceLine, DianResolution } from "@/lib/types";
+import type { CompanyProfile, CompanyBankAccount, Client, Invoice, InvoiceLine, DianResolution } from "@/lib/types";
 import { formatCOP, amountToWords } from "@/lib/billing";
 
 interface InvoicePdfInput {
@@ -10,11 +10,12 @@ interface InvoicePdfInput {
   client: Client | undefined;
   company: CompanyProfile | null;
   resolution: DianResolution | undefined;
+  bankAccounts: CompanyBankAccount[];
 }
 
 /** Genera la representación gráfica de la factura electrónica (PDF) con CUFE, QR y resolución. */
 export async function generateInvoicePdf(input: InvoicePdfInput, preview = false): Promise<void> {
-  const { invoice, lines, client, company, resolution } = input;
+  const { invoice, lines, client, company, resolution, bankAccounts } = input;
   const doc = new jsPDF({ unit: "pt", format: "letter" });
   const W = doc.internal.pageSize.getWidth();
   const margin = 40;
@@ -127,6 +128,112 @@ export async function generateInvoicePdf(input: InvoicePdfInput, preview = false
     ty += 16;
     doc.text(`Observaciones: ${invoice.notes}`, margin, ty, { maxWidth: W - margin * 2 });
   }
+
+  // ---- Pie de página: datos de la empresa ----
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const footerBlockH = 170;
+  let py = ty + 30;
+  if (py + footerBlockH > pageHeight - margin) {
+    doc.addPage();
+    py = margin;
+  }
+
+  // Separador
+  doc.setDrawColor(18, 67, 63);
+  doc.setLineWidth(0.8);
+  doc.line(margin, py, W - margin, py);
+  py += 14;
+
+  // Título de sección
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(18, 67, 63);
+  doc.text(`INFORMACIÓN DE LA EMPRESA · ${company?.legal_name ?? ""}`.trim(), margin, py);
+  doc.setTextColor(0, 0, 0);
+  py += 14;
+
+  const colGap = 16;
+  const leftX = margin;
+  const rightX = W / 2 + colGap;
+  const colW = W / 2 - margin - colGap;
+
+  // Renderiza "etiqueta: valor" con la etiqueta en negrita.
+  const drawLabelValue = (label: string, value: string, x: number, y: number, maxW: number): number => {
+    if (!value) return y;
+    doc.setFont("helvetica", "bold");
+    doc.text(label, x, y);
+    const lw = doc.getTextWidth(label);
+    doc.setFont("helvetica", "normal");
+    doc.text(value, x + lw, y, { maxWidth: maxW - lw });
+    return y + 11;
+  };
+
+  // Columna izquierda: cuentas bancarias, dirección, correos y teléfonos
+  let ly = py;
+  const payAccounts = bankAccounts.filter((a) => a.is_payment_account);
+  const accounts = payAccounts.length > 0 ? payAccounts : bankAccounts;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.text("Cuentas bancarias para pago", leftX, ly);
+  ly += 11;
+  doc.setFont("helvetica", "normal");
+  if (accounts.length === 0) {
+    doc.text("Sin cuentas registradas", leftX, ly);
+    ly += 10;
+  } else {
+    for (const a of accounts) {
+      doc.text(`${a.bank_name} · ${a.account_type} N.° ${a.account_number}`, leftX, ly, { maxWidth: colW });
+      ly += 10;
+    }
+  }
+  ly += 4;
+  if (company?.address) ly = drawLabelValue("Dirección: ", company.address, leftX, ly, colW);
+  if (company?.email) ly = drawLabelValue("Correo: ", company.email, leftX, ly, colW);
+
+  const phones: string[] = [];
+  if (company?.hr_phone) phones.push(`Recursos Humanos: ${company.hr_phone}`);
+  if (company?.operations_phone) phones.push(`Operativa: ${company.operations_phone}`);
+  if (company?.office_phone) phones.push(`Oficina: ${company.office_phone}`);
+  if (phones.length > 0) {
+    ly += 2;
+    doc.setFont("helvetica", "bold");
+    doc.text("Teléfonos:", leftX, ly);
+    ly += 11;
+    doc.setFont("helvetica", "normal");
+    for (const p of phones) {
+      doc.text(p, leftX, ly, { maxWidth: colW });
+      ly += 10;
+    }
+  }
+
+  // Columna derecha: firma del representante legal
+  let ry = py + 6;
+  let sigOk = false;
+  if (company?.legal_rep_signature_url) {
+    for (const fmt of ["PNG", "JPEG"] as const) {
+      try {
+        doc.addImage(company.legal_rep_signature_url, fmt, rightX, ry, 150, 40);
+        sigOk = true;
+        break;
+      } catch { /* formato no compatible, se intenta el siguiente */ }
+    }
+  }
+  ry += sigOk ? 46 : 30;
+  // Línea de firma
+  doc.setDrawColor(120);
+  doc.setLineWidth(0.4);
+  doc.line(rightX, ry, rightX + 170, ry);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.text(company?.legal_rep_name ?? "Representante legal", rightX, ry + 9, { maxWidth: 170 });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6);
+  doc.setTextColor(110);
+  doc.text("Representante Legal", rightX, ry + 18);
+  if (company?.website_url) {
+    doc.text(company.website_url, rightX + 170, ry + 18, { align: "right" });
+  }
+  doc.setTextColor(0, 0, 0);
 
   if (preview) {
     window.open(doc.output("bloburl"), "_blank");
