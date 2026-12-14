@@ -19,7 +19,8 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Loader2, Plus, ReceiptText, MoreVertical, Eye, Pencil, AlertTriangle, Zap, FileMinus, FilePlus, Download, Mail } from "lucide-react";
+import { Loader2, Plus, ReceiptText, MoreVertical, Eye, Pencil, AlertTriangle, Zap, FileMinus, FilePlus, Download, Mail, Copy, CalendarDays, ChevronDown, ChevronRight } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { NotaFormDialog } from "./NotaFormDialog";
 import {
   type Client, type ClientContract, type ClientContractService,
@@ -67,6 +68,7 @@ const Invoices = () => {
   const [notaTarget, setNotaTarget] = useState<Invoice | null>(null);
   const [notaType, setNotaType] = useState<"nota_credito" | "nota_debito">("nota_credito");
   const [notaOpen, setNotaOpen] = useState(false);
+  const [dupOpen, setDupOpen] = useState(false);
 
   const canCreate = profile ? roleAllows(profile, CAN_MANAGE_FACTURACION) && can(profile, "facturacion", "facturas", "create") : false;
 
@@ -217,7 +219,10 @@ const Invoices = () => {
           </p>
         </div>
         {canCreate && (
-          <Button onClick={openNew}><Plus className="h-4 w-4" /> Nueva factura</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setDupOpen(true)}><Copy className="h-4 w-4" /> Duplicar mes</Button>
+            <Button onClick={openNew}><Plus className="h-4 w-4" /> Nueva factura</Button>
+          </div>
         )}
       </div>
 
@@ -328,6 +333,13 @@ const Invoices = () => {
         invoice={notaTarget}
         client={notaTarget ? clientsMap.get(notaTarget.client_id) : undefined}
         noteType={notaType}
+        onSaved={fetchData}
+      />
+
+      <DuplicateMonthDialog
+        open={dupOpen}
+        onOpenChange={setDupOpen}
+        clients={clients}
         onSaved={fetchData}
       />
     </div>
@@ -737,6 +749,415 @@ function Tot({ label, value, muted }: { label: string; value: string; muted?: bo
       <span className={muted ? "text-xs text-muted-foreground" : "text-xs"}>{label}</span>
       <span className={muted ? "text-xs text-muted-foreground" : "text-sm font-medium"}>{value}</span>
     </div>
+  );
+}
+
+// ---------------- Duplicar facturas de un mes anterior ----------------
+function monthRange(ym: string): [string, string] {
+  const [y, m] = ym.split("-").map(Number);
+  const start = `${y}-${String(m).padStart(2, "0")}-01`;
+  const nextMonth = m === 12 ? 1 : m + 1;
+  const nextYear = m === 12 ? y + 1 : y;
+  const end = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`;
+  return [start, end];
+}
+
+function prevMonthValue(): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+const MONTH_LABELS = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
+function DuplicateMonthDialog({
+  open, onOpenChange, clients, onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  clients: Client[];
+  onSaved: () => void;
+}) {
+  const [sourceMonth, setSourceMonth] = useState(prevMonthValue());
+  const [targetDate, setTargetDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState("");
+  const [fetching, setFetching] = useState(false);
+  const [sourceInvoices, setSourceInvoices] = useState<Invoice[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [editableLines, setEditableLines] = useState<Record<string, DraftLine[]>>({});
+  const [generating, setGenerating] = useState(false);
+  const [hasFetched, setHasFetched] = useState(false);
+
+  const clientsMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+
+  const fetchMonth = useCallback(async (ym: string) => {
+    if (!ym) return;
+    setFetching(true);
+    setHasFetched(true);
+    const [start, end] = monthRange(ym);
+    const { data: invs } = await supabase
+      .from("invoices")
+      .select("*")
+      .gte("issue_date", start)
+      .lt("issue_date", end)
+      .order("issue_date", { ascending: false });
+    const list = (invs ?? []) as Invoice[];
+    setSourceInvoices(list);
+    if (list.length > 0) {
+      const { data: lines } = await supabase
+        .from("invoice_lines")
+        .select("*")
+        .in("invoice_id", list.map((i) => i.id));
+      const byInv: Record<string, DraftLine[]> = {};
+      for (const inv of list) {
+        byInv[inv.id] = ((lines ?? []) as InvoiceLine[])
+          .filter((l) => l.invoice_id === inv.id)
+          .map((l) => ({
+            key: l.id,
+            concept_id: l.concept_id ?? "",
+            concept_name: l.concept_name,
+            quantity: String(l.quantity),
+            unit_price: String(l.unit_price),
+            discount: String(l.discount),
+            iva_rate: String(l.iva_rate),
+            inc_rate: String(l.inc_rate),
+            retefuente_rate: String(l.retefuente_rate),
+            reteiva_rate: String(l.reteiva_rate),
+            reteica_rate: String(l.reteica_rate),
+            cost_value: l.cost_value,
+            standard_item_code: l.standard_item_code ?? "",
+            unit_code: l.unit_code ?? "",
+          }));
+      }
+      setEditableLines(byInv);
+      setSelected(new Set(list.map((i) => i.id)));
+    } else {
+      setEditableLines({});
+      setSelected(new Set());
+    }
+    setFetching(false);
+  }, []);
+
+  useEffect(() => {
+    if (open && !hasFetched) {
+      fetchMonth(sourceMonth);
+    }
+    if (!open) {
+      setHasFetched(false);
+      setExpandedId(null);
+    }
+  }, [open, sourceMonth, fetchMonth, hasFetched]);
+
+  const toggleAll = (checked: boolean) => {
+    setSelected(checked ? new Set(sourceInvoices.map((i) => i.id)) : new Set());
+  };
+
+  const toggleOne = (id: string, checked: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const updateDupLine = (invId: string, key: string, patch: Partial<DraftLine>) => {
+    setEditableLines((prev) => ({
+      ...prev,
+      [invId]: (prev[invId] ?? []).map((l) => (l.key === key ? { ...l, ...patch } : l)),
+    }));
+  };
+
+  const computeInvTotals = (invId: string) => {
+    const lines = editableLines[invId] ?? [];
+    const inputs: InvoiceLineInput[] = lines.map((l) => ({
+      concept_id: l.concept_id || null,
+      concept_name: l.concept_name,
+      quantity: Number(l.quantity) || 0,
+      unit_price: Number(l.unit_price) || 0,
+      discount: Number(l.discount) || 0,
+      iva_rate: Number(l.iva_rate) || 0,
+      inc_rate: Number(l.inc_rate) || 0,
+      retefuente_rate: Number(l.retefuente_rate) || 0,
+      reteiva_rate: Number(l.reteiva_rate) || 0,
+      reteica_rate: Number(l.reteica_rate) || 0,
+      cost_value: l.cost_value,
+    }));
+    return computeInvoiceTotals(inputs, [], 0);
+  };
+
+  const monthLabel = (() => {
+    const [y, m] = sourceMonth.split("-").map(Number);
+    return `${MONTH_LABELS[m - 1]} ${y}`;
+  })();
+
+  const selectedInvoices = sourceInvoices.filter((i) => selected.has(i.id));
+  const allSelected = sourceInvoices.length > 0 && selected.size === sourceInvoices.length;
+
+  const handleGenerate = async () => {
+    if (selectedInvoices.length === 0) {
+      toast.error("Selecciona al menos una factura");
+      return;
+    }
+    if (!targetDate) {
+      toast.error("Define la fecha de emisión");
+      return;
+    }
+    setGenerating(true);
+    let created = 0;
+    let failed = 0;
+    for (const inv of selectedInvoices) {
+      try {
+        const draftLines = editableLines[inv.id] ?? [];
+        const totals = computeInvTotals(inv.id);
+        const { data: newInv, error } = await supabase
+          .from("invoices")
+          .insert({
+            client_id: inv.client_id,
+            contract_id: inv.contract_id,
+            issue_date: targetDate,
+            due_date: dueDate || null,
+            payment_form: inv.payment_form,
+            payment_means_id: inv.payment_means_id,
+            purchase_order: inv.purchase_order,
+            notes: inv.notes,
+            advance_amount: inv.advance_amount,
+            subtotal: totals.subtotal,
+            base_gravable: totals.base_gravable,
+            total_iva: totals.total_iva,
+            total_inc: totals.total_inc,
+            total_retefuente: totals.total_retefuente,
+            total_reteiva: totals.total_reteiva,
+            total_reteica: totals.total_reteica,
+            total_descuentos: totals.total_descuentos,
+            total_cargos: totals.total_cargos,
+            total_pagar: totals.total_pagar,
+            cost_total: totals.cost_total,
+            margin_total: totals.margin_total,
+            status: "borrador",
+          })
+          .select()
+          .single();
+        if (error || !newInv) throw error;
+        const lineRows = draftLines.map((l, idx) => ({
+          invoice_id: (newInv as Invoice).id,
+          concept_id: l.concept_id || null,
+          concept_name: l.concept_name,
+          standard_item_code: l.standard_item_code || null,
+          unit_code: l.unit_code || null,
+          quantity: Number(l.quantity) || 0,
+          unit_price: Number(l.unit_price) || 0,
+          discount: Number(l.discount) || 0,
+          iva_rate: Number(l.iva_rate) || 0,
+          inc_rate: Number(l.inc_rate) || 0,
+          retefuente_rate: Number(l.retefuente_rate) || 0,
+          reteiva_rate: Number(l.reteiva_rate) || 0,
+          reteica_rate: Number(l.reteica_rate) || 0,
+          line_extension: totals.lineExtensions[idx] ?? 0,
+          line_tax: totals.lineTaxes[idx] ?? 0,
+          cost_value: l.cost_value,
+          margin: totals.lineMargins[idx] ?? 0,
+        }));
+        if (lineRows.length > 0) await supabase.from("invoice_lines").insert(lineRows);
+        created++;
+      } catch {
+        failed++;
+      }
+    }
+    setGenerating(false);
+    if (created > 0) {
+      toast.success(`${created} factura(s) duplicada(s) como borrador`, {
+        description: failed > 0 ? `${failed} no se pudieron duplicar.` : "Edita cada borrador antes de emitir.",
+      });
+    } else {
+      toast.error("No se pudieron duplicar las facturas");
+    }
+    if (created > 0) {
+      onSaved();
+      onOpenChange(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Copy className="h-5 w-5" /> Duplicar facturas de un mes anterior
+          </DialogTitle>
+          <DialogDescription>
+            Copia las facturas de un mes con los mismos valores y conceptos para una nueva fecha. Puedes
+            deseleccionar facturas y editar los conceptos antes de generar.
+          </DialogDescription>
+        </DialogHeader>
+
+        {/* Filtros */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="space-y-2">
+            <Label>Mes origen</Label>
+            <div className="flex gap-2">
+              <Input
+                type="month"
+                value={sourceMonth}
+                onChange={(e) => {
+                  setSourceMonth(e.target.value);
+                  setHasFetched(false);
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fetchMonth(sourceMonth)}
+                disabled={fetching}
+              >
+                {fetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarDays className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Fecha emisión (nuevas)</Label>
+            <Input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label>Vencimiento (opcional)</Label>
+            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </div>
+        </div>
+
+        {/* Listado de facturas del mes */}
+        {fetching ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          </div>
+        ) : sourceInvoices.length === 0 ? (
+          <div className="py-10 text-center">
+            <p className="text-sm text-muted-foreground">
+              No hay facturas en {monthLabel}.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between">
+              <Label className="text-sm">
+                {monthLabel} — {sourceInvoices.length} factura(s)
+              </Label>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  checked={allSelected}
+                  onCheckedChange={(v) => toggleAll(!!v)}
+                />
+                <span className="text-xs text-muted-foreground">
+                  {allSelected ? "Quitar todas" : "Seleccionar todas"}
+                </span>
+              </div>
+            </div>
+
+            <div className="max-h-[40vh] space-y-1 overflow-y-auto">
+              {sourceInvoices.map((inv) => {
+                const client = clientsMap.get(inv.client_id ?? "");
+                const isSel = selected.has(inv.id);
+                const isExp = expandedId === inv.id;
+                const totals = isSel ? computeInvTotals(inv.id) : null;
+                const lines = editableLines[inv.id] ?? [];
+                return (
+                  <div key={inv.id} className="rounded-md border border-border/60">
+                    <div className="flex items-center gap-2 p-2">
+                      <Checkbox
+                        checked={isSel}
+                        onCheckedChange={(v) => toggleOne(inv.id, !!v)}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">{client?.name ?? "Sin cliente"}</span>
+                          <Badge variant="outline" className="text-[10px]">{inv.number ?? "Borrador"}</Badge>
+                          <span className="text-xs text-muted-foreground">{inv.issue_date}</span>
+                        </div>
+                      </div>
+                      <span className="text-xs text-muted-foreground">{lines.length} línea(s)</span>
+                      <span className="text-sm font-medium">
+                        {formatCOP(totals?.total_pagar ?? inv.total_pagar)}
+                      </span>
+                      {isSel && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          onClick={() => setExpandedId(isExp ? null : inv.id)}
+                        >
+                          {isExp ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        </Button>
+                      )}
+                    </div>
+
+                    {/* Edición de líneas */}
+                    {isSel && isExp && (
+                      <div className="space-y-2 border-t border-border/60 bg-muted/30 p-2">
+                        {lines.map((l) => (
+                          <div key={l.key} className="flex flex-wrap items-end gap-2">
+                            <div className="min-w-[180px] flex-1 space-y-1">
+                              <Label className="text-[10px] text-muted-foreground">Concepto</Label>
+                              <Input
+                                className="h-8 text-sm"
+                                value={l.concept_name}
+                                onChange={(e) => updateDupLine(inv.id, l.key, { concept_name: e.target.value })}
+                              />
+                            </div>
+                            <div className="w-20 space-y-1">
+                              <Label className="text-[10px] text-muted-foreground">Cantidad</Label>
+                              <Input
+                                type="number"
+                                className="h-8 text-sm"
+                                value={l.quantity}
+                                onChange={(e) => updateDupLine(inv.id, l.key, { quantity: e.target.value })}
+                              />
+                            </div>
+                            <div className="w-28 space-y-1">
+                              <Label className="text-[10px] text-muted-foreground">Vr. unitario</Label>
+                              <Input
+                                type="number"
+                                className="h-8 text-sm"
+                                value={l.unit_price}
+                                onChange={(e) => updateDupLine(inv.id, l.key, { unit_price: e.target.value })}
+                              />
+                            </div>
+                            <span className="text-xs text-muted-foreground">IVA {l.iva_rate}%</span>
+                          </div>
+                        ))}
+                        {totals && (
+                          <div className="flex items-center justify-between rounded-md bg-primary/5 px-3 py-1.5 text-sm">
+                            <span className="font-medium text-primary">Total nuevo</span>
+                            <span className="font-semibold text-primary">{formatCOP(totals.total_pagar)}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-sm text-muted-foreground">
+            {selectedInvoices.length} seleccionada(s) · fecha {targetDate}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+            <Button onClick={handleGenerate} disabled={generating || selectedInvoices.length === 0}>
+              {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+              {generating ? "Generando…" : `Generar ${selectedInvoices.length} factura(s)`}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
