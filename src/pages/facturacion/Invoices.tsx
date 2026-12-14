@@ -447,13 +447,35 @@ function InvoiceFormDialog({
     });
   }, [clientId]);
 
-  // Cargar servicios del contrato
+  // Cargar servicios del contrato y auto-cargar líneas (solo en factura nueva)
   useEffect(() => {
     if (!contractId) { setContractServices([]); return; }
-    supabase.from("client_contract_services").select("*").eq("contract_id", contractId).then(({ data }) => {
-      setContractServices((data ?? []) as ClientContractService[]);
-    });
-  }, [contractId]);
+    supabase
+      .from("client_contract_services")
+      .select("*, service_types(name)")
+      .eq("contract_id", contractId)
+      .then(({ data }) => {
+        const services = (data ?? []) as ClientContractService[];
+        setContractServices(services);
+        if (!editing && services.length > 0) {
+          setLines(
+            services.map((s) => {
+              const st = (s as unknown as Record<string, unknown>).service_types as { name?: string } | null | undefined;
+              return {
+                key: crypto.randomUUID(),
+                concept_id: "",
+                concept_name: st?.name ?? `Servicio (${s.staff_count})`,
+                quantity: String(s.staff_count),
+                unit_price: String(s.unit_rate ?? 0),
+                discount: "0", iva_rate: "19", inc_rate: "0", retefuente_rate: "0", reteiva_rate: "0", reteica_rate: "0",
+                cost_value: 0, standard_item_code: "", unit_code: "", iva_mode: "general", aiu_pct: "0",
+              };
+            }),
+          );
+          toast.success(`${services.length} conceptos cargados desde el contrato`);
+        }
+      });
+  }, [contractId, editing]);
 
   const conceptsMap = useMemo(() => new Map(concepts.map((c) => [c.id, c])), [concepts]);
   const uniqueIcaRates = useMemo(() => {
@@ -494,15 +516,18 @@ function InvoiceFormDialog({
 
   const loadFromContract = () => {
     if (contractServices.length === 0) { toast.info("El contrato no tiene servicios"); return; }
-    setLines(contractServices.map((s) => ({
-      key: crypto.randomUUID(),
-      concept_id: "",
-      concept_name: `Servicio contrato (${s.staff_count})`,
-      quantity: String(s.staff_count),
-      unit_price: String(s.unit_rate ?? 0),
-      discount: "0", iva_rate: "19", inc_rate: "0", retefuente_rate: "0", reteiva_rate: "0", reteica_rate: "0",
-      cost_value: 0, standard_item_code: "", unit_code: "", iva_mode: "general", aiu_pct: "0",
-    })));
+    setLines(contractServices.map((s) => {
+      const st = (s as unknown as Record<string, unknown>).service_types as { name?: string } | null | undefined;
+      return {
+        key: crypto.randomUUID(),
+        concept_id: "",
+        concept_name: st?.name ?? `Servicio (${s.staff_count})`,
+        quantity: String(s.staff_count),
+        unit_price: String(s.unit_rate ?? 0),
+        discount: "0", iva_rate: "19", inc_rate: "0", retefuente_rate: "0", reteiva_rate: "0", reteica_rate: "0",
+        cost_value: 0, standard_item_code: "", unit_code: "", iva_mode: "general", aiu_pct: "0",
+      };
+    }));
     toast.success(`${contractServices.length} líneas cargadas desde el contrato`);
   };
 
@@ -653,7 +678,7 @@ function InvoiceFormDialog({
           </div>
           <div className="flex items-end">
             <Button type="button" variant="outline" size="sm" onClick={loadFromContract} disabled={!contractId}>
-              Cargar conceptos del contrato
+              Recargar conceptos
             </Button>
           </div>
           <div className="space-y-2">
