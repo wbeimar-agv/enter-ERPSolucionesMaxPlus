@@ -13873,7 +13873,9 @@ export type Database = {
           base_min_uvt: number
           company_id: string
           created_at: string
+          description: string | null
           id: string
+          municipality: string | null
           rate: number
           status: Database["public"]["Enums"]["employee_status"]
           tax_type: string
@@ -13883,7 +13885,9 @@ export type Database = {
           base_min_uvt?: number
           company_id?: string
           created_at?: string
+          description?: string | null
           id?: string
+          municipality?: string | null
           rate: number
           status?: Database["public"]["Enums"]["employee_status"]
           tax_type: string
@@ -13893,7 +13897,9 @@ export type Database = {
           base_min_uvt?: number
           company_id?: string
           created_at?: string
+          description?: string | null
           id?: string
+          municipality?: string | null
           rate?: number
           status?: Database["public"]["Enums"]["employee_status"]
           tax_type?: string

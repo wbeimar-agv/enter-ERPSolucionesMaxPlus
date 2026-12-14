@@ -557,51 +557,149 @@ function ConceptFormDialog({
 }
 
 // ---------------- Impuestos ----------------
+const TAX_TYPE_PRESETS = ["IVA", "INC", "ICA", "ReteFuente", "ReteIVA", "ReteICA"];
+
+const MUNICIPIOS_PRESETS = [
+  "11001 - Bogotá D.C.",
+  "05001 - Medellín",
+  "76001 - Cali",
+  "08001 - Barranquilla",
+  "19001 - Bucaramanga",
+  "50001 - Villavicencio",
+  "41001 - Ibagué",
+  "20001 - Valledupar",
+  "68001 - Bucaramanga",
+  "54001 - Cúcuta",
+  "52001 - Pasto",
+  "23001 - Montería",
+];
+
 function ImpuestosTab({ rates, onSaved }: { rates: TaxRate[]; onSaved: () => void }) {
-  const [form, setForm] = useState({ tax_type: "IVA", rate: "19", base_min_uvt: "0", vigencia_year: String(new Date().getFullYear()) });
+  const [form, setForm] = useState({
+    tax_type: "IVA",
+    rate: "19",
+    base_min_uvt: "0",
+    vigencia_year: String(new Date().getFullYear()),
+    municipality: "",
+    description: "",
+  });
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  const isIcaType = ["ICA", "ReteICA"].includes(form.tax_type);
+
   const add = async () => {
+    if (!form.tax_type.trim()) {
+      toast.error("El tipo de impuesto es obligatorio");
+      return;
+    }
     setSaving(true);
     const { error } = await supabase.from("tax_rates").insert({
-      tax_type: form.tax_type,
+      tax_type: form.tax_type.trim(),
       rate: Number(form.rate) || 0,
       base_min_uvt: Number(form.base_min_uvt) || 0,
       vigencia_year: Number(form.vigencia_year) || new Date().getFullYear(),
+      municipality: form.municipality || null,
+      description: form.description || null,
     });
     setSaving(false);
     if (error) { toast.error("No se pudo guardar", { description: error.message }); return; }
     toast.success("Impuesto guardado");
+    setForm((f) => ({ ...f, rate: "", municipality: "", description: "" }));
     onSaved();
   };
+
+  const remove = async (id: string) => {
+    setDeleting(id);
+    const { error } = await supabase.from("tax_rates").delete().eq("id", id);
+    setDeleting(null);
+    if (error) { toast.error("No se pudo eliminar", { description: error.message }); return; }
+    toast.success("Impuesto eliminado");
+    onSaved();
+  };
+
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Impuestos y retenciones</CardTitle><CardDescription>Por vigencia (año). El valor UVT del año se edita aquí como base mínima.</CardDescription></CardHeader>
+      <CardHeader>
+        <CardTitle className="text-base">Impuestos y retenciones</CardTitle>
+        <CardDescription>
+          Por vigencia (año). Parametriza el tipo de impuesto y, para ICA/ReteICA, el municipio al que aplica
+          (la tarifa varía según la jurisdicción).
+        </CardDescription>
+      </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="space-y-1"><Label className="text-xs">Tipo</Label>
-            <Select value={form.tax_type} onValueChange={(v) => setForm({ ...form, tax_type: v })}>
-              <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
-              <SelectContent>{["IVA", "INC", "ICA", "ReteFuente", "ReteIVA", "ReteICA"].map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
-            </Select>
+          <div className="space-y-1">
+            <Label className="text-xs">Tipo de impuesto</Label>
+            <Input
+              list="tax-types"
+              className="h-8"
+              value={form.tax_type}
+              onChange={(e) => setForm({ ...form, tax_type: e.target.value })}
+              placeholder="IVA, ICA, ReteICA…"
+            />
+            <datalist id="tax-types">
+              {TAX_TYPE_PRESETS.map((t) => <option key={t} value={t} />)}
+            </datalist>
           </div>
           <div className="space-y-1"><Label className="text-xs">Tarifa %</Label><Input type="number" className="h-8" value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} /></div>
           <div className="space-y-1"><Label className="text-xs">Base mín. UVT</Label><Input type="number" className="h-8" value={form.base_min_uvt} onChange={(e) => setForm({ ...form, base_min_uvt: e.target.value })} /></div>
           <div className="space-y-1"><Label className="text-xs">Año</Label><Input type="number" className="h-8" value={form.vigencia_year} onChange={(e) => setForm({ ...form, vigencia_year: e.target.value })} /></div>
+          <div className="space-y-1">
+            <Label className="text-xs">Municipio {isIcaType ? "*" : "(opcional)"}</Label>
+            <Input
+              list="municipios"
+              className="h-8"
+              value={form.municipality}
+              onChange={(e) => setForm({ ...form, municipality: e.target.value })}
+              placeholder={isIcaType ? "Ej. 11001 - Bogotá D.C." : "Solo ICA/ReteICA"}
+            />
+            <datalist id="municipios">
+              {MUNICIPIOS_PRESETS.map((m) => <option key={m} value={m} />)}
+            </datalist>
+          </div>
+          <div className="space-y-1 sm:col-span-3">
+            <Label className="text-xs">Descripción (opcional)</Label>
+            <Input className="h-8" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Ej. ICA actividad 7121 - Bogotá" />
+          </div>
         </div>
         <Button size="sm" onClick={add} disabled={saving}><Plus className="h-4 w-4" />Agregar</Button>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="pb-2 pr-3 font-medium">Tipo</th><th className="pb-2 pr-3 text-right font-medium">Tarifa %</th><th className="pb-2 pr-3 text-right font-medium">Base mín. UVT</th><th className="pb-2 font-medium">Año</th></tr></thead>
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="pb-2 pr-3 font-medium">Tipo</th>
+                <th className="pb-2 pr-3 font-medium">Municipio</th>
+                <th className="pb-2 pr-3 text-right font-medium">Tarifa %</th>
+                <th className="pb-2 pr-3 text-right font-medium">Base mín. UVT</th>
+                <th className="pb-2 pr-3 font-medium">Año</th>
+                <th className="pb-2 font-medium">Descripción</th>
+                <th className="pb-2"></th>
+              </tr>
+            </thead>
             <tbody>
               {rates.map((r) => (
                 <tr key={r.id} className="border-b border-border/60">
                   <td className="py-2 pr-3 font-medium">{r.tax_type}</td>
+                  <td className="py-2 pr-3 text-muted-foreground">{r.municipality ?? "—"}</td>
                   <td className="py-2 pr-3 text-right">{r.rate}</td>
                   <td className="py-2 pr-3 text-right">{r.base_min_uvt}</td>
-                  <td className="py-2">{r.vigencia_year}</td>
+                  <td className="py-2 pr-3">{r.vigencia_year}</td>
+                  <td className="py-2 pr-3 text-xs text-muted-foreground">{r.description ?? "—"}</td>
+                  <td className="py-2">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-destructive hover:text-destructive"
+                      disabled={deleting === r.id}
+                      onClick={() => remove(r.id)}
+                    >
+                      {deleting === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    </Button>
+                  </td>
                 </tr>
               ))}
-              {rates.length === 0 && <tr><td colSpan={4} className="py-6 text-center text-muted-foreground">Sin registros</td></tr>}
+              {rates.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-muted-foreground">Sin registros</td></tr>}
             </tbody>
           </table>
         </div>

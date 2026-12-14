@@ -1,0 +1,8 @@
+-- Parametrización de impuestos por municipio.
+-- El ICA y ReteICA varían según el municipio colombiano (Bogotá, Medellín, Cali, …).
+-- Se añade municipality para diferenciar tarifas por jurisdicción.
+ALTER TABLE tax_rates
+  ADD COLUMN IF NOT EXISTS municipality text,
+  ADD COLUMN IF NOT EXISTS description text;
+
+COMMENT ON COLUMN tax_rates.municipality IS 'Municipio al que aplica la tarifa (ej. 11001 - Bogotá D.C.). Aplica principalmente a ICA/ReteICA.';
