@@ -4469,6 +4469,7 @@ export type Database = {
           company_id: string
           created_at: string
           department_id: string
+          ica_pct: number
           id: string
           name: string
           status: Database["public"]["Enums"]["employee_status"]
@@ -4477,6 +4478,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           department_id: string
+          ica_pct?: number
           id?: string
           name: string
           status?: Database["public"]["Enums"]["employee_status"]
@@ -4485,6 +4487,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           department_id?: string
+          ica_pct?: number
           id?: string
           name?: string
           status?: Database["public"]["Enums"]["employee_status"]

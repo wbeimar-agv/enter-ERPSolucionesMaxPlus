@@ -138,9 +138,10 @@ const MasterData = () => {
                     table="cities"
                     submoduleKey="ubicacion"
                     title="Ciudades"
-                    description="Ciudades o municipios, agrupados por departamento."
+                    description="Ciudades o municipios, agrupados por departamento. El porcentaje de ICA se usa en Facturación E. → ICA por municipio."
                     hasCode={false}
                     parent={{ table: "departments", fkField: "department_id", label: "Departamento" }}
+                    extraFields={[{ key: "ica_pct", label: "ICA %", type: "number", default: "0", placeholder: "Ej. 0.8" }]}
                     allowedRoles={CAN_MANAGE_LOCATIONS}
                   />
                 </TabsContent>

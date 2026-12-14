@@ -1,0 +1,7 @@
+-- Porcentaje de ICA por municipio/ciudad.
+-- Se parametriza en Tablas Maestras → Ubicación → Ciudades y se usa
+-- como fuente en Facturación E. → ICA por municipio.
+ALTER TABLE cities
+  ADD COLUMN IF NOT EXISTS ica_pct numeric NOT NULL DEFAULT 0;
+
+COMMENT ON COLUMN cities.ica_pct IS 'Porcentaje de ICA aplicable en el municipio (ej. 0.8 para Bogotá). Sirve como tarifa por defecto al parametrizar ICA en facturación.';

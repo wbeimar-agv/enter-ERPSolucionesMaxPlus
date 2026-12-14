@@ -22,27 +22,15 @@ import {
 import { Loader2, Plus, Trash2, MapPin } from "lucide-react";
 import { type TaxRate } from "@/lib/types";
 
-const MUNICIPIOS_PRESETS = [
-  "11001 - Bogotá D.C.",
-  "05001 - Medellín",
-  "76001 - Cali",
-  "08001 - Barranquilla",
-  "19001 - Bucaramanga",
-  "50001 - Villavicencio",
-  "41001 - Ibagué",
-  "20001 - Valledupar",
-  "54001 - Cúcuta",
-  "52001 - Pasto",
-  "23001 - Montería",
-  "47001 - Santa Marta",
-  "68001 - Bucaramanga",
-  "17001 - Manizales",
-  "15001 - Tunja",
-  "18001 - Florencia",
-];
+interface CityRow {
+  id: string;
+  name: string;
+  ica_pct: number;
+}
 
 export function IcaRatesPanel() {
   const [rates, setRates] = useState<TaxRate[]>([]);
+  const [cities, setCities] = useState<CityRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -57,18 +45,33 @@ export function IcaRatesPanel() {
 
   const fetchRates = useCallback(async () => {
     setLoading(true);
-    const { data } = await supabase
-      .from("tax_rates")
-      .select("*")
-      .in("tax_type", ["ICA", "ReteICA"])
-      .order("municipality");
-    setRates((data ?? []) as TaxRate[]);
+    const [taxRes, cityRes] = await Promise.all([
+      supabase
+        .from("tax_rates")
+        .select("*")
+        .in("tax_type", ["ICA", "ReteICA"])
+        .order("municipality"),
+      supabase.from("cities").select("id, name, ica_pct").eq("status", "activo").order("name"),
+    ]);
+    setRates((taxRes.data ?? []) as TaxRate[]);
+    setCities((cityRes.data ?? []) as CityRow[]);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     fetchRates();
   }, [fetchRates]);
+
+  const onCitySelect = (cityId: string) => {
+    const city = cities.find((c) => c.id === cityId);
+    if (city) {
+      setForm((f) => ({
+        ...f,
+        municipality: city.name,
+        rate: city.ica_pct > 0 ? String(city.ica_pct) : f.rate,
+      }));
+    }
+  };
 
   const add = async () => {
     if (!form.rate.trim()) {
@@ -114,8 +117,9 @@ export function IcaRatesPanel() {
           ICA por municipio
         </CardTitle>
         <CardDescription>
-          Parametriza las tarifas de ICA y ReteICA por municipio colombiano. Estas tarifas aparecen como
-          opciones seleccionables al crear facturas. La tarifa varía según la jurisdicción donde se presta el servicio.
+          Parametriza las tarifas de ICA y ReteICA por municipio. El municipio se selecciona desde las
+          ciudades parametrizadas en Ubicación (Tablas Maestras), y trae el porcentaje de ICA configurado
+          allí. Estas tarifas aparecen como opciones al crear facturas.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -132,15 +136,22 @@ export function IcaRatesPanel() {
             </Select>
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Tarifa % *</Label>
-            <Input type="number" className="h-8" value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} placeholder="Ej. 0.8" />
+            <Label className="text-xs">Municipio (ciudad) *</Label>
+            <Select value={form.municipality || "none"} onValueChange={(v) => v !== "none" && onCitySelect(v)}>
+              <SelectTrigger className="h-8"><SelectValue placeholder="Selecciona ciudad" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sin seleccionar</SelectItem>
+                {cities.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}{c.ica_pct > 0 ? ` — ICA ${c.ica_pct}%` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Municipio *</Label>
-            <Input list="ica-municipios" className="h-8" value={form.municipality} onChange={(e) => setForm({ ...form, municipality: e.target.value })} placeholder="11001 - Bogotá D.C." />
-            <datalist id="ica-municipios">
-              {MUNICIPIOS_PRESETS.map((m) => <option key={m} value={m} />)}
-            </datalist>
+            <Label className="text-xs">Tarifa % *</Label>
+            <Input type="number" className="h-8" value={form.rate} onChange={(e) => setForm({ ...form, rate: e.target.value })} placeholder="Ej. 0.8" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Año</Label>
@@ -151,6 +162,12 @@ export function IcaRatesPanel() {
             <Input className="h-8" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Ej. ICA actividad 7121 - Bogotá" />
           </div>
         </div>
+        {cities.length === 0 && (
+          <p className="text-xs text-muted-foreground">
+            No hay ciudades parametrizadas. Crea ciudades con su porcentaje de ICA en Tablas Maestras →
+            Ubicación → Ciudades.
+          </p>
+        )}
         <Button size="sm" onClick={add} disabled={saving}>
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
           Agregar tarifa

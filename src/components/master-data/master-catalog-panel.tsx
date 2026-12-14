@@ -82,6 +82,14 @@ interface ParentConfig {
   label: string;
 }
 
+export interface CatalogExtraField {
+  key: string;
+  label: string;
+  type: "number" | "text";
+  default: string;
+  placeholder?: string;
+}
+
 /**
  * Example values for the template's row 2, keyed by catalog table. `name` is the
  * example record name; `parent` is the example value for the parent column when
@@ -112,6 +120,7 @@ interface MasterCatalogPanelProps {
   hasCode?: boolean;
   parent?: ParentConfig;
   allowedRoles?: AppRole[];
+  extraFields?: CatalogExtraField[];
   /** Módulo/submódulo para el chequeo de permisos CRUD del perfil (default: tablas maestras). */
   moduleKey?: ModuleKey;
   submoduleKey?: string;
@@ -124,6 +133,7 @@ export function MasterCatalogPanel({
   hasCode = true,
   parent,
   allowedRoles,
+  extraFields,
   moduleKey = "tablas_maestras",
   submoduleKey = "tablas_maestras",
 }: MasterCatalogPanelProps) {
@@ -137,6 +147,7 @@ export function MasterCatalogPanel({
   const [code, setCode] = useState("");
   const [parentId, setParentId] = useState("");
   const [status, setStatus] = useState<"activo" | "inactivo">("activo");
+  const [extraValues, setExtraValues] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CatalogRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -183,6 +194,9 @@ export function MasterCatalogPanel({
     setCode("");
     setParentId("");
     setStatus("activo");
+    setExtraValues(
+      Object.fromEntries((extraFields ?? []).map((f) => [f.key, f.default])),
+    );
     setFormOpen(true);
   };
 
@@ -192,6 +206,11 @@ export function MasterCatalogPanel({
     setCode(row.code ?? "");
     setParentId(parent ? String(row[parent.fkField] ?? "") : "");
     setStatus(row.status);
+    setExtraValues(
+      Object.fromEntries(
+        (extraFields ?? []).map((f) => [f.key, String(row[f.key] ?? f.default)]),
+      ),
+    );
     setFormOpen(true);
   };
 
@@ -205,6 +224,9 @@ export function MasterCatalogPanel({
     const payload: Record<string, unknown> = { name, status };
     if (hasCode) payload.code = code || null;
     if (parent) payload[parent.fkField] = parentId;
+    for (const f of extraFields ?? []) {
+      payload[f.key] = f.type === "number" ? Number(extraValues[f.key]) || 0 : extraValues[f.key] || null;
+    }
 
     const { error } = editing
       ? await supabase.from(table).update(payload).eq("id", editing.id)
@@ -313,6 +335,9 @@ export function MasterCatalogPanel({
               <TableHead>Nombre</TableHead>
               {parent && <TableHead>{parent.label}</TableHead>}
               {hasCode && <TableHead>Código</TableHead>}
+              {extraFields?.map((f) => (
+                <TableHead key={f.key}>{f.label}</TableHead>
+              ))}
               <TableHead>Estado</TableHead>
               {(canEdit || canDelete) && <TableHead className="w-20" />}
             </TableRow>
@@ -323,6 +348,11 @@ export function MasterCatalogPanel({
                 <TableCell className="font-medium">{row.name}</TableCell>
                 {parent && <TableCell className="text-sm text-muted-foreground">{parentName(row)}</TableCell>}
                 {hasCode && <TableCell className="text-sm text-muted-foreground">{row.code || "—"}</TableCell>}
+                {extraFields?.map((f) => (
+                  <TableCell key={f.key} className="text-sm text-muted-foreground">
+                    {String(row[f.key] ?? "—")}
+                  </TableCell>
+                ))}
                 <TableCell>
                   <Badge variant={row.status === "activo" ? "success" : "secondary"}>
                     {row.status === "activo" ? "Activo" : "Inactivo"}
@@ -389,6 +419,20 @@ export function MasterCatalogPanel({
                 <Input id="catalog-code" value={code} onChange={(e) => setCode(e.target.value)} />
               </div>
             )}
+            {extraFields?.map((f) => (
+              <div key={f.key} className="space-y-2">
+                <Label htmlFor={`catalog-${f.key}`}>{f.label}</Label>
+                <Input
+                  id={`catalog-${f.key}`}
+                  type={f.type === "number" ? "number" : "text"}
+                  value={extraValues[f.key] ?? ""}
+                  placeholder={f.placeholder}
+                  onChange={(e) =>
+                    setExtraValues((prev) => ({ ...prev, [f.key]: e.target.value }))
+                  }
+                />
+              </div>
+            ))}
             <div className="flex items-center gap-2">
               <Label htmlFor="catalog-status">Activo</Label>
               <input
