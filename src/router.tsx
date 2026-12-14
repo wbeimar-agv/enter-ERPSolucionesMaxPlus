@@ -497,7 +497,7 @@ export const routers = [
         path: "tablas-maestras",
         name: "master-data",
         element: (
-          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh"]} moduleKey="tablas_maestras" submoduleKey="tablas_maestras">
+          <RoleGuard allow={["admin", "director_operativo", "coordinador_rrhh", "contador", "admin_maestras", "facturador"]} moduleKey="tablas_maestras" submoduleKey="tablas_maestras">
             <MasterData />
           </RoleGuard>
         ),

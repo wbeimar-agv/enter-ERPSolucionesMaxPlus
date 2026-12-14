@@ -30,6 +30,9 @@ import { ActivitiesPanel } from "@/components/master-data/activities-panel";
 import { SchedulePanel } from "@/components/master-data/schedule-panel";
 import { InductionTypesPanel } from "@/components/master-data/induction-types-panel";
 import { InductionQuestionsPanel } from "@/components/master-data/induction-questions-panel";
+import DianConfig from "@/pages/facturacion/DianConfig";
+import HabilitacionDian from "@/pages/facturacion/HabilitacionDian";
+import BillingConcepts from "@/pages/facturacion/BillingConcepts";
 import {
   CAN_MANAGE_CLIENTS,
   CAN_MANAGE_INVENTORY,
@@ -43,7 +46,7 @@ const MasterData = () => {
       <div>
         <h1 className="font-display text-2xl font-semibold text-foreground">Tablas maestras</h1>
         <p className="text-sm text-muted-foreground">
-          Catálogos usados en Empleados, Clientes, Contratos y Dotación.
+          Catálogos usados en Empleados, Clientes, Contratos, Dotación y Facturación electrónica.
         </p>
       </div>
 
@@ -60,6 +63,7 @@ const MasterData = () => {
               <TabsTrigger value="nomina">Nómina</TabsTrigger>
               <TabsTrigger value="entrevistas">Entrevista</TabsTrigger>
               <TabsTrigger value="sgsst">SGSST</TabsTrigger>
+              <TabsTrigger value="facturacion">Facturación E.</TabsTrigger>
               <TabsTrigger value="mi-empresa">Mi empresa</TabsTrigger>
             </TabsList>
 
@@ -405,6 +409,25 @@ const MasterData = () => {
                 </TabsContent>
                 <TabsContent value="preguntas-induccion" className="pt-4">
                   <InductionQuestionsPanel />
+                </TabsContent>
+              </Tabs>
+            </TabsContent>
+
+            <TabsContent value="facturacion" className="pt-4">
+              <Tabs defaultValue="conceptos-fact">
+                <TabsList className="flex-wrap">
+                  <TabsTrigger value="conceptos-fact">Conceptos e impuestos</TabsTrigger>
+                  <TabsTrigger value="config-dian">Configuración DIAN</TabsTrigger>
+                  <TabsTrigger value="habilitacion">Habilitación DIAN</TabsTrigger>
+                </TabsList>
+                <TabsContent value="conceptos-fact" className="pt-4">
+                  <BillingConcepts />
+                </TabsContent>
+                <TabsContent value="config-dian" className="pt-4">
+                  <DianConfig />
+                </TabsContent>
+                <TabsContent value="habilitacion" className="pt-4">
+                  <HabilitacionDian />
                 </TabsContent>
               </Tabs>
             </TabsContent>

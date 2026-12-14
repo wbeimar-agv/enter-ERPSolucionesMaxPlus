@@ -38,7 +38,6 @@ import {
   FileBarChart,
   Star,
   ReceiptText,
-  Landmark,
   Tags,
   Scale,
   HandCoins,
@@ -362,30 +361,6 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       {
         type: "link",
-        key: "config_dian",
-        to: "/facturacion/configuracion-dian",
-        label: "Configuración DIAN",
-        icon: Landmark,
-        roles: ["admin"],
-      },
-      {
-        type: "link",
-        key: "habilitacion_dian",
-        to: "/facturacion/habilitacion-dian",
-        label: "Habilitación DIAN",
-        icon: ClipboardCheck,
-        roles: ["admin"],
-      },
-      {
-        type: "link",
-        key: "conceptos",
-        to: "/facturacion/conceptos",
-        label: "Conceptos e impuestos",
-        icon: Tags,
-        roles: ["admin", "facturador", "contador", "admin_maestras", "director_operativo"],
-      },
-      {
-        type: "link",
         key: "facturas",
         to: "/facturacion/facturas",
         label: "Facturas",
@@ -466,7 +441,7 @@ const NAV_ENTRIES: NavEntry[] = [
     to: "/tablas-maestras",
     label: "Tablas maestras",
     icon: Database,
-    roles: ["admin", "director_operativo", "coordinador_rrhh"],
+    roles: ["admin", "director_operativo", "coordinador_rrhh", "contador", "admin_maestras", "facturador"],
   },
   {
     type: "group",
