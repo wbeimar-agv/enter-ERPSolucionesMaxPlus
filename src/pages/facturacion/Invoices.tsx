@@ -26,6 +26,7 @@ import {
   type Client, type ClientContract, type ClientContractService,
   type BillingConcept, type Invoice, type InvoiceLine,
   type DianResolution, type DianPaymentMean, type DianConfig, type TaxRate,
+  type CompanyBankAccount,
   INVOICE_STATUS_LABELS, INVOICE_STATUS_VARIANTS, CAN_MANAGE_FACTURACION,
 } from "@/lib/types";
 import {
@@ -63,6 +64,7 @@ const Invoices = () => {
   const [resolutions, setResolutions] = useState<DianResolution[]>([]);
   const [paymentMeans, setPaymentMeans] = useState<DianPaymentMean[]>([]);
   const [icaRates, setIcaRates] = useState<TaxRate[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<CompanyBankAccount[]>([]);
   const [dianConfig, setDianConfig] = useState<DianConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -77,7 +79,7 @@ const Invoices = () => {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const [inv, cl, co, re, pm, dc, ica] = await Promise.all([
+    const [inv, cl, co, re, pm, dc, ica, banks] = await Promise.all([
       supabase.from("invoices").select("*").order("created_at", { ascending: false }),
       supabase.from("clients").select("id, name, nit, contact_email, status, is_special").eq("status", "activo").order("name"),
       supabase.from("billing_concepts").select("*").eq("status", "activo").order("name"),
@@ -85,6 +87,7 @@ const Invoices = () => {
       supabase.from("dian_payment_means").select("*").eq("status", "activo").order("name"),
       supabase.from("dian_config").select("*").maybeSingle(),
       supabase.from("tax_rates").select("*").in("tax_type", ["ICA", "ReteICA"]).order("municipality"),
+      supabase.from("company_bank_accounts").select("*").order("created_at"),
     ]);
     setInvoices((inv.data ?? []) as Invoice[]);
     setClients((cl.data ?? []) as Client[]);
@@ -92,6 +95,7 @@ const Invoices = () => {
     setResolutions((re.data ?? []) as DianResolution[]);
     setPaymentMeans((pm.data ?? []) as DianPaymentMean[]);
     setIcaRates((ica.data ?? []) as TaxRate[]);
+    setBankAccounts((banks.data ?? []) as CompanyBankAccount[]);
     setDianConfig((dc.data ?? null) as DianConfig | null);
     setLoading(false);
   }, []);
@@ -329,6 +333,7 @@ const Invoices = () => {
         concepts={concepts}
         paymentMeans={paymentMeans}
         icaRates={icaRates}
+        bankAccounts={bankAccounts}
         companyNit={companyProfile?.nit ?? ""}
         onSaved={fetchData}
       />
@@ -354,7 +359,7 @@ const Invoices = () => {
 
 // ---------------- Formulario de factura ----------------
 function InvoiceFormDialog({
-  open, onOpenChange, editing, clients, concepts, paymentMeans, icaRates, companyNit, onSaved,
+  open, onOpenChange, editing, clients, concepts, paymentMeans, icaRates, bankAccounts, companyNit, onSaved,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -363,6 +368,7 @@ function InvoiceFormDialog({
   concepts: BillingConcept[];
   paymentMeans: DianPaymentMean[];
   icaRates: TaxRate[];
+  bankAccounts: CompanyBankAccount[];
   companyNit: string;
   onSaved: () => void;
 }) {
@@ -379,6 +385,7 @@ function InvoiceFormDialog({
   const [notes, setNotes] = useState("");
   const [advanceAmount, setAdvanceAmount] = useState("0");
   const [lines, setLines] = useState<DraftLine[]>([]);
+  const [expandedTaxKey, setExpandedTaxKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -724,7 +731,7 @@ function InvoiceFormDialog({
                     </Button>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                    <span>IVA {l.iva_rate}%</span>
+                    <span>IVA {l.iva_rate}% = {formatCOP(totals.lineTaxes[idx] ?? 0)}</span>
                     {l.iva_mode === "aiu" && (
                       <Badge variant="secondary" className="text-[10px]">IVA por AIU</Badge>
                     )}
@@ -747,7 +754,52 @@ function InvoiceFormDialog({
                     </div>
                     <span>Costo: {formatCOP(l.cost_value)}</span>
                     <span>Margen: {formatCOP(totals.lineMargins[idx] ?? 0)}</span>
+                    <button
+                      type="button"
+                      className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      onClick={() => setExpandedTaxKey(expandedTaxKey === l.key ? null : l.key)}
+                    >
+                      {expandedTaxKey === l.key ? "Ocultar impuestos" : "Ver impuestos"}
+                      <ChevronDown className={`h-3 w-3 transition-transform ${expandedTaxKey === l.key ? "rotate-180" : ""}`} />
+                    </button>
                   </div>
+                  {expandedTaxKey === l.key && (() => {
+                    const ext = totals.lineExtensions[idx] ?? 0;
+                    const ivaVal = totals.lineTaxes[idx] ?? 0;
+                    const incVal = ext * (Number(l.inc_rate) || 0) / 100;
+                    const rfVal = ext * (Number(l.retefuente_rate) || 0) / 100;
+                    const riVal = ext * (Number(l.reteiva_rate) || 0) / 100;
+                    const ricaVal = ext * (Number(l.reteica_rate) || 0) / 100;
+                    return (
+                      <div className="mt-2 grid grid-cols-2 gap-2 rounded-md bg-muted/40 p-2 text-xs sm:grid-cols-3 lg:grid-cols-5">
+                        <div className="space-y-1">
+                          <Label className="text-[10px] text-muted-foreground">IVA %</Label>
+                          <Input type="number" className="h-7 text-xs" value={l.iva_rate} onChange={(e) => updateLine(l.key, { iva_rate: e.target.value })} />
+                          <span className="font-medium text-foreground">{formatCOP(ivaVal)}</span>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[10px] text-muted-foreground">INC %</Label>
+                          <Input type="number" className="h-7 text-xs" value={l.inc_rate} onChange={(e) => updateLine(l.key, { inc_rate: e.target.value })} />
+                          <span className="font-medium text-foreground">{formatCOP(incVal)}</span>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[10px] text-muted-foreground">ReteFuente %</Label>
+                          <Input type="number" className="h-7 text-xs" value={l.retefuente_rate} onChange={(e) => updateLine(l.key, { retefuente_rate: e.target.value })} />
+                          <span className="font-medium text-foreground">{formatCOP(rfVal)}</span>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[10px] text-muted-foreground">ReteIVA %</Label>
+                          <Input type="number" className="h-7 text-xs" value={l.reteiva_rate} onChange={(e) => updateLine(l.key, { reteiva_rate: e.target.value })} />
+                          <span className="font-medium text-foreground">{formatCOP(riVal)}</span>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[10px] text-muted-foreground">ReteICA %</Label>
+                          <Input type="number" className="h-7 text-xs" value={l.reteica_rate} onChange={(e) => updateLine(l.key, { reteica_rate: e.target.value })} />
+                          <span className="font-medium text-foreground">{formatCOP(ricaVal)}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
@@ -770,6 +822,7 @@ function InvoiceFormDialog({
             <Tot label="Subtotal" value={formatCOP(totals.subtotal)} />
             <Tot label="Base gravable" value={formatCOP(totals.base_gravable)} />
             <Tot label="IVA" value={formatCOP(totals.total_iva)} />
+            <Tot label="INC" value={formatCOP(totals.total_inc)} />
             <Tot label="ReteFuente" value={formatCOP(totals.total_retefuente)} />
             <Tot label="ReteIVA" value={formatCOP(totals.total_reteiva)} />
             <Tot label="ReteICA" value={formatCOP(totals.total_reteica)} />
@@ -788,6 +841,26 @@ function InvoiceFormDialog({
           <Label htmlFor="notes">Observaciones</Label>
           <Input id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
+
+        {bankAccounts.length > 0 && (
+          <div className="rounded-lg border border-border p-4">
+            <Label className="text-sm font-medium">Cuentas para pago</Label>
+            <p className="mb-2 text-xs text-muted-foreground">
+              Datos bancarios donde el cliente puede consignar el pago de la factura.
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {bankAccounts.map((acc) => (
+                <div key={acc.id} className="flex items-center gap-2 rounded-md bg-muted/40 p-2 text-xs">
+                  <Badge variant="outline" className="shrink-0 capitalize text-[10px]">{acc.account_type}</Badge>
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">{acc.bank_name}</p>
+                    <p className="text-muted-foreground">N.° {acc.account_number}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
