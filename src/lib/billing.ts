@@ -17,6 +17,8 @@ export interface InvoiceLineInput {
   reteiva_rate: number;
   reteica_rate: number;
   cost_value: number;
+  iva_mode?: "general" | "aiu";
+  aiu_pct?: number;
   standard_item_code?: string | null;
   unit_code?: string | null;
 }
@@ -42,12 +44,18 @@ export interface InvoiceTotals {
   lineExtensions: number[];
   lineTaxes: number[];
   lineMargins: number[];
+  lineIvaBases: number[];
 }
 
 /**
  * Calcula los totales de una factura según las reglas colombianas:
  * - Línea: extension = qty * unit_price - discount (neto antes de IVA).
- * - IVA: extension * iva_rate.
+ * - IVA general: extension * iva_rate (sobre el valor total de la línea).
+ * - IVA por AIU (Administración, Imprevistos y Utilidad): el IVA se causa
+ *   únicamente sobre el valor del AIU (margen), no sobre los costos
+ *   reembolsables. Si aiu_pct > 0, base AIU = ext × aiu_pct; si no,
+ *   base AIU = margen de la línea (ext − costo). (DIAN Concepto 0286/02,
+ *   Decreto 1372/92, ET art. 437).
  * - Base gravable = subtotal - descuentos globales + cargos globales.
  * - Retenciones sobre el subtotal (base) por tarifa.
  * - Total a pagar = base_gravable + IVA + INC - retenciones + cargos - anticipos.
@@ -67,11 +75,22 @@ export function computeInvoiceTotals(
   const lineExtensions: number[] = [];
   const lineTaxes: number[] = [];
   const lineMargins: number[] = [];
+  const lineIvaBases: number[] = [];
 
   for (const line of lines) {
     const ext = Math.max(0, line.quantity * line.unit_price - line.discount);
     const lineCost = line.cost_value * line.quantity;
-    const iva = ext * (line.iva_rate / 100);
+    const margin = Math.max(0, ext - lineCost);
+    const iva_mode = line.iva_mode ?? "general";
+    const aiu_pct = line.aiu_pct ?? 0;
+    // Base sobre la que se causa el IVA.
+    const iva_base =
+      iva_mode === "aiu"
+        ? aiu_pct > 0
+          ? ext * (aiu_pct / 100)
+          : margin
+        : ext;
+    const iva = iva_base * (line.iva_rate / 100);
     const inc = ext * (line.inc_rate / 100);
     subtotal += ext;
     total_iva += iva;
@@ -82,7 +101,8 @@ export function computeInvoiceTotals(
     cost_total += lineCost;
     lineExtensions.push(ext);
     lineTaxes.push(iva);
-    lineMargins.push(ext - lineCost);
+    lineMargins.push(margin);
+    lineIvaBases.push(iva_base);
   }
 
   const total_descuentos = globalAC
@@ -116,6 +136,7 @@ export function computeInvoiceTotals(
     lineExtensions,
     lineTaxes,
     lineMargins,
+    lineIvaBases,
   };
 }
 

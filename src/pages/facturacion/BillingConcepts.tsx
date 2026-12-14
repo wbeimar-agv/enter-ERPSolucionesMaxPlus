@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, Plus, Pencil, Trash2, Tags, Download } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Tags, Download, Info } from "lucide-react";
 import {
   type BillingConcept,
   type DianUnit,
@@ -35,6 +35,7 @@ import {
   type InterestRate,
   type DianResolution,
   type JobPosition,
+  IVA_MODE_LABELS,
 } from "@/lib/types";
 import { formatCOP } from "@/lib/billing";
 
@@ -198,6 +199,7 @@ function ConceptosTab({
                   <th className="pb-2 pr-3 font-medium">Nombre</th>
                   <th className="pb-2 pr-3 font-medium">Unidad</th>
                   <th className="pb-2 pr-3 text-right font-medium">IVA %</th>
+                  <th className="pb-2 pr-3 font-medium">Modo IVA</th>
                   <th className="pb-2 pr-3 text-right font-medium">Costo</th>
                   <th className="pb-2 pr-3 text-right font-medium">Margen mín. %</th>
                   <th className="pb-2 pr-3 text-right font-medium">Precio sugerido</th>
@@ -212,6 +214,11 @@ function ConceptosTab({
                     <td className="py-2 pr-3 font-medium">{c.name}</td>
                     <td className="py-2 pr-3 text-muted-foreground">{unitsMap.get(c.unit_id ?? "") ?? "—"}</td>
                     <td className="py-2 pr-3 text-right">{c.iva_rate}</td>
+                    <td className="py-2 pr-3">
+                      <Badge variant={(c.iva_mode ?? "general") === "aiu" ? "secondary" : "outline"} className="text-[10px]">
+                        {IVA_MODE_LABELS[c.iva_mode ?? "general"] ?? "IVA general"}
+                      </Badge>
+                    </td>
                     <td className="py-2 pr-3 text-right">{formatCOP(c.cost_value)}</td>
                     <td className="py-2 pr-3 text-right">{c.min_margin_pct}</td>
                     <td className="py-2 pr-3 text-right">{c.suggested_price ? formatCOP(c.suggested_price) : "—"}</td>
@@ -266,6 +273,8 @@ function ConceptFormDialog({
     unit_id: "",
     standard_item_code: "",
     ledger_account: "",
+    iva_mode: "general",
+    aiu_pct: "0",
     iva_rate: "19",
     inc_rate: "0",
     retefuente_rate: "0",
@@ -290,6 +299,8 @@ function ConceptFormDialog({
         unit_id: concept.unit_id ?? "",
         standard_item_code: concept.standard_item_code ?? "",
         ledger_account: concept.ledger_account ?? "",
+        iva_mode: concept.iva_mode ?? "general",
+        aiu_pct: String(concept.aiu_pct ?? 0),
         iva_rate: String(concept.iva_rate),
         inc_rate: String(concept.inc_rate),
         retefuente_rate: String(concept.retefuente_rate),
@@ -312,6 +323,8 @@ function ConceptFormDialog({
         unit_id: "",
         standard_item_code: "",
         ledger_account: "",
+        iva_mode: "general",
+        aiu_pct: "0",
         iva_rate: "19",
         inc_rate: "0",
         retefuente_rate: "0",
@@ -364,6 +377,8 @@ function ConceptFormDialog({
       unit_id: form.unit_id || null,
       standard_item_code: form.standard_item_code || null,
       ledger_account: form.ledger_account || null,
+      iva_mode: form.iva_mode,
+      aiu_pct: Number(form.aiu_pct) || 0,
       iva_rate: Number(form.iva_rate) || 0,
       inc_rate: Number(form.inc_rate) || 0,
       retefuente_rate: Number(form.retefuente_rate) || 0,
@@ -426,6 +441,38 @@ function ConceptFormDialog({
           <div className="space-y-2">
             <Label>IVA %</Label>
             <Input type="number" value={form.iva_rate} onChange={(e) => setForm({ ...form, iva_rate: e.target.value })} />
+          </div>
+          <div className="space-y-2">
+            <Label>Modo de cálculo de IVA</Label>
+            <Select value={form.iva_mode} onValueChange={(v) => setForm({ ...form, iva_mode: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="general">IVA general</SelectItem>
+                <SelectItem value="aiu">IVA por AIU</SelectItem>
+              </SelectContent>
+            </Select>
+            {form.iva_mode === "aiu" && (
+              <div className="space-y-2 rounded-md bg-muted/50 p-2">
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">% AIU (sobre el total)</Label>
+                  <Input
+                    type="number"
+                    className="h-8"
+                    value={form.aiu_pct}
+                    onChange={(e) => setForm({ ...form, aiu_pct: e.target.value })}
+                  />
+                  <p className="text-[10px] text-muted-foreground">
+                    Si es 0, la base del IVA es el margen (precio − costo). Si es mayor a 0, la base
+                    es el % indicado del valor de la línea.
+                  </p>
+                </div>
+                <p className="flex items-start gap-1.5 text-[10px] text-muted-foreground">
+                  <Info className="mt-0.5 h-3 w-3 shrink-0" />
+                  En sistema AIU (DIAN Concepto 0286/02), el IVA se causa únicamente sobre el valor
+                  del AIU (administración, imprevistos y utilidad), no sobre los costos reembolsables.
+                </p>
+              </div>
+            )}
           </div>
           <div className="space-y-2">
             <Label>INC %</Label>

@@ -50,6 +50,8 @@ interface DraftLine {
   cost_value: number;
   standard_item_code: string;
   unit_code: string;
+  iva_mode: string;
+  aiu_pct: string;
 }
 
 const Invoices = () => {
@@ -393,6 +395,7 @@ function InvoiceFormDialog({
           iva_rate: String(l.iva_rate), inc_rate: String(l.inc_rate),
           retefuente_rate: String(l.retefuente_rate), reteiva_rate: String(l.reteiva_rate), reteica_rate: String(l.reteica_rate),
           cost_value: l.cost_value, standard_item_code: l.standard_item_code ?? "", unit_code: l.unit_code ?? "",
+          iva_mode: l.iva_mode ?? "general", aiu_pct: "0",
         })));
       });
     } else {
@@ -432,6 +435,8 @@ function InvoiceFormDialog({
     reteiva_rate: Number(l.reteiva_rate) || 0,
     reteica_rate: Number(l.reteica_rate) || 0,
     cost_value: l.cost_value,
+    iva_mode: (l.iva_mode as "general" | "aiu") ?? "general",
+    aiu_pct: Number(l.aiu_pct) || 0,
   }));
 
   const totals = useMemo(() => computeInvoiceTotals(lineInputs, [], Number(advanceAmount) || 0), [lines, advanceAmount]);
@@ -441,7 +446,7 @@ function InvoiceFormDialog({
     setLines((prev) => [...prev, {
       key: crypto.randomUUID(), concept_id: "", concept_name: "", quantity: "1", unit_price: "0",
       discount: "0", iva_rate: "0", inc_rate: "0", retefuente_rate: "0", reteiva_rate: "0", reteica_rate: "0",
-      cost_value: 0, standard_item_code: "", unit_code: "",
+      cost_value: 0, standard_item_code: "", unit_code: "", iva_mode: "general", aiu_pct: "0",
     }]);
   };
 
@@ -454,7 +459,7 @@ function InvoiceFormDialog({
       quantity: String(s.staff_count),
       unit_price: String(s.unit_rate ?? 0),
       discount: "0", iva_rate: "19", inc_rate: "0", retefuente_rate: "0", reteiva_rate: "0", reteica_rate: "0",
-      cost_value: 0, standard_item_code: "", unit_code: "",
+      cost_value: 0, standard_item_code: "", unit_code: "", iva_mode: "general", aiu_pct: "0",
     })));
     toast.success(`${contractServices.length} líneas cargadas desde el contrato`);
   };
@@ -477,6 +482,8 @@ function InvoiceFormDialog({
       reteica_rate: String(c.reteica_rate),
       cost_value: c.cost_value,
       standard_item_code: c.standard_item_code ?? "",
+      iva_mode: c.iva_mode ?? "general",
+      aiu_pct: String(c.aiu_pct ?? 0),
     });
   };
 
@@ -556,6 +563,8 @@ function InvoiceFormDialog({
           line_tax: totals.lineTaxes[idx] ?? 0,
           cost_value: l.cost_value,
           margin: totals.lineMargins[idx] ?? 0,
+          iva_mode: l.iva_mode ?? "general",
+          aiu_base: totals.lineIvaBases[idx] ?? 0,
         };
       });
       if (lineRows.length > 0) await supabase.from("invoice_lines").insert(lineRows);
@@ -676,6 +685,22 @@ function InvoiceFormDialog({
                       <Input type="number" className="h-8 text-sm" value={l.discount} onChange={(e) => updateLine(l.key, { discount: e.target.value })} />
                     </div>
                     <div className="w-28 space-y-1">
+                      <Label className="text-xs text-muted-foreground">Modo IVA</Label>
+                      <Select value={l.iva_mode} onValueChange={(v) => updateLine(l.key, { iva_mode: v })}>
+                        <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="general">General</SelectItem>
+                          <SelectItem value="aiu">AIU</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {l.iva_mode === "aiu" && (
+                      <div className="w-24 space-y-1">
+                        <Label className="text-xs text-muted-foreground">% AIU</Label>
+                        <Input type="number" className="h-8 text-sm" value={l.aiu_pct} onChange={(e) => updateLine(l.key, { aiu_pct: e.target.value })} />
+                      </div>
+                    )}
+                    <div className="w-28 space-y-1">
                       <Label className="text-xs text-muted-foreground">Subtotal</Label>
                       <div className="flex h-8 items-center rounded-md border border-input bg-muted px-2 text-sm font-medium">
                         {formatCOP(totals.lineExtensions[idx] ?? 0)}
@@ -685,8 +710,14 @@ function InvoiceFormDialog({
                       <span className="text-lg leading-none">×</span>
                     </Button>
                   </div>
-                  <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                     <span>IVA {l.iva_rate}%</span>
+                    {l.iva_mode === "aiu" && (
+                      <Badge variant="secondary" className="text-[10px]">IVA por AIU</Badge>
+                    )}
+                    {l.iva_mode === "aiu" && (
+                      <span>Base IVA: {formatCOP(totals.lineIvaBases[idx] ?? 0)}</span>
+                    )}
                     <span>Costo: {formatCOP(l.cost_value)}</span>
                     <span>Margen: {formatCOP(totals.lineMargins[idx] ?? 0)}</span>
                   </div>
@@ -831,6 +862,8 @@ function DuplicateMonthDialog({
             cost_value: l.cost_value,
             standard_item_code: l.standard_item_code ?? "",
             unit_code: l.unit_code ?? "",
+            iva_mode: l.iva_mode ?? "general",
+            aiu_pct: "0",
           }));
       }
       setEditableLines(byInv);
@@ -886,6 +919,8 @@ function DuplicateMonthDialog({
       reteiva_rate: Number(l.reteiva_rate) || 0,
       reteica_rate: Number(l.reteica_rate) || 0,
       cost_value: l.cost_value,
+      iva_mode: (l.iva_mode as "general" | "aiu") ?? "general",
+      aiu_pct: Number(l.aiu_pct) || 0,
     }));
     return computeInvoiceTotals(inputs, [], 0);
   };
@@ -961,6 +996,8 @@ function DuplicateMonthDialog({
           line_tax: totals.lineTaxes[idx] ?? 0,
           cost_value: l.cost_value,
           margin: totals.lineMargins[idx] ?? 0,
+          iva_mode: l.iva_mode ?? "general",
+          aiu_base: totals.lineIvaBases[idx] ?? 0,
         }));
         if (lineRows.length > 0) await supabase.from("invoice_lines").insert(lineRows);
         created++;

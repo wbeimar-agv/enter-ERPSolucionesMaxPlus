@@ -643,6 +643,11 @@ export const DIAN_AMBIENTES: Record<number, string> = {
   1: "Producción",
 };
 
+export const IVA_MODE_LABELS: Record<string, string> = {
+  general: "IVA general",
+  aiu: "IVA por AIU",
+};
+
 export const CAN_MANAGE_FACTURACION: AppRole[] = ["admin", "facturador", "contador", "director_operativo"];
 export const CAN_MANAGE_CARTERA: AppRole[] = ["admin", "contador", "tesoreria", "gestor_cobranza"];
 export const CAN_MANAGE_PAGOS: AppRole[] = ["admin", "tesoreria", "contador"];

@@ -1,0 +1,11 @@
+-- Parametrización de IVA por AIU (Administración, Imprevistos y Utilidad).
+-- Normativa colombiana: en contratos bajo sistema AIU, el IVA se causa
+-- únicamente sobre el valor del AIU (margen), no sobre los costos reembolsables.
+ALTER TABLE billing_concepts
+  ADD COLUMN IF NOT EXISTS iva_mode text NOT NULL DEFAULT 'general',
+  ADD COLUMN IF NOT EXISTS aiu_pct numeric NOT NULL DEFAULT 0;
+
+-- Conservar el modo de IVA y la base AIU calculada en cada línea de factura.
+ALTER TABLE invoice_lines
+  ADD COLUMN IF NOT EXISTS iva_mode text DEFAULT 'general',
+  ADD COLUMN IF NOT EXISTS aiu_base numeric NOT NULL DEFAULT 0;

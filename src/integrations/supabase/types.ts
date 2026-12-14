@@ -4119,6 +4119,7 @@ export type Database = {
       }
       billing_concepts: {
         Row: {
+          aiu_pct: number
           cargo_id: string | null
           charge_interest: boolean
           code: string
@@ -4130,6 +4131,7 @@ export type Database = {
           id: string
           inc_rate: number
           is_recurrent: boolean
+          iva_mode: string
           iva_rate: number
           ledger_account: string | null
           min_margin_pct: number
@@ -4146,6 +4148,7 @@ export type Database = {
           valid_to: string | null
         }
         Insert: {
+          aiu_pct?: number
           cargo_id?: string | null
           charge_interest?: boolean
           code: string
@@ -4157,6 +4160,7 @@ export type Database = {
           id?: string
           inc_rate?: number
           is_recurrent?: boolean
+          iva_mode?: string
           iva_rate?: number
           ledger_account?: string | null
           min_margin_pct?: number
@@ -4173,6 +4177,7 @@ export type Database = {
           valid_to?: string | null
         }
         Update: {
+          aiu_pct?: number
           cargo_id?: string | null
           charge_interest?: boolean
           code?: string
@@ -4184,6 +4189,7 @@ export type Database = {
           id?: string
           inc_rate?: number
           is_recurrent?: boolean
+          iva_mode?: string
           iva_rate?: number
           ledger_account?: string | null
           min_margin_pct?: number
@@ -9025,6 +9031,7 @@ export type Database = {
       }
       invoice_lines: {
         Row: {
+          aiu_base: number
           company_id: string
           concept_id: string | null
           concept_name: string
@@ -9034,6 +9041,7 @@ export type Database = {
           id: string
           inc_rate: number
           invoice_id: string
+          iva_mode: string | null
           iva_rate: number
           line_extension: number
           line_tax: number
@@ -9047,6 +9055,7 @@ export type Database = {
           unit_price: number
         }
         Insert: {
+          aiu_base?: number
           company_id?: string
           concept_id?: string | null
           concept_name: string
@@ -9056,6 +9065,7 @@ export type Database = {
           id?: string
           inc_rate?: number
           invoice_id: string
+          iva_mode?: string | null
           iva_rate?: number
           line_extension?: number
           line_tax?: number
@@ -9069,6 +9079,7 @@ export type Database = {
           unit_price?: number
         }
         Update: {
+          aiu_base?: number
           company_id?: string
           concept_id?: string | null
           concept_name?: string
@@ -9078,6 +9089,7 @@ export type Database = {
           id?: string
           inc_rate?: number
           invoice_id?: string
+          iva_mode?: string | null
           iva_rate?: number
           line_extension?: number
           line_tax?: number
