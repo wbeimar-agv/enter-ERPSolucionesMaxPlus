@@ -472,9 +472,10 @@ function InvoiceFormDialog({
   /** Construye una línea de factura a partir de un servicio del contrato.
    *  Busca el concepto de facturación correlacionado al tipo de servicio
    *  (service_type_id) del contrato; si no hay vinculación, intenta coincidir
-   *  por nombre con el tipo de servicio. Si encuentra el concepto, precarga
-   *  toda su configuración (tasas, costo, modo IVA, AIU, precio); si no,
-   *  conserva el comportamiento previo con IVA 19% por defecto. */
+   *  por nombre con el tipo de servicio. Precarga los valores del contrato que
+   *  son facturables y editables: cantidad (staff_count) y precio unitario
+   *  (unit_rate negociado); el concepto aporta su configuración tributaria
+   *  (tasas, costo, modo IVA, AIU). Si no hay concepto, conserva IVA 19%. */
   const buildLineFromService = useCallback((s: ClientContractService): DraftLine => {
     const st = (s as unknown as Record<string, unknown>).service_types as { name?: string } | null | undefined;
     const serviceName = st?.name ?? `Servicio (${s.staff_count})`;
@@ -482,13 +483,20 @@ function InvoiceFormDialog({
       (s.service_type_id ? conceptsByServiceTypeRef.current.get(s.service_type_id) : undefined)
       ?? conceptsByNameRef.current.get(serviceName.trim().toLowerCase());
     const quantity = String(s.staff_count);
+    // Precio unitario: se prioriza la tarifa negociada en el contrato (editable);
+    // si el contrato no la trae, se usa el precio sugerido/costo del concepto.
+    const unitPrice = s.unit_rate
+      ? String(s.unit_rate)
+      : matched
+        ? (matched.suggested_price ? String(matched.suggested_price) : String(matched.cost_value))
+        : String(s.unit_rate ?? 0);
     if (matched) {
       return {
         key: crypto.randomUUID(),
         concept_id: matched.id,
         concept_name: matched.name,
         quantity,
-        unit_price: matched.suggested_price ? String(matched.suggested_price) : String(matched.cost_value),
+        unit_price: unitPrice,
         discount: "0",
         iva_rate: String(matched.iva_rate),
         inc_rate: String(matched.inc_rate),
@@ -507,7 +515,7 @@ function InvoiceFormDialog({
       concept_id: "",
       concept_name: serviceName,
       quantity,
-      unit_price: String(s.unit_rate ?? 0),
+      unit_price: unitPrice,
       discount: "0", iva_rate: "19", inc_rate: "0", retefuente_rate: "0", reteiva_rate: "0", reteica_rate: "0",
       cost_value: 0, standard_item_code: "", unit_code: "", iva_mode: "general", aiu_pct: "0",
     };
