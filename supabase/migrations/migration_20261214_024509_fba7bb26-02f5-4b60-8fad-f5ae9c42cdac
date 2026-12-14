@@ -1,0 +1,13 @@
+alter table public.billing_concepts
+  add column if not exists service_type_id uuid;
+
+alter table public.billing_concepts
+  drop constraint if exists billing_concepts_service_type_id_fkey;
+
+alter table public.billing_concepts
+  add constraint billing_concepts_service_type_id_fkey
+  foreign key (service_type_id) references public.service_types(id)
+  on delete set null;
+
+create index if not exists billing_concepts_service_type_id_idx
+  on public.billing_concepts (service_type_id);

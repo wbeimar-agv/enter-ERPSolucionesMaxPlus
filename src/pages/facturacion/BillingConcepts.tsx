@@ -35,6 +35,7 @@ import {
   type InterestRate,
   type DianResolution,
   type JobPosition,
+  type ServiceType,
   IVA_MODE_LABELS,
 } from "@/lib/types";
 import { formatCOP } from "@/lib/billing";
@@ -49,19 +50,21 @@ const BillingConcepts = () => {
   const [interestRates, setInterestRates] = useState<InterestRate[]>([]);
   const [resolutions, setResolutions] = useState<DianResolution[]>([]);
   const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<BillingConcept | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const [c, u, t, i, r, jp] = await Promise.all([
+    const [c, u, t, i, r, jp, st] = await Promise.all([
       supabase.from("billing_concepts").select("*").order("name"),
       supabase.from("dian_units").select("*").order("name"),
       supabase.from("tax_rates").select("*").order("vigencia_year", { ascending: false }),
       supabase.from("interest_rates").select("*").order("vigencia_year", { ascending: false }),
       supabase.from("dian_resolutions").select("*").order("created_at", { ascending: false }),
       supabase.from("job_positions").select("*").order("name"),
+      supabase.from("service_types").select("*").order("name"),
     ]);
     setConcepts((c.data ?? []) as BillingConcept[]);
     setUnits((u.data ?? []) as DianUnit[]);
@@ -69,6 +72,7 @@ const BillingConcepts = () => {
     setInterestRates((i.data ?? []) as InterestRate[]);
     setResolutions((r.data ?? []) as DianResolution[]);
     setJobPositions((jp.data ?? []) as JobPosition[]);
+    setServiceTypes((st.data ?? []) as ServiceType[]);
     setLoading(false);
   }, []);
 
@@ -134,6 +138,7 @@ const BillingConcepts = () => {
         <ConceptosTab
           concepts={concepts}
           units={units}
+          serviceTypes={serviceTypes}
           onNew={openNew}
           onEdit={openEdit}
           onDelete={handleDelete}
@@ -152,6 +157,7 @@ const BillingConcepts = () => {
         concept={editing}
         units={units}
         jobPositions={jobPositions}
+        serviceTypes={serviceTypes}
         onSaved={fetchData}
       />
     </div>
@@ -162,17 +168,20 @@ const BillingConcepts = () => {
 function ConceptosTab({
   concepts,
   units,
+  serviceTypes,
   onNew,
   onEdit,
   onDelete,
 }: {
   concepts: BillingConcept[];
   units: DianUnit[];
+  serviceTypes: ServiceType[];
   onNew: () => void;
   onEdit: (c: BillingConcept) => void;
   onDelete: (c: BillingConcept) => void;
 }) {
   const unitsMap = new Map(units.map((u) => [u.id, u.name]));
+  const serviceTypesMap = new Map(serviceTypes.map((s) => [s.id, s.name]));
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between space-y-0">
@@ -197,6 +206,7 @@ function ConceptosTab({
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="pb-2 pr-3 font-medium">Código</th>
                   <th className="pb-2 pr-3 font-medium">Nombre</th>
+                  <th className="pb-2 pr-3 font-medium">Tipo de servicio</th>
                   <th className="pb-2 pr-3 font-medium">Unidad</th>
                   <th className="pb-2 pr-3 text-right font-medium">IVA %</th>
                   <th className="pb-2 pr-3 font-medium">Modo IVA</th>
@@ -212,6 +222,7 @@ function ConceptosTab({
                   <tr key={c.id} className="border-b border-border/60">
                     <td className="py-2 pr-3 font-mono text-xs">{c.code}</td>
                     <td className="py-2 pr-3 font-medium">{c.name}</td>
+                    <td className="py-2 pr-3 text-muted-foreground">{serviceTypesMap.get(c.service_type_id ?? "") ?? "—"}</td>
                     <td className="py-2 pr-3 text-muted-foreground">{unitsMap.get(c.unit_id ?? "") ?? "—"}</td>
                     <td className="py-2 pr-3 text-right">{c.iva_rate}</td>
                     <td className="py-2 pr-3">
@@ -254,13 +265,14 @@ function ConceptosTab({
 }
 
 function ConceptFormDialog({
-  open, onOpenChange, concept, units, jobPositions, onSaved,
+  open, onOpenChange, concept, units, jobPositions, serviceTypes, onSaved,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   concept: BillingConcept | null;
   units: DianUnit[];
   jobPositions: JobPosition[];
+  serviceTypes: ServiceType[];
   onSaved: () => void;
 }) {
   const [saving, setSaving] = useState(false);
@@ -271,6 +283,7 @@ function ConceptFormDialog({
     description: "",
     group_name: "",
     unit_id: "",
+    service_type_id: "",
     standard_item_code: "",
     ledger_account: "",
     iva_mode: "general",
@@ -297,6 +310,7 @@ function ConceptFormDialog({
         description: concept.description ?? "",
         group_name: concept.group_name ?? "",
         unit_id: concept.unit_id ?? "",
+        service_type_id: concept.service_type_id ?? "",
         standard_item_code: concept.standard_item_code ?? "",
         ledger_account: concept.ledger_account ?? "",
         iva_mode: concept.iva_mode ?? "general",
@@ -321,6 +335,7 @@ function ConceptFormDialog({
         description: "",
         group_name: "",
         unit_id: "",
+        service_type_id: "",
         standard_item_code: "",
         ledger_account: "",
         iva_mode: "general",
@@ -375,6 +390,7 @@ function ConceptFormDialog({
       description: form.description || null,
       group_name: form.group_name || null,
       unit_id: form.unit_id || null,
+      service_type_id: form.service_type_id || null,
       standard_item_code: form.standard_item_code || null,
       ledger_account: form.ledger_account || null,
       iva_mode: form.iva_mode,
@@ -433,6 +449,20 @@ function ConceptFormDialog({
                 {units.map((u) => <SelectItem key={u.id} value={u.id}>{u.name} ({u.code})</SelectItem>)}
               </SelectContent>
             </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>Tipo de servicio</Label>
+            <Select value={form.service_type_id || "none"} onValueChange={(v) => setForm({ ...form, service_type_id: v === "none" ? "" : v })}>
+              <SelectTrigger><SelectValue placeholder="Sin asociar" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sin asociar</SelectItem>
+                {serviceTypes.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-muted-foreground">
+              Vincula el concepto a un tipo de servicio maestro. Al cargar un contrato en la factura
+              se traerá automáticamente el concepto correlacionado por tipo de servicio.
+            </p>
           </div>
           <div className="space-y-2">
             <Label>Grupo</Label>

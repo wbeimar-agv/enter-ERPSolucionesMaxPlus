@@ -447,8 +447,8 @@ function InvoiceFormDialog({
     });
   }, [clientId]);
 
-  // Mapa de conceptos por nombre (minúsculas/sin espacios) para precargar
-  // los conceptos de facturación asociados a los servicios del contrato.
+  // Mapa de conceptos por nombre y por tipo de servicio para precargar los
+  // conceptos de facturación asociados a los servicios del contrato.
   const conceptsByName = useMemo(() => {
     const m = new Map<string, BillingConcept>();
     for (const c of concepts) {
@@ -459,15 +459,28 @@ function InvoiceFormDialog({
   const conceptsByNameRef = useRef(conceptsByName);
   conceptsByNameRef.current = conceptsByName;
 
+  const conceptsByServiceType = useMemo(() => {
+    const m = new Map<string, BillingConcept>();
+    for (const c of concepts) {
+      if (c.service_type_id) m.set(c.service_type_id, c);
+    }
+    return m;
+  }, [concepts]);
+  const conceptsByServiceTypeRef = useRef(conceptsByServiceType);
+  conceptsByServiceTypeRef.current = conceptsByServiceType;
+
   /** Construye una línea de factura a partir de un servicio del contrato.
-   *  Busca el concepto de facturación cuyo nombre coincide con el tipo de
-   *  servicio (sin distinguir mayúsculas/espacios). Si lo encuentra, precarga
-   *  toda la configuración del concepto (tasas, costo, modo IVA, AIU, precio);
-   *  si no, conserva el comportamiento previo con IVA 19% por defecto. */
+   *  Busca el concepto de facturación correlacionado al tipo de servicio
+   *  (service_type_id) del contrato; si no hay vinculación, intenta coincidir
+   *  por nombre con el tipo de servicio. Si encuentra el concepto, precarga
+   *  toda su configuración (tasas, costo, modo IVA, AIU, precio); si no,
+   *  conserva el comportamiento previo con IVA 19% por defecto. */
   const buildLineFromService = useCallback((s: ClientContractService): DraftLine => {
     const st = (s as unknown as Record<string, unknown>).service_types as { name?: string } | null | undefined;
     const serviceName = st?.name ?? `Servicio (${s.staff_count})`;
-    const matched = conceptsByNameRef.current.get(serviceName.trim().toLowerCase());
+    const matched =
+      (s.service_type_id ? conceptsByServiceTypeRef.current.get(s.service_type_id) : undefined)
+      ?? conceptsByNameRef.current.get(serviceName.trim().toLowerCase());
     const quantity = String(s.staff_count);
     if (matched) {
       return {

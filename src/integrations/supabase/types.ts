@@ -4139,6 +4139,7 @@ export type Database = {
           retefuente_rate: number
           reteica_rate: number
           reteiva_rate: number
+          service_type_id: string | null
           standard_item_code: string | null
           status: Database["public"]["Enums"]["employee_status"]
           suggested_price: number | null
@@ -4168,6 +4169,7 @@ export type Database = {
           retefuente_rate?: number
           reteica_rate?: number
           reteiva_rate?: number
+          service_type_id?: string | null
           standard_item_code?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           suggested_price?: number | null
@@ -4197,6 +4199,7 @@ export type Database = {
           retefuente_rate?: number
           reteica_rate?: number
           reteiva_rate?: number
+          service_type_id?: string | null
           standard_item_code?: string | null
           status?: Database["public"]["Enums"]["employee_status"]
           suggested_price?: number | null
@@ -4210,6 +4213,12 @@ export type Database = {
             foreignKeyName: "billing_concepts_company_id_fkey"
             columns: ["company_id"]
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_concepts_service_type_id_fkey"
+            columns: ["service_type_id"]
+            referencedRelation: "service_types"
             referencedColumns: ["id"]
           },
           {
