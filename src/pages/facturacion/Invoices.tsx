@@ -358,6 +358,19 @@ const Invoices = () => {
 };
 
 // ---------------- Formulario de factura ----------------
+
+/** Último día del mes de una fecha YYYY-MM-DD. */
+function lastDayOfMonth(dateStr: string): string {
+  const [y, m] = dateStr.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return `${y}-${String(m).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
+}
+
+/** Fecha en formato compacto sin guiones: "2026-12-14" → "20261214". */
+function dateToCompact(dateStr: string): string {
+  return dateStr.replace(/-/g, "");
+}
+
 function InvoiceFormDialog({
   open, onOpenChange, editing, clients, concepts, paymentMeans, icaRates, bankAccounts, companyNit, onSaved,
 }: {
@@ -411,11 +424,20 @@ function InvoiceFormDialog({
         })));
       });
     } else {
-      setClientId(""); setContractId(""); setPaymentForm("credito"); setPaymentMeansId("");
-      setDueDate(""); setIssueDate(new Date().toISOString().slice(0, 10));
-      setPurchaseOrder(""); setNotes(""); setAdvanceAmount("0"); setLines([]);
+      const today = new Date().toISOString().slice(0, 10);
+      const transferenciaPM = paymentMeans.find((pm) => pm.name.toLowerCase().includes("transferencia"));
+      setClientId("");
+      setContractId("");
+      setPaymentForm("contado");
+      setPaymentMeansId(transferenciaPM?.id ?? "");
+      setDueDate(lastDayOfMonth(today));
+      setIssueDate(today);
+      setPurchaseOrder(dateToCompact(today));
+      setNotes("");
+      setAdvanceAmount("0");
+      setLines([]);
     }
-  }, [editing, open]);
+  }, [editing, open, paymentMeans]);
 
   // Cargar contratos del cliente
   useEffect(() => {
