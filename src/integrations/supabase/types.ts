@@ -6233,6 +6233,7 @@ export type Database = {
         Row: {
           ambiente: number
           cert_expires_at: string | null
+          cert_password_secret_name: string | null
           cert_secret_name: string | null
           clave_tecnica_secret_name: string | null
           company_id: string
@@ -6253,6 +6254,7 @@ export type Database = {
         Insert: {
           ambiente?: number
           cert_expires_at?: string | null
+          cert_password_secret_name?: string | null
           cert_secret_name?: string | null
           clave_tecnica_secret_name?: string | null
           company_id?: string
@@ -6273,6 +6275,7 @@ export type Database = {
         Update: {
           ambiente?: number
           cert_expires_at?: string | null
+          cert_password_secret_name?: string | null
           cert_secret_name?: string | null
           clave_tecnica_secret_name?: string | null
           company_id?: string

@@ -1,0 +1,2 @@
+alter table public.dian_config
+  add column if not exists cert_password_secret_name text;

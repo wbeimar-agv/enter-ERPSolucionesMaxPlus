@@ -8,6 +8,7 @@ const corsHeaders = {
 /** Mapa: nombre lógico del secreto → columna en dian_config. */
 const SECRET_TO_COLUMN: Record<string, string> = {
   dian_cert_p12: "cert_secret_name",
+  dian_cert_password: "cert_password_secret_name",
   dian_software_pin: "pin_secret_name",
   dian_clave_tecnica: "clave_tecnica_secret_name",
 };

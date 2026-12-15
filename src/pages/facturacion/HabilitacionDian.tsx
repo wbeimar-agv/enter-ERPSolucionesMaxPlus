@@ -68,6 +68,7 @@ import { DIAN_AMBIENTES, type DianConfig } from "@/lib/types";
 /** Nombres canónicos de los secretos del backend (referenciados en dian_config). */
 const SECRET_NAMES = {
   cert: "dian_cert_p12",
+  certPassword: "dian_cert_password",
   pin: "dian_software_pin",
   clave: "dian_clave_tecnica",
 } as const;
@@ -184,8 +185,10 @@ const HabilitacionDianPage = () => {
   const [pinValue, setPinValue] = useState("");
   const [claveValue, setClaveValue] = useState("");
   const [certFile, setCertFile] = useState<File | null>(null);
+  const [certPassword, setCertPassword] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [showClave, setShowClave] = useState(false);
+  const [showCertPass, setShowCertPass] = useState(false);
 
   const refetchConfig = async () => {
     const { data } = await supabase.from("dian_config").select("*").maybeSingle();
@@ -474,6 +477,41 @@ const HabilitacionDianPage = () => {
     }
   };
 
+  /** Carga el certificado .p12/.pfx y su contraseña (ambos cifrados en el backend). */
+  const handleUploadCert = async () => {
+    if (!certFile) return;
+    setCredSaving(SECRET_NAMES.cert);
+    try {
+      const b64 = await fileToBase64(certFile);
+      const { error: errCert } = await supabase.functions.invoke("dian-manage-credential", {
+        body: { name: SECRET_NAMES.cert, value: b64 },
+        headers: { "Content-Type": "application/json" },
+      });
+      if (errCert) throw errCert;
+      if (certPassword) {
+        const { error: errPass } = await supabase.functions.invoke("dian-manage-credential", {
+          body: { name: SECRET_NAMES.certPassword, value: certPassword },
+          headers: { "Content-Type": "application/json" },
+        });
+        if (errPass) throw errPass;
+      }
+      await refetchConfig();
+      setCertFile(null);
+      setCertPassword("");
+      toast.success("Certificado cargado", {
+        description: certPassword
+          ? "Certificado y contraseña almacenados cifrados."
+          : "Certificado almacenado. Recuerda cargar la contraseña del .pfx para poder firmar.",
+      });
+    } catch (err) {
+      toast.error("No se pudo cargar el certificado", {
+        description: err instanceof Error ? err.message : "Error desconocido",
+      });
+    } finally {
+      setCredSaving(null);
+    }
+  };
+
   /** Elimina una credencial del backend. */
   const removeCredential = async (name: string) => {
     setCredRemoving(name);
@@ -638,52 +676,79 @@ const HabilitacionDianPage = () => {
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   Expedido por un PSC autorizado (ej. Certicámara, ANF). Contiene la llave privada para firmar XAdES.
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Label
-                    htmlFor="cert-file"
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
-                  >
-                    <Upload className="h-4 w-4" />
-                    {certFile ? certFile.name : "Seleccionar archivo .p12"}
-                  </Label>
-                  <Input
-                    id="cert-file"
-                    type="file"
-                    accept=".p12,.pfx,application/x-pkcs12"
-                    className="hidden"
-                    onChange={(e) => setCertFile(e.target.files?.[0] ?? null)}
-                  />
-                  <Button
-                    size="sm"
-                    disabled={!certFile || credSaving === SECRET_NAMES.cert}
-                    onClick={async () => {
-                      if (!certFile) return;
-                      const b64 = await fileToBase64(certFile);
-                      saveCredential(SECRET_NAMES.cert, b64);
-                    }}
-                  >
-                    {credSaving === SECRET_NAMES.cert ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
+                <div className="mt-3 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label
+                      htmlFor="cert-file"
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+                    >
                       <Upload className="h-4 w-4" />
-                    )}
-                    Cargar certificado
-                  </Button>
-                  {config?.cert_secret_name && (
+                      {certFile ? certFile.name : "Seleccionar archivo .p12 / .pfx"}
+                    </Label>
+                    <Input
+                      id="cert-file"
+                      type="file"
+                      accept=".p12,.pfx,application/x-pkcs12"
+                      className="hidden"
+                      onChange={(e) => setCertFile(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Input
+                        type={showCertPass ? "text" : "password"}
+                        value={certPassword}
+                        onChange={(e) => setCertPassword(e.target.value)}
+                        placeholder="Contraseña del .pfx / .p12"
+                        className="w-56 pr-9"
+                        autoComplete="off"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCertPass((v) => !v)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        aria-label={showCertPass ? "Ocultar" : "Mostrar"}
+                      >
+                        {showCertPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
                     <Button
                       size="sm"
-                      variant="outline"
-                      disabled={credRemoving === SECRET_NAMES.cert}
-                      onClick={() => removeCredential(SECRET_NAMES.cert)}
+                      disabled={!certFile || credSaving === SECRET_NAMES.cert}
+                      onClick={handleUploadCert}
                     >
-                      {credRemoving === SECRET_NAMES.cert ? (
+                      {credSaving === SECRET_NAMES.cert ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
-                        <Trash2 className="h-4 w-4" />
+                        <Upload className="h-4 w-4" />
                       )}
-                      Eliminar
+                      Cargar certificado
                     </Button>
-                  )}
+                    {config?.cert_secret_name && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={credRemoving === SECRET_NAMES.cert}
+                        onClick={async () => {
+                          await removeCredential(SECRET_NAMES.cert);
+                          await removeCredential(SECRET_NAMES.certPassword);
+                        }}
+                      >
+                        {credRemoving === SECRET_NAMES.cert ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                        Eliminar
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {config?.cert_password_secret_name
+                      ? "Contraseña del certificado cargada. Al reemplazar el .pfx, vuelve a ingresarla."
+                      : "Ingresa la contraseña del .pfx (es necesaria para firmar los documentos)."}
+                    {" "}Esta misma pantalla permite cargar o cambiar el certificado en cualquier empresa/base de datos.
+                  </p>
                 </div>
               </div>
             </div>
