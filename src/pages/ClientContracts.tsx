@@ -433,7 +433,9 @@ function PhysicalContractDialog({ open, onOpenChange, clientId, clientName, onSa
 
   const handleSave = async () => {
     if (!file) { toast.error("Selecciona el archivo PDF del contrato"); return; }
-    if (file.type !== "application/pdf") { toast.error("El archivo debe ser un PDF"); return; }
+    // Validar por extensión .pdf (file.type puede venir vacío en algunos navegadores/OS)
+    const isPdf = file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
+    if (!isPdf) { toast.error("El archivo debe ser un PDF"); return; }
     setSaving(true);
     try {
       // 1. Crear el registro del contrato físico (is_physical_contract=true → trigger genera 'CF...')
@@ -475,8 +477,9 @@ function PhysicalContractDialog({ open, onOpenChange, clientId, clientName, onSa
       onOpenChange(false);
       onSaved();
     } catch (err) {
+      const msg = err instanceof Error ? err.message : typeof err === "object" && err && "message" in err ? String((err as { message: unknown }).message) : "Error desconocido";
       toast.error("No se pudo cargar el contrato", {
-        description: err instanceof Error ? err.message : "Error desconocido",
+        description: msg,
       });
     } finally {
       setSaving(false);
