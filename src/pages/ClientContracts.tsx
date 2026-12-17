@@ -26,7 +26,16 @@ import {
 import { ContractFormDialog } from "@/components/clients/contract-form-dialog";
 import { exportToExcel } from "@/lib/excel";
 import { generateAllContractsPdf, runPdfAction } from "@/lib/pdf";
-import { Loader2, Plus, Search, Download, FileDown, CheckCircle2, PenLine, Eye } from "lucide-react";
+import { Loader2, Plus, Search, Download, FileDown, CheckCircle2, PenLine, Eye, Upload } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import {
   CAN_MANAGE_CONTRACTS,
   CONTRACT_STATUS_LABELS,
@@ -51,6 +60,7 @@ const ClientContracts = () => {
   const [editingContract, setEditingContract] = useState<ClientContract | null>(null);
   const [selectedClientId, setSelectedClientId] = useState("");
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [physicalOpen, setPhysicalOpen] = useState(false);
 
   const canManage = profile ? CAN_MANAGE_CONTRACTS.includes(profile.role) : false;
 
@@ -261,6 +271,10 @@ const ClientContracts = () => {
               <Plus className="h-4 w-4" />
               Crear contrato
             </Button>
+            <Button variant="outline" onClick={() => { if (!selectedClientId) { toast.error("Selecciona primero un cliente"); return; } setPhysicalOpen(true); }}>
+              <Upload className="h-4 w-4" />
+              Cargar contrato físico (PDF)
+            </Button>
           </CardContent>
         </Card>
       )}
@@ -322,7 +336,12 @@ const ClientContracts = () => {
                       >
                         {clientsMap.get(c.client_id)?.name ?? "—"}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{c.contract_number || "Sin número"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {c.contract_number || "Sin número"}
+                        {(c as unknown as { is_physical_contract?: boolean }).is_physical_contract && (
+                          <Badge variant="secondary" className="ml-1 text-[9px]">Físico</Badge>
+                        )}
+                      </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {contractServiceLabelsMap.get(c.id) || "—"}
                       </TableCell>
@@ -372,8 +391,160 @@ const ClientContracts = () => {
         contract={editingContract}
         onSaved={load}
       />
+
+      <PhysicalContractDialog
+        open={physicalOpen}
+        onOpenChange={setPhysicalOpen}
+        clientId={selectedClientId}
+        clientName={selectedClient?.name ?? ""}
+        onSaved={load}
+      />
     </div>
   );
 };
 
 export default ClientContracts;
+
+// ---------------- Carga de contrato físico (PDF) ----------------
+function PhysicalContractDialog({ open, onOpenChange, clientId, clientName, onSaved }: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  clientId: string;
+  clientName: string;
+  onSaved: () => void;
+}) {
+  const [contractTypes, setContractTypes] = useState<{ id: string; name: string }[]>([]);
+  const [contractTypeId, setContractTypeId] = useState("");
+  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    supabase
+      .from("contract_types")
+      .select("id, name")
+      .eq("applies_to", "cliente")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setContractTypes(data ?? []));
+  }, [open]);
+
+  const handleSave = async () => {
+    if (!file) { toast.error("Selecciona el archivo PDF del contrato"); return; }
+    if (file.type !== "application/pdf") { toast.error("El archivo debe ser un PDF"); return; }
+    setSaving(true);
+    try {
+      // 1. Crear el registro del contrato físico (is_physical_contract=true → trigger genera 'CF...')
+      const { data: contract, error } = await supabase
+        .from("client_contracts")
+        .insert({
+          client_id: clientId,
+          contract_type_id: contractTypeId || null,
+          start_date: startDate,
+          end_date: endDate || null,
+          status: "vigente",
+          is_physical_contract: true,
+        })
+        .select()
+        .single();
+      if (error || !contract) throw error;
+
+      // 2. Subir el PDF al storage
+      const objectPath = `contracts-scanned/${contract.id}/${crypto.randomUUID()}.pdf`;
+      const { error: uploadErr } = await supabase.storage
+        .from("documents")
+        .upload(objectPath, file, { contentType: "application/pdf", upsert: false });
+      if (uploadErr) throw uploadErr;
+
+      // 3. Actualizar el contrato con la URL del PDF
+      const { data: pubData } = supabase.storage.from("documents").getPublicUrl(objectPath);
+      const { error: updErr } = await supabase
+        .from("client_contracts")
+        .update({ scanned_pdf_url: pubData.publicUrl })
+        .eq("id", contract.id);
+      if (updErr) throw updErr;
+
+      toast.success("Contrato físico cargado", {
+        description: `N.º ${contract.contract_number} — ${file.name}`,
+      });
+      setFile(null);
+      setEndDate("");
+      setContractTypeId("");
+      onOpenChange(false);
+      onSaved();
+    } catch (err) {
+      toast.error("No se pudo cargar el contrato", {
+        description: err instanceof Error ? err.message : "Error desconocido",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Cargar contrato físico (PDF)</DialogTitle>
+          <DialogDescription>
+            Cliente: <strong>{clientName}</strong>. El documento se almacena en el sistema y recibe
+            un consecutivo propio (CF...) independiente de los contratos generados por la plataforma.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Tipo de contrato (opcional)</Label>
+            <Select value={contractTypeId || "none"} onValueChange={(v) => setContractTypeId(v === "none" ? "" : v)}>
+              <SelectTrigger><SelectValue placeholder="Sin definir" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sin definir</SelectItem>
+                {contractTypes.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Fecha de inicio</Label>
+              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Fecha de fin (opcional)</Label>
+              <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Documento contractual (PDF) *</Label>
+            <div className="flex items-center gap-2">
+              <Label
+                htmlFor="physical-pdf"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+              >
+                <Upload className="h-4 w-4" />
+                {file ? file.name : "Seleccionar PDF"}
+              </Label>
+              <Input
+                id="physical-pdf"
+                type="file"
+                accept="application/pdf"
+                className="hidden"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              El consecutivo se genera automáticamente con prefijo CF (ej. CF202612170001).
+            </p>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button onClick={handleSave} disabled={saving || !file}>
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            Cargar contrato
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

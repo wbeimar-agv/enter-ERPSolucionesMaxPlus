@@ -4681,6 +4681,7 @@ export type Database = {
           custom_clause_text: string | null
           end_date: string | null
           id: string
+          is_physical_contract: boolean | null
           link_disabled: boolean
           monthly_rate: number | null
           notes: string | null
@@ -4708,6 +4709,7 @@ export type Database = {
           custom_clause_text?: string | null
           end_date?: string | null
           id?: string
+          is_physical_contract?: boolean | null
           link_disabled?: boolean
           monthly_rate?: number | null
           notes?: string | null
@@ -4737,6 +4739,7 @@ export type Database = {
           custom_clause_text?: string | null
           end_date?: string | null
           id?: string
+          is_physical_contract?: boolean | null
           link_disabled?: boolean
           monthly_rate?: number | null
           notes?: string | null

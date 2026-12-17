@@ -1,0 +1,26 @@
+-- Marcar contratos físicos (cargados como PDF) vs generados por el sistema
+alter table public.client_contracts
+  add column if not exists is_physical_contract boolean default false;
+
+-- Recrear el trigger para usar prefijo 'CF' (contrato físico) cuando aplique,
+-- manteniendo un consecutivo independiente del sistema ('CL')
+drop trigger if exists client_contracts_set_number on public.client_contracts;
+
+create or replace function public.set_client_contract_number()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.contract_number is null then
+    new.contract_number := public.generate_contract_number(
+      new.company_id,
+      case when new.is_physical_contract then 'CF' else 'CL' end
+    );
+  end if;
+  return new;
+end;
+$$;
+
+create trigger client_contracts_set_number
+  before insert on public.client_contracts
+  for each row execute function public.set_client_contract_number();
