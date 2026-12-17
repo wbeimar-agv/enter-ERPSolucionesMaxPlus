@@ -1,0 +1,6 @@
+alter table public.contract_sequence_counters
+  drop constraint if exists contract_sequence_counters_prefix_check;
+
+alter table public.contract_sequence_counters
+  add constraint contract_sequence_counters_prefix_check
+  check (prefix = any (array['CL'::text, 'EM'::text, 'CT'::text, 'CF'::text]));
