@@ -375,3 +375,158 @@ export function computeCostingSheet(
     costoHora: costoMensual === 0 ? 0 : costoMensual / horasMes,
   };
 }
+
+// ============================================================
+// Costeo con recargos colombianos (Fase 3)
+// ============================================================
+
+/** Tasas de recargo según el Código Sustantivo del Trabajo (CST) art. 168 y 179. */
+export const COLOMBIAN_SURCHARGE_RATES = {
+  recargo_nocturno: 35,          // art. 168 literal c
+  hora_extra_diurna: 25,         // art. 168 literal a
+  hora_extra_nocturna: 75,       // art. 168 literal b
+  dominical_festivo: 75,         // art. 179
+  extra_dominical_diurna: 100,   // art. 179
+  extra_dominical_nocturna: 150, // art. 179
+} as const;
+
+/** Parámetros de horario para el costeo por cargo. */
+export interface CostingScheduleParams {
+  baseSalary: number;
+  jornadaSemanal: number;
+  integralSalary: boolean;
+  incluye_recargo_nocturno: boolean;
+  horas_nocturnas_mes: number;
+  incluye_dominical: boolean;
+  dias_dominicales_mes: number;
+  incluye_festivo: boolean;
+  dias_festivos_mes: number;
+  incluye_horas_extra: boolean;
+  horas_extra_diurna_mes: number;
+  horas_extra_nocturna_mes: number;
+  incluye_dotacion: boolean;
+  dotacion_valor_anual: number;
+  aiu_pct: number;
+}
+
+/** Línea de recargo en el desglose de costeo. */
+export interface SurchargeLine {
+  label: string;
+  concept_type: string;
+  hours: number;
+  rate_pct: number;
+  amount: number;
+}
+
+/** Resultado del costeo con recargos colombianos. */
+export interface CostingWithSurchargesResult {
+  baseLines: { id: string; name: string; concept_type: string; amount: number }[];
+  costoBaseMensual: number;
+  costoHora: number;
+  recargoLines: SurchargeLine[];
+  costoRecargosMensual: number;
+  dotacionMensual: number;
+  costoTotalConRecargos: number;
+  costoDiario: number;
+  aiuPct: number;
+  aiuMensual: number;
+  precioSugeridoMensual: number; // costo total + AIU
+}
+
+/** Calcula el costeo completo de un cargo con recargos nocturnos, dominicales,
+ *  festivos, horas extras y dotación, según la normativa colombiana (CST).
+ *  El precio sugerido = costo total con recargos + AIU (administración). */
+export function computeCostingWithSurcharges(
+  concepts: CostingConceptInput[],
+  baseSalary: number,
+  integralSalary: boolean,
+  jornadaSemanal: number,
+  schedule: Partial<CostingScheduleParams>
+): CostingWithSurchargesResult {
+  // 1. Costo base (conceptos de costeo)
+  const base = computeCostingSheet(concepts, baseSalary, integralSalary, jornadaSemanal);
+  const costoBaseMensual = base.costoMensual;
+  const horasMes = (jornadaSemanal || 48) * 4.33;
+  const costoHora = costoBaseMensual === 0 ? 0 : costoBaseMensual / horasMes;
+
+  const recargoLines: SurchargeLine[] = [];
+  const R = COLOMBIAN_SURCHARGE_RATES;
+
+  // 2. Recargo nocturno (35% sobre el valor de la hora ordinaria)
+  if (schedule.incluye_recargo_nocturno && (schedule.horas_nocturnas_mes ?? 0) > 0) {
+    const h = schedule.horas_nocturnas_mes!;
+    recargoLines.push({
+      label: "Recargo nocturno (35%)",
+      concept_type: "recargo",
+      hours: h,
+      rate_pct: R.recargo_nocturno,
+      amount: h * costoHora * (R.recargo_nocturno / 100),
+    });
+  }
+
+  // 3. Trabajo dominical/festivo ordinario (75%)
+  const diasDomFest = (schedule.dias_dominicales_mes ?? 0) + (schedule.dias_festivos_mes ?? 0);
+  if ((schedule.incluye_dominical || schedule.incluye_festivo) && diasDomFest > 0) {
+    // Horas ordinarias en día dominical/festivo: 8h por día
+    const h = diasDomFest * 8;
+    recargoLines.push({
+      label: "Recargo dominical/festivo ordinario (75%)",
+      concept_type: "recargo",
+      hours: h,
+      rate_pct: R.dominical_festivo,
+      amount: h * costoHora * (R.dominical_festivo / 100),
+    });
+  }
+
+  // 4. Horas extras diurnas (25%) y nocturnas (75%) en día ordinario
+  if (schedule.incluye_horas_extra) {
+    if ((schedule.horas_extra_diurna_mes ?? 0) > 0) {
+      const h = schedule.horas_extra_diurna_mes!;
+      recargoLines.push({
+        label: "Hora extra diurna (25%)",
+        concept_type: "extra",
+        hours: h,
+        rate_pct: R.hora_extra_diurna,
+        amount: h * costoHora * (R.hora_extra_diurna / 100),
+      });
+    }
+    if ((schedule.horas_extra_nocturna_mes ?? 0) > 0) {
+      const h = schedule.horas_extra_nocturna_mes!;
+      recargoLines.push({
+        label: "Hora extra nocturna (75%)",
+        concept_type: "extra",
+        hours: h,
+        rate_pct: R.hora_extra_nocturna,
+        amount: h * costoHora * (R.hora_extra_nocturna / 100),
+      });
+    }
+  }
+
+  const costoRecargosMensual = recargoLines.reduce((s, l) => s + l.amount, 0);
+
+  // 5. Dotación (Art. 230 CST: 3 entregas/año para empleados ≤ 2 SMLV)
+  const dotacionMensual = schedule.incluye_dotacion
+    ? (schedule.dotacion_valor_anual ?? 0) / 12
+    : 0;
+
+  // 6. Totales
+  const costoTotalConRecargos = costoBaseMensual + costoRecargosMensual + dotacionMensual;
+  const costoDiario = costoTotalConRecargos / 30;
+  const aiuPct = schedule.aiu_pct ?? 10;
+  const aiuMensual = costoTotalConRecargos * (aiuPct / 100);
+  const precioSugeridoMensual = costoTotalConRecargos + aiuMensual;
+
+  return {
+    baseLines: base.lines,
+    costoBaseMensual,
+    costoHora,
+    recargoLines,
+    costoRecargosMensual,
+    dotacionMensual,
+    costoTotalConRecargos,
+    costoDiario,
+    aiuPct,
+    aiuMensual,
+    precioSugeridoMensual,
+  };
+}

@@ -3233,7 +3233,7 @@ export type Database = {
       http_request_queue: {
         Row: {
           body: string | null
-          headers: Json
+          headers: Json | null
           id: number
           method: string
           timeout_milliseconds: number
@@ -3241,7 +3241,7 @@ export type Database = {
         }
         Insert: {
           body?: string | null
-          headers: Json
+          headers?: Json | null
           id?: number
           method: string
           timeout_milliseconds: number
@@ -3249,7 +3249,7 @@ export type Database = {
         }
         Update: {
           body?: string | null
-          headers?: Json
+          headers?: Json | null
           id?: number
           method?: string
           timeout_milliseconds?: number
@@ -3288,6 +3288,7 @@ export type Database = {
       }
       http_delete: {
         Args: {
+          body?: Json
           headers?: Json
           params?: Json
           timeout_milliseconds?: number
@@ -3313,6 +3314,14 @@ export type Database = {
           url: string
         }
         Returns: number
+      }
+      wait_until_running: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      wake: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       worker_restart: {
         Args: Record<PropertyKey, never>
@@ -6062,12 +6071,26 @@ export type Database = {
       }
       costing_sheets: {
         Row: {
+          aiu_pct: number | null
           company_id: string
           costo_diario: number
           costo_hora: number
           costo_mensual: number
+          costo_recargos_mensual: number | null
+          costo_total_con_recargos: number | null
           created_at: string
+          dias_dominicales_mes: number | null
+          dias_festivos_mes: number | null
+          dotacion_valor_anual: number | null
+          horas_extra_diurna_mes: number | null
+          horas_extra_nocturna_mes: number | null
+          horas_nocturnas_mes: number | null
           id: string
+          incluye_dominical: boolean | null
+          incluye_dotacion: boolean | null
+          incluye_festivo: boolean | null
+          incluye_horas_extra: boolean | null
+          incluye_recargo_nocturno: boolean | null
           job_position_id: string
           status: Database["public"]["Enums"]["employee_status"]
           valid_from: string
@@ -6075,12 +6098,26 @@ export type Database = {
           vigencia_year: number
         }
         Insert: {
+          aiu_pct?: number | null
           company_id?: string
           costo_diario?: number
           costo_hora?: number
           costo_mensual?: number
+          costo_recargos_mensual?: number | null
+          costo_total_con_recargos?: number | null
           created_at?: string
+          dias_dominicales_mes?: number | null
+          dias_festivos_mes?: number | null
+          dotacion_valor_anual?: number | null
+          horas_extra_diurna_mes?: number | null
+          horas_extra_nocturna_mes?: number | null
+          horas_nocturnas_mes?: number | null
           id?: string
+          incluye_dominical?: boolean | null
+          incluye_dotacion?: boolean | null
+          incluye_festivo?: boolean | null
+          incluye_horas_extra?: boolean | null
+          incluye_recargo_nocturno?: boolean | null
           job_position_id: string
           status?: Database["public"]["Enums"]["employee_status"]
           valid_from?: string
@@ -6088,12 +6125,26 @@ export type Database = {
           vigencia_year?: number
         }
         Update: {
+          aiu_pct?: number | null
           company_id?: string
           costo_diario?: number
           costo_hora?: number
           costo_mensual?: number
+          costo_recargos_mensual?: number | null
+          costo_total_con_recargos?: number | null
           created_at?: string
+          dias_dominicales_mes?: number | null
+          dias_festivos_mes?: number | null
+          dotacion_valor_anual?: number | null
+          horas_extra_diurna_mes?: number | null
+          horas_extra_nocturna_mes?: number | null
+          horas_nocturnas_mes?: number | null
           id?: string
+          incluye_dominical?: boolean | null
+          incluye_dotacion?: boolean | null
+          incluye_festivo?: boolean | null
+          incluye_horas_extra?: boolean | null
+          incluye_recargo_nocturno?: boolean | null
           job_position_id?: string
           status?: Database["public"]["Enums"]["employee_status"]
           valid_from?: string
@@ -11953,6 +12004,7 @@ export type Database = {
           days_of_week: string[]
           flexible_schedule: boolean
           id: string
+          job_position_id: string | null
           quote_id: string
           service_type_id: string
           shift_end_time: string | null
@@ -11965,6 +12017,7 @@ export type Database = {
           days_of_week?: string[]
           flexible_schedule?: boolean
           id?: string
+          job_position_id?: string | null
           quote_id: string
           service_type_id: string
           shift_end_time?: string | null
@@ -11977,6 +12030,7 @@ export type Database = {
           days_of_week?: string[]
           flexible_schedule?: boolean
           id?: string
+          job_position_id?: string | null
           quote_id?: string
           service_type_id?: string
           shift_end_time?: string | null
@@ -11985,6 +12039,12 @@ export type Database = {
           unit_rate?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "quote_services_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "quote_services_quote_id_fkey"
             columns: ["quote_id"]
@@ -14792,7 +14852,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_06: {
+      messages_2026_12_14: {
         Row: {
           event: string | null
           extension: string
@@ -14825,7 +14885,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_07: {
+      messages_2026_12_15: {
         Row: {
           event: string | null
           extension: string
@@ -14858,7 +14918,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_08: {
+      messages_2026_12_16: {
         Row: {
           event: string | null
           extension: string
@@ -14891,7 +14951,7 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_09: {
+      messages_2026_12_17: {
         Row: {
           event: string | null
           extension: string
@@ -14924,7 +14984,73 @@ export type Database = {
         }
         Relationships: []
       }
-      messages_2026_12_10: {
+      messages_2026_12_18: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_12_19: {
+        Row: {
+          event: string | null
+          extension: string
+          id: string
+          inserted_at: string
+          payload: Json | null
+          private: boolean | null
+          topic: string
+          updated_at: string
+        }
+        Insert: {
+          event?: string | null
+          extension: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic: string
+          updated_at?: string
+        }
+        Update: {
+          event?: string | null
+          extension?: string
+          id?: string
+          inserted_at?: string
+          payload?: Json | null
+          private?: boolean | null
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      messages_2026_12_20: {
         Row: {
           event: string | null
           extension: string

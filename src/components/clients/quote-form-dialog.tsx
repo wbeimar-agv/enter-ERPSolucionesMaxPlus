@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -37,12 +37,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, X, Search, Check, ChevronsUpDown } from "lucide-react";
+import { Loader2, Plus, X, Search, Check, ChevronsUpDown, AlertTriangle } from "lucide-react";
 import {
   DAYS_OF_WEEK,
   type AddonDuration,
   type Client,
   type ContractAddonOption,
+  type JobPosition,
   type Quote,
   type QuoteService,
   type ServiceCosting,
@@ -65,6 +66,7 @@ type FormValues = z.infer<typeof schema>;
 interface ServiceLine {
   key: string;
   service_type_id: string;
+  job_position_id: string;
   staff_count: string;
   unit_rate: string;
   shift_start_time: string;
@@ -116,6 +118,8 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
   const [submitting, setSubmitting] = useState(false);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [costing, setCosting] = useState<ServiceCosting[]>([]);
+  const [jobPositions, setJobPositions] = useState<JobPosition[]>([]);
+  const [cargoCosts, setCargoCosts] = useState<Record<string, number>>({});
   const [serviceLines, setServiceLines] = useState<ServiceLine[]>([]);
   const [addonOptions, setAddonOptions] = useState<ContractAddonOption[]>([]);
   const [addonDurations, setAddonDurations] = useState<AddonDuration[]>([]);
@@ -128,6 +132,13 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
     [costing]
   );
   const durationsMap = useMemo(() => new Map(addonDurations.map((d) => [d.id, d.name])), [addonDurations]);
+  const jobPositionsMap = useMemo(() => new Map(jobPositions.map((j) => [j.id, j])), [jobPositions]);
+
+  /** Costo mensual de un cargo (hoja de costeo más reciente con recargos). */
+  const cargoCost = useCallback(
+    (jobPositionId: string | undefined): number => (jobPositionId ? cargoCosts[jobPositionId] ?? 0 : 0),
+    [cargoCosts]
+  );
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -167,6 +178,27 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
       .from("addon_durations")
       .select("*")
       .then(({ data }) => setAddonDurations(data ?? []));
+    supabase
+      .from("job_positions")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setJobPositions(data ?? []));
+    // Cargar costos de los cargos (hoja de costeo más reciente con recargos)
+    supabase
+      .from("costing_sheets")
+      .select("job_position_id, costo_total_con_recargos, version")
+      .eq("status", "activo")
+      .order("version", { ascending: false })
+      .then(({ data }) => {
+        const costMap: Record<string, number> = {};
+        for (const row of (data ?? []) as { job_position_id: string; costo_total_con_recargos: number | null; version: number }[]) {
+          if (row.job_position_id && !(row.job_position_id in costMap)) {
+            costMap[row.job_position_id] = row.costo_total_con_recargos ?? 0;
+          }
+        }
+        setCargoCosts(costMap);
+      });
     if (quote) {
       Promise.all([
         supabase.from("quote_addons").select("addon_id").eq("quote_id", quote.id),
@@ -176,6 +208,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
         const lines: ServiceLine[] = ((servicesRes.data ?? []) as QuoteService[]).map((row) => ({
           key: row.id,
           service_type_id: row.service_type_id,
+          job_position_id: (row as unknown as { job_position_id?: string }).job_position_id ?? "",
           staff_count: String(row.staff_count),
           unit_rate: row.unit_rate != null ? String(row.unit_rate) : "",
           shift_start_time: row.shift_start_time ?? "",
@@ -216,6 +249,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
       {
         key: crypto.randomUUID(),
         service_type_id: "",
+        job_position_id: "",
         staff_count: "1",
         unit_rate: "",
         shift_start_time: "",
@@ -256,6 +290,38 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
       ? Number(line.unit_rate) || 0
       : costingMap.get(line.service_type_id) ?? 0;
 
+  /** Costo mensual unitario de una línea: si hay cargo asociado, usa el costo de su
+   *  hoja de costeo (con recargos); si no, 0. */
+  const lineUnitCost = useCallback(
+    (line: ServiceLine) => cargoCost(line.job_position_id),
+    [cargoCost]
+  );
+
+  /** AIU 10% sobre el costo: precio mínimo sugerido = costo + AIU. */
+  const AIU_PCT = 10;
+  const lineMinPrice = useCallback(
+    (line: ServiceLine) => {
+      const cost = lineUnitCost(line);
+      return cost > 0 ? Math.round(cost * (1 + AIU_PCT / 100)) : 0;
+    },
+    [lineUnitCost]
+  );
+
+  /** Indica si una línea está por debajo del costo (con AIU). */
+  const isBelowCost = useCallback(
+    (line: ServiceLine) => {
+      const min = lineMinPrice(line);
+      if (min <= 0) return false;
+      return lineRate(line) < min;
+    },
+    [lineMinPrice]
+  );
+
+  const hasBelowCostLines = useMemo(
+    () => serviceLines.some((line) => line.service_type_id && line.job_position_id && isBelowCost(line)),
+    [serviceLines, isBelowCost]
+  );
+
   const serviceLinesTotal = useMemo(
     () =>
       serviceLines.reduce((total, line) => {
@@ -284,6 +350,19 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
 
   const onSubmit = async (values: FormValues) => {
     const validLines = serviceLines.filter((line) => line.service_type_id);
+
+    // Validar que ninguna línea esté por debajo del costo (con AIU 10%)
+    const belowCostLines = validLines.filter((line) => isBelowCost(line));
+    if (belowCostLines.length > 0) {
+      const names = belowCostLines.map((line) => {
+        const idx = serviceLines.indexOf(line) + 1;
+        return serviceTypes.find((s) => s.id === line.service_type_id)?.name ?? `línea ${idx}`;
+      });
+      toast.error("Cotización por debajo del costo", {
+        description: `Estas líneas están por debajo del costo + AIU 10%: ${names.join(", ")}. Aumenta la tarifa o revisa el costeo del cargo.`,
+      });
+      return;
+    }
 
     // Each contracted service line must define its shift window and at least one weekday — these
     // fields aren't part of the zod schema (they live in the serviceLines state), so validate them
@@ -365,6 +444,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
         validLines.map((line) => ({
           quote_id: savedQuote.id,
           service_type_id: line.service_type_id,
+          job_position_id: line.job_position_id || null,
           staff_count: Number(line.staff_count) || 0,
           unit_rate: lineRate(line),
           shift_start_time: line.flexible_schedule ? null : (line.shift_start_time || null),
@@ -506,8 +586,11 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                 {serviceLines.map((line) => {
                   const rate = lineRate(line);
                   const count = Number(line.staff_count) || 0;
+                  const unitCost = lineUnitCost(line);
+                  const minPrice = lineMinPrice(line);
+                  const below = isBelowCost(line);
                   return (
-                    <div key={line.key} className="space-y-2 rounded-md bg-muted/40 p-2">
+                    <div key={line.key} className={`space-y-2 rounded-md p-2 ${below ? "bg-destructive/10 ring-1 ring-destructive/30" : "bg-muted/40"}`}>
                       <div className="flex flex-wrap items-end gap-2">
                         <div className="min-w-[160px] flex-1 space-y-1">
                           <Label className="text-xs text-muted-foreground">Tipo de servicio</Label>
@@ -529,6 +612,31 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                               {serviceTypes.map((s) => (
                                 <SelectItem key={s.id} value={s.id}>
                                   {s.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="min-w-[140px] flex-1 space-y-1">
+                          <Label className="text-xs text-muted-foreground">Cargo (costeo)</Label>
+                          <Select
+                            value={line.job_position_id || NONE}
+                            onValueChange={(v) => {
+                              const id = v === NONE ? "" : v;
+                              updateServiceLine(line.key, {
+                                job_position_id: id,
+                                unit_rate: id && unitCost === 0 ? String(cargoCosts[id] ? Math.round(cargoCosts[id] * 1.1) : "") : line.unit_rate,
+                              });
+                            }}
+                          >
+                            <SelectTrigger className="h-8 text-sm">
+                              <SelectValue placeholder="Sin cargo" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={NONE}>Sin cargo</SelectItem>
+                              {jobPositions.map((j) => (
+                                <SelectItem key={j.id} value={j.id}>
+                                  {j.name}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -572,6 +680,16 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                           <X className="h-3.5 w-3.5" />
                         </Button>
                       </div>
+
+                      {line.job_position_id && unitCost > 0 && (
+                        <div className={`flex flex-wrap items-center gap-3 rounded-md px-3 py-1.5 text-xs ${below ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`}>
+                          <span>Costo cargo: <strong>$ {unitCost.toLocaleString("es-CO")}</strong></span>
+                          <span>Mín. (costo + AIU 10%): <strong>$ {minPrice.toLocaleString("es-CO")}</strong></span>
+                          {below && (
+                            <span className="flex items-center gap-1 font-medium"><AlertTriangle className="h-3 w-3" /> ¡Por debajo del costo!</span>
+                          )}
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap items-end gap-3 border-t border-border/60 pt-2">
                         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -637,6 +755,12 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
                 })}
               </div>
             )}
+            {hasBelowCostLines && (
+              <div className="flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>Hay líneas por debajo del costo + AIU 10%. No se podrá guardar hasta corregir las tarifas.</span>
+              </div>
+            )}
             <div className="flex items-center justify-between rounded-md bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
               <span>Tarifa mensual total (COP)</span>
               <span>$ {serviceLinesTotal.toLocaleString("es-CO")}</span>
@@ -696,7 +820,7 @@ export function QuoteFormDialog({ open, onOpenChange, clients, quote, onSaved }:
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting || hasBelowCostLines}>
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {isEdit ? "Guardar cambios" : "Crear cotización"}
             </Button>

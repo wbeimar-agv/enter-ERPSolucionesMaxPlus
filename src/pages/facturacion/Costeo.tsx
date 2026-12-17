@@ -21,7 +21,7 @@ import {
   type JobPosition, type CostingConcept, type CostingSheet, type ArlRisk, type CostCenter,
   type Area, CAN_MANAGE_COSTEO,
 } from "@/lib/types";
-import { computeCostingSheet, type CostingConceptInput, formatCOP } from "@/lib/billing";
+import { computeCostingWithSurcharges, computeCostingSheet, type CostingConceptInput, formatCOP } from "@/lib/billing";
 
 type Tab = "cargos" | "conceptos" | "hoja";
 
@@ -316,6 +316,20 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
   const [selectedCargo, setSelectedCargo] = useState("");
   const [selectedConceptIds, setSelectedConceptIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [schedule, setSchedule] = useState({
+    incluye_recargo_nocturno: false,
+    horas_nocturnas_mes: "0",
+    incluye_dominical: false,
+    dias_dominicales_mes: "0",
+    incluye_festivo: false,
+    dias_festivos_mes: "0",
+    incluye_horas_extra: false,
+    horas_extra_diurna_mes: "0",
+    horas_extra_nocturna_mes: "0",
+    incluye_dotacion: false,
+    dotacion_valor_anual: "0",
+    aiu_pct: "10",
+  });
 
   const cargo = cargos.find((c) => c.id === selectedCargo);
   const cargoSheets = sheets.filter((s) => s.job_position_id === selectedCargo);
@@ -326,7 +340,29 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
     .map((c) => ({ id: c.id, name: c.name, concept_type: c.concept_type, calc_method: c.calc_method, calc_value: c.calc_value, base_for_prestaciones: c.base_for_prestaciones, base_for_ss: c.base_for_ss }));
 
   const computed = cargo
-    ? computeCostingSheet(conceptInputs, cargo.base_salary ?? 0, cargo.tipo_salario === "integral", cargo.jornada_semanal ?? 48)
+    ? computeCostingWithSurcharges(
+        conceptInputs,
+        cargo.base_salary ?? 0,
+        cargo.tipo_salario === "integral",
+        cargo.jornada_semanal ?? 48,
+        {
+          baseSalary: cargo.base_salary ?? 0,
+          jornadaSemanal: cargo.jornada_semanal ?? 48,
+          integralSalary: cargo.tipo_salario === "integral",
+          incluye_recargo_nocturno: schedule.incluye_recargo_nocturno,
+          horas_nocturnas_mes: Number(schedule.horas_nocturnas_mes) || 0,
+          incluye_dominical: schedule.incluye_dominical,
+          dias_dominicales_mes: Number(schedule.dias_dominicales_mes) || 0,
+          incluye_festivo: schedule.incluye_festivo,
+          dias_festivos_mes: Number(schedule.dias_festivos_mes) || 0,
+          incluye_horas_extra: schedule.incluye_horas_extra,
+          horas_extra_diurna_mes: Number(schedule.horas_extra_diurna_mes) || 0,
+          horas_extra_nocturna_mes: Number(schedule.horas_extra_nocturna_mes) || 0,
+          incluye_dotacion: schedule.incluye_dotacion,
+          dotacion_valor_anual: Number(schedule.dotacion_valor_anual) || 0,
+          aiu_pct: Number(schedule.aiu_pct) || 10,
+        }
+      )
     : null;
 
   const toggleConcept = (id: string) => {
@@ -334,14 +370,35 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
   };
 
   useEffect(() => {
-    // Al seleccionar un cargo, precargar conceptos de su última hoja
-    if (!selectedCargo) { setSelectedConceptIds([]); return; }
+    if (!selectedCargo) { setSelectedConceptIds([]); setSchedule({ incluye_recargo_nocturno: false, horas_nocturnas_mes: "0", incluye_dominical: false, dias_dominicales_mes: "0", incluye_festivo: false, dias_festivos_mes: "0", incluye_horas_extra: false, horas_extra_diurna_mes: "0", horas_extra_nocturna_mes: "0", incluye_dotacion: false, dotacion_valor_anual: "0", aiu_pct: "10" }); return; }
     const sheetId = latestSheet?.id;
-    if (!sheetId) { setSelectedConceptIds([]); return; }
-    supabase.from("costing_sheet_lines").select("costing_concept_id").eq("costing_sheet_id", sheetId).then(({ data }) => {
-      setSelectedConceptIds((data ?? []).map((r) => r.costing_concept_id).filter(Boolean) as string[]);
-    });
-  }, [selectedCargo]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (sheetId) {
+      supabase.from("costing_sheet_lines").select("costing_concept_id").eq("costing_sheet_id", sheetId).then(({ data }) => {
+        setSelectedConceptIds((data ?? []).map((r) => r.costing_concept_id).filter(Boolean) as string[]);
+      });
+      // Cargar parámetros de horario de la última hoja guardada
+      if (latestSheet) {
+        setSchedule({
+          incluye_recargo_nocturno: latestSheet.incluye_recargo_nocturno ?? false,
+          horas_nocturnas_mes: String(latestSheet.horas_nocturnas_mes ?? 0),
+          incluye_dominical: latestSheet.incluye_dominical ?? false,
+          dias_dominicales_mes: String(latestSheet.dias_dominicales_mes ?? 0),
+          incluye_festivo: latestSheet.incluye_festivo ?? false,
+          dias_festivos_mes: String(latestSheet.dias_festivos_mes ?? 0),
+          incluye_horas_extra: latestSheet.incluye_horas_extra ?? false,
+          horas_extra_diurna_mes: String(latestSheet.horas_extra_diurna_mes ?? 0),
+          horas_extra_nocturna_mes: String(latestSheet.horas_extra_nocturna_mes ?? 0),
+          incluye_dotacion: latestSheet.incluye_dotacion ?? false,
+          dotacion_valor_anual: String(latestSheet.dotacion_valor_anual ?? 0),
+          aiu_pct: String(latestSheet.aiu_pct ?? 10),
+        });
+      }
+    } else {
+      setSelectedConceptIds([]);
+      setSchedule({ incluye_recargo_nocturno: false, horas_nocturnas_mes: "0", incluye_dominical: false, dias_dominicales_mes: "0", incluye_festivo: false, dias_festivos_mes: "0", incluye_horas_extra: false, horas_extra_diurna_mes: "0", horas_extra_nocturna_mes: "0", incluye_dotacion: false, dotacion_valor_anual: "0", aiu_pct: "10" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCargo]);
 
   const handleSave = async () => {
     if (!cargo || !computed) return;
@@ -351,12 +408,26 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
         job_position_id: cargo.id,
         vigencia_year: new Date().getFullYear(),
         version: (cargoSheets[0]?.version ?? 0) + 1,
-        costo_mensual: computed.costoMensual,
+        costo_mensual: computed.costoBaseMensual,
         costo_diario: computed.costoDiario,
         costo_hora: computed.costoHora,
+        incluye_recargo_nocturno: schedule.incluye_recargo_nocturno,
+        horas_nocturnas_mes: Number(schedule.horas_nocturnas_mes) || 0,
+        incluye_dominical: schedule.incluye_dominical,
+        dias_dominicales_mes: Number(schedule.dias_dominicales_mes) || 0,
+        incluye_festivo: schedule.incluye_festivo,
+        dias_festivos_mes: Number(schedule.dias_festivos_mes) || 0,
+        incluye_horas_extra: schedule.incluye_horas_extra,
+        horas_extra_diurna_mes: Number(schedule.horas_extra_diurna_mes) || 0,
+        horas_extra_nocturna_mes: Number(schedule.horas_extra_nocturna_mes) || 0,
+        incluye_dotacion: schedule.incluye_dotacion,
+        dotacion_valor_anual: Number(schedule.dotacion_valor_anual) || 0,
+        aiu_pct: Number(schedule.aiu_pct) || 10,
+        costo_recargos_mensual: computed.costoRecargosMensual + computed.dotacionMensual,
+        costo_total_con_recargos: computed.costoTotalConRecargos,
       }).select().single();
       if (error || !sheet) throw error;
-      const lines = computed.lines.map((l) => ({
+      const lines = computed.baseLines.map((l) => ({
         costing_sheet_id: sheet.id,
         costing_concept_id: l.id,
         concept_name: l.name,
@@ -364,7 +435,7 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
         amount: l.amount,
       }));
       if (lines.length > 0) await supabase.from("costing_sheet_lines").insert(lines);
-      toast.success("Hoja de costeo guardada", { description: `Costo mensual: ${formatCOP(computed.costoMensual)}` });
+      toast.success("Hoja de costeo guardada", { description: `Costo total: ${formatCOP(computed.costoTotalConRecargos)} · Precio sugerido (AIU ${computed.aiuPct}%): ${formatCOP(computed.precioSugeridoMensual)}` });
       onSaved();
     } catch (err) {
       toast.error("No se pudo guardar", { description: err instanceof Error ? err.message : undefined });
@@ -373,9 +444,11 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
     }
   };
 
+  const upd = (key: keyof typeof schedule, value: string | boolean) => setSchedule((prev) => ({ ...prev, [key]: value }));
+
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Hoja de costeo por cargo</CardTitle><CardDescription>Asigna los conceptos que aplican a cada cargo y calcula el costo mensual, diario y por hora.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-base">Hoja de costeo por cargo</CardTitle><CardDescription>Asigna conceptos, recargos de horario y dotación para calcular el costo real y el precio sugerido con AIU.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2 max-w-md">
           <Label>Cargo</Label>
@@ -394,8 +467,9 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
               <Info label="Última versión" value={latestSheet ? `v${latestSheet.version}` : "—"} />
             </div>
 
+            {/* Conceptos de costeo base */}
             <div className="rounded-lg border border-border p-3">
-              <Label>Conceptos asignados</Label>
+              <Label>Conceptos de costeo base</Label>
               <div className="mt-2 flex flex-wrap gap-3">
                 {concepts.map((c) => (
                   <label key={c.id} className="flex items-center gap-1.5 text-sm">
@@ -407,31 +481,137 @@ function HojaTab({ cargos, concepts, sheets, canManage, onSaved }: {
               </div>
             </div>
 
+            {/* Parámetros de horario y recargos colombianos */}
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-3">
+              <Label className="text-primary">Recargos por horario (normativa colombiana CST)</Label>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={schedule.incluye_recargo_nocturno} onChange={(e) => upd("incluye_recargo_nocturno", e.target.checked)} />
+                  Recargo nocturno (35% — art. 168 CST)
+                </label>
+                {schedule.incluye_recargo_nocturno && (
+                  <div className="ml-6"><Label className="text-xs text-muted-foreground">Horas nocturnas al mes (21:00–06:00)</Label>
+                  <Input type="number" className="h-8 w-40" value={schedule.horas_nocturnas_mes} onChange={(e) => upd("horas_nocturnas_mes", e.target.value)} /></div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={schedule.incluye_dominical} onChange={(e) => upd("incluye_dominical", e.target.checked)} />
+                  Trabajo dominical (75% — art. 179 CST)
+                </label>
+                {schedule.incluye_dominical && (
+                  <div className="ml-6"><Label className="text-xs text-muted-foreground">Días dominicales al mes</Label>
+                  <Input type="number" className="h-8 w-40" value={schedule.dias_dominicales_mes} onChange={(e) => upd("dias_dominicales_mes", e.target.value)} /></div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={schedule.incluye_festivo} onChange={(e) => upd("incluye_festivo", e.target.checked)} />
+                  Trabajo festivo (75% — art. 179 CST)
+                </label>
+                {schedule.incluye_festivo && (
+                  <div className="ml-6"><Label className="text-xs text-muted-foreground">Días festivos al mes</Label>
+                  <Input type="number" className="h-8 w-40" value={schedule.dias_festivos_mes} onChange={(e) => upd("dias_festivos_mes", e.target.value)} /></div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={schedule.incluye_horas_extra} onChange={(e) => upd("incluye_horas_extra", e.target.checked)} />
+                  Horas extras
+                </label>
+                {schedule.incluye_horas_extra && (
+                  <div className="ml-6 flex gap-4">
+                    <div><Label className="text-xs text-muted-foreground">Extras diurnas/mes (25%)</Label>
+                    <Input type="number" className="h-8 w-36" value={schedule.horas_extra_diurna_mes} onChange={(e) => upd("horas_extra_diurna_mes", e.target.value)} /></div>
+                    <div><Label className="text-xs text-muted-foreground">Extras nocturnas/mes (75%)</Label>
+                    <Input type="number" className="h-8 w-36" value={schedule.horas_extra_nocturna_mes} onChange={(e) => upd("horas_extra_nocturna_mes", e.target.value)} /></div>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={schedule.incluye_dotacion} onChange={(e) => upd("incluye_dotacion", e.target.checked)} />
+                  Dotación (Art. 230 CST — 3 entregas/año)
+                </label>
+                {schedule.incluye_dotacion && (
+                  <div className="ml-6"><Label className="text-xs text-muted-foreground">Valor anual de dotación (COP)</Label>
+                  <Input type="number" className="h-8 w-48" value={schedule.dotacion_valor_anual} onChange={(e) => upd("dotacion_valor_anual", e.target.value)} /></div>
+                )}
+              </div>
+
+              <div className="space-y-2 border-t border-primary/20 pt-2">
+                <Label className="text-xs text-muted-foreground">AIU — Administración (%)</Label>
+                <Input type="number" className="h-8 w-28" value={schedule.aiu_pct} onChange={(e) => upd("aiu_pct", e.target.value)} />
+                <p className="text-[10px] text-muted-foreground">Porcentaje de administración sobre el costo total. El precio sugerido = costo + AIU.</p>
+              </div>
+            </div>
+
             {computed && (
               <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th className="pb-2 pr-3 font-medium">Concepto</th><th className="pb-2 pr-3 font-medium">Tipo</th><th className="pb-2 pr-3 text-right font-medium">Monto mensual</th>
-                    </tr></thead>
-                    <tbody>
-                      {computed.lines.map((l) => (
-                        <tr key={l.id} className="border-b border-border/60">
-                          <td className="py-2 pr-3 font-medium">{l.name}</td>
-                          <td className="py-2 pr-3"><Badge variant="secondary">{l.concept_type}</Badge></td>
-                          <td className="py-2 pr-3 text-right">{formatCOP(l.amount)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                {/* Desglose base */}
+                {computed.baseLines.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <p className="mb-1 text-xs font-medium text-muted-foreground">Costo base (conceptos)</p>
+                    <table className="w-full text-sm">
+                      <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
+                        <th className="pb-2 pr-3 font-medium">Concepto</th><th className="pb-2 pr-3 font-medium">Tipo</th><th className="pb-2 pr-3 text-right font-medium">Monto mensual</th>
+                      </tr></thead>
+                      <tbody>
+                        {computed.baseLines.map((l) => (
+                          <tr key={l.id} className="border-b border-border/60">
+                            <td className="py-2 pr-3 font-medium">{l.name}</td>
+                            <td className="py-2 pr-3"><Badge variant="secondary">{l.concept_type}</Badge></td>
+                            <td className="py-2 pr-3 text-right">{formatCOP(l.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Desglose de recargos */}
+                {computed.recargoLines.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <p className="mb-1 text-xs font-medium text-primary">Recargos por horario</p>
+                    <table className="w-full text-sm">
+                      <thead><tr className="border-b border-border text-left text-xs text-muted-foreground">
+                        <th className="pb-2 pr-3 font-medium">Recargo</th><th className="pb-2 pr-3 text-right font-medium">Horas/Días</th><th className="pb-2 pr-3 text-right font-medium">Tasa</th><th className="pb-2 pr-3 text-right font-medium">Monto mensual</th>
+                      </tr></thead>
+                      <tbody>
+                        {computed.recargoLines.map((l, i) => (
+                          <tr key={i} className="border-b border-border/60">
+                            <td className="py-2 pr-3 font-medium">{l.label}</td>
+                            <td className="py-2 pr-3 text-right">{l.hours}h</td>
+                            <td className="py-2 pr-3 text-right">{l.rate_pct}%</td>
+                            <td className="py-2 pr-3 text-right">{formatCOP(l.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Resumen de costos */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 rounded-md bg-primary/10 p-3">
+                  <Info label="Costo base mensual" value={formatCOP(computed.costoBaseMensual)} />
+                  <Info label="Recargos + dotación" value={formatCOP(computed.costoRecargosMensual + computed.dotacionMensual)} />
+                  <Info label="Costo total" value={formatCOP(computed.costoTotalConRecargos)} primary />
+                  <Info label="Costo por hora" value={formatCOP(computed.costoHora)} />
                 </div>
-                <div className="grid grid-cols-3 gap-3 rounded-md bg-primary/10 p-3">
-                  <Info label="Costo mensual" value={formatCOP(computed.costoMensual)} primary />
-                  <Info label="Costo diario" value={formatCOP(computed.costoDiario)} primary />
-                  <Info label="Costo por hora" value={formatCOP(computed.costoHora)} primary />
+
+                {/* Precio sugerido con AIU */}
+                <div className="grid grid-cols-2 gap-3 rounded-md bg-success/10 p-3">
+                  <Info label={`AIU (${computed.aiuPct}%)`} value={formatCOP(computed.aiuMensual)} />
+                  <Info label="Precio sugerido (costo + AIU)" value={formatCOP(computed.precioSugeridoMensual)} primary />
                 </div>
+
                 {canManage && (
-                  <Button onClick={handleSave} disabled={saving || computed.lines.length === 0}>
+                  <Button onClick={handleSave} disabled={saving || computed.baseLines.length === 0}>
                     {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                     Guardar hoja de costeo
                   </Button>

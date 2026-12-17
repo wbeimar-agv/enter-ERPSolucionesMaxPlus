@@ -1,0 +1,28 @@
+-- Extender costing_sheets con parámetros de horario y recargos colombianos
+alter table public.costing_sheets
+  add column if not exists incluye_recargo_nocturno boolean default false,
+  add column if not exists horas_nocturnas_mes numeric default 0,
+  add column if not exists incluye_dominical boolean default false,
+  add column if not exists dias_dominicales_mes numeric default 0,
+  add column if not exists incluye_festivo boolean default false,
+  add column if not exists dias_festivos_mes numeric default 0,
+  add column if not exists incluye_horas_extra boolean default false,
+  add column if not exists horas_extra_diurna_mes numeric default 0,
+  add column if not exists horas_extra_nocturna_mes numeric default 0,
+  add column if not exists incluye_dotacion boolean default false,
+  add column if not exists dotacion_valor_anual numeric default 0,
+  add column if not exists aiu_pct numeric default 10,
+  add column if not exists costo_recargos_mensual numeric default 0,
+  add column if not exists costo_total_con_recargos numeric default 0;
+
+-- Permitir vincular líneas de cotización a un cargo (job_position)
+alter table public.quote_services
+  add column if not exists job_position_id uuid;
+
+alter table public.quote_services
+  drop constraint if exists quote_services_job_position_id_fkey;
+
+alter table public.quote_services
+  add constraint quote_services_job_position_id_fkey
+  foreign key (job_position_id) references public.job_positions(id)
+  on delete set null;
