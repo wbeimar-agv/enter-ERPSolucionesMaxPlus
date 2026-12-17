@@ -439,7 +439,7 @@ function PhysicalContractDialog({ open, onOpenChange, clientId, clientName, onSa
     setSaving(true);
     try {
       // 1. Crear el registro del contrato físico (is_physical_contract=true → trigger genera 'CF...')
-      const { data: contract, error } = await supabase
+      const { data: insertData, error: insertErr } = await supabase
         .from("client_contracts")
         .insert({
           client_id: clientId,
@@ -449,16 +449,25 @@ function PhysicalContractDialog({ open, onOpenChange, clientId, clientName, onSa
           status: "vigente",
           is_physical_contract: true,
         })
-        .select()
-        .single();
-      if (error || !contract) throw error;
+        .select();
+      if (insertErr) {
+        console.error("[PhysicalContract] insert error:", insertErr);
+        throw new Error(insertErr.message || "Error al crear el contrato");
+      }
+      const contract = (insertData ?? [])[0];
+      if (!contract) {
+        throw new Error("La inserción no devolvió un registro. Verifica permisos RLS.");
+      }
 
       // 2. Subir el PDF al storage
       const objectPath = `contracts-scanned/${contract.id}/${crypto.randomUUID()}.pdf`;
       const { error: uploadErr } = await supabase.storage
         .from("documents")
         .upload(objectPath, file, { contentType: "application/pdf", upsert: false });
-      if (uploadErr) throw uploadErr;
+      if (uploadErr) {
+        console.error("[PhysicalContract] storage upload error:", uploadErr);
+        throw new Error(uploadErr.message || "Error al subir el PDF");
+      }
 
       // 3. Actualizar el contrato con la URL del PDF
       const { data: pubData } = supabase.storage.from("documents").getPublicUrl(objectPath);
@@ -466,7 +475,10 @@ function PhysicalContractDialog({ open, onOpenChange, clientId, clientName, onSa
         .from("client_contracts")
         .update({ scanned_pdf_url: pubData.publicUrl })
         .eq("id", contract.id);
-      if (updErr) throw updErr;
+      if (updErr) {
+        console.error("[PhysicalContract] update error:", updErr);
+        throw new Error(updErr.message || "Error al vincular el PDF al contrato");
+      }
 
       toast.success("Contrato físico cargado", {
         description: `N.º ${contract.contract_number} — ${file.name}`,
@@ -477,7 +489,8 @@ function PhysicalContractDialog({ open, onOpenChange, clientId, clientName, onSa
       onOpenChange(false);
       onSaved();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : typeof err === "object" && err && "message" in err ? String((err as { message: unknown }).message) : "Error desconocido";
+      const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "Error desconocido";
+      console.error("[PhysicalContract] full error:", err);
       toast.error("No se pudo cargar el contrato", {
         description: msg,
       });
