@@ -24,7 +24,11 @@ const isIOS = (): boolean => {
   );
 };
 
-const PwaInstallCard = () => {
+interface PwaInstallCardProps {
+  variant?: "tinted" | "plain";
+}
+
+const PwaInstallCard = ({ variant = "tinted" }: PwaInstallCardProps) => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
 
@@ -65,9 +69,11 @@ const PwaInstallCard = () => {
 
   const canInstall = !!deferredPrompt;
   const ios = isIOS();
+  const cardClass =
+    variant === "plain" ? "border-sidebar-border bg-card" : "border-primary/25 bg-primary/5";
 
   return (
-    <Card className="border-primary/25 bg-primary/5">
+    <Card className={cardClass}>
       <CardHeader className="flex flex-row items-center gap-3 space-y-0">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
           <Download className="h-5 w-5" />

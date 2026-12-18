@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, ShieldCheck, Eye, EyeOff } from "lucide-react";
+import PwaInstallCard from "@/components/pwa/PwaInstallCard";
 
 const Login = () => {
   const { session, signIn, loading } = useAuth();
@@ -76,11 +77,14 @@ const Login = () => {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-sidebar px-4">
-      <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-primary/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -right-20 h-96 w-96 rounded-full bg-accent/15 blur-3xl" />
+    <div className="relative grid min-h-screen w-full place-items-center overflow-x-hidden bg-sidebar px-4 py-8">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-primary/20 blur-3xl" />
+        <div className="absolute -bottom-32 -right-20 h-96 w-96 rounded-full bg-accent/15 blur-3xl" />
+      </div>
 
-      <Card className="relative z-10 w-full max-w-md border-sidebar-border bg-card shadow-2xl">
+      <div className="relative z-10 flex w-full max-w-md flex-col gap-4">
+        <Card className="border-sidebar-border bg-card shadow-2xl">
         <CardHeader className="space-y-3 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <ShieldCheck className="h-6 w-6" />
@@ -220,6 +224,9 @@ const Login = () => {
           </Tabs>
         </CardContent>
       </Card>
+
+      <PwaInstallCard variant="plain" />
+      </div>
     </div>
   );
 };
