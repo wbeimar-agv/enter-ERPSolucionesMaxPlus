@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ReminderCard, type ReminderBlock } from "@/components/dashboard/reminder-card";
+import PwaInstallCard from "@/components/pwa/PwaInstallCard";
 import {
   Users,
   Building2,
@@ -171,6 +172,8 @@ const Dashboard = () => {
           </h1>
           <p className="text-sm text-muted-foreground">Este es tu resumen de programación y novedades.</p>
         </div>
+
+        <PwaInstallCard />
 
         <Card>
           <CardHeader>
@@ -347,6 +350,8 @@ const Dashboard = () => {
           </Card>
         ))}
       </div>
+
+      <PwaInstallCard />
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
