@@ -6,6 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -17,7 +24,7 @@ import { Loader2 } from "lucide-react";
 import { SiteGeofenceMap } from "@/components/shared/site-geofence-map";
 import { PlaceSearch } from "@/components/shared/place-search";
 import { coordsFromMapsLink, reverseGeocode, type PlaceResult } from "@/lib/geocode";
-import type { Client, ClientSite } from "@/lib/types";
+import type { Client, ClientSite, City } from "@/lib/types";
 
 interface SiteFormDialogProps {
   open: boolean;
@@ -44,9 +51,11 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
   const [submitting, setSubmitting] = useState(false);
   const [mapsLink, setMapsLink] = useState("");
   const [resolvingLink, setResolvingLink] = useState(false);
+  const [cities, setCities] = useState<City[]>([]);
 
   const isEdit = !!site;
   const clientLocationUrl = client?.location_url ?? null;
+  const clientAddress = client?.address ?? null;
 
   // Sesgo geográfico para el autocompletado: coordenadas actuales o centro de
   // Colombia por defecto, para que Photon priorice resultados locales.
@@ -66,6 +75,17 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
     else if (place.name && place.name !== place.city) setAddress(place.name);
     if (place.city) setCity(place.city);
   };
+
+  // Opciones del list box de ciudad: ciudades de la tabla maestra + la ciudad
+  // actual si no está en la lista (para geocoding o datos previos).
+  const cityOptions = useMemo(() => {
+    const names = new Set(cities.map((c) => c.name));
+    const extra: City[] =
+      city && !names.has(city)
+        ? [{ id: "__current", name: city, company_id: "", department_id: null, status: "activo", created_at: "" } as City]
+        : [];
+    return [...extra, ...cities];
+  }, [cities, city]);
 
   // Aplica un link de Google Maps (completo o corto): extrae coordenadas, fija el
   // punto en el mapa y rellena la dirección inversa. Devuelve true si tuvo éxito.
@@ -112,7 +132,8 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
   useEffect(() => {
     if (open) {
       setName(site?.name ?? "");
-      setAddress(site?.address ?? "");
+      // Al crear una sede nueva, precargar la dirección desde el cliente.
+      setAddress(site?.address ?? (isEdit ? "" : clientAddress ?? ""));
       setCity(site?.city ?? "");
       setLatitude(site?.latitude ?? null);
       setLongitude(site?.longitude ?? null);
@@ -125,7 +146,18 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
       setActive(site?.active ?? true);
       setMapsLink("");
     }
-  }, [open, site]);
+  }, [open, site, isEdit, clientAddress]);
+
+  // Cargar ciudades de la tabla maestra para el list box.
+  useEffect(() => {
+    if (!open) return;
+    supabase
+      .from("cities")
+      .select("*")
+      .eq("status", "activo")
+      .order("name")
+      .then(({ data }) => setCities(data ?? []));
+  }, [open]);
 
   // Al crear una sede nueva para un cliente que ya tiene enlace de ubicación
   // (clients.location_url), se importa automáticamente a la geocerca.
@@ -210,7 +242,17 @@ export function SiteFormDialog({ open, onOpenChange, client, site, onSaved }: Si
             </div>
             <div className="space-y-2">
               <Label htmlFor="site-city">Ciudad</Label>
-              <Input id="site-city" value={city} onChange={(e) => setCity(e.target.value)} />
+              <Select value={city || "__none"} onValueChange={(v) => setCity(v === "__none" ? "" : v)}>
+                <SelectTrigger id="site-city" className="w-full">
+                  <SelectValue placeholder="Selecciona una ciudad" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">— Sin ciudad —</SelectItem>
+                  {cityOptions.map((c) => (
+                    <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
