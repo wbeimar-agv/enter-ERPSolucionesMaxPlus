@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import QRCode from "qrcode";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { useSpecialMode } from "@/contexts/special-mode";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,6 +60,7 @@ type CheckpointRow = AttendanceCheckpoint & {
 export function AttendanceCheckpointFormDialog() {
   const { profile } = useAuth();
   const { companyProfile } = useCompanyProfile();
+  const isSpecial = useSpecialMode();
   const canManage = (!!profile?.access_profile) || (profile ? CAN_MANAGE_ATTENDANCE_CHECKPOINTS.includes(profile.role) : false);
   const canDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
 
@@ -71,6 +73,9 @@ export function AttendanceCheckpointFormDialog() {
   const [deleteTarget, setDeleteTarget] = useState<CheckpointRow | null>(null);
   const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
   const [downloading, setDownloading] = useState<string | null>(null);
+
+  // IDs de clientes del modo actual (normal o especial) para filtrar los puntos.
+  const validClientIdsRef = useRef<Set<string> | null>(null);
 
   const [clientId, setClientId] = useState("");
   const [siteId, setSiteId] = useState("");
@@ -89,17 +94,29 @@ export function AttendanceCheckpointFormDialog() {
     if (error) {
       toast.error("No se pudieron cargar los puntos de marcación", { description: error.message });
     } else {
-      setRows((data ?? []) as unknown as CheckpointRow[]);
+      const all = (data ?? []) as unknown as CheckpointRow[];
+      // Filtrar para mostrar solo los puntos de los clientes del modo actual.
+      const valid = validClientIdsRef.current;
+      setRows(valid ? all.filter((r) => valid.has(r.client_id)) : all);
     }
     setLoading(false);
   };
 
   useEffect(() => {
-    fetchRows();
-    supabase.from("clients").select("*").eq("status", "activo").order("name").then(({ data }) => {
-      setClients(data ?? []);
-    });
-  }, []);
+    // Cargar solo los clientes del modo actual (is_special según el contexto).
+    supabase
+      .from("clients")
+      .select("*")
+      .eq("status", "activo")
+      .eq("is_special", isSpecial)
+      .order("name")
+      .then(({ data }) => {
+        const clientList = data ?? [];
+        setClients(clientList);
+        validClientIdsRef.current = new Set(clientList.map((c) => c.id));
+        fetchRows();
+      });
+  }, [isSpecial]);
 
   // Previews de QR por punto (mismo patrón que company-profile-panel).
   useEffect(() => {
