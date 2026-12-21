@@ -232,24 +232,35 @@ const BalancedScorecard = () => {
         supabase.from("uniform_deliveries").select("*"),
         supabase.from("service_types").select("*"),
       ]);
-      setEmployees(empRes.data ?? []);
-      setClients(cliRes.data ?? []);
-      setAssignments(asgRes.data ?? []);
-      setPayrollEvents(peRes.data ?? []);
+      // employees y clients ya vienen filtrados por is_special (empresa normal).
+      // Filtrar las tablas relacionadas para excluir registros de la empresa especial.
+      const empList = empRes.data ?? [];
+      const cliList = cliRes.data ?? [];
+      const validEmpIds = new Set(empList.map((e: Employee) => e.id));
+      const validCliIds = new Set(cliList.map((c: Client) => c.id));
+      const byEmp = <T extends { employee_id: string | null }>(arr: T[] | null) =>
+        (arr ?? []).filter((r) => r.employee_id != null && validEmpIds.has(r.employee_id));
+      const byCli = <T extends { client_id: string | null }>(arr: T[] | null) =>
+        (arr ?? []).filter((r) => r.client_id != null && validCliIds.has(r.client_id));
+
+      setEmployees(empList);
+      setClients(cliList);
+      setAssignments(byCli(asgRes.data));
+      setPayrollEvents(byEmp(peRes.data));
       setPayrollEventTypes(petRes.data ?? []);
-      setLogbookEntries(logRes.data ?? []);
-      setPermissionRequests(permRes.data ?? []);
-      setClientContracts(ccRes.data ?? []);
-      setEmployeeContracts(ecRes.data ?? []);
-      setInterviews(intRes.data ?? []);
+      setLogbookEntries(byCli(logRes.data));
+      setPermissionRequests(byEmp(permRes.data));
+      setClientContracts(byCli(ccRes.data));
+      setEmployeeContracts(byEmp(ecRes.data));
+      setInterviews((intRes.data ?? []).filter((r) => r.client_id == null || validCliIds.has(r.client_id)));
       setResumeBankCount(resumeRes.count ?? 0);
-      setPersonnelRequests(prRes.data ?? []);
-      setMemos(memoRes.data ?? []);
+      setPersonnelRequests(byCli(prRes.data));
+      setMemos(byEmp(memoRes.data));
       setMemoTypes(mtRes.data ?? []);
       setWorkPlansCount(wpRes.count ?? 0);
-      setAttendanceRecords(attRes.data ?? []);
-      setQuotes(quoteRes.data ?? []);
-      setDeliveries(delRes.data ?? []);
+      setAttendanceRecords(byEmp(attRes.data));
+      setQuotes(byCli(quoteRes.data));
+      setDeliveries(byEmp(delRes.data));
       setServiceTypes(stRes.data ?? []);
       setLoading(false);
     };

@@ -154,27 +154,43 @@ export function useGerencialData(): UseGerencialDataReturn {
           setError(`Error cargando datos: ${(errs[0] as { message: string }).message}`);
           setData(null);
         } else {
+          // employees y clients ya vienen filtrados por is_special=false (empresa normal).
+          // Construir sets de IDs válidos para excluir de las tablas relacionadas
+          // cualquier registro vinculado a empleados/clientes de la empresa especial.
+          const empList = (employeesRes.data as Employee[]) ?? [];
+          const cliList = (clientsRes.data as Client[]) ?? [];
+          const validEmpIds = new Set(empList.map((e) => e.id));
+          const validCliIds = new Set(cliList.map((c) => c.id));
+
+          const keepEmp = <T extends { employee_id: string | null }>(arr: T[] | null): T[] =>
+            (arr ?? []).filter((r) => r.employee_id != null && validEmpIds.has(r.employee_id));
+          const keepCli = <T extends { client_id: string | null }>(arr: T[] | null): T[] =>
+            (arr ?? []).filter((r) => r.client_id != null && validCliIds.has(r.client_id));
+          // Entrevistas con client_id null son reclutamiento general (RLS las scopea por empresa)
+          const keepInterviews = (arr: Interview[] | null): Interview[] =>
+            (arr ?? []).filter((r) => r.client_id == null || validCliIds.has(r.client_id));
+
           setData({
-            employees: (employeesRes.data as Employee[]) ?? [],
-            clients: (clientsRes.data as Client[]) ?? [],
-            assignments: (assignmentsRes.data as Assignment[]) ?? [],
-            clientContracts: (clientContractsRes.data as ClientContract[]) ?? [],
-            employeeContracts: (employeeContractsRes.data as EmployeeContract[]) ?? [],
-            quotes: (quotesRes.data as Quote[]) ?? [],
-            interviews: (interviewsRes.data as Interview[]) ?? [],
-            memos: (memosRes.data as Memo[]) ?? [],
+            employees: empList,
+            clients: cliList,
+            assignments: keepCli(assignmentsRes.data as Assignment[]),
+            clientContracts: keepCli(clientContractsRes.data as ClientContract[]),
+            employeeContracts: keepEmp(employeeContractsRes.data as EmployeeContract[]),
+            quotes: keepCli(quotesRes.data as Quote[]),
+            interviews: keepInterviews(interviewsRes.data as Interview[]),
+            memos: keepEmp(memosRes.data as Memo[]),
             memoTypes: (memoTypesRes.data as MemoType[]) ?? [],
-            payrollEvents: (payrollEventsRes.data as PayrollEvent[]) ?? [],
+            payrollEvents: keepEmp(payrollEventsRes.data as PayrollEvent[]),
             payrollRuns: (payrollRunsRes.data as PayrollRun[]) ?? [],
-            payrollRunLines: (payrollRunLinesRes.data as PayrollRunLine[]) ?? [],
+            payrollRunLines: keepEmp(payrollRunLinesRes.data as PayrollRunLine[]),
             inventoryItems: (inventoryRes.data as InventoryItem[]) ?? [],
-            uniformDeliveries: (uniformDeliveriesRes.data as UniformDelivery[]) ?? [],
+            uniformDeliveries: keepEmp(uniformDeliveriesRes.data as UniformDelivery[]),
             sgsstSurveys: (sgsstSurveysRes.data as SgsstSurvey[]) ?? [],
-            attendanceRecords: (attendanceRecordsRes.data as AttendanceRecord[]) ?? [],
-            logbookEntries: (logbookRes.data as LogbookEntry[]) ?? [],
-            personnelRequests: (personnelRequestsRes.data as PersonnelRequest[]) ?? [],
-            invoices: (invoicesRes.data as Invoice[]) ?? [],
-            payments: (paymentsRes.data as Payment[]) ?? [],
+            attendanceRecords: keepEmp(attendanceRecordsRes.data as AttendanceRecord[]),
+            logbookEntries: keepCli(logbookRes.data as LogbookEntry[]),
+            personnelRequests: keepCli(personnelRequestsRes.data as PersonnelRequest[]),
+            invoices: keepCli(invoicesRes.data as Invoice[]),
+            payments: keepCli(paymentsRes.data as Payment[]),
             resumeBank: (resumeBankRes.data as ResumeBankEntry[]) ?? [],
             jobPositions: (jobPositionsRes.data as JobPosition[]) ?? [],
             serviceTypes: (serviceTypesRes.data as ServiceType[]) ?? [],
