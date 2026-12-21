@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
@@ -169,6 +170,7 @@ function monthOf(dateStr: string | null | undefined): string | null {
 const BalancedScorecard = () => {
   const { companyProfile } = useCompanyProfile();
   const isSpecial = useSpecialMode();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -840,6 +842,10 @@ const BalancedScorecard = () => {
         </div>
         {!capturing && (
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => navigate("/balanced-scorecard/analisis-gerencial")} className="border-primary/40 text-primary hover:bg-primary/10">
+              <TrendingUp className="h-4 w-4" />
+              Análisis Gerencial
+            </Button>
             <Button variant="outline" onClick={handleExportPdf} className="border-border">
               <FileText className="h-4 w-4" />
               Descargar PDF
