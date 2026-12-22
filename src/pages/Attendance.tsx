@@ -196,6 +196,8 @@ type ScanResult = {
   pointName: string;
   clientName: string;
   time: string;
+  workedHours?: number | null;
+  ingresoTime?: string | null;
 };
 
 function ScanTab({
@@ -281,8 +283,40 @@ function ScanTab({
           hour: "2-digit",
           minute: "2-digit",
         });
-        setResult({ type: nextType, pointName: cp.name, clientName, time });
-        toast.success(`${nextType === "ingreso" ? "Ingreso" : "Salida"} registrado`);
+
+        // Si fue salida, buscar el ingreso correspondiente y calcular horas trabajadas
+        let workedHours: number | null = null;
+        let ingresoTime: string | null = null;
+        if (nextType === "salida" && inserted?.marked_at) {
+          const salidaAt = new Date(inserted.marked_at).getTime();
+          // Buscar el último ingreso antes de esta salida
+          const { data: ingresoRows } = await supabase
+            .from("attendance_records")
+            .select("type, marked_at")
+            .eq("employee_id", employeeId)
+            .eq("type", "ingreso")
+            .lt("marked_at", inserted.marked_at)
+            .order("marked_at", { ascending: false })
+            .limit(1);
+          const ingreso = ingresoRows?.[0];
+          if (ingreso) {
+            const ingresoAt = new Date(ingreso.marked_at).getTime();
+            workedHours = (salidaAt - ingresoAt) / 3600000;
+            ingresoTime = new Date(ingreso.marked_at).toLocaleTimeString("es-CO", {
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+          }
+        }
+
+        setResult({ type: nextType, pointName: cp.name, clientName, time, workedHours, ingresoTime });
+        if (nextType === "salida" && workedHours != null) {
+          const hours = Math.floor(workedHours);
+          const mins = Math.round((workedHours - hours) * 60);
+          toast.success(`Salida registrada · Trabajaste ${hours}h ${mins}m`);
+        } else {
+          toast.success(`${nextType === "ingreso" ? "Ingreso" : "Salida"} registrado`);
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Error inesperado";
         toast.error("No se pudo registrar la marcación", { description: msg });
@@ -334,6 +368,31 @@ function ScanTab({
                 <p className="text-sm text-muted-foreground">
                   Cliente: <span className="text-foreground">{result.clientName}</span>
                 </p>
+                {result.type === "salida" && result.ingresoTime && (
+                  <div className="mt-3 rounded-md border border-border bg-card p-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Ingreso:</span>
+                      <span className="font-medium text-foreground">{result.ingresoTime}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Salida:</span>
+                      <span className="font-medium text-foreground">{result.time}</span>
+                    </div>
+                    {result.workedHours != null && (
+                      <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
+                        <span className="text-sm font-medium text-foreground">Tiempo trabajado:</span>
+                        <Badge variant="default" className="text-sm">
+                          {Math.floor(result.workedHours)}h {Math.round((result.workedHours % 1) * 60)}m
+                        </Badge>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {result.type === "ingreso" && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Próximo escaneo: se registrará como salida automáticamente.
+                  </p>
+                )}
               </div>
             )}
             {result && (
