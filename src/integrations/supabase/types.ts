@@ -5739,6 +5739,7 @@ export type Database = {
           employee_contract_id: string | null
           id: string
           link_disabled: boolean
+          pdf_url: string | null
           public_token: string | null
           status: string
           template_id: string | null
@@ -5762,6 +5763,7 @@ export type Database = {
           employee_contract_id?: string | null
           id?: string
           link_disabled?: boolean
+          pdf_url?: string | null
           public_token?: string | null
           status?: string
           template_id?: string | null
@@ -5785,6 +5787,7 @@ export type Database = {
           employee_contract_id?: string | null
           id?: string
           link_disabled?: boolean
+          pdf_url?: string | null
           public_token?: string | null
           status?: string
           template_id?: string | null

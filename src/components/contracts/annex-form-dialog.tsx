@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, Pencil, FileSignature, Link as LinkIcon, Copy } from "lucide-react";
+import { Loader2, Plus, Pencil, FileSignature, Link as LinkIcon, Copy, Upload, FileText, Download, Eye } from "lucide-react";
 import type { ContractAnnex, ContractTemplate } from "@/lib/types";
 
 interface AnnexFormDialogProps {
@@ -52,6 +52,10 @@ export function AnnexFormDialog({
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [currentAnnex, setCurrentAnnex] = useState<ContractAnnex | null>(null);
+  const [mode, setMode] = useState<"texto" | "scan">("texto");
+  const [annexNumber, setAnnexNumber] = useState("");
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
 
   useEffect(() => {
     supabase
@@ -71,12 +75,19 @@ export function AnnexFormDialog({
         setTemplateId(editingAnnex.template_id ?? "");
         setContent(editingAnnex.content ?? "");
         setCurrentAnnex(editingAnnex);
+        setAnnexNumber(editingAnnex.annex_number ?? "");
+        setPdfUrl((editingAnnex as ContractAnnex & { pdf_url?: string | null }).pdf_url ?? null);
+        setMode((editingAnnex as ContractAnnex & { pdf_url?: string | null }).pdf_url ? "scan" : "texto");
       } else {
         setTitle("");
         setAnnexDate(new Date().toISOString().slice(0, 10));
         setTemplateId("");
         setContent("");
         setCurrentAnnex(null);
+        setAnnexNumber("");
+        setPdfFile(null);
+        setPdfUrl(null);
+        setMode("texto");
       }
     }
   }, [open, editingAnnex]);
@@ -93,15 +104,38 @@ export function AnnexFormDialog({
       toast.error("Ingresa un título para el anexo");
       return;
     }
+    if (mode === "scan" && !pdfFile && !pdfUrl) {
+      toast.error("Carga el PDF del otro sí escaneado");
+      return;
+    }
     setSubmitting(true);
     const fkField = appliesTo === "cliente" ? "client_contract_id" : "employee_contract_id";
+
+    // Subir PDF si hay archivo nuevo
+    let finalPdfUrl = pdfUrl;
+    if (pdfFile) {
+      const ext = (pdfFile.name.split(".").pop() || "pdf").toLowerCase();
+      const path = `annex-${contractId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("contract-evidence")
+        .upload(path, pdfFile, { upsert: true });
+      if (upErr) {
+        setSubmitting(false);
+        toast.error("No se pudo subir el PDF", { description: upErr.message });
+        return;
+      }
+      finalPdfUrl = supabase.storage.from("contract-evidence").getPublicUrl(path).data.publicUrl;
+    }
+
     const payload = {
       applies_to: appliesTo,
       [fkField]: contractId,
       title: title.trim(),
       annex_date: annexDate,
+      annex_number: annexNumber.trim() || null,
       template_id: templateId || null,
-      content: content.trim() || null,
+      content: mode === "texto" ? (content.trim() || null) : null,
+      pdf_url: mode === "scan" ? finalPdfUrl : null,
       status: "borrado" as const,
     };
     const { data, error } = editingAnnex
@@ -114,6 +148,7 @@ export function AnnexFormDialog({
     }
     toast.success(editingAnnex ? "Anexo actualizado" : "Anexo creado");
     setCurrentAnnex(data as ContractAnnex);
+    setPdfUrl(finalPdfUrl);
     onOpenChange(false);
     onSaved();
   };
@@ -174,47 +209,129 @@ export function AnnexFormDialog({
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="annex-date">Fecha del anexo</Label>
-              <Input
-                id="annex-date"
-                type="date"
-                required
-                value={annexDate}
-                onChange={(e) => setAnnexDate(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Plantilla</Label>
-              <Select value={templateId || "none"} onValueChange={(v) => onTemplateChange(v === "none" ? "" : v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecciona una plantilla" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Sin plantilla</SelectItem>
-                  {templates.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
           <div className="space-y-2">
-            <Label htmlFor="annex-content">Contenido del anexo</Label>
-            <Textarea
-              id="annex-content"
-              rows={8}
-              placeholder="Escribe o pega el contenido del otro sí..."
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
+            <Label htmlFor="annex-date">Fecha del anexo</Label>
+            <Input
+              id="annex-date"
+              type="date"
+              required
+              value={annexDate}
+              onChange={(e) => setAnnexDate(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">
-              El contenido se genera a partir de la plantilla seleccionada y puede editarse libremente.
-            </p>
           </div>
+
+          {/* Selector de modo: texto o documento escaneado */}
+          <div className="flex gap-2 rounded-lg border border-border p-1">
+            <Button
+              type="button"
+              variant={mode === "texto" ? "default" : "ghost"}
+              size="sm"
+              className="flex-1"
+              onClick={() => setMode("texto")}
+            >
+              <FileText className="h-4 w-4" />
+              Contenido de texto
+            </Button>
+            <Button
+              type="button"
+              variant={mode === "scan" ? "default" : "ghost"}
+              size="sm"
+              className="flex-1"
+              onClick={() => setMode("scan")}
+            >
+              <Upload className="h-4 w-4" />
+              Documento escaneado
+            </Button>
+          </div>
+
+          {mode === "texto" ? (
+            <>
+              <div className="space-y-2">
+                <Label>Plantilla</Label>
+                <Select value={templateId || "none"} onValueChange={(v) => onTemplateChange(v === "none" ? "" : v)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecciona una plantilla" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sin plantilla</SelectItem>
+                    {templates.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="annex-content">Contenido del anexo</Label>
+                <Textarea
+                  id="annex-content"
+                  rows={8}
+                  placeholder="Escribe o pega el contenido del otro sí..."
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  El contenido se genera a partir de la plantilla seleccionada y puede editarse libremente.
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="annex-number">Consecutivo del otro sí (manual)</Label>
+                <Input
+                  id="annex-number"
+                  placeholder="ej. OS-001, Otro sí 2, Adenda 2026-01"
+                  value={annexNumber}
+                  onChange={(e) => setAnnexNumber(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Número o identificación manual del otro sí.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label>PDF del otro sí escaneado</Label>
+                {pdfUrl && !pdfFile ? (
+                  <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                    <FileText className="h-8 w-8 text-primary" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-foreground">PDF cargado</p>
+                      <p className="text-xs text-muted-foreground">{annexNumber || "Sin consecutivo"}</p>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => window.open(pdfUrl, "_blank")} title="Ver PDF">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => {
+                        const a = document.createElement("a");
+                        a.href = pdfUrl;
+                        a.download = `otro-si-${annexNumber || contractNumber}.pdf`;
+                        a.click();
+                      }} title="Descargar PDF">
+                        <Download className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+                <label className="flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm hover:bg-accent">
+                  <Upload className="h-4 w-4" />
+                  {pdfFile ? pdfFile.name : pdfUrl ? "Cambiar PDF" : "Subir PDF escaneado"}
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    className="hidden"
+                    onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {pdfFile && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPdfFile(null)}>
+                    Quitar archivo
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
 
           {/* Sección de firmas */}
           {currentAnnex && (
