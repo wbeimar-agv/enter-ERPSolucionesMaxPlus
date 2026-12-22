@@ -1,0 +1,56 @@
+-- Horario semanal parametrizable por empleado (7 días, ingreso/salida, desayuno, almuerzo, totales)
+-- y campo de alertas de marcación en perfiles.
+
+create table if not exists public.employee_weekly_schedules (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  company_id uuid not null,
+  day_of_week smallint not null check (day_of_week between 1 and 7), -- 1=Lunes ... 7=Domingo (ISO)
+  is_working_day boolean not null default false,
+  start_time time without time zone,
+  end_time time without time zone,
+  breakfast_time time without time zone,
+  breakfast_duration_minutes integer not null default 0,
+  lunch_time time without time zone,
+  lunch_duration_minutes integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(employee_id, day_of_week)
+);
+
+alter table public.employee_weekly_schedules enable row level security;
+
+create policy employee_weekly_schedules_select on public.employee_weekly_schedules
+  for select using (company_id = public.get_current_company_id(auth.uid()));
+
+create policy employee_weekly_schedules_insert on public.employee_weekly_schedules
+  for insert with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor'))
+  );
+
+create policy employee_weekly_schedules_update on public.employee_weekly_schedules
+  for update using (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor'))
+  ) with check (
+    (company_id = public.get_current_company_id(auth.uid()))
+    and (public.has_role(auth.uid(),'admin') or public.has_role(auth.uid(),'director_operativo') or public.has_role(auth.uid(),'coordinador_rrhh') or public.has_role(auth.uid(),'supervisor'))
+  );
+
+create policy employee_weekly_schedules_delete on public.employee_weekly_schedules
+  for delete using (
+    (company_id = public.get_current_company_id(auth.uid())) and public.has_role(auth.uid(),'admin')
+  );
+
+drop trigger if exists trg_set_company_id on public.employee_weekly_schedules;
+create trigger trg_set_company_id before insert or update on public.employee_weekly_schedules
+  for each row execute function public.set_company_id();
+
+drop trigger if exists trg_audit_log on public.employee_weekly_schedules;
+create trigger trg_audit_log after insert or update or delete on public.employee_weekly_schedules
+  for each row execute function public.log_audit_event();
+
+-- Campo para recibir alertas de marcación en perfiles
+alter table public.profiles
+  add column if not exists receives_attendance_alerts boolean not null default false;

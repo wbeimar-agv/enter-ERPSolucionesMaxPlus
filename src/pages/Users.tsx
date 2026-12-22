@@ -166,6 +166,20 @@ const Users = () => {
     fetchData();
   };
 
+  const handleAlertsToggle = async (target: ProfileWithAccess, checked: boolean) => {
+    const { error } = await supabase
+      .from("profiles")
+      .update({ receives_attendance_alerts: checked })
+      .eq("id", target.id);
+    if (error) {
+      toast.error("No se pudo actualizar", { description: error.message });
+      return;
+    }
+    setProfiles((prev) =>
+      prev.map((p) => (p.id === target.id ? { ...p, receives_attendance_alerts: checked } : p))
+    );
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget) return;
     const { data: sessionData } = await supabase.auth.getSession();
@@ -344,6 +358,7 @@ const Users = () => {
                       <TableHead>Cargo</TableHead>
                       <TableHead>Rol</TableHead>
                       <TableHead>Perfil de acceso</TableHead>
+                      <TableHead className="text-center">Alertas marc.</TableHead>
                       <TableHead>Estado</TableHead>
                       <TableHead className="w-20" />
                     </TableRow>
@@ -408,6 +423,13 @@ const Users = () => {
                                 ))}
                               </SelectContent>
                             </Select>
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Switch
+                              checked={!!p.receives_attendance_alerts}
+                              onCheckedChange={(checked) => handleAlertsToggle(p, checked)}
+                              title="Recibir alertas de marcación"
+                            />
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">

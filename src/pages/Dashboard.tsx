@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ReminderCard, type ReminderBlock } from "@/components/dashboard/reminder-card";
 import PwaInstallCard from "@/components/pwa/PwaInstallCard";
+import { AttendanceAlerts } from "@/components/attendance/attendance-alerts";
 import {
   Users,
   Building2,
@@ -174,6 +175,10 @@ const Dashboard = () => {
         </div>
 
         <PwaInstallCard />
+
+        {profile?.employee_id && (
+          <AttendanceAlerts ownAlertsOnly employeeId={profile.employee_id} />
+        )}
 
         <Card>
           <CardHeader>

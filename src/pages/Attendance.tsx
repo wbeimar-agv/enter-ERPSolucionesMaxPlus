@@ -52,6 +52,8 @@ import {
 import { exportToExcel } from "@/lib/excel";
 import { QrScanButton } from "@/components/shared/qr-scan-button";
 import { AttendanceCheckpointFormDialog } from "@/components/attendance/attendance-checkpoint-form-dialog";
+import { ScheduleComparisonTab } from "@/components/attendance/schedule-comparison-tab";
+import { AttendanceAlerts } from "@/components/attendance/attendance-alerts";
 import {
   ScanLine,
   Loader2,
@@ -136,6 +138,7 @@ const Attendance = () => {
           registrar ingreso/salida; el sistema calcula horas trabajadas y compara con lo programado.
         </p>
       </div>
+      {isStaff && <AttendanceAlerts />}
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="escanear">
@@ -145,6 +148,7 @@ const Attendance = () => {
           <TabsTrigger value="mias">Mis marcaciones</TabsTrigger>
           {canViewReport && <TabsTrigger value="reporte">Reporte</TabsTrigger>}
           {canViewReport && <TabsTrigger value="alertas">Alertas</TabsTrigger>}
+          {canViewReport && <TabsTrigger value="comparacion">Horario vs. marcaciones</TabsTrigger>}
           {canManageCheckpoints && <TabsTrigger value="puntos">Puntos de marcación</TabsTrigger>}
         </TabsList>
         <TabsContent value="escanear">
@@ -161,6 +165,11 @@ const Attendance = () => {
         {canViewReport && (
           <TabsContent value="alertas">
             <AlertsTab company={companyProfile} />
+          </TabsContent>
+        )}
+        {canViewReport && (
+          <TabsContent value="comparacion">
+            <ScheduleComparisonTab />
           </TabsContent>
         )}
         {canManageCheckpoints && (

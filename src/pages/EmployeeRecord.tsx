@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmployeeWeeklySchedule } from "@/components/employees/employee-weekly-schedule";
 import {
   Table,
   TableBody,
@@ -1159,6 +1160,7 @@ const EmployeeRecord = () => {
               <TabsTrigger value="interviews">Entrevistas</TabsTrigger>
               <TabsTrigger value="documents">Documentos</TabsTrigger>
               <TabsTrigger value="templates">Plantillas</TabsTrigger>
+              <TabsTrigger value="schedule">Horario semanal</TabsTrigger>
             </TabsList>
 
             <TabsContent value="assignments" className="pt-4">
@@ -2200,6 +2202,12 @@ const EmployeeRecord = () => {
                   </CardContent>
                 </Card>
               </div>
+            </TabsContent>
+
+            <TabsContent value="schedule" className="pt-4">
+              {employee && (
+                <EmployeeWeeklySchedule employeeId={employee.id} canEdit={canEditEmployee} />
+              )}
             </TabsContent>
           </Tabs>
         </CardContent>
