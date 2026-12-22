@@ -23,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2, CalendarDays } from "lucide-react";
 import { PhotoUploadField } from "@/components/shared/photo-upload-field";
 import { useAuth } from "@/hooks/use-auth";
 import { sanitizeStorageKey } from "@/lib/storage";
@@ -236,6 +236,19 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
   });
 
   const selectedJobPositionId = form.watch("job_position_id");
+  // Detectar si el cargo seleccionado tiene plantilla de horario
+  const [hasScheduleTemplate, setHasScheduleTemplate] = useState(false);
+  useEffect(() => {
+    if (!selectedJobPositionId || isEdit) {
+      setHasScheduleTemplate(false);
+      return;
+    }
+    supabase
+      .from("job_position_weekly_schedules")
+      .select("id", { count: "exact", head: true })
+      .eq("job_position_id", selectedJobPositionId)
+      .then(({ count }) => setHasScheduleTemplate((count ?? 0) > 0));
+  }, [selectedJobPositionId, isEdit]);
   // Tipos de servicio vinculados al cargo seleccionado (relación muchos a muchos en la
   // tabla puente job_position_service_types).
   const linkedServiceTypeIds = useMemo(
@@ -461,7 +474,12 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
           lunch_time: r.lunch_time,
           lunch_duration_minutes: r.lunch_duration_minutes,
         }));
-        await supabase.from("employee_weekly_schedules").insert(schedInserts);
+        const { error: schedErr } = await supabase.from("employee_weekly_schedules").insert(schedInserts);
+        if (!schedErr) {
+          toast.success("Horario semanal importado del cargo", {
+            description: "Se precargó la plantilla de horario del cargo asignado. Puedes ajustarla en la ficha del empleado → Horario semanal.",
+          });
+        }
       }
     }
 
@@ -558,6 +576,12 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
               </Select>
               {form.formState.errors.job_position_id && (
                 <p className="text-xs text-destructive">{form.formState.errors.job_position_id.message}</p>
+              )}
+              {hasScheduleTemplate && (
+                <p className="flex items-center gap-1 text-xs text-success">
+                  <CalendarDays className="h-3 w-3" />
+                  Este cargo tiene plantilla de horario semanal. Se cargará automáticamente al crear el empleado.
+                </p>
               )}
             </div>
             <div className="space-y-2">
