@@ -443,6 +443,28 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
       }
     }
 
+    // Al crear el empleado, importar automáticamente la plantilla de horario del cargo.
+    if (!isEdit && values.job_position_id) {
+      const { data: tplRows } = await supabase
+        .from("job_position_weekly_schedules")
+        .select("*")
+        .eq("job_position_id", values.job_position_id);
+      if (tplRows && tplRows.length > 0) {
+        const schedInserts = tplRows.map((r: { day_of_week: number; is_working_day: boolean; start_time: string | null; end_time: string | null; breakfast_time: string | null; breakfast_duration_minutes: number; lunch_time: string | null; lunch_duration_minutes: number }) => ({
+          employee_id: empId,
+          day_of_week: r.day_of_week,
+          is_working_day: r.is_working_day,
+          start_time: r.start_time,
+          end_time: r.end_time,
+          breakfast_time: r.breakfast_time,
+          breakfast_duration_minutes: r.breakfast_duration_minutes,
+          lunch_time: r.lunch_time,
+          lunch_duration_minutes: r.lunch_duration_minutes,
+        }));
+        await supabase.from("employee_weekly_schedules").insert(schedInserts);
+      }
+    }
+
     setSubmitting(false);
     toast.success(isEdit ? "Empleado actualizado" : "Empleado creado");
     onOpenChange(false);

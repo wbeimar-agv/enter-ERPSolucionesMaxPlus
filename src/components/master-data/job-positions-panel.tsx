@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { JobPositionScheduleTemplate } from "@/components/master-data/job-position-schedule-template";
 import {
   Table,
   TableBody,
@@ -48,7 +49,7 @@ import {
   type ModuleKey,
 } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
-import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload, CalendarDays } from "lucide-react";
 
 const NONE = "none";
 
@@ -69,6 +70,7 @@ export function JobPositionsPanel({
   const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<JobPosition | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<JobPosition | null>(null);
+  const [scheduleTarget, setScheduleTarget] = useState<JobPosition | null>(null);
 
   const [name, setName] = useState("");
   const [areaId, setAreaId] = useState("");
@@ -259,6 +261,11 @@ export function JobPositionsPanel({
                   <TableCell>
                     <div className="flex gap-1">
                       {canManage && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setScheduleTarget(p)} title="Plantilla de horario">
+                          <CalendarDays className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      {canManage && (
                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(p)}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
@@ -392,6 +399,20 @@ export function JobPositionsPanel({
         onImport={handleImportRows}
         onImported={fetchAll}
       />
+
+      <Dialog open={!!scheduleTarget} onOpenChange={(open) => !open && setScheduleTarget(null)}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Plantilla de horario — {scheduleTarget?.name}</DialogTitle>
+            <DialogDescription>
+              Define el horario plantilla para este cargo. Se precarga automáticamente al crear un empleado con este cargo.
+            </DialogDescription>
+          </DialogHeader>
+          {scheduleTarget && (
+            <JobPositionScheduleTemplate jobPositionId={scheduleTarget.id} canEdit={canManage} />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

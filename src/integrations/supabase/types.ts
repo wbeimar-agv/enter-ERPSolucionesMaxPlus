@@ -9505,6 +9505,61 @@ export type Database = {
           },
         ]
       }
+      job_position_weekly_schedules: {
+        Row: {
+          breakfast_duration_minutes: number
+          breakfast_time: string | null
+          company_id: string
+          created_at: string
+          day_of_week: number
+          end_time: string | null
+          id: string
+          is_working_day: boolean
+          job_position_id: string
+          lunch_duration_minutes: number
+          lunch_time: string | null
+          start_time: string | null
+          updated_at: string
+        }
+        Insert: {
+          breakfast_duration_minutes?: number
+          breakfast_time?: string | null
+          company_id: string
+          created_at?: string
+          day_of_week: number
+          end_time?: string | null
+          id?: string
+          is_working_day?: boolean
+          job_position_id: string
+          lunch_duration_minutes?: number
+          lunch_time?: string | null
+          start_time?: string | null
+          updated_at?: string
+        }
+        Update: {
+          breakfast_duration_minutes?: number
+          breakfast_time?: string | null
+          company_id?: string
+          created_at?: string
+          day_of_week?: number
+          end_time?: string | null
+          id?: string
+          is_working_day?: boolean
+          job_position_id?: string
+          lunch_duration_minutes?: number
+          lunch_time?: string | null
+          start_time?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_position_weekly_schedules_job_position_id_fkey"
+            columns: ["job_position_id"]
+            referencedRelation: "job_positions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_positions: {
         Row: {
           affects_inventory: boolean | null

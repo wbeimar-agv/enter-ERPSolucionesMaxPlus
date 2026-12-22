@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader2, Save, Clock, CalendarDays } from "lucide-react";
+import { Loader2, Save, Clock, CalendarDays, Download } from "lucide-react";
 
 // Tipo local para las filas de horario semanal
 interface ScheduleRow {
@@ -79,9 +79,10 @@ function emptyRows(employeeId: string): ScheduleRow[] {
 interface EmployeeWeeklyScheduleProps {
   employeeId: string;
   canEdit: boolean;
+  jobPositionId?: string | null;
 }
 
-export function EmployeeWeeklySchedule({ employeeId, canEdit }: EmployeeWeeklyScheduleProps) {
+export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: EmployeeWeeklyScheduleProps) {
   const [rows, setRows] = useState<ScheduleRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -147,6 +148,44 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit }: EmployeeWeeklySc
     load();
   };
 
+  const handleImportFromPosition = async () => {
+    if (!jobPositionId) {
+      toast.error("El empleado no tiene un cargo asignado");
+      return;
+    }
+    const { data, error } = await supabase
+      .from("job_position_weekly_schedules")
+      .select("*")
+      .eq("job_position_id", jobPositionId);
+    if (error) {
+      toast.error("No se pudo cargar la plantilla del cargo", { description: error.message });
+      return;
+    }
+    const template = (data ?? []) as (ScheduleRow & { day_of_week: number })[];
+    if (template.length === 0) {
+      toast.error("El cargo no tiene una plantilla de horario definida");
+      return;
+    }
+    setRows((prev) =>
+      prev.map((r) => {
+        const found = template.find((t) => t.day_of_week === r.day_of_week);
+        return found
+          ? {
+              ...r,
+              is_working_day: found.is_working_day,
+              start_time: found.start_time,
+              end_time: found.end_time,
+              breakfast_time: found.breakfast_time,
+              breakfast_duration_minutes: found.breakfast_duration_minutes,
+              lunch_time: found.lunch_time,
+              lunch_duration_minutes: found.lunch_duration_minutes,
+            }
+          : r;
+      })
+    );
+    toast.success("Plantilla del cargo cargada. Recuerda guardar para aplicar los cambios.");
+  };
+
   const totalWeekMinutes = rows.reduce((s, r) => s + calcDayMinutes(r), 0);
   const workingDays = rows.filter((r) => r.is_working_day).length;
 
@@ -171,10 +210,16 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit }: EmployeeWeeklySc
           </p>
         </div>
         {canEdit && (
-          <Button size="sm" onClick={handleSave} disabled={saving}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Guardar horario
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={handleImportFromPosition} disabled={saving || !jobPositionId}>
+              <Download className="h-4 w-4" />
+              Importar del cargo
+            </Button>
+            <Button size="sm" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Guardar horario
+            </Button>
+          </div>
         )}
       </div>
 

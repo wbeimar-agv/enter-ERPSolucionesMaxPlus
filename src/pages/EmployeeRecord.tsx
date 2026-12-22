@@ -2206,7 +2206,7 @@ const EmployeeRecord = () => {
 
             <TabsContent value="schedule" className="pt-4">
               {employee && (
-                <EmployeeWeeklySchedule employeeId={employee.id} canEdit={canEditEmployee} />
+                <EmployeeWeeklySchedule employeeId={employee.id} canEdit={canEditEmployee} jobPositionId={employee.job_position_id} />
               )}
             </TabsContent>
           </Tabs>
