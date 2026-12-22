@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA, type AppRole, type ModuleKey } from "@/lib/types";
 import { can, roleAllows } from "@/lib/access";
-import { Loader2, Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload, Search } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 export type CatalogTable =
@@ -151,6 +151,7 @@ export function MasterCatalogPanel({
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CatalogRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
   const roleCanManage = roleAllows(profile, allowedRoles ?? CAN_MANAGE_MASTER_DATA);
   const roleCanDelete = profile ? CAN_DELETE_RECORDS.includes(profile.role) : false;
@@ -187,6 +188,24 @@ export function MasterCatalogPanel({
     const parentRow = parentOptions.find((p) => p.id === row[parent.fkField]);
     return parentRow?.name ?? "—";
   };
+
+  // Filtrado por búsqueda: nombre, código, padre y campos extra.
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((row) => {
+      if (row.name?.toLowerCase().includes(q)) return true;
+      if (hasCode && row.code?.toLowerCase().includes(q)) return true;
+      if (parent) {
+        const pn = parentName(row);
+        if (pn?.toLowerCase().includes(q)) return true;
+      }
+      for (const f of extraFields ?? []) {
+        if (String(row[f.key] ?? "").toLowerCase().includes(q)) return true;
+      }
+      return false;
+    });
+  }, [rows, search, hasCode, parent, parentOptions, extraFields]);
 
   const openCreate = () => {
     setEditing(null);
@@ -322,12 +341,26 @@ export function MasterCatalogPanel({
         )}
       </div>
 
+      <div className="relative max-w-sm">
+        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar..."
+          className="pl-8"
+        />
+      </div>
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         </div>
       ) : rows.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">No hay registros en este catálogo.</p>
+      ) : filteredRows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          No se encontraron registros para &ldquo;{search}&rdquo;.
+        </p>
       ) : (
         <Table>
           <TableHeader>
@@ -343,7 +376,7 @@ export function MasterCatalogPanel({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
+            {filteredRows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="font-medium">{row.name}</TableCell>
                 {parent && <TableCell className="text-sm text-muted-foreground">{parentName(row)}</TableCell>}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CAN_DELETE_RECORDS, CAN_MANAGE_MASTER_DATA, type ModuleKey } from "@/lib/types";
 import { masterCrudFlags } from "@/lib/access";
-import { Loader2, Plus, Pencil, Trash2, Upload, Eye, EyeOff } from "lucide-react";
+import { Loader2, Plus, Pencil, Trash2, Upload, Eye, EyeOff, Search } from "lucide-react";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 
 /**
@@ -153,6 +153,7 @@ export function SocialSecurityProviderPanel({
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProviderRow | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
   const { canCreate, canEdit: canManage, canDelete } = masterCrudFlags(
     profile,
@@ -177,6 +178,15 @@ export function SocialSecurityProviderPanel({
     fetchRows();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table]);
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((row) =>
+      [row.name, row.code, row.advisor_name, row.phone, row.email]
+        .some((v) => (v ?? "").toLowerCase().includes(q))
+    );
+  }, [rows, search]);
 
   const updateField = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -309,12 +319,26 @@ export function SocialSecurityProviderPanel({
         )}
       </div>
 
+      <div className="relative max-w-sm">
+        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar..."
+          className="pl-8"
+        />
+      </div>
+
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         </div>
       ) : rows.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">No hay registros en este catálogo.</p>
+      ) : filteredRows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          No se encontraron registros para &ldquo;{search}&rdquo;.
+        </p>
       ) : (
         <Table>
           <TableHeader>
@@ -328,7 +352,7 @@ export function SocialSecurityProviderPanel({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
+            {filteredRows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="font-medium">{row.name}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{row.advisor_name || "—"}</TableCell>
