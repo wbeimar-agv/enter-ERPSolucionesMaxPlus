@@ -182,6 +182,18 @@ function resolveModuleConfig(
 }
 
 /**
+ * Indica si el usuario tiene una configuración de módulos personalizada
+ * (perfil de acceso o rol personalizado). Cuando es true, la autoridad para
+ * ver/ocultar entradas del menú es la configuración de módulos, no el rol base.
+ */
+export function hasCustomModuleConfig(
+  profile: ProfileWithAccess | null | undefined
+): boolean {
+  if (!profile) return false;
+  return !!(profile.access_profile || profile.role_modules_config);
+}
+
+/**
  * Determina si un usuario puede ver un módulo del sidebar.
  * - Sin perfil asignado ni role_modules → ve todo lo que su rol permite (retrocompatible).
  * - Con perfil personal → solo módulos no desactivados explícitamente.

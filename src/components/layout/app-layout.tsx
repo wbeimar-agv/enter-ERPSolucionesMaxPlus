@@ -68,7 +68,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ROLE_LABELS, type AppRole, type ModuleKey } from "@/lib/types";
-import { canViewModule, canViewSubmodule } from "@/lib/access";
+import { canViewModule, canViewSubmodule, hasCustomModuleConfig } from "@/lib/access";
 
 type LinkItem = {
   type: "link";
@@ -669,15 +669,19 @@ const AppLayout = () => {
     );
   }
 
+  // Si el usuario tiene rol personalizado o perfil de acceso, la autoridad para
+  // ver módulos es la configuración de módulos, no el rol base del sistema.
+  const useModuleConfig = hasCustomModuleConfig(profile);
+
   const visibleEntries = NAV_ENTRIES.filter((entry) => canViewModule(profile, entry.moduleKey))
     .map((entry) => {
       if (entry.type === "link") {
-        if (!entry.roles.includes(profile.role)) return null;
+        if (!useModuleConfig && !entry.roles.includes(profile.role)) return null;
         return canViewSubmodule(profile, entry.moduleKey, entry.submoduleKey) ? entry : null;
       }
       const children = entry.children.filter(
         (child) =>
-          child.roles.includes(profile.role) &&
+          (useModuleConfig || child.roles.includes(profile.role)) &&
           canViewSubmodule(profile, entry.moduleKey, child.key)
       );
       return children.length > 0 ? { ...entry, children } : null;

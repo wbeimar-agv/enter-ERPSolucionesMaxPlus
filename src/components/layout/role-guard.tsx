@@ -1,7 +1,7 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
 import type { AppRole, ModuleKey } from "@/lib/types";
-import { canViewSubmodule } from "@/lib/access";
+import { canViewSubmodule, hasCustomModuleConfig } from "@/lib/access";
 import { Loader2 } from "lucide-react";
 
 interface RoleGuardProps {
@@ -22,7 +22,11 @@ const RoleGuard = ({ allow, moduleKey, submoduleKey, children }: RoleGuardProps)
     );
   }
 
-  if (!profile || !allow.includes(profile.role) || !canViewSubmodule(profile, moduleKey, submoduleKey)) {
+  // Si el usuario tiene rol personalizado o perfil de acceso, la autoridad es
+  // la configuración de módulos (canViewSubmodule). Si no, se usa el rol base.
+  const useModuleConfig = hasCustomModuleConfig(profile);
+  const roleAllowed = useModuleConfig || (profile ? allow.includes(profile.role) : false);
+  if (!profile || !roleAllowed || !canViewSubmodule(profile, moduleKey, submoduleKey)) {
     return <Navigate to="/" replace />;
   }
 
