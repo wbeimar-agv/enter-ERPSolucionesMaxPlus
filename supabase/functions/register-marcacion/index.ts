@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
   try {
     payload = await req.json();
   } catch {
-    return json({ error: "Cuerpo inválido" }, 400);
+    return json({ ok: false, error: "Cuerpo inválido" });
   }
   const {
     signedToken, deviceToken, planBCedula, type,
@@ -107,9 +107,9 @@ Deno.serve(async (req) => {
     exitReason = null, exitReasonNotes = null,
   } = payload;
 
-  if (!signedToken || !type || !idempotencyKey) return json({ error: "Faltan parámetros" }, 400);
-  if (type !== "ingreso" && type !== "salida") return json({ error: "Tipo de marcación inválido" }, 400);
-  if (!deviceToken && !planBCedula) return json({ error: "Se requiere dispositivo o cédula (Plan B)" }, 400);
+  if (!signedToken || !type || !idempotencyKey) return json({ ok: false, error: "Faltan parámetros" });
+  if (type !== "ingreso" && type !== "salida") return json({ ok: false, error: "Tipo de marcación inválido" });
+  if (!deviceToken && !planBCedula) return json({ ok: false, error: "Se requiere dispositivo o cédula (Plan B)" });
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
@@ -120,9 +120,9 @@ Deno.serve(async (req) => {
     .or(`signed_token.eq.${signedToken},qr_token.eq.${signedToken}`)
     .eq("status", "activo")
     .maybeSingle();
-  if (!checkpoint) return json({ error: "QR no válido o revocado" }, 400);
+  if (!checkpoint) return json({ ok: false, error: "QR no válido o revocado" });
   const site = (checkpoint.client_sites as ShiftEntry["client_sites"] | null) ?? null;
-  if (site && site.active === false) return json({ error: "Sede inactiva" }, 400);
+  if (site && site.active === false) return json({ ok: false, error: "Sede inactiva" });
 
   const companyId = checkpoint.company_id;
   const clientId = checkpoint.client_id;
@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
       .eq("company_id", companyId)
       .eq("document_id", planBCedula.trim())
       .maybeSingle();
-    if (!emp) return json({ error: "Cédula no encontrada en esta empresa" }, 400);
+    if (!emp) return json({ ok: false, error: "Cédula no encontrada en esta empresa" });
     employeeId = emp.id;
     method = "plan_b_cedula";
     isPlanB = true;
@@ -153,8 +153,8 @@ Deno.serve(async (req) => {
       .eq("device_token_hash", deviceHash)
       .eq("active", true)
       .maybeSingle();
-    if (!device) return json({ error: "Dispositivo no registrado" }, 400);
-    if (device.company_id !== companyId) return json({ error: "QR no corresponde a tu empresa" }, 400);
+    if (!device) return json({ ok: false, error: "Dispositivo no registrado" });
+    if (device.company_id !== companyId) return json({ ok: false, error: "QR no corresponde a tu empresa" });
     employeeId = device.employee_id;
     deviceId = device.id;
   }
@@ -235,7 +235,7 @@ Deno.serve(async (req) => {
     if (chosen && st) {
       const diffMin = minutesBetween(start, now);
       if (diffMin < -(st.early_arrival_minutes ?? 10)) {
-        return json({ error: "Todavía no es hora de ingresar. Espera hasta " + bogotaParts().timeStr + " aprox." }, 400);
+        return json({ ok: false, error: "Todavía no es hora de ingresar. Espera hasta " + bogotaParts().timeStr + " aprox." });
       }
       // Verificar que no tenga ya un ingreso para este turno.
       const { data: prevIn } = await supabase
@@ -260,7 +260,7 @@ Deno.serve(async (req) => {
         .gte("marked_at", new Date(start.getTime() - 2 * 3600000).toISOString())
         .lte("marked_at", new Date(end.getTime() + 6 * 3600000).toISOString())
         .maybeSingle();
-      if (!prevIn) return json({ error: "Primero debes marcar tu ingreso." }, 400);
+      if (!prevIn) return json({ ok: false, error: "Primero debes marcar tu ingreso." });
 
       // Verificar salida previa.
       const { data: prevOut } = await supabase
@@ -278,7 +278,7 @@ Deno.serve(async (req) => {
       const tooEarly = diffEndMin > exitWin;
 
       if (tooEarly && !exitReason) {
-        return json({ error: "Necesitas esperar hasta la hora de salida. Si debes salir antes, usa el botón 'Necesito salir antes'." }, 400);
+        return json({ ok: false, error: "Necesitas esperar hasta la hora de salida. Si debes salir antes, usa el botón 'Necesito salir antes'." });
       }
     }
   }
@@ -311,7 +311,7 @@ Deno.serve(async (req) => {
     .insert(recordInsert)
     .select("id, type, result, result_reason, marked_at")
     .single();
-  if (insErr) return json({ error: "No se pudo registrar la marcación", detail: insErr.message }, 500);
+  if (insErr) return json({ ok: false, error: "No se pudo registrar la marcación", detail: insErr.message });
 
   // 8. Novedades + actualizar estado del turno.
   const novelties: string[] = [];
@@ -398,6 +398,6 @@ Deno.serve(async (req) => {
   });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return json({ error: "Error interno del servidor", detail: msg }, 500);
+    return json({ ok: false, error: "Error interno del servidor", detail: msg });
   }
 });

@@ -133,10 +133,10 @@ Deno.serve(async (req) => {
   try {
     payload = await req.json();
   } catch {
-    return json({ error: "Cuerpo inválido" }, 400);
+    return json({ ok: false, error: "Cuerpo inválido" });
   }
   const { signedToken, deviceToken } = payload;
-  if (!signedToken) return json({ error: "Falta el token del QR" }, 400);
+  if (!signedToken) return json({ ok: false, error: "Falta el token del QR" });
 
   const supabase = createClient(SUPABASE_URL ?? "", SERVICE_ROLE_KEY ?? "", {
     auth: { persistSession: false },
@@ -151,12 +151,12 @@ Deno.serve(async (req) => {
     .or(`signed_token.eq.${signedToken},qr_token.eq.${signedToken}`)
     .eq("status", "activo")
     .maybeSingle();
-  if (cpErr) return json({ error: "Error validando el QR" }, 500);
-  if (!checkpoint) return json({ error: "Este QR no es válido o fue revocado. Pide un QR nuevo de tu sede." }, 400);
+  if (cpErr) return json({ ok: false, error: "Error validando el QR" });
+  if (!checkpoint) return json({ ok: false, error: "Este QR no es válido o fue revocado. Pide un QR nuevo de tu sede." });
 
   const site = (checkpoint.client_sites as SiteRow | null) ?? null;
   if (site && site.active === false) {
-    return json({ error: "Esta sede está inactiva." }, 400);
+    return json({ ok: false, error: "Esta sede está inactiva." });
   }
 
   const baseResponse = {
@@ -192,18 +192,18 @@ Deno.serve(async (req) => {
     .eq("device_token_hash", deviceHash)
     .eq("active", true)
     .maybeSingle();
-  if (devErr) return json({ error: "Error validando el dispositivo" }, 500);
+  if (devErr) return json({ ok: false, error: "Error validando el dispositivo" });
   if (!device) {
-    return json({ ...baseResponse, requiresDevice: true, deviceInvalid: true });
+    return json({ ...baseResponse, ok: false, requiresDevice: true, deviceInvalid: true });
   }
 
   // Mismo tenant entre sede y dispositivo.
   if (device.company_id !== checkpoint.company_id) {
-    return json({ error: "Este QR no corresponde a tu empresa." }, 400);
+    return json({ ok: false, error: "Este QR no corresponde a tu empresa." });
   }
 
   const employee = device.employees as { id: string; full_name: string; photo_url: string | null; job_position_id: string | null; document_id: string } | null;
-  if (!employee) return json({ error: "Empleado no encontrado" }, 400);
+  if (!employee) return json({ ok: false, error: "Empleado no encontrado" });
 
   // 4. Buscar el turno de hoy (y de ayer por cruza-medianoche) para el empleado.
   const now = bogotaNow();
@@ -363,6 +363,7 @@ Deno.serve(async (req) => {
 
   return json({
     ...baseResponse,
+    ok: true,
     requiresDevice: false,
     employee: {
       id: employee.id,
@@ -376,6 +377,6 @@ Deno.serve(async (req) => {
   });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return json({ error: "Error interno del servidor", detail: msg }, 500);
+    return json({ ok: false, error: "Error interno del servidor", detail: msg });
   }
 });

@@ -28,9 +28,9 @@ function addDaysIso(iso: string, n: number): string {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   let payload: { signedToken?: string; deviceToken?: string; latitude?: number; longitude?: number; accuracy?: number };
-  try { payload = await req.json(); } catch { return json({ error: "Cuerpo inválido" }, 400); }
+  try { payload = await req.json(); } catch { return json({ ok: false, error: "Cuerpo inválido" }); }
   const { signedToken, deviceToken, latitude, longitude, accuracy } = payload;
-  if (!signedToken || !deviceToken || latitude == null || longitude == null) return json({ error: "Faltan parámetros" }, 400);
+  if (!signedToken || !deviceToken || latitude == null || longitude == null) return json({ ok: false, error: "Faltan parámetros" });
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
@@ -39,13 +39,13 @@ Deno.serve(async (req) => {
     .from("attendance_checkpoints")
     .select("id, company_id, site_id, client_sites(id, latitude, longitude, geofence_radius_m)")
     .or(`signed_token.eq.${signedToken},qr_token.eq.${signedToken}`).eq("status", "activo").maybeSingle();
-  if (!cp) return json({ error: "QR inválido" }, 400);
+  if (!cp) return json({ ok: false, error: "QR inválido" });
 
   // Validar dispositivo.
   const hash = await sha256hex(deviceToken);
   const { data: device } = await supabase
     .from("employee_devices").select("id, employee_id, company_id").eq("device_token_hash", hash).eq("active", true).maybeSingle();
-  if (!device || device.company_id !== cp.company_id) return json({ error: "Dispositivo inválido" }, 400);
+  if (!device || device.company_id !== cp.company_id) return json({ ok: false, error: "Dispositivo inválido" });
 
   // Encontrar turno activo (ingreso marcado, sin salida).
   const today = bogotaDateIso();
@@ -79,6 +79,6 @@ Deno.serve(async (req) => {
     longitude,
     accuracy: accuracy ?? null,
   });
-  if (error) return json({ error: "No se pudo registrar el ping" }, 500);
+  if (error) return json({ ok: false, error: "No se pudo registrar el ping" });
   return json({ ok: true, shiftEntryId: activeEntryId });
 });
