@@ -772,31 +772,28 @@ const AppLayout = () => {
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <SidebarMenuSub>
-                            {entry.children.map((child) => {
-                              const navColor = child.navColor ?? entry.navColor ?? "";
-                              return (
-                                <SidebarMenuSubItem key={child.to}>
-                                  <SidebarMenuSubButton asChild>
-                                    <NavLink
-                                      to={child.to}
-                                      className={({ isActive }) =>
-                                        isActive ? "data-[active=true]:bg-sidebar-accent" : ""
-                                      }
-                                    >
-                                      {({ isActive }) => (
-                                        <span
-                                          data-active={isActive}
-                                          className="flex w-full items-center gap-2 data-[active=true]:font-medium"
-                                        >
-                                          <child.icon className={`h-4 w-4 ${navColor}`} />
-                                          <span className={navColor}>{child.label}</span>
-                                        </span>
-                                      )}
-                                    </NavLink>
-                                  </SidebarMenuSubButton>
-                                </SidebarMenuSubItem>
-                              );
-                            })}
+                            {entry.children.map((child) => (
+                              <SidebarMenuSubItem key={child.to}>
+                                <SidebarMenuSubButton asChild>
+                                  <NavLink
+                                    to={child.to}
+                                    className={({ isActive }) =>
+                                      isActive ? "data-[active=true]:bg-sidebar-accent" : ""
+                                    }
+                                  >
+                                    {({ isActive }) => (
+                                      <span
+                                        data-active={isActive}
+                                        className="flex w-full items-center gap-2 data-[active=true]:font-medium"
+                                      >
+                                        <child.icon className="h-4 w-4" />
+                                        <span>{child.label}</span>
+                                      </span>
+                                    )}
+                                  </NavLink>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
                           </SidebarMenuSub>
                         </CollapsibleContent>
                       </SidebarMenuItem>

@@ -211,36 +211,43 @@ Deno.serve(async (req) => {
   const markedDate = chosen?.day ?? todayIso; // asociar al día de inicio del turno
 
   // 4.1 Plan B (cédula) con tipo automático: primer escaneo del turno/día = ingreso,
-  // siguiente = salida. Así el empleado sin turno programado (ej. empresa especial)
-  // puede registrar su salida sin depender de una programación mensual.
+  // siguiente = salida. Si ya tiene ingreso y salida del día, se bloquea una nueva
+  // marcación con un mensaje claro.
   if (autoType) {
-    let lastType: string | null = null;
+    let recs: { type?: string }[] = [];
     if (chosen && st) {
       const lookStart = new Date(start.getTime() - 2 * 60 * 60 * 1000).toISOString();
       const lookEnd = new Date(end.getTime() + 6 * 60 * 60 * 1000).toISOString();
-      const { data: recs } = await supabase
+      const { data } = await supabase
         .from("attendance_records")
         .select("type")
         .eq("employee_id", employeeId)
         .gte("marked_at", lookStart)
         .lte("marked_at", lookEnd)
-        .order("marked_at", { ascending: false })
-        .limit(1);
-      lastType = (recs?.[0] as { type?: string } | undefined)?.type ?? null;
+        .order("marked_at", { ascending: false });
+      recs = (data ?? []) as { type?: string }[];
     } else {
       const dayStart = new Date(`${todayIso}T00:00:00-05:00`).toISOString();
       const dayEnd = new Date(`${addDaysIso(todayIso, 1)}T00:00:00-05:00`).toISOString();
-      const { data: recs } = await supabase
+      const { data } = await supabase
         .from("attendance_records")
         .select("type")
         .eq("employee_id", employeeId)
         .gte("marked_at", dayStart)
         .lt("marked_at", dayEnd)
-        .order("marked_at", { ascending: false })
-        .limit(1);
-      lastType = (recs?.[0] as { type?: string } | undefined)?.type ?? null;
+        .order("marked_at", { ascending: false });
+      recs = (data ?? []) as { type?: string }[];
     }
-    type = lastType === "ingreso" ? "salida" : "ingreso";
+    const hasIngreso = recs.some((r) => r.type === "ingreso");
+    const hasSalida = recs.some((r) => r.type === "salida");
+    if (hasIngreso && hasSalida) {
+      return json({
+        ok: false,
+        alreadyCompleted: true,
+        error: "Ya generaste tu ingreso y tu salida hoy. No puedes volver a marcar en el día.",
+      });
+    }
+    type = hasIngreso ? "salida" : "ingreso";
   }
 
   // 5. Geocerca (solo si hay GPS y sede con coordenadas).
