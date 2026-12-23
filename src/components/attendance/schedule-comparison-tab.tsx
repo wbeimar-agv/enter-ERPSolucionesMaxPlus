@@ -23,10 +23,17 @@ interface ScheduleComparisonRow {
   dateIso: string;
   plannedStart: string | null;
   plannedEnd: string | null;
+  breakfastTime: string | null;
+  breakfastMinutes: number;
+  lunchTime: string | null;
+  lunchMinutes: number;
+  /** Detalle del cálculo de horas programadas (para el tooltip de la columna Prog.). */
+  plannedDetail: string;
   actualIngreso: string | null;
   actualSalida: string | null;
   plannedMinutes: number;
   workedMinutes: number;
+  /** Prog. − Trab. (positivo = faltó tiempo; negativo = tiempo extra). */
   differenceMinutes: number;
   isLate: boolean;
   isWorkingDay: boolean;
@@ -37,7 +44,9 @@ interface WeeklySchedule {
   is_working_day: boolean;
   start_time: string | null;
   end_time: string | null;
+  breakfast_time: string | null;
   breakfast_duration_minutes: number;
+  lunch_time: string | null;
   lunch_duration_minutes: number;
 }
 
@@ -67,6 +76,21 @@ function minutesToLabel(min: number): string {
   if (h === 0) return `${m}m`;
   if (m === 0) return `${h}h`;
   return `${h}h ${m}m`;
+}
+
+/** Igual que minutesToLabel pero conserva el signo (para diferencias). */
+function signedMinutesLabel(min: number): string {
+  const rounded = Math.round(min);
+  if (rounded === 0) return "0h";
+  return `${rounded > 0 ? "+" : "−"}${minutesToLabel(Math.abs(rounded))}`;
+}
+
+/** Texto de la hora y duración de un descanso (desayuno / almuerzo). */
+function mealLabel(time: string | null, minutes: number): string {
+  if (!time && !minutes) return "—";
+  if (time && minutes) return `${formatTimeShort(time)} (${minutesToLabel(minutes)})`;
+  if (time) return formatTimeShort(time);
+  return minutesToLabel(minutes);
 }
 
 function formatTime(iso: string | null): string {
@@ -192,21 +216,35 @@ export function ScheduleComparisonTab() {
 
         const plannedStart = daySched?.start_time ?? null;
         const plannedEnd = daySched?.end_time ?? null;
+        const isWorkingDay = daySched?.is_working_day ?? false;
+        const breakfastTime = isWorkingDay ? daySched?.breakfast_time ?? null : null;
+        const lunchTime = isWorkingDay ? daySched?.lunch_time ?? null : null;
+        const breakfastMinutes = isWorkingDay ? daySched?.breakfast_duration_minutes ?? 0 : 0;
+        const lunchMinutes = isWorkingDay ? daySched?.lunch_duration_minutes ?? 0 : 0;
         const actualIngreso = ingreso?.marked_at ?? null;
         const actualSalida = salida?.marked_at ?? null;
 
         // Minutos planificados (salida - ingreso - descansos)
         let plannedMin = 0;
-        if (daySched?.is_working_day && plannedStart && plannedEnd) {
+        if (isWorkingDay && plannedStart && plannedEnd) {
           const s = timeToMinutes(plannedStart);
           let e = timeToMinutes(plannedEnd);
           if (s != null && e != null) {
             if (e <= s) e += 24 * 60;
-            plannedMin = Math.max(0, e - s - (daySched.breakfast_duration_minutes ?? 0) - (daySched.lunch_duration_minutes ?? 0));
+            plannedMin = Math.max(0, e - s - breakfastMinutes - lunchMinutes);
           }
         }
 
-        // Minutos trabajados reales
+        // Detalle del cálculo para el tooltip de la columna Prog.
+        let plannedDetail = "Sin horario programado";
+        if (isWorkingDay && plannedStart && plannedEnd) {
+          const parts = [`${formatTimeShort(plannedStart)} a ${formatTimeShort(plannedEnd)}`];
+          if (breakfastMinutes > 0) parts.push(`desayuno ${minutesToLabel(breakfastMinutes)}`);
+          if (lunchMinutes > 0) parts.push(`almuerzo ${minutesToLabel(lunchMinutes)}`);
+          plannedDetail = `${parts.join(" − ")} = ${minutesToLabel(plannedMin)}`;
+        }
+
+        // Minutos trabajados reales: Salida marcada − Ingreso marcado
         let workedMin = 0;
         if (actualIngreso && actualSalida) {
           const diff = (new Date(actualSalida).getTime() - new Date(actualIngreso).getTime()) / 60000;
@@ -231,13 +269,19 @@ export function ScheduleComparisonTab() {
           dateIso,
           plannedStart,
           plannedEnd,
+          breakfastTime,
+          breakfastMinutes,
+          lunchTime,
+          lunchMinutes,
+          plannedDetail,
           actualIngreso,
           actualSalida,
           plannedMinutes: plannedMin,
           workedMinutes: workedMin,
-          differenceMinutes: workedMin - plannedMin,
+          // Diferencia = horas programadas (Prog.) − horas trabajadas (Trab.)
+          differenceMinutes: plannedMin - workedMin,
           isLate,
-          isWorkingDay: daySched?.is_working_day ?? false,
+          isWorkingDay,
         });
       }
     }
@@ -332,8 +376,8 @@ export function ScheduleComparisonTab() {
           <CardContent className="flex items-center gap-3 p-4">
             <LogIn className="h-8 w-8 text-primary" />
             <div>
-              <p className="text-2xl font-bold text-foreground">{minutesToLabel(totalWorked - totalPlanned)}</p>
-              <p className="text-xs text-muted-foreground">Diferencia total</p>
+              <p className="text-2xl font-bold text-foreground">{signedMinutesLabel(totalPlanned - totalWorked)}</p>
+              <p className="text-xs text-muted-foreground">Diferencia total (Prog. − Trab.)</p>
             </div>
           </CardContent>
         </Card>
@@ -362,6 +406,8 @@ export function ScheduleComparisonTab() {
                   <TableHead>Ingreso marc.</TableHead>
                   <TableHead>Salida prog.</TableHead>
                   <TableHead>Salida marc.</TableHead>
+                  <TableHead>Desayuno</TableHead>
+                  <TableHead>Almuerzo</TableHead>
                   <TableHead className="text-right">Prog.</TableHead>
                   <TableHead className="text-right">Trab.</TableHead>
                   <TableHead className="text-right">Diferencia</TableHead>
@@ -395,11 +441,33 @@ export function ScheduleComparisonTab() {
                         </span>
                       ) : "—"}
                     </TableCell>
-                    <TableCell className="text-right text-sm">{minutesToLabel(r.plannedMinutes)}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {mealLabel(r.breakfastTime, r.breakfastMinutes)}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {mealLabel(r.lunchTime, r.lunchMinutes)}
+                    </TableCell>
+                    <TableCell className="text-right text-sm">
+                      <span
+                        title={r.plannedDetail}
+                        className="cursor-help underline decoration-dotted decoration-muted-foreground/50 underline-offset-4"
+                      >
+                        {minutesToLabel(r.plannedMinutes)}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-right text-sm">{minutesToLabel(r.workedMinutes)}</TableCell>
                     <TableCell className="text-right">
-                      <Badge variant={r.differenceMinutes > 0 ? "success" : r.differenceMinutes < 0 ? "destructive" : "secondary"}>
-                        {r.differenceMinutes > 0 ? "+" : ""}{minutesToLabel(r.differenceMinutes)}
+                      <Badge
+                        variant={
+                          r.differenceMinutes > 0
+                            ? "destructive"
+                            : r.differenceMinutes < 0
+                            ? "success"
+                            : "secondary"
+                        }
+                        title={`Prog. − Trab.: ${minutesToLabel(r.plannedMinutes)} − ${minutesToLabel(r.workedMinutes)}`}
+                      >
+                        {signedMinutesLabel(r.differenceMinutes)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-center">
@@ -441,26 +509,32 @@ export function ScheduleComparisonTab() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {summaryByEmployee.map((e) => (
-                  <TableRow key={e.id}>
-                    <TableCell className="font-medium">{e.name}</TableCell>
-                    <TableCell className="text-right text-sm">{e.days}</TableCell>
-                    <TableCell className="text-right text-sm">{minutesToLabel(e.planned)}</TableCell>
-                    <TableCell className="text-right text-sm">{minutesToLabel(e.worked)}</TableCell>
-                    <TableCell className="text-right">
-                      <Badge variant={e.worked - e.planned > 0 ? "success" : e.worked - e.planned < 0 ? "destructive" : "secondary"}>
-                        {e.worked - e.planned > 0 ? "+" : ""}{minutesToLabel(e.worked - e.planned)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {e.lateCount > 0 ? (
-                        <Badge variant="destructive">{e.lateCount}</Badge>
-                      ) : (
-                        <Badge variant="success">0</Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {summaryByEmployee.map((e) => {
+                  const difference = e.planned - e.worked;
+                  return (
+                    <TableRow key={e.id}>
+                      <TableCell className="font-medium">{e.name}</TableCell>
+                      <TableCell className="text-right text-sm">{e.days}</TableCell>
+                      <TableCell className="text-right text-sm">{minutesToLabel(e.planned)}</TableCell>
+                      <TableCell className="text-right text-sm">{minutesToLabel(e.worked)}</TableCell>
+                      <TableCell className="text-right">
+                        <Badge
+                          variant={difference > 0 ? "destructive" : difference < 0 ? "success" : "secondary"}
+                          title={`Horas prog. − Horas trab.: ${minutesToLabel(e.planned)} − ${minutesToLabel(e.worked)}`}
+                        >
+                          {signedMinutesLabel(difference)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {e.lateCount > 0 ? (
+                          <Badge variant="destructive">{e.lateCount}</Badge>
+                        ) : (
+                          <Badge variant="success">0</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
