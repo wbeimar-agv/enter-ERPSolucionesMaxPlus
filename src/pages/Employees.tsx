@@ -50,6 +50,7 @@ import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog"
 import { ImportFromInterviewDialog } from "@/components/employees/import-from-interview-dialog";
 import { EmployeeContractFormDialog } from "@/components/employees/employee-contract-form-dialog";
 import { CreateEmployeeAccessDialog } from "@/components/employees/create-employee-access-dialog";
+import { AssignClientDialog } from "@/components/employees/assign-client-dialog";
 import { ImportExcelDialog, type ImportResult } from "@/components/master-data/import-excel-dialog";
 import { generateEmployeeRecordsBatchPdf, runPdfAction, type EmployeeFullRecordInput } from "@/lib/pdf";
 import { deriveEmployeeEmail, deriveEmployeePassword } from "@/lib/employee-access";
@@ -75,7 +76,7 @@ import {
   type WellnessFund,
 } from "@/lib/types";
 import { useNavigate } from "react-router-dom";
-import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload, ClipboardCheck, UserX, Eye } from "lucide-react";
+import { Loader2, MoreVertical, Plus, Search, UserPlus, Pencil, Trash2, FileClock, Printer, Upload, ClipboardCheck, UserX, Eye, Building2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const initialsOf = (name: string) =>
@@ -106,6 +107,9 @@ const Employees = () => {
   const [wellnessOptions, setWellnessOptions] = useState<WellnessFund[]>([]);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [accessTarget, setAccessTarget] = useState<Employee | null>(null);
+  const [assignTarget, setAssignTarget] = useState<Employee | null>(null);
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+  const [employeeClientNames, setEmployeeClientNames] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
   const [inactivateTarget, setInactivateTarget] = useState<Employee | null>(null);
   const [inactivating, setInactivating] = useState(false);
@@ -124,7 +128,7 @@ const Employees = () => {
 
   const fetchEmployees = async () => {
     setLoading(true);
-    const [employeesRes, jobPositionsRes, areasRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes] =
+    const [employeesRes, jobPositionsRes, areasRes, epsRes, arlRes, pensionRes, severanceRes, wellnessRes, clientsRes, assignmentsRes] =
       await Promise.all([
         supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
         supabase.from("job_positions").select("*").order("name"),
@@ -134,6 +138,12 @@ const Employees = () => {
         supabase.from("pension_funds").select("*"),
         supabase.from("severance_funds").select("*"),
         supabase.from("wellness_funds").select("*"),
+        supabase.from("clients").select("id, name").eq("status", "activo").eq("is_special", isSpecial).order("name"),
+        supabase
+          .from("assignments")
+          .select("employee_id, clients(name)")
+          .eq("status", "activa")
+          .order("created_at", { ascending: false }),
       ]);
     if (employeesRes.error) {
       toast.error("No se pudieron cargar los empleados", { description: employeesRes.error.message });
@@ -147,6 +157,18 @@ const Employees = () => {
     setPensionOptions(pensionRes.data ?? []);
     setSeveranceOptions(severanceRes.data ?? []);
     setWellnessOptions(wellnessRes.data ?? []);
+    setClients((clientsRes.data as { id: string; name: string }[]) ?? []);
+    // Cliente(s) asignado(s) a cada empleado (misma asignación que Turnos).
+    const nameMap: Record<string, Set<string>> = {};
+    for (const a of (assignmentsRes.data ?? []) as unknown as { employee_id: string; clients: { name: string } | null }[]) {
+      const clientName = a.clients?.name;
+      if (!clientName) continue;
+      if (!nameMap[a.employee_id]) nameMap[a.employee_id] = new Set();
+      nameMap[a.employee_id].add(clientName);
+    }
+    const flat: Record<string, string> = {};
+    for (const [empId, names] of Object.entries(nameMap)) flat[empId] = Array.from(names).join(", ");
+    setEmployeeClientNames(flat);
     setLoading(false);
   };
 
@@ -494,6 +516,7 @@ const Employees = () => {
                   <TableHead>Nombre</TableHead>
                   <TableHead>Documento</TableHead>
                   <TableHead>Cargo</TableHead>
+                  <TableHead>Cliente</TableHead>
                   <TableHead>Área</TableHead>
                   <TableHead>Contacto</TableHead>
                   {canViewAccess && <TableHead>Usuario</TableHead>}
@@ -526,6 +549,10 @@ const Employees = () => {
                             >
                               <Pencil className="h-4 w-4" />
                               Editar
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setAssignTarget(emp)}>
+                              <Building2 className="h-4 w-4" />
+                              Asignar cliente
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => setAccessTarget(emp)}>
                               <UserPlus className="h-4 w-4" />
@@ -570,6 +597,11 @@ const Employees = () => {
                           <Badge variant="warning" className="text-[10px]">Ruta</Badge>
                         )}
                       </div>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {emp.job_position_id && rutaPositionIds.has(emp.job_position_id)
+                        ? "Sin cliente fijo"
+                        : employeeClientNames[emp.id] ?? "—"}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {emp.area_id ? areasMap.get(emp.area_id) ?? "—" : "—"}
@@ -692,6 +724,18 @@ const Employees = () => {
         onOpenChange={(open) => !open && setAccessTarget(null)}
         employee={accessTarget}
         companyName={companyProfile?.legal_name ?? ""}
+      />
+
+      <AssignClientDialog
+        open={!!assignTarget}
+        onOpenChange={(open) => !open && setAssignTarget(null)}
+        employee={assignTarget}
+        clients={clients}
+        createdBy={profile?.id ?? null}
+        isRouteEmployee={
+          !!assignTarget?.job_position_id && rutaPositionIds.has(assignTarget.job_position_id)
+        }
+        onAssigned={fetchEmployees}
       />
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>

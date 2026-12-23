@@ -72,6 +72,7 @@ import {
   type ShiftType,
 } from "@/lib/types";
 import { getColombianHolidaySet } from "@/lib/colombian-holidays";
+import { assignEmployeeToClient } from "@/lib/employee-assignment";
 import { generateMonthlyShiftSchedulePdf, runPdfAction } from "@/lib/pdf";
 import { classifyDay, computeDaySplit, computeHourlyRate } from "@/lib/payroll-engine";
 import {
@@ -471,48 +472,27 @@ const ShiftSchedule = () => {
       ? clients.find((c) => c.id === newClientId)?.name ?? ""
       : "";
     setSaving(`client|${empId}`);
-    if (current) {
-      // Actualizar la asignación existente con el nuevo cliente.
-      const { error } = await supabase
-        .from("assignments")
-        .update({ client_id: newClientId || null })
-        .eq("id", current.id);
-      if (error) {
-        toast.error("No se pudo actualizar el cliente", { description: error.message });
-        setSaving(null);
-        return;
-      }
-    } else if (newClientId) {
-      // Crear una nueva asignación.
-      const { error } = await supabase.from("assignments").insert({
-        employee_id: empId,
-        client_id: newClientId,
-        start_date: isoDay(year, month, 1),
-        status: "activa",
-        service_type: "aseo",
-        created_by: profile?.id ?? null,
-      });
-      if (error) {
-        toast.error("No se pudo asignar el cliente", { description: error.message });
-        setSaving(null);
-        return;
-      }
+    // Lógica compartida con el módulo de Empleados (misma asignación en ambos lados).
+    const { error, assignmentId } = await assignEmployeeToClient({
+      employeeId: empId,
+      clientId: newClientId || null,
+      createdBy: profile?.id ?? null,
+      startDate: isoDay(year, month, 1),
+    });
+    if (error) {
+      toast.error("No se pudo actualizar el cliente", { description: error });
+      setSaving(null);
+      return;
     }
     // Actualizar estado local.
     setEmployeeAssignment((prev) => ({
       ...prev,
-      [empId]: newClientId ? { id: current?.id ?? "", clientId: newClientId } : null,
+      [empId]: newClientId ? { id: assignmentId ?? current?.id ?? "", clientId: newClientId } : null,
     }));
     setEmployeeClientNames((prev) => ({
       ...prev,
       [empId]: clientName || "",
     }));
-    // Sincronizar el client_id del plan de trabajo del empleado.
-    // Si no existe un plan, no se crea aquí (se gestiona desde Plan de trabajo).
-    await supabase
-      .from("work_plans")
-      .update({ client_id: newClientId || null })
-      .eq("employee_id", empId);
     setSaving(null);
     toast.success("Cliente actualizado");
   };
