@@ -3811,13 +3811,15 @@ interface AttendanceAlertsPdfInput {
     jobPositionName?: string | null;
     clientSite: string;
     scheduledStart: string;
+    scheduledEnd?: string;
     delayMinutes: number;
+    missingType?: "ingreso" | "salida";
   }[];
   dateLabel: string;
   company?: CompanyProfile | null;
 }
 
-/** Tabla simple de alertas de "no marcó ingreso" para un día. */
+/** Tabla simple de alertas de marcaciones faltantes (ingreso y/o salida) para un día. */
 export async function generateAttendanceAlertsPdf(input: AttendanceAlertsPdfInput) {
   const { alerts, dateLabel, company } = input;
   const colors = resolveColors(company);
@@ -3829,19 +3831,21 @@ export async function generateAttendanceAlertsPdf(input: AttendanceAlertsPdfInpu
     y += 6;
     doc.setFontSize(11);
     doc.setTextColor(60, 60, 60);
-    doc.text("Sin alertas: todos los empleados con turno programado marcaron su ingreso.", 14, y);
+    doc.text("Sin alertas: todos los empleados con turno marcaron su ingreso y salida.", 14, y);
     addFooter(doc, company);
     saveDoc(doc, `alertas-marcacion-${dateLabel}.pdf`);
     return;
   }
 
-  const head = ["Empleado", "Documento", "Cargo", "Cliente / Sede esperado", "Ingreso prog.", "Retraso (min)"];
+  const head = ["Empleado", "Documento", "Cargo", "Cliente / Sede esperado", "Falta", "Ingreso prog.", "Salida prog.", "Retraso (min)"];
   const body = alerts.map((a) => [
     a.employeeName,
     a.documentId ?? "—",
     a.jobPositionName ?? "—",
     a.clientSite,
+    a.missingType === "salida" ? "Salida" : "Ingreso",
     a.scheduledStart,
+    a.scheduledEnd ?? "—",
     String(a.delayMinutes),
   ]);
 

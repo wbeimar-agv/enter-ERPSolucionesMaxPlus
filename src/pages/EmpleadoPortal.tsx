@@ -5,7 +5,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
   Loader2, User, ClipboardList, FileText, Shirt, ScrollText, FileSignature,
-  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye, BookOpen, CalendarClock,
+  Plus, CheckCircle2, Clock, XCircle, AlertTriangle, RefreshCw, Camera, Download, Calendar, ScanLine, Eye, BookOpen, CalendarClock, Info,
 } from "lucide-react";
 import { getDeviceToken, makeIdempotencyKey, requestGps, speak } from "@/lib/marcacion";
 import { QrScanButton } from "@/components/shared/qr-scan-button";
@@ -922,7 +922,7 @@ function extractSignedToken(scanned: string): string {
 
 function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; marcaciones: PortalData["marcaciones"]; onDone: () => void }) {
   const [working, setWorking] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; type: "ingreso" | "salida"; time: string; reason: string | null; novelties: string[] } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; type: "ingreso" | "salida"; time: string; reason: string | null; novelties: string[]; duplicate?: boolean } | null>(null);
 
   const handleScan = async (scanned: string) => {
     const signedToken = extractSignedToken(scanned);
@@ -932,8 +932,10 @@ function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; mar
     }
     setWorking(true);
     setResult(null);
-    // Auto-detectar tipo: si hoy ya hay ingreso sin salida → salida; si no → ingreso.
-    const today = new Date().toISOString().slice(0, 10);
+    // Auto-detectar tipo según secuencia del día (independiente de la hora):
+    // primer escaneo = ingreso, segundo = salida. Se usa la fecha en hora Bogotá
+    // porque marcaciones.day / marked_date se almacenan en zona America/Bogota.
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
     const todays = marcaciones.filter((m) => m.day === today);
     const hasIngreso = todays.some((m) => m.ingreso);
     const hasSalida = todays.some((m) => m.salida);
@@ -945,9 +947,14 @@ function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; mar
       const { data, error } = await supabase.functions.invoke("register-marcacion", {
         body: { signedToken, type, idempotencyKey, planBCedula: cedula, latitude, longitude, accuracy },
       });
-      const r = (data ?? {}) as { ok?: boolean; error?: string; result?: string; resultReason?: string; bogotaTime?: string; novelties?: string[]; duplicate?: boolean };
+      const r = (data ?? {}) as { ok?: boolean; error?: string; result?: string; resultReason?: string; bogotaTime?: string; novelties?: string[]; duplicate?: boolean; message?: string };
       if (error || r.error || !r.ok) {
         setResult({ ok: false, type, time: "", reason: r.error ?? error?.message ?? "No se pudo registrar la marcación.", novelties: [] });
+        return;
+      }
+      if (r.duplicate) {
+        setResult({ ok: true, duplicate: true, type, time: r.bogotaTime ?? "", reason: r.message ?? r.resultReason ?? "Ya tenías una marcación de este tipo registrada para el turno.", novelties: [] });
+        onDone();
         return;
       }
       setResult({ ok: true, type, time: r.bogotaTime ?? "", reason: r.resultReason ?? null, novelties: r.novelties ?? [] });
@@ -976,13 +983,19 @@ function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; mar
         )}
       </Card>
       {result && (
-        <Card className={result.ok ? "border-success/50" : "border-destructive/50"}>
+        <Card className={result.ok ? (result.duplicate ? "border-warning/50" : "border-success/50") : "border-destructive/50"}>
           <div className="flex items-start gap-2">
-            {result.ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" /> : <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />}
+            {result.ok ? (
+              result.duplicate ? <Info className="mt-0.5 h-5 w-5 shrink-0 text-warning" /> : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />
+            ) : <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />}
             <div className="min-w-0 flex-1">
               {result.ok ? (
                 <>
-                  <p className="text-sm font-bold text-foreground">{result.type === "ingreso" ? "Ingreso registrado" : "Salida registrada"}</p>
+                  <p className="text-sm font-bold text-foreground">
+                    {result.duplicate
+                      ? (result.type === "ingreso" ? "Ingreso ya registrado" : "Salida ya registrada")
+                      : (result.type === "ingreso" ? "Ingreso registrado" : "Salida registrada")}
+                  </p>
                   {result.time && <p className="text-xs text-muted-foreground">Hora: {result.time}</p>}
                   {result.reason && <p className="text-xs text-muted-foreground">{result.reason}</p>}
                   {result.novelties.length > 0 && <p className="text-xs text-primary">Novedades: {result.novelties.join(", ")}</p>}

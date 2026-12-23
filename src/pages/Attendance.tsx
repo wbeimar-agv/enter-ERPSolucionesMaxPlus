@@ -1065,7 +1065,7 @@ function MonthPicker({
 }
 
 /* ------------------------------------------------------------------ */
-/* Pestaña: Alertas (no marcó ingreso)                                 */
+/* Pestaña: Alertas (marcaciones faltantes: ingreso y/o salida)        */
 /* ------------------------------------------------------------------ */
 
 type Alert = {
@@ -1076,7 +1076,9 @@ type Alert = {
   jobPositionName: string | null;
   clientSite: string;
   scheduledStart: string;
+  scheduledEnd: string;
   delayMinutes: number;
+  missingType: "ingreso" | "salida";
 };
 
 function AlertsTab({ company }: { company: CompanyProfile | null }) {
@@ -1103,7 +1105,7 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
 
   const fetchAlerts = useCallback(async () => {
     setLoading(true);
-    const [empRes, posRes, schedRes, assignRes, ingresoRes] = await Promise.all([
+    const [empRes, posRes, schedRes, assignRes, recRes] = await Promise.all([
       supabase.from("employees").select("id, full_name, document_id, job_position_id, photo_url").eq("is_special", isSpecial).order("full_name"),
       supabase.from("job_positions").select("id, name"),
       supabase
@@ -1117,13 +1119,18 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
         .eq("status", "activa"),
       supabase
         .from("attendance_records")
-        .select("employee_id")
-        .eq("type", "ingreso")
+        .select("employee_id, type")
+        .in("type", ["ingreso", "salida"])
         .eq("marked_date", date),
     ]);
     const positionById = new Map((posRes.data ?? []).map((p) => [p.id, p.name]));
-    // Empleados con ingreso ese día.
-    const markedSet = new Set((ingresoRes.data ?? []).map((r) => r.employee_id));
+    // Empleados que marcaron ingreso / salida ese día.
+    const ingresoSet = new Set<string>();
+    const salidaSet = new Set<string>();
+    for (const r of (recRes.data ?? []) as { employee_id: string; type: string }[]) {
+      if (r.type === "ingreso") ingresoSet.add(r.employee_id);
+      else if (r.type === "salida") salidaSet.add(r.employee_id);
+    }
     // Cliente(s) por empleado.
     const clientByEmp: Record<string, Set<string>> = {};
     for (const a of assignRes.data ?? []) {
@@ -1170,24 +1177,60 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
       if (!stId) continue;
       const st = shiftById.get(stId);
       if (!st || !st.counts_as_work || !st.start_time) continue;
-      if (markedSet.has(emp.id)) continue; // ya marcó ingreso
-      const startDateTime = new Date(`${date}T${st.start_time.slice(0, 5)}:00`).getTime();
-      if (Number.isNaN(startDateTime)) continue;
-      if (now < startDateTime + tolerancia * 60000) continue; // aún dentro de tolerancia o turno futuro
-      const delay = Math.max(0, Math.floor((now - startDateTime) / 60000));
       const clientSite = clientByEmp[emp.id] ? Array.from(clientByEmp[emp.id]).join(", ") : "—";
-      list.push({
-        employeeId: emp.id,
-        employeeName: emp.full_name,
-        photoUrl: emp.photo_url ?? null,
-        documentId: emp.document_id ?? null,
-        jobPositionName: emp.job_position_id ? positionById.get(emp.job_position_id) ?? null : null,
-        clientSite,
-        scheduledStart: st.start_time.slice(0, 5),
-        delayMinutes: delay,
-      });
+      const scheduledStart = st.start_time.slice(0, 5);
+      const scheduledEnd = st.end_time?.slice(0, 5) ?? "—";
+      const hasIngreso = ingresoSet.has(emp.id);
+      const hasSalida = salidaSet.has(emp.id);
+
+      if (!hasIngreso) {
+        // Falta ingreso: alertar tras superar la tolerancia sobre la hora de inicio.
+        const startDateTime = new Date(`${date}T${st.start_time.slice(0, 5)}:00`).getTime();
+        if (Number.isNaN(startDateTime)) continue;
+        if (now < startDateTime + tolerancia * 60000) continue; // aún dentro de tolerancia o turno futuro
+        const delay = Math.max(0, Math.floor((now - startDateTime) / 60000));
+        list.push({
+          employeeId: emp.id,
+          employeeName: emp.full_name,
+          photoUrl: emp.photo_url ?? null,
+          documentId: emp.document_id ?? null,
+          jobPositionName: emp.job_position_id ? positionById.get(emp.job_position_id) ?? null : null,
+          clientSite,
+          scheduledStart,
+          scheduledEnd,
+          delayMinutes: delay,
+          missingType: "ingreso",
+        });
+      } else if (!hasSalida && st.end_time) {
+        // Tiene ingreso pero falta salida: alertar tras la ventana de salida.
+        let endDateTime = new Date(`${date}T${st.end_time.slice(0, 5)}:00`).getTime();
+        if (Number.isNaN(endDateTime)) continue;
+        // Turno que cruza medianoche: la salida cae al día siguiente.
+        if (st.crosses_midnight || (st.end_time && st.start_time && st.end_time <= st.start_time)) {
+          endDateTime += 24 * 3600000;
+        }
+        const exitWindow = st.exit_window_minutes ?? 15;
+        if (now < endDateTime + exitWindow * 60000) continue; // aún dentro de ventana de salida
+        const delay = Math.max(0, Math.floor((now - endDateTime) / 60000));
+        list.push({
+          employeeId: emp.id,
+          employeeName: emp.full_name,
+          photoUrl: emp.photo_url ?? null,
+          documentId: emp.document_id ?? null,
+          jobPositionName: emp.job_position_id ? positionById.get(emp.job_position_id) ?? null : null,
+          clientSite,
+          scheduledStart,
+          scheduledEnd,
+          delayMinutes: delay,
+          missingType: "salida",
+        });
+      }
+      // Si marcó ingreso y salida, no hay alerta.
     }
-    list.sort((a, b) => b.delayMinutes - a.delayMinutes);
+    list.sort((a, b) => {
+      if (a.missingType !== b.missingType) return a.missingType === "ingreso" ? -1 : 1;
+      return b.delayMinutes - a.delayMinutes;
+    });
     setAlerts(list);
     setLoading(false);
   }, [date, tolerancia]);
@@ -1222,7 +1265,9 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
         { header: "Documento", key: "documento", width: 16 },
         { header: "Cargo", key: "cargo", width: 22 },
         { header: "Cliente / Sede esperado", key: "cliente", width: 28 },
+        { header: "Falta", key: "falta", width: 12 },
         { header: "Ingreso prog.", key: "ingreso", width: 14 },
+        { header: "Salida prog.", key: "salida", width: 14 },
         { header: "Retraso (min)", key: "retraso", width: 14 },
       ],
       alerts.map((a) => ({
@@ -1230,7 +1275,9 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
         documento: a.documentId ?? "",
         cargo: a.jobPositionName ?? "",
         cliente: a.clientSite,
+        falta: a.missingType === "ingreso" ? "Ingreso" : "Salida",
         ingreso: a.scheduledStart,
+        salida: a.scheduledEnd,
         retraso: a.delayMinutes,
       })),
       `alertas-marcacion-${date}`,
@@ -1239,6 +1286,9 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
     setExporting(false);
   };
 
+  const sinIngresoCount = alerts.filter((a) => a.missingType === "ingreso").length;
+  const sinSalidaCount = alerts.filter((a) => a.missingType === "salida").length;
+
   return (
     <Card>
       <CardHeader>
@@ -1246,11 +1296,14 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <AlertTriangle className="h-4 w-4" />
-              Alertas: sin ingreso
+              Alertas: marcaciones faltantes
+              {sinIngresoCount > 0 && <Badge variant="destructive">Sin ingreso: {sinIngresoCount}</Badge>}
+              {sinSalidaCount > 0 && <Badge variant="warning">Sin salida: {sinSalidaCount}</Badge>}
             </CardTitle>
             <CardDescription>
-              Empleados con turno programado el día seleccionado que no marcaron ingreso tras{" "}
-              {tolerancia} min de tolerancia.
+              Empleados con turno programado el día seleccionado que no marcaron ingreso (tras{" "}
+              {tolerancia} min de tolerancia) o que marcaron ingreso pero no registraron salida tras
+              la ventana de salida de su turno.
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-end gap-2">
@@ -1281,7 +1334,7 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
         ) : alerts.length === 0 ? (
           <div className="flex items-center gap-2 py-8 text-center text-sm text-muted-foreground">
             <CheckCircle2 className="h-5 w-5 text-primary" />
-            Sin alertas: todos los empleados con turno marcaron su ingreso.
+            Sin alertas: todos los empleados con turno marcaron su ingreso y salida.
           </div>
         ) : (
           <Table>
@@ -1291,13 +1344,15 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
                 <TableHead>Documento</TableHead>
                 <TableHead>Cargo</TableHead>
                 <TableHead>Cliente / Sede esperado</TableHead>
+                <TableHead>Falta</TableHead>
                 <TableHead>Ingreso prog.</TableHead>
+                <TableHead>Salida prog.</TableHead>
                 <TableHead className="text-right">Retraso (min)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {alerts.map((a) => (
-                <TableRow key={a.employeeId}>
+                <TableRow key={a.employeeId + "-" + a.missingType}>
                   <TableCell>
                     <EmployeeAvatar name={a.employeeName} photoUrl={a.photoUrl} />
                   </TableCell>
@@ -1309,7 +1364,15 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
                       {a.clientSite}
                     </span>
                   </TableCell>
+                  <TableCell>
+                    {a.missingType === "ingreso" ? (
+                      <Badge variant="destructive">Ingreso</Badge>
+                    ) : (
+                      <Badge variant="warning">Salida</Badge>
+                    )}
+                  </TableCell>
                   <TableCell className="text-sm">{a.scheduledStart}</TableCell>
+                  <TableCell className="text-sm">{a.scheduledEnd}</TableCell>
                   <TableCell className="text-right font-medium text-destructive">{a.delayMinutes}</TableCell>
                 </TableRow>
               ))}
