@@ -8,7 +8,15 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Loader2, Save, Clock, CalendarDays, Download } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Loader2, Save, Clock, CalendarDays, Download, Building2, Check } from "lucide-react";
 
 // Tipo local para las filas de horario semanal
 interface ScheduleRow {
@@ -82,6 +90,16 @@ interface EmployeeWeeklyScheduleProps {
   jobPositionId?: string | null;
 }
 
+interface CargoTemplate {
+  id: string;
+  name: string;
+  rows: ScheduleRow[];
+  workingDays: number;
+  weekMinutes: number;
+  firstStart: string | null;
+  firstEnd: string | null;
+}
+
 export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: EmployeeWeeklyScheduleProps) {
   const [rows, setRows] = useState<ScheduleRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,27 +166,64 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
     load();
   };
 
-  const handleImportFromPosition = async () => {
-    if (!jobPositionId) {
-      toast.error("El empleado no tiene un cargo asignado");
+  const [importOpen, setImportOpen] = useState(false);
+  const [loadingCargos, setLoadingCargos] = useState(false);
+  const [cargoTemplates, setCargoTemplates] = useState<CargoTemplate[]>([]);
+  const [selectedCargoId, setSelectedCargoId] = useState<string>("");
+
+  const openImportDialog = async () => {
+    setImportOpen(true);
+    setLoadingCargos(true);
+    setSelectedCargoId(jobPositionId ?? "");
+    const [posRes, tplRes] = await Promise.all([
+      supabase.from("job_positions").select("id, name").order("name"),
+      supabase.from("job_position_weekly_schedules").select("*"),
+    ]);
+    if (posRes.error || tplRes.error) {
+      setLoadingCargos(false);
+      toast.error("No se pudieron cargar los cargos parametrizados", {
+        description: posRes.error?.message ?? tplRes.error?.message,
+      });
       return;
     }
-    const { data, error } = await supabase
-      .from("job_position_weekly_schedules")
-      .select("*")
-      .eq("job_position_id", jobPositionId);
-    if (error) {
-      toast.error("No se pudo cargar la plantilla del cargo", { description: error.message });
-      return;
+    const tplByCargo = new Map<string, ScheduleRow[]>();
+    for (const t of (tplRes.data ?? []) as (ScheduleRow & { job_position_id: string })[]) {
+      if (!tplByCargo.has(t.job_position_id)) tplByCargo.set(t.job_position_id, []);
+      tplByCargo.get(t.job_position_id)!.push({ ...t, employee_id: employeeId });
     }
-    const template = (data ?? []) as (ScheduleRow & { day_of_week: number })[];
-    if (template.length === 0) {
-      toast.error("El cargo no tiene una plantilla de horario definida");
+    const list: CargoTemplate[] = ((posRes.data ?? []) as { id: string; name: string }[])
+      .filter((p) => (tplByCargo.get(p.id)?.length ?? 0) > 0)
+      .map((p) => {
+        const rows = tplByCargo.get(p.id)!;
+        const working = rows.filter((r) => r.is_working_day);
+        const first = working[0] ?? null;
+        return {
+          id: p.id,
+          name: p.name,
+          rows,
+          workingDays: working.length,
+          weekMinutes: rows.reduce((s, r) => s + calcDayMinutes(r), 0),
+          firstStart: first?.start_time ?? null,
+          firstEnd: first?.end_time ?? null,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    setCargoTemplates(list);
+    setSelectedCargoId((prev) =>
+      prev && list.some((c) => c.id === prev) ? prev : list[0]?.id ?? ""
+    );
+    setLoadingCargos(false);
+  };
+
+  const applyCargoTemplate = () => {
+    const template = cargoTemplates.find((c) => c.id === selectedCargoId);
+    if (!template) {
+      toast.error("Selecciona un cargo parametrizado");
       return;
     }
     setRows((prev) =>
       prev.map((r) => {
-        const found = template.find((t) => t.day_of_week === r.day_of_week);
+        const found = template.rows.find((t) => t.day_of_week === r.day_of_week);
         return found
           ? {
               ...r,
@@ -180,10 +235,20 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
               lunch_time: found.lunch_time,
               lunch_duration_minutes: found.lunch_duration_minutes,
             }
-          : r;
+          : {
+              ...r,
+              is_working_day: false,
+              start_time: null,
+              end_time: null,
+              breakfast_time: null,
+              breakfast_duration_minutes: 0,
+              lunch_time: null,
+              lunch_duration_minutes: 0,
+            };
       })
     );
-    toast.success("Plantilla del cargo cargada. Recuerda guardar para aplicar los cambios.");
+    setImportOpen(false);
+    toast.success(`Plantilla del cargo "${template.name}" cargada. Recuerda guardar para aplicar los cambios.`);
   };
 
   const totalWeekMinutes = rows.reduce((s, r) => s + calcDayMinutes(r), 0);
@@ -211,7 +276,7 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
         </div>
         {canEdit && (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={handleImportFromPosition} disabled={saving || !jobPositionId}>
+            <Button size="sm" variant="outline" onClick={openImportDialog} disabled={saving}>
               <Download className="h-4 w-4" />
               Importar del cargo
             </Button>
@@ -396,6 +461,71 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Importar plantilla del cargo</DialogTitle>
+            <DialogDescription>
+              Elige un cargo parametrizado para cargar su plantilla de horario semanal en la hoja
+              de vida del empleado.
+            </DialogDescription>
+          </DialogHeader>
+          {loadingCargos ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            </div>
+          ) : cargoTemplates.length === 0 ? (
+            <p className="py-6 text-sm text-muted-foreground">
+              No hay cargos con plantilla de horario parametrizada. Créala en Tablas maestras →
+              Cargos → Plantilla de horario semanal.
+            </p>
+          ) : (
+            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+              {cargoTemplates.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedCargoId(c.id)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors ${
+                    selectedCargoId === c.id
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:bg-muted/40"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      <Building2 className="h-4 w-4 text-muted-foreground" />
+                      {c.name}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {c.workingDays} día(s) laborables
+                      {c.firstStart && c.firstEnd
+                        ? ` · ${c.firstStart.slice(0, 5)}–${c.firstEnd.slice(0, 5)}`
+                        : ""}
+                      {` · ${minutesToLabel(c.weekMinutes)}/semana`}
+                    </p>
+                  </div>
+                  {selectedCargoId === c.id && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                </button>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setImportOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={applyCargoTemplate}
+              disabled={loadingCargos || !selectedCargoId}
+            >
+              <Download className="h-4 w-4" />
+              Cargar plantilla
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
