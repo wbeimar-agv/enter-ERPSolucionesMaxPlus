@@ -266,7 +266,7 @@ export default function EmpleadoPortal() {
         {tab === "novedades" && (
           <NovedadesTab novedades={data.novedades} token={token!} onCreated={load} showForm={showNovedadForm} setShowForm={setShowNovedadForm} />
         )}
-        {tab === "marcaciones" && <MarcacionScanTab cedula={data.empleado.cedula} marcaciones={data.marcaciones} onDone={load} />}
+        {tab === "marcaciones" && <MarcacionScanTab cedula={data.empleado.cedula} onDone={load} />}
         {tab === "colillas" && (
           <ColillasTab colillas={data.colillas} selected={selectedColilla} onSelect={setSelectedColilla} detail={colillaDetail} emp={data.empleado} />
         )}
@@ -920,7 +920,7 @@ function extractSignedToken(scanned: string): string {
   return scanned.trim();
 }
 
-function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; marcaciones: PortalData["marcaciones"]; onDone: () => void }) {
+function MarcacionScanTab({ cedula, onDone }: { cedula: string; onDone: () => void }) {
   const [working, setWorking] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; type: "ingreso" | "salida"; time: string; reason: string | null; novelties: string[]; duplicate?: boolean } | null>(null);
 
@@ -932,36 +932,31 @@ function MarcacionScanTab({ cedula, marcaciones, onDone }: { cedula: string; mar
     }
     setWorking(true);
     setResult(null);
-    // Auto-detectar tipo según secuencia del día (independiente de la hora):
-    // primer escaneo = ingreso, segundo = salida. Se usa la fecha en hora Bogotá
-    // porque marcaciones.day / marked_date se almacenan en zona America/Bogota.
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
-    const todays = marcaciones.filter((m) => m.day === today);
-    const hasIngreso = todays.some((m) => m.ingreso);
-    const hasSalida = todays.some((m) => m.salida);
-    const type: "ingreso" | "salida" = hasIngreso && !hasSalida ? "salida" : "ingreso";
+    // El servidor detecta ingreso/salida por secuencia del día (primer escaneo = ingreso,
+    // siguiente = salida), sin depender de que el empleado tenga turnos programados.
     let latitude: number | null = null, longitude: number | null = null, accuracy: number | null = null;
     try { const pos = await requestGps(); latitude = pos.latitude; longitude = pos.longitude; accuracy = pos.accuracy; } catch { /* sin GPS */ }
-    const idempotencyKey = makeIdempotencyKey(type, today);
+    const idempotencyKey = `mk_portal_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     try {
       const { data, error } = await supabase.functions.invoke("register-marcacion", {
-        body: { signedToken, type, idempotencyKey, planBCedula: cedula, latitude, longitude, accuracy },
+        body: { signedToken, type: "auto", idempotencyKey, planBCedula: cedula, latitude, longitude, accuracy },
       });
-      const r = (data ?? {}) as { ok?: boolean; error?: string; result?: string; resultReason?: string; bogotaTime?: string; novelties?: string[]; duplicate?: boolean; message?: string };
+      const r = (data ?? {}) as { ok?: boolean; error?: string; result?: string; resultReason?: string; bogotaTime?: string; novelties?: string[]; duplicate?: boolean; message?: string; record?: { type?: string } };
+      const resolvedType: "ingreso" | "salida" = r.record?.type === "salida" ? "salida" : "ingreso";
       if (error || r.error || !r.ok) {
-        setResult({ ok: false, type, time: "", reason: r.error ?? error?.message ?? "No se pudo registrar la marcación.", novelties: [] });
+        setResult({ ok: false, type: resolvedType, time: "", reason: r.error ?? error?.message ?? "No se pudo registrar la marcación.", novelties: [] });
         return;
       }
       if (r.duplicate) {
-        setResult({ ok: true, duplicate: true, type, time: r.bogotaTime ?? "", reason: r.message ?? r.resultReason ?? "Ya tenías una marcación de este tipo registrada para el turno.", novelties: [] });
+        setResult({ ok: true, duplicate: true, type: resolvedType, time: r.bogotaTime ?? "", reason: r.message ?? r.resultReason ?? "Ya tenías una marcación de este tipo registrada para el turno.", novelties: [] });
         onDone();
         return;
       }
-      setResult({ ok: true, type, time: r.bogotaTime ?? "", reason: r.resultReason ?? null, novelties: r.novelties ?? [] });
-      speak(type === "ingreso" ? "Ingreso registrado." : "Salida registrada.");
+      setResult({ ok: true, type: resolvedType, time: r.bogotaTime ?? "", reason: r.resultReason ?? null, novelties: r.novelties ?? [] });
+      speak(resolvedType === "ingreso" ? "Ingreso registrado." : "Salida registrada.");
       onDone();
     } catch (err) {
-      setResult({ ok: false, type, time: "", reason: String(err), novelties: [] });
+      setResult({ ok: false, type: "ingreso", time: "", reason: String(err), novelties: [] });
     } finally {
       setWorking(false);
     }

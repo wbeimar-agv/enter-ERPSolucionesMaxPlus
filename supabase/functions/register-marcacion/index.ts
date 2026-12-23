@@ -101,14 +101,19 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: "Cuerpo inválido" });
   }
   const {
-    signedToken, deviceToken, planBCedula, type,
+    signedToken, deviceToken, planBCedula, type: requestedType,
     latitude = null, longitude = null, accuracy = null,
     selfieUrl = null, idempotencyKey,
     exitReason = null, exitReasonNotes = null,
   } = payload;
 
-  if (!signedToken || !type || !idempotencyKey) return json({ ok: false, error: "Faltan parámetros" });
-  if (type !== "ingreso" && type !== "salida") return json({ ok: false, error: "Tipo de marcación inválido" });
+  if (!signedToken || !requestedType || !idempotencyKey) return json({ ok: false, error: "Faltan parámetros" });
+  // "auto" solo se permite en Plan B (cédula): el servidor decide ingreso/salida por secuencia.
+  const autoType = requestedType === "auto" && !!planBCedula;
+  if (!autoType && requestedType !== "ingreso" && requestedType !== "salida") {
+    return json({ ok: false, error: "Tipo de marcación inválido" });
+  }
+  let type: string = requestedType;
   if (!deviceToken && !planBCedula) return json({ ok: false, error: "Se requiere dispositivo o cédula (Plan B)" });
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
@@ -204,6 +209,39 @@ Deno.serve(async (req) => {
 
   const st = chosen?.shift_types ?? null;
   const markedDate = chosen?.day ?? todayIso; // asociar al día de inicio del turno
+
+  // 4.1 Plan B (cédula) con tipo automático: primer escaneo del turno/día = ingreso,
+  // siguiente = salida. Así el empleado sin turno programado (ej. empresa especial)
+  // puede registrar su salida sin depender de una programación mensual.
+  if (autoType) {
+    let lastType: string | null = null;
+    if (chosen && st) {
+      const lookStart = new Date(start.getTime() - 2 * 60 * 60 * 1000).toISOString();
+      const lookEnd = new Date(end.getTime() + 6 * 60 * 60 * 1000).toISOString();
+      const { data: recs } = await supabase
+        .from("attendance_records")
+        .select("type")
+        .eq("employee_id", employeeId)
+        .gte("marked_at", lookStart)
+        .lte("marked_at", lookEnd)
+        .order("marked_at", { ascending: false })
+        .limit(1);
+      lastType = (recs?.[0] as { type?: string } | undefined)?.type ?? null;
+    } else {
+      const dayStart = new Date(`${todayIso}T00:00:00-05:00`).toISOString();
+      const dayEnd = new Date(`${addDaysIso(todayIso, 1)}T00:00:00-05:00`).toISOString();
+      const { data: recs } = await supabase
+        .from("attendance_records")
+        .select("type")
+        .eq("employee_id", employeeId)
+        .gte("marked_at", dayStart)
+        .lt("marked_at", dayEnd)
+        .order("marked_at", { ascending: false })
+        .limit(1);
+      lastType = (recs?.[0] as { type?: string } | undefined)?.type ?? null;
+    }
+    type = lastType === "ingreso" ? "salida" : "ingreso";
+  }
 
   // 5. Geocerca (solo si hay GPS y sede con coordenadas).
   let distanceToSite: number | null = null;

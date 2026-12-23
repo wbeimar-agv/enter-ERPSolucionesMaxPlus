@@ -226,11 +226,17 @@ export default function Marcacion() {
     requiresSelfie?: boolean;
   };
 
-  const submit = async (type: "ingreso" | "salida", exitReason?: string, cedula?: string) => {
+  const submit = async (type: "ingreso" | "salida" | "auto", exitReason?: string, cedula?: string) => {
     if (!token) return;
+    const workingText =
+      type === "ingreso"
+        ? "Registrando tu ingreso…"
+        : type === "salida"
+        ? "Registrando tu salida…"
+        : "Registrando tu marcación…";
     if (demoMode) {
       setPhase("working");
-      setWorkingMsg(type === "ingreso" ? "Registrando tu ingreso…" : "Registrando tu salida…");
+      setWorkingMsg(workingText);
       await new Promise((r) => setTimeout(r, 900));
       setResult({ type, result: "valida", resultReason: null, bogotaTime: bogotaClock.replace(/:\d{2} /, " "), novelties: type === "ingreso" && demoScenario === "late" ? ["tardanza"] : type === "salida" && exitReason ? ["salida_anticipada"] : [] });
       setPhase("success");
@@ -238,7 +244,7 @@ export default function Marcacion() {
       return;
     }
     setPhase("working");
-    setWorkingMsg(type === "ingreso" ? "Registrando tu ingreso…" : "Registrando tu salida…");
+    setWorkingMsg(workingText);
     try {
       let selfieUrl: string | null = null;
       const needsSelfie = cedula ? false : (shift.requiresSelfie ?? ctx?.site?.requiresSelfie ?? true);
@@ -256,7 +262,11 @@ export default function Marcacion() {
           gps = null;
         }
       }
-      const idemKey = makeIdempotencyKey(cedula ? `${type}_planb` : type, ctx?.bogotaDate ?? new Date().toISOString().slice(0, 10));
+      const idemDate = ctx?.bogotaDate ?? new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+      const idemKey =
+        cedula && type === "auto"
+          ? `mk_planb_auto_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+          : makeIdempotencyKey(cedula ? `${type}_planb` : type, idemDate);
       const body: Record<string, unknown> = {
         signedToken: token,
         type,
@@ -284,9 +294,16 @@ export default function Marcacion() {
         // Offline → encolar.
         if (!isOnline()) {
           enqueueOffline(body, idemKey);
-          setResult({ type, result: "pendiente", resultReason: "SIN_CONEXION", bogotaTime: ctx?.bogotaTime ?? "", novelties: [] });
+          const offlineType = type === "auto" ? "ingreso" : type;
+          setResult({ type: offlineType, result: "pendiente", resultReason: "SIN_CONEXION", bogotaTime: ctx?.bogotaTime ?? "", novelties: [] });
           setPhase("success");
-          speak(type === "ingreso" ? "Sin conexión. Tu ingreso quedó guardado y se enviará cuando vuelva la señal." : "Sin conexión. Tu salida quedó guardada y se enviará cuando vuelva la señal.");
+          speak(
+            type === "auto"
+              ? "Sin conexión. Tu marcación quedó guardada y se enviará cuando vuelva la señal."
+              : type === "ingreso"
+              ? "Sin conexión. Tu ingreso quedó guardado y se enviará cuando vuelva la señal."
+              : "Sin conexión. Tu salida quedó guardada y se enviará cuando vuelva la señal."
+          );
           return;
         }
         setErrorMsg((data?.error) ?? "No se pudo registrar. Intenta de nuevo.");
@@ -295,8 +312,17 @@ export default function Marcacion() {
         return;
       }
 
+      // En Plan B automático el servidor decide si fue ingreso o salida.
+      const resolvedType: "ingreso" | "salida" =
+        data?.record?.type === "salida"
+          ? "salida"
+          : data?.record?.type === "ingreso"
+          ? "ingreso"
+          : type === "auto"
+          ? "ingreso"
+          : type;
       setResult({
-        type,
+        type: resolvedType,
         result: data?.result ?? data?.record?.result ?? "valida",
         resultReason: data?.resultReason ?? null,
         bogotaTime: data?.bogotaTime ?? ctx?.bogotaTime ?? "",
@@ -304,7 +330,7 @@ export default function Marcacion() {
       });
       setPhase("success");
       const ok = (data?.result ?? "valida") === "valida";
-      if (type === "ingreso") {
+      if (resolvedType === "ingreso") {
         speak(ok ? `Ingreso registrado a las ${data?.bogotaTime ?? ""}.` : "Ingreso registrado, pendiente de validación.");
       } else {
         speak(ok ? `Salida registrada a las ${data?.bogotaTime ?? ""}.` : "Salida registrada, pendiente de validación.");
@@ -325,8 +351,8 @@ export default function Marcacion() {
   const handlePlanB = () => {
     if (!planBCedula.trim()) return;
     setShowPlanB(false);
-    // Plan B ingresa directamente (no sabemos estado sin empleado); registra ingreso pendiente.
-    submit("ingreso", undefined, planBCedula.trim());
+    // Plan B: el servidor detecta ingreso o salida según la secuencia del día/turno.
+    submit("auto", undefined, planBCedula.trim());
   };
 
   // ===== Render =====
@@ -609,7 +635,8 @@ export default function Marcacion() {
         <Overlay onClose={() => setShowPlanB(false)} title="Plan B — marca con tu cédula">
           <div className="w-full space-y-3">
             <p className="text-center text-sm text-muted-foreground">
-              Ingresa tu número de cédula. La marcación queda pendiente de validación.
+              Ingresa tu número de cédula. El sistema registra tu ingreso en el primer escaneo del
+              día y tu salida en el siguiente. La marcación queda pendiente de validación.
             </p>
             <input
               type="text"
@@ -627,7 +654,7 @@ export default function Marcacion() {
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 py-4 text-lg font-bold text-primary-foreground disabled:opacity-50"
               style={{ minHeight: 56 }}
             >
-              <LogIn className="h-6 w-6" /> Registrar ingreso
+              <LogIn className="h-6 w-6" /> Registrar marcación
             </button>
           </div>
         </Overlay>

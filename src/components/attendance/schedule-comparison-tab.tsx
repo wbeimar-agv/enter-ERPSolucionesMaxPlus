@@ -89,9 +89,12 @@ function formatTimeShort(t: string | null): string {
 }
 
 function isoDateOfDaysAgo(daysAgo: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return d.toISOString().slice(0, 10);
+  // Fechar en hora Bogotá (las marcaciones guardan marked_date en America/Bogota).
+  const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const [y, m, d] = todayIso.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() - daysAgo);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 export function ScheduleComparisonTab() {
@@ -172,9 +175,8 @@ export function ScheduleComparisonTab() {
   const comparisonRows: ScheduleComparisonRow[] = useMemo(() => {
     const rows: ScheduleComparisonRow[] = [];
     for (let i = daysRange - 1; i >= 0; i--) {
-      const date = new Date();
-      date.setDate(date.getDate() - i);
-      const dateIso = date.toISOString().slice(0, 10);
+      const dateIso = isoDateOfDaysAgo(i);
+      const date = new Date(dateIso + "T12:00:00");
       // ISO day: 1=Lun ... 7=Dom
       const jsDay = date.getDay();
       const isoDay = jsDay === 0 ? 7 : jsDay;
