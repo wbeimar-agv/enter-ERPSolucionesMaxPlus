@@ -278,8 +278,9 @@ export function ScheduleComparisonTab() {
           actualSalida,
           plannedMinutes: plannedMin,
           workedMinutes: workedMin,
-          // Diferencia = horas programadas (Prog.) − horas trabajadas (Trab.)
-          differenceMinutes: plannedMin - workedMin,
+          // Diferencia = horas trabajadas (Trab.) − horas programadas (Prog.)
+          // Negativo si Programado > Marcado; positivo si Marcado > Programado.
+          differenceMinutes: workedMin - plannedMin,
           isLate,
           isWorkingDay,
         });
@@ -376,8 +377,8 @@ export function ScheduleComparisonTab() {
           <CardContent className="flex items-center gap-3 p-4">
             <LogIn className="h-8 w-8 text-primary" />
             <div>
-              <p className="text-2xl font-bold text-foreground">{signedMinutesLabel(totalPlanned - totalWorked)}</p>
-              <p className="text-xs text-muted-foreground">Diferencia total (Prog. − Trab.)</p>
+              <p className="text-2xl font-bold text-foreground">{signedMinutesLabel(totalWorked - totalPlanned)}</p>
+              <p className="text-xs text-muted-foreground">Diferencia total (Trab. − Prog.)</p>
             </div>
           </CardContent>
         </Card>
@@ -460,12 +461,12 @@ export function ScheduleComparisonTab() {
                       <Badge
                         variant={
                           r.differenceMinutes > 0
-                            ? "destructive"
-                            : r.differenceMinutes < 0
                             ? "success"
+                            : r.differenceMinutes < 0
+                            ? "destructive"
                             : "secondary"
                         }
-                        title={`Prog. − Trab.: ${minutesToLabel(r.plannedMinutes)} − ${minutesToLabel(r.workedMinutes)}`}
+                        title={`Trab. − Prog.: ${minutesToLabel(r.workedMinutes)} − ${minutesToLabel(r.plannedMinutes)}`}
                       >
                         {signedMinutesLabel(r.differenceMinutes)}
                       </Badge>
@@ -510,7 +511,7 @@ export function ScheduleComparisonTab() {
               </TableHeader>
               <TableBody>
                 {summaryByEmployee.map((e) => {
-                  const difference = e.planned - e.worked;
+                  const difference = e.worked - e.planned;
                   return (
                     <TableRow key={e.id}>
                       <TableCell className="font-medium">{e.name}</TableCell>
@@ -519,8 +520,8 @@ export function ScheduleComparisonTab() {
                       <TableCell className="text-right text-sm">{minutesToLabel(e.worked)}</TableCell>
                       <TableCell className="text-right">
                         <Badge
-                          variant={difference > 0 ? "destructive" : difference < 0 ? "success" : "secondary"}
-                          title={`Horas prog. − Horas trab.: ${minutesToLabel(e.planned)} − ${minutesToLabel(e.worked)}`}
+                          variant={difference > 0 ? "success" : difference < 0 ? "destructive" : "secondary"}
+                          title={`Trab. − Prog.: ${minutesToLabel(e.worked)} − ${minutesToLabel(e.planned)}`}
                         >
                           {signedMinutesLabel(difference)}
                         </Badge>

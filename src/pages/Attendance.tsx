@@ -690,9 +690,9 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
     }
     setEntries(entryMap);
 
-    // Marcaciones del mes + buffer de 2 días para cerrar sesiones que cruzan fin de mes.
+    // Marcaciones del mes + buffer hasta el final del mes siguiente para cerrar sesiones que cruzan fin de mes.
     const first = isoDay(year, month, 1);
-    const bufferEnd = isoDay(year, month + 2, 0); // último día del mes siguiente
+    const bufferEnd = localDateStr(new Date(year, month + 1, 0)); // último día del mes siguiente
     const { data: recRows } = await supabase
       .from("attendance_records")
       .select("employee_id, type, marked_at, marked_date")
@@ -857,12 +857,12 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
           const dayIso = isoDay(year, month, d);
           const w = worked[emp.id]?.[dayIso] ?? 0;
           const s = scheduledByEmp[emp.id]?.[dayIso] ?? 0;
-          const val = concepto === "Marcado" ? w : concepto === "Programado" ? s : s - w;
+          const val = concepto === "Marcado" ? w : concepto === "Programado" ? s : w - s;
           row[`d${d}`] = val ? Math.round(val * 100) / 100 : "";
         }
         const tw = totals[emp.id]?.w ?? 0;
         const ts = totals[emp.id]?.s ?? 0;
-        row.total = concepto === "Marcado" ? tw : concepto === "Programado" ? ts : ts - tw;
+        row.total = concepto === "Marcado" ? tw : concepto === "Programado" ? ts : tw - ts;
         row.total = row.total ? Math.round((row.total as number) * 100) / 100 : "";
         rows.push(row);
       }
@@ -1068,9 +1068,9 @@ function ReportEmployeeRows({
     { concepto: "Programado", get: (d) => sRow[isoDay(year, month, d)] ?? 0, total: totals.s, rowClass: "" },
     {
       concepto: "Diferencia",
-      // Diferencia = Programado − Marcado
-      get: (d) => (sRow[isoDay(year, month, d)] ?? 0) - (wRow[isoDay(year, month, d)] ?? 0),
-      total: totals.s - totals.w,
+      // Diferencia = Marcado − Programado (negativo si programado > marcado; positivo si marcado > programado)
+      get: (d) => (wRow[isoDay(year, month, d)] ?? 0) - (sRow[isoDay(year, month, d)] ?? 0),
+      total: totals.w - totals.s,
       rowClass: "font-medium",
     },
   ];
@@ -1086,9 +1086,9 @@ function ReportEmployeeRows({
           {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
             const v = r.get(d);
             const cls =
-              r.concepto === "Diferencia" && v > 0
+              r.concepto === "Diferencia" && v < 0
                 ? "text-destructive"
-                : r.concepto === "Diferencia" && v < 0
+                : r.concepto === "Diferencia" && v > 0
                   ? "text-primary"
                   : "";
             return (

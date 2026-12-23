@@ -3726,7 +3726,7 @@ export async function generateAttendanceReportPdf(input: AttendanceReportPdfInpu
       const dayIso = isoOf(year, month, d);
       const w = wRow[dayIso] ?? 0;
       const s = sRow[dayIso] ?? 0;
-      const diff = Math.round((s - w) * 100) / 100;
+      const diff = Math.round((w - s) * 100) / 100;
       totalW += w;
       totalS += s;
       workedCells.push(fmtHours(w));
@@ -3746,9 +3746,9 @@ export async function generateAttendanceReportPdf(input: AttendanceReportPdfInpu
         fillsB.push(null);
         fillsC.push(null);
       }
-      // Diferencia = Programado − Marcado: rojo claro si positivo (faltó tiempo), verde claro si negativo (tiempo extra).
-      if (diff > 0) fillsC[fillsC.length - 1] = [254, 226, 226];
-      else if (diff < 0) fillsC[fillsC.length - 1] = [226, 246, 226];
+      // Diferencia = Marcado − Programado: rojo claro si negativo (programado > marcado), verde claro si positivo (marcado > programado).
+      if (diff < 0) fillsC[fillsC.length - 1] = [254, 226, 226];
+      else if (diff > 0) fillsC[fillsC.length - 1] = [226, 246, 226];
     }
     const clientName = employeeClientNames?.[emp.id] ?? "—";
     // Marcado
@@ -3758,7 +3758,7 @@ export async function generateAttendanceReportPdf(input: AttendanceReportPdfInpu
     body.push(["", "", "Programado", ...schedCells, fmtHours(totalS)]);
     diffFills.push(fillsB.concat([null]));
     // Diferencia
-    body.push(["", "", "Diferencia", ...diffCells, fmtHours(Math.round((totalS - totalW) * 100) / 100)]);
+    body.push(["", "", "Diferencia", ...diffCells, fmtHours(Math.round((totalW - totalS) * 100) / 100)]);
     diffFills.push(fillsC.concat([null]));
   }
 
@@ -3794,7 +3794,7 @@ export async function generateAttendanceReportPdf(input: AttendanceReportPdfInpu
   doc.setFont("helvetica", "normal");
   doc.setTextColor(60, 60, 60);
   doc.text(
-    "Marcado = horas trabajadas (pares ingreso→salida asignadas al día del ingreso).  Programado = horas programadas del turno/calendario del cargo descontando desayuno y almuerzo.  Diferencia = Programado − Marcado.",
+    "Marcado = horas trabajadas (pares ingreso→salida asignadas al día del ingreso).  Programado = horas programadas del turno/calendario del cargo descontando desayuno y almuerzo.  Diferencia = Marcado − Programado.",
     14,
     finalY + 5
   );
