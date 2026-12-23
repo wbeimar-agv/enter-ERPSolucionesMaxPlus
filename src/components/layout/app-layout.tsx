@@ -77,6 +77,8 @@ type LinkItem = {
   icon: React.ComponentType<{ className?: string }>;
   roles: AppRole[];
   moduleAccent?: boolean;
+  /** Color Tailwind del texto e ícono en el menú para distinguir la sección. */
+  navColor?: string;
   /** Clave del submódulo (para filtrar por `canViewSubmodule`). */
   key?: string;
 };
@@ -86,6 +88,8 @@ type GroupItem = {
   key: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Color Tailwind del texto e ícono en el menú para distinguir la sección. */
+  navColor?: string;
   children: LinkItem[];
 };
 
@@ -98,6 +102,7 @@ const NAV_ENTRIES: NavEntry[] = [
     to: "/",
     label: "Panel principal",
     icon: LayoutDashboard,
+    navColor: "text-sky-400",
     roles: ["admin", "director_operativo", "coordinador_rrhh", "supervisor", "empleado"],
   },
   {
@@ -433,6 +438,7 @@ const NAV_ENTRIES: NavEntry[] = [
     key: "scorecard",
     label: "Balanced Scorecard",
     icon: Gauge,
+    navColor: "text-violet-400",
     children: [
       {
         type: "link",
@@ -459,6 +465,7 @@ const NAV_ENTRIES: NavEntry[] = [
     to: "/tablas-maestras",
     label: "Tablas maestras",
     icon: Database,
+    navColor: "text-emerald-400",
     roles: ["admin", "director_operativo", "coordinador_rrhh", "contador", "admin_maestras", "facturador"],
   },
   {
@@ -467,6 +474,7 @@ const NAV_ENTRIES: NavEntry[] = [
     key: "usuarios",
     label: "Usuarios y accesos",
     icon: ShieldCheck,
+    navColor: "text-amber-400",
     children: [
       {
         type: "link",
@@ -492,6 +500,7 @@ const NAV_ENTRIES: NavEntry[] = [
     key: "empresas_especial",
     label: "Empresas especial",
     icon: Star,
+    navColor: "text-rose-400",
     children: [
       {
         type: "link",
@@ -735,8 +744,8 @@ const AppLayout = () => {
                                 data-active={isActive}
                                 className="flex w-full items-center gap-2 data-[active=true]:font-medium"
                               >
-                                <entry.icon className="h-4 w-4" />
-                                <span>{entry.label}</span>
+                                <entry.icon className={`h-4 w-4 ${entry.navColor ?? ""}`} />
+                                <span className={entry.navColor}>{entry.label}</span>
                               </span>
                             )}
                           </NavLink>
@@ -754,35 +763,40 @@ const AppLayout = () => {
                       <SidebarMenuItem>
                         <CollapsibleTrigger asChild>
                           <SidebarMenuButton tooltip={entry.label}>
-                            <entry.icon className="h-4 w-4" />
-                            <span>{entry.label}</span>
-                            <ChevronRight className="ml-auto h-4 w-4 transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                            <entry.icon className={`h-4 w-4 ${entry.navColor ?? ""}`} />
+                            <span className={entry.navColor}>{entry.label}</span>
+                            <ChevronRight
+                              className={`ml-auto h-4 w-4 transition-transform group-data-[state=open]/collapsible:rotate-90 ${entry.navColor ?? ""}`}
+                            />
                           </SidebarMenuButton>
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <SidebarMenuSub>
-                            {entry.children.map((child) => (
-                              <SidebarMenuSubItem key={child.to}>
-                                <SidebarMenuSubButton asChild>
-                                  <NavLink
-                                    to={child.to}
-                                    className={({ isActive }) =>
-                                      isActive ? "data-[active=true]:bg-sidebar-accent" : ""
-                                    }
-                                  >
-                                    {({ isActive }) => (
-                                      <span
-                                        data-active={isActive}
-                                        className="flex w-full items-center gap-2 data-[active=true]:font-medium"
-                                      >
-                                        <child.icon className="h-4 w-4" />
-                                        <span>{child.label}</span>
-                                      </span>
-                                    )}
-                                  </NavLink>
-                                </SidebarMenuSubButton>
-                              </SidebarMenuSubItem>
-                            ))}
+                            {entry.children.map((child) => {
+                              const navColor = child.navColor ?? entry.navColor ?? "";
+                              return (
+                                <SidebarMenuSubItem key={child.to}>
+                                  <SidebarMenuSubButton asChild>
+                                    <NavLink
+                                      to={child.to}
+                                      className={({ isActive }) =>
+                                        isActive ? "data-[active=true]:bg-sidebar-accent" : ""
+                                      }
+                                    >
+                                      {({ isActive }) => (
+                                        <span
+                                          data-active={isActive}
+                                          className="flex w-full items-center gap-2 data-[active=true]:font-medium"
+                                        >
+                                          <child.icon className={`h-4 w-4 ${navColor}`} />
+                                          <span className={navColor}>{child.label}</span>
+                                        </span>
+                                      )}
+                                    </NavLink>
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              );
+                            })}
                           </SidebarMenuSub>
                         </CollapsibleContent>
                       </SidebarMenuItem>
