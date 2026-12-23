@@ -42,6 +42,19 @@ const DAYS = [
   { num: 7, label: "Domingo", short: "Dom" },
 ];
 
+/** Convierte el día de una plantilla de turnos ("lun", "mar", "mié"...) a 1..7. */
+function dayTextToNum(day: string | null): number | null {
+  if (!day) return null;
+  const key = day
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .slice(0, 3);
+  const map: Record<string, number> = { lun: 1, mar: 2, mie: 3, jue: 4, vie: 5, sab: 6, dom: 7 };
+  return map[key] ?? null;
+}
+
 function timeToMinutes(t: string | null): number | null {
   if (!t) return null;
   const [h, m] = t.split(":").map(Number);
@@ -91,8 +104,12 @@ interface EmployeeWeeklyScheduleProps {
 }
 
 interface CargoTemplate {
-  id: string;
+  /** Clave única de la opción (puede haber varias plantillas por cargo). */
+  key: string;
+  cargoId: string;
   name: string;
+  /** Origen/descripción de la plantilla (horario semanal o plantilla de turnos). */
+  sourceLabel: string;
   rows: ScheduleRow[];
   workingDays: number;
   weekMinutes: number;
@@ -174,49 +191,130 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
   const openImportDialog = async () => {
     setImportOpen(true);
     setLoadingCargos(true);
-    setSelectedCargoId(jobPositionId ?? "");
-    const [posRes, tplRes] = await Promise.all([
+    const [posRes, tplRes, shiftTplRes, shiftEntRes, shiftTypesRes] = await Promise.all([
       supabase.from("job_positions").select("id, name").order("name"),
       supabase.from("job_position_weekly_schedules").select("*"),
+      supabase
+        .from("shift_schedule_templates")
+        .select("id, name, job_position_id")
+        .eq("status", "activo")
+        .order("name"),
+      supabase.from("shift_schedule_template_entries").select("template_id, day_of_week, shift_type_id"),
+      supabase
+        .from("shift_types")
+        .select("id, name, start_time, end_time, counts_as_work, lunch_break_minutes, lunch_deducts_hours"),
     ]);
-    if (posRes.error || tplRes.error) {
+    if (posRes.error || tplRes.error || shiftTplRes.error || shiftEntRes.error || shiftTypesRes.error) {
       setLoadingCargos(false);
       toast.error("No se pudieron cargar los cargos parametrizados", {
-        description: posRes.error?.message ?? tplRes.error?.message,
+        description:
+          posRes.error?.message ??
+          tplRes.error?.message ??
+          shiftTplRes.error?.message ??
+          shiftEntRes.error?.message ??
+          shiftTypesRes.error?.message,
       });
       return;
     }
-    const tplByCargo = new Map<string, ScheduleRow[]>();
+
+    const positions = (posRes.data ?? []) as { id: string; name: string }[];
+    const posNameById = new Map(positions.map((p) => [p.id, p.name]));
+    const list: CargoTemplate[] = [];
+
+    const makeTemplate = (cargoId: string, key: string, sourceLabel: string, rows: ScheduleRow[]) => {
+      const working = rows.filter((r) => r.is_working_day);
+      const first = working[0] ?? null;
+      list.push({
+        key,
+        cargoId,
+        name: posNameById.get(cargoId) ?? "Cargo",
+        sourceLabel,
+        rows,
+        workingDays: working.length,
+        weekMinutes: rows.reduce((s, r) => s + calcDayMinutes(r), 0),
+        firstStart: first?.start_time ?? null,
+        firstEnd: first?.end_time ?? null,
+      });
+    };
+
+    // 1) Plantillas de horario semanal por cargo (job_position_weekly_schedules).
+    const weeklyByCargo = new Map<string, ScheduleRow[]>();
     for (const t of (tplRes.data ?? []) as (ScheduleRow & { job_position_id: string })[]) {
-      if (!tplByCargo.has(t.job_position_id)) tplByCargo.set(t.job_position_id, []);
-      tplByCargo.get(t.job_position_id)!.push({ ...t, employee_id: employeeId });
+      if (!weeklyByCargo.has(t.job_position_id)) weeklyByCargo.set(t.job_position_id, []);
+      weeklyByCargo.get(t.job_position_id)!.push({ ...t, employee_id: employeeId });
     }
-    const list: CargoTemplate[] = ((posRes.data ?? []) as { id: string; name: string }[])
-      .filter((p) => (tplByCargo.get(p.id)?.length ?? 0) > 0)
-      .map((p) => {
-        const rows = tplByCargo.get(p.id)!;
-        const working = rows.filter((r) => r.is_working_day);
-        const first = working[0] ?? null;
-        return {
-          id: p.id,
-          name: p.name,
-          rows,
-          workingDays: working.length,
-          weekMinutes: rows.reduce((s, r) => s + calcDayMinutes(r), 0),
-          firstStart: first?.start_time ?? null,
-          firstEnd: first?.end_time ?? null,
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-    setCargoTemplates(list);
-    setSelectedCargoId((prev) =>
-      prev && list.some((c) => c.id === prev) ? prev : list[0]?.id ?? ""
+    for (const [cargoId, tplRows] of weeklyByCargo) {
+      if (!posNameById.has(cargoId)) continue;
+      const rows = DAYS.map((d) => {
+        const found = tplRows.find((t) => t.day_of_week === d.num);
+        return found ? { ...found, employee_id: employeeId } : emptyRows(employeeId)[d.num - 1];
+      });
+      if (rows.some((r) => r.is_working_day)) {
+        makeTemplate(cargoId, `weekly:${cargoId}`, "Horario semanal del cargo", rows);
+      }
+    }
+
+    // 2) Plantillas de turnos asignadas a un cargo (shift_schedule_templates).
+    const shiftTypeById = new Map(
+      ((shiftTypesRes.data ?? []) as {
+        id: string;
+        name: string;
+        start_time: string | null;
+        end_time: string | null;
+        counts_as_work: boolean;
+        lunch_break_minutes: number | null;
+        lunch_deducts_hours: boolean | null;
+      }[]).map((s) => [s.id, s])
     );
+    const entriesByTemplate = new Map<string, { day_of_week: string | null; shift_type_id: string | null }[]>();
+    for (const e of (shiftEntRes.data ?? []) as {
+      template_id: string;
+      day_of_week: string | null;
+      shift_type_id: string | null;
+    }[]) {
+      if (!entriesByTemplate.has(e.template_id)) entriesByTemplate.set(e.template_id, []);
+      entriesByTemplate.get(e.template_id)!.push(e);
+    }
+    for (const tpl of (shiftTplRes.data ?? []) as { id: string; name: string; job_position_id: string | null }[]) {
+      if (!tpl.job_position_id || !posNameById.has(tpl.job_position_id)) continue;
+      const ents = entriesByTemplate.get(tpl.id) ?? [];
+      const rows = DAYS.map((d) => {
+        const found = ents.find((e) => dayTextToNum(e.day_of_week) === d.num);
+        const st = found?.shift_type_id ? shiftTypeById.get(found.shift_type_id) : undefined;
+        const works = !!st && st.counts_as_work && !!st.start_time && !!st.end_time;
+        return {
+          employee_id: employeeId,
+          day_of_week: d.num,
+          is_working_day: works,
+          start_time: works ? st!.start_time : null,
+          end_time: works ? st!.end_time : null,
+          breakfast_time: null,
+          breakfast_duration_minutes: 0,
+          lunch_time: null,
+          lunch_duration_minutes:
+            works && st!.lunch_deducts_hours ? st!.lunch_break_minutes ?? 0 : 0,
+        } as ScheduleRow;
+      });
+      if (rows.some((r) => r.is_working_day)) {
+        makeTemplate(
+          tpl.job_position_id,
+          `shift:${tpl.id}`,
+          `Plantilla de turnos: ${tpl.name}`,
+          rows
+        );
+      }
+    }
+
+    list.sort((a, b) => a.name.localeCompare(b.name) || a.sourceLabel.localeCompare(b.sourceLabel));
+    setCargoTemplates(list);
+    const preferred =
+      list.find((c) => c.cargoId === jobPositionId) ?? list[0] ?? null;
+    setSelectedCargoId(preferred?.key ?? "");
     setLoadingCargos(false);
   };
 
   const applyCargoTemplate = () => {
-    const template = cargoTemplates.find((c) => c.id === selectedCargoId);
+    const template = cargoTemplates.find((c) => c.key === selectedCargoId);
     if (!template) {
       toast.error("Selecciona un cargo parametrizado");
       return;
@@ -248,7 +346,9 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
       })
     );
     setImportOpen(false);
-    toast.success(`Plantilla del cargo "${template.name}" cargada. Recuerda guardar para aplicar los cambios.`);
+    toast.success(
+      `Horario del cargo "${template.name}" cargado (${template.sourceLabel}). Recuerda guardar para aplicar los cambios.`
+    );
   };
 
   const totalWeekMinutes = rows.reduce((s, r) => s + calcDayMinutes(r), 0);
@@ -467,8 +567,8 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
           <DialogHeader>
             <DialogTitle>Importar plantilla del cargo</DialogTitle>
             <DialogDescription>
-              Elige un cargo parametrizado para cargar su plantilla de horario semanal en la hoja
-              de vida del empleado.
+              Elige un cargo con horario parametrizado (horario semanal del cargo o plantilla de
+              turnos) para cargarlo en la hoja de vida del empleado.
             </DialogDescription>
           </DialogHeader>
           {loadingCargos ? (
@@ -477,18 +577,18 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
             </div>
           ) : cargoTemplates.length === 0 ? (
             <p className="py-6 text-sm text-muted-foreground">
-              No hay cargos con plantilla de horario parametrizada. Créala en Tablas maestras →
-              Cargos → Plantilla de horario semanal.
+              No hay cargos con horario parametrizado. Configúralo en Tablas maestras → Cargos →
+              Plantilla de horario semanal o en Turnos → Plantillas de turnos.
             </p>
           ) : (
             <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
               {cargoTemplates.map((c) => (
                 <button
-                  key={c.id}
+                  key={c.key}
                   type="button"
-                  onClick={() => setSelectedCargoId(c.id)}
+                  onClick={() => setSelectedCargoId(c.key)}
                   className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors ${
-                    selectedCargoId === c.id
+                    selectedCargoId === c.key
                       ? "border-primary bg-primary/5"
                       : "border-border hover:bg-muted/40"
                   }`}
@@ -498,6 +598,7 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
                       <Building2 className="h-4 w-4 text-muted-foreground" />
                       {c.name}
                     </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{c.sourceLabel}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {c.workingDays} día(s) laborables
                       {c.firstStart && c.firstEnd
@@ -506,7 +607,7 @@ export function EmployeeWeeklySchedule({ employeeId, canEdit, jobPositionId }: E
                       {` · ${minutesToLabel(c.weekMinutes)}/semana`}
                     </p>
                   </div>
-                  {selectedCargoId === c.id && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                  {selectedCargoId === c.key && <Check className="h-4 w-4 shrink-0 text-primary" />}
                 </button>
               ))}
             </div>
