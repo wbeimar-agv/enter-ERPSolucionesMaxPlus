@@ -76,8 +76,15 @@ function localDateStr(d: Date): string {
 
 function shiftHours(st: ShiftType | undefined | null): number {
   if (!st || !st.counts_as_work || !st.start_time || !st.end_time) return 0;
-  const [sh, sm] = st.start_time.split(":").map(Number);
-  const [eh, em] = st.end_time.split(":").map(Number);
+  return timeRangeHours(st.start_time, st.end_time);
+}
+
+/** Diferencia de horas entre dos horas (soporta rangos que cruzan medianoche). */
+function timeRangeHours(start: string | null, end: string | null): number {
+  if (!start || !end) return 0;
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return 0;
   let mins = eh * 60 + em - (sh * 60 + sm);
   if (mins <= 0) mins += 24 * 60;
   return Math.round((mins / 60) * 100) / 100;
@@ -91,6 +98,14 @@ type RecordRow = AttendanceRecord & {
   attendance_checkpoints: { name: string } | null;
   clients: { name: string } | null;
 };
+
+interface WeeklyRow {
+  is_working_day: boolean;
+  start_time: string | null;
+  end_time: string | null;
+  breakfast_duration_minutes: number;
+  lunch_duration_minutes: number;
+}
 
 /** Empareja cronológicamente cada ingreso con la siguiente salida y asigna la
  * sesión al día del ingreso (soporta turnos que cruzan medianoche). */
@@ -575,6 +590,9 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
   const [entries, setEntries] = useState<Record<string, Record<string, string>>>({});
   // empId -> dayIso -> worked hours
   const [worked, setWorked] = useState<Record<string, Record<string, number>>>({});
+  // Horario semanal (calendario del cargo / del empleado): descuentos de desayuno y almuerzo.
+  const [empWeekly, setEmpWeekly] = useState<Record<string, Record<number, WeeklyRow>>>({});
+  const [jobWeekly, setJobWeekly] = useState<Record<string, Record<number, WeeklyRow>>>({});
 
   const holidays = useMemo(() => getColombianHolidaySet(year), [year]);
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -585,7 +603,7 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
 
   const fetchData = async () => {
     setLoading(true);
-    const [empRes, posRes, areaRes, shiftRes, cliRes, schedRes, assignRes] = await Promise.all([
+    const [empRes, posRes, areaRes, shiftRes, cliRes, schedRes, assignRes, empWeeklyRes, jobWeeklyRes] = await Promise.all([
       supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("areas").select("*").order("name"),
@@ -600,12 +618,44 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
         .from("assignments")
         .select("employee_id, client_id, clients(name)")
         .eq("status", "activa"),
+      supabase
+        .from("employee_weekly_schedules")
+        .select("employee_id, day_of_week, is_working_day, start_time, end_time, breakfast_duration_minutes, lunch_duration_minutes"),
+      supabase
+        .from("job_position_weekly_schedules")
+        .select("job_position_id, day_of_week, is_working_day, start_time, end_time, breakfast_duration_minutes, lunch_duration_minutes"),
     ]);
     setEmployees(empRes.data ?? []);
     setJobPositions(posRes.data ?? []);
     setAreas(areaRes.data ?? []);
     setShiftTypes(shiftRes.data ?? []);
     setClients(cliRes.data ?? []);
+
+    // Horarios semanales por empleado y por cargo (calendario del cargo).
+    const empWeeklyMap: Record<string, Record<number, WeeklyRow>> = {};
+    for (const w of (empWeeklyRes.data ?? []) as (WeeklyRow & { employee_id: string; day_of_week: number })[]) {
+      if (!empWeeklyMap[w.employee_id]) empWeeklyMap[w.employee_id] = {};
+      empWeeklyMap[w.employee_id][w.day_of_week] = {
+        is_working_day: w.is_working_day,
+        start_time: w.start_time,
+        end_time: w.end_time,
+        breakfast_duration_minutes: w.breakfast_duration_minutes ?? 0,
+        lunch_duration_minutes: w.lunch_duration_minutes ?? 0,
+      };
+    }
+    setEmpWeekly(empWeeklyMap);
+    const jobWeeklyMap: Record<string, Record<number, WeeklyRow>> = {};
+    for (const w of (jobWeeklyRes.data ?? []) as (WeeklyRow & { job_position_id: string; day_of_week: number })[]) {
+      if (!jobWeeklyMap[w.job_position_id]) jobWeeklyMap[w.job_position_id] = {};
+      jobWeeklyMap[w.job_position_id][w.day_of_week] = {
+        is_working_day: w.is_working_day,
+        start_time: w.start_time,
+        end_time: w.end_time,
+        breakfast_duration_minutes: w.breakfast_duration_minutes ?? 0,
+        lunch_duration_minutes: w.lunch_duration_minutes ?? 0,
+      };
+    }
+    setJobWeekly(jobWeeklyMap);
 
     // Nombres de cliente por empleado.
     const cMap: Record<string, Set<string>> = {};
@@ -707,14 +757,37 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
     const m: Record<string, Record<string, number>> = {};
     for (const emp of filteredEmployees) {
       const row = entries[emp.id] ?? {};
+      const empWeek = empWeekly[emp.id] ?? {};
+      const jobWeek = (emp.job_position_id ? jobWeekly[emp.job_position_id] : undefined) ?? {};
       m[emp.id] = {};
       for (let d = 1; d <= daysInMonth; d++) {
         const dayIso = isoDay(year, month, d);
-        m[emp.id][dayIso] = shiftHours(row[dayIso] ? shiftById.get(row[dayIso]) : undefined);
+        const jsDay = new Date(dayIso + "T12:00:00").getDay();
+        const isoDow = jsDay === 0 ? 7 : jsDay;
+        const st = row[dayIso] ? shiftById.get(row[dayIso]) : undefined;
+        const week = empWeek[isoDow] ?? jobWeek[isoDow];
+        let hours = 0;
+        if (st && st.counts_as_work && st.start_time && st.end_time) {
+          // Turno programado en Turnos, descontando desayuno y almuerzo del calendario del cargo/empleado.
+          hours = shiftHours(st);
+          const breakfastMin = week?.breakfast_duration_minutes ?? 0;
+          const lunchMin = week?.lunch_duration_minutes ?? 0;
+          if (breakfastMin + lunchMin > 0) {
+            hours -= (breakfastMin + lunchMin) / 60;
+          } else if (st.lunch_deducts_hours && (st.lunch_break_minutes ?? 0) > 0) {
+            hours -= st.lunch_break_minutes / 60;
+          }
+        } else if (week?.is_working_day && week.start_time && week.end_time) {
+          // Sin turno programado: programación según el calendario del cargo (horario semanal).
+          hours =
+            timeRangeHours(week.start_time, week.end_time) -
+            ((week.breakfast_duration_minutes ?? 0) + (week.lunch_duration_minutes ?? 0)) / 60;
+        }
+        m[emp.id][dayIso] = Math.max(0, Math.round(hours * 100) / 100);
       }
     }
     return m;
-  }, [filteredEmployees, entries, shiftById, daysInMonth, year, month]);
+  }, [filteredEmployees, entries, shiftById, daysInMonth, year, month, empWeekly, jobWeekly]);
 
   const totals = useMemo(() => {
     const byEmp: Record<string, { w: number; s: number }> = {};
@@ -784,12 +857,12 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
           const dayIso = isoDay(year, month, d);
           const w = worked[emp.id]?.[dayIso] ?? 0;
           const s = scheduledByEmp[emp.id]?.[dayIso] ?? 0;
-          const val = concepto === "Marcado" ? w : concepto === "Programado" ? s : w - s;
+          const val = concepto === "Marcado" ? w : concepto === "Programado" ? s : s - w;
           row[`d${d}`] = val ? Math.round(val * 100) / 100 : "";
         }
         const tw = totals[emp.id]?.w ?? 0;
         const ts = totals[emp.id]?.s ?? 0;
-        row.total = concepto === "Marcado" ? tw : concepto === "Programado" ? ts : tw - ts;
+        row.total = concepto === "Marcado" ? tw : concepto === "Programado" ? ts : ts - tw;
         row.total = row.total ? Math.round((row.total as number) * 100) / 100 : "";
         rows.push(row);
       }
@@ -995,8 +1068,9 @@ function ReportEmployeeRows({
     { concepto: "Programado", get: (d) => sRow[isoDay(year, month, d)] ?? 0, total: totals.s, rowClass: "" },
     {
       concepto: "Diferencia",
-      get: (d) => (wRow[isoDay(year, month, d)] ?? 0) - (sRow[isoDay(year, month, d)] ?? 0),
-      total: totals.w - totals.s,
+      // Diferencia = Programado − Marcado
+      get: (d) => (sRow[isoDay(year, month, d)] ?? 0) - (wRow[isoDay(year, month, d)] ?? 0),
+      total: totals.s - totals.w,
       rowClass: "font-medium",
     },
   ];
@@ -1012,9 +1086,9 @@ function ReportEmployeeRows({
           {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => {
             const v = r.get(d);
             const cls =
-              r.concepto === "Diferencia" && v < 0
+              r.concepto === "Diferencia" && v > 0
                 ? "text-destructive"
-                : r.concepto === "Diferencia" && v > 0
+                : r.concepto === "Diferencia" && v < 0
                   ? "text-primary"
                   : "";
             return (
