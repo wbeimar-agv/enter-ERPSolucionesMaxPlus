@@ -1,12 +1,12 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.6";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 async function sha256hex(input: string): Promise<string> {
   const data = new TextEncoder().encode(input);
@@ -128,6 +128,7 @@ function minutesBetween(a: Date, b: Date): number {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  try {
   let payload: { signedToken?: string; deviceToken?: string };
   try {
     payload = await req.json();
@@ -137,7 +138,7 @@ Deno.serve(async (req) => {
   const { signedToken, deviceToken } = payload;
   if (!signedToken) return json({ error: "Falta el token del QR" }, 400);
 
-  const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+  const supabase = createClient(SUPABASE_URL ?? "", SERVICE_ROLE_KEY ?? "", {
     auth: { persistSession: false },
   });
 
@@ -373,4 +374,8 @@ Deno.serve(async (req) => {
       : { hasShift: false },
     employeeId: employee.id,
   });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return json({ error: "Error interno del servidor", detail: msg }, 500);
+  }
 });
