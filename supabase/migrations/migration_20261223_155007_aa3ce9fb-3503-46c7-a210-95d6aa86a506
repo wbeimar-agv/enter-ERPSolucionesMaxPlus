@@ -1,0 +1,37 @@
+-- Sincroniza el acceso al sistema cuando un empleado pasa a estado inactivo.
+-- Se ejecuta para cualquier ruta que actualice employees.status (botón
+-- "Inactivar empleado", edición del empleado, cierre de contrato, etc.).
+create or replace function public.sync_employee_access_on_status()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_profile_id uuid;
+begin
+  if new.status = 'inactivo' and old.status is distinct from new.status then
+    for v_profile_id in
+      select p.id from public.profiles p where p.employee_id = new.id
+    loop
+      -- El usuario aparece como inactivo en el módulo Usuarios y accesos.
+      update public.profiles
+         set status = 'inactivo'
+       where id = v_profile_id;
+      -- Bloquea el inicio de sesión de la cuenta asociada.
+      update auth.users
+         set banned_until = '9999-12-31 00:00:00+00'
+       where id = v_profile_id;
+    end loop;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.sync_employee_access_on_status() from public, anon, authenticated;
+
+create trigger trg_sync_employee_access_on_status
+after update of status on public.employees
+for each row
+when (old.status is distinct from new.status)
+execute function public.sync_employee_access_on_status();

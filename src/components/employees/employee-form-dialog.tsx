@@ -484,7 +484,12 @@ export function EmployeeFormDialog({ open, onOpenChange, employee, prefillFromIn
     }
 
     setSubmitting(false);
-    toast.success(isEdit ? "Empleado actualizado" : "Empleado creado");
+    toast.success(isEdit ? "Empleado actualizado" : "Empleado creado", {
+      description:
+        isEdit && employee?.status === "activo" && values.status === "inactivo"
+          ? "El acceso al sistema del empleado quedó inactivo."
+          : undefined,
+    });
     onOpenChange(false);
     onSaved();
     if (!isEdit) {

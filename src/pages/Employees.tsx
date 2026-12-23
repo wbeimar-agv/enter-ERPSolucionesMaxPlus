@@ -340,8 +340,8 @@ const Employees = () => {
   const handleInactivate = async () => {
     if (!inactivateTarget) return;
     setInactivating(true);
-    const { data: sessionData } = await supabase.auth.getSession();
-    // 1. Inactivar el empleado
+    // Al actualizar employees.status a 'inactivo', la base de datos sincroniza
+    // automáticamente el acceso al sistema (perfil inactivo y cuenta bloqueada).
     const { error: empErr } = await supabase
       .from("employees")
       .update({ status: "inactivo" })
@@ -351,11 +351,6 @@ const Employees = () => {
       toast.error("No se pudo inactivar el empleado", { description: empErr.message });
       return;
     }
-    // 2. Desactivar el usuario del sistema asociado (via backend)
-    await supabase.functions.invoke("manage-user", {
-      body: { action: "set_status_by_employee", employee_id: inactivateTarget.id, status: "inactivo" },
-      headers: { Authorization: `Bearer ${sessionData.session?.access_token}` },
-    });
     setInactivating(false);
     toast.success("Empleado inactivado y acceso al sistema desactivado");
     setInactivateTarget(null);
