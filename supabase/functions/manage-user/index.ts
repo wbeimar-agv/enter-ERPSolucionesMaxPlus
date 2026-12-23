@@ -106,23 +106,51 @@ Deno.serve(async (req: Request) => {
 
     if (action === "provision_company_employees") {
       // Carga los usuarios de ESTA empresa: por cada empleado de la empresa del
-      // caller que aún no tenga acceso, crea un usuario con correo+clave por
-      // patrón (idéntico a src/lib/employee-access.ts) usando el nombre legal
-      // de la empresa. No envía user_id, así que debe resolverse ANTES del guard
-      // que valida user_id para las acciones sobre un usuario concreto.
+      // caller (tanto de la empresa principal como de la empresa especial,
+      // is_special=true/false) que aún no tenga acceso, busca/cruza un usuario
+      // existente por el correo derivado y lo vincula, o crea el usuario nuevo
+      // con correo+clave por patrón (idéntico a src/lib/employee-access.ts)
+      // usando el nombre legal de la empresa. No envía user_id, así que debe
+      // resolverse ANTES del guard que valida user_id para las acciones sobre
+      // un usuario concreto.
       const companyId = callerProfile.company_id;
 
-      const [{ data: companyProfileRow }, { data: employeesData, error: empError }, { data: linkedProfiles }] = await Promise.all([
+      const [{ data: companyProfileRow }, { data: employeesData, error: empError }, { data: companyProfiles }, { data: linkedProfiles }] = await Promise.all([
         admin.from("company_profile").select("legal_name").eq("company_id", companyId).maybeSingle(),
-        admin.from("employees").select("id, full_name").eq("company_id", companyId),
+        // Sin filtro por is_special: incluye empleados de la empresa principal y de la empresa especial.
+        admin.from("employees").select("id, full_name, is_special").eq("company_id", companyId),
+        admin.from("profiles").select("id, full_name, role, employee_id, company_id").eq("company_id", companyId),
         admin.from("profiles").select("employee_id").not("employee_id", "is", null),
       ]);
       if (empError) return jsonResponse({ error: empError.message }, 400);
 
       const companyName = companyProfileRow?.legal_name ?? "";
+
+      // Mapa de cuentas de auth existentes por correo (minúscula) para cruzar antes de crear.
+      const authUserIdByEmail = new Map<string, string>();
+      {
+        let page = 1;
+        const perPage = 200;
+        while (true) {
+          const { data: pageData, error: listError } = await admin.auth.admin.listUsers({ page, perPage });
+          if (listError) return jsonResponse({ error: listError.message }, 400);
+          const users = pageData?.users ?? [];
+          for (const u of users) {
+            if (u.email) authUserIdByEmail.set(u.email.toLowerCase(), u.id);
+          }
+          if (users.length < perPage) break;
+          page += 1;
+        }
+      }
+
+      type ProfileRow = { id: string; full_name: string; role: string; employee_id: string | null; company_id: string };
+      const profileById = new Map<string, ProfileRow>();
       const linked = new Set<string>(
         (linkedProfiles ?? []).map((p: { employee_id: string | null }) => p.employee_id as string)
       );
+      for (const p of (companyProfiles ?? []) as ProfileRow[]) {
+        profileById.set(p.id, p);
+      }
 
       const sanitize = (v: string) =>
         v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -149,18 +177,78 @@ Deno.serve(async (req: Request) => {
         return fn[0].toUpperCase() + fn.slice(1).toLowerCase() + "@123";
       };
 
+      const employees = (employeesData ?? []) as { id: string; full_name: string; is_special: boolean }[];
       let created = 0;
+      let linkedExisting = 0;
       let skipped = 0;
       const errors: string[] = [];
 
-      for (const emp of (employeesData ?? []) as { id: string; full_name: string }[]) {
+      // Cruza una cuenta de auth existente con el empleado (vínculo por profile.employee_id).
+      const linkExistingAccount = async (empId: string, empName: string, authUserId: string, email: string): Promise<void> => {
+        let profRow = profileById.get(authUserId);
+        if (!profRow) {
+          const { data: anyProfile } = await admin
+            .from("profiles")
+            .select("id, full_name, role, employee_id, company_id")
+            .eq("id", authUserId)
+            .maybeSingle();
+          if (anyProfile) profRow = anyProfile as ProfileRow;
+        }
+        if (profRow) {
+          if (profRow.company_id !== companyId) {
+            errors.push(`${empName}: el correo ${email} ya pertenece a otra empresa`);
+            return;
+          }
+          if (profRow.employee_id) {
+            if (profRow.employee_id === empId) {
+              skipped++;
+              linked.add(empId);
+            } else {
+              errors.push(`${empName}: el correo ${email} ya está vinculado a otro empleado`);
+            }
+            return;
+          }
+          // Vincular cuenta existente sin alterar su rol actual.
+          const { error: linkError } = await admin.from("profiles").update({ employee_id: empId }).eq("id", profRow.id);
+          if (linkError) {
+            errors.push(`${empName}: ${linkError.message}`);
+            return;
+          }
+          linked.add(empId);
+          linkedExisting++;
+          return;
+        }
+        // Cuenta de auth sin perfil: crear el perfil vinculado al empleado.
+        const { error: insertError } = await admin.from("profiles").insert({
+          id: authUserId,
+          full_name: empName,
+          role: "empleado",
+          employee_id: empId,
+          company_id: companyId,
+        });
+        if (insertError) {
+          errors.push(`${empName}: ${insertError.message}`);
+          return;
+        }
+        linked.add(empId);
+        linkedExisting++;
+      };
+
+      for (const emp of employees) {
         if (linked.has(emp.id)) {
           skipped++;
           continue;
         }
-        const email = deriveEmail(emp.full_name, companyName);
+        const email = deriveEmail(emp.full_name, companyName).toLowerCase();
         const password = derivePassword(emp.full_name);
-        const { error: createError } = await admin.auth.admin.createUser({
+
+        const existingAuthId = authUserIdByEmail.get(email);
+        if (existingAuthId) {
+          await linkExistingAccount(emp.id, emp.full_name, existingAuthId, email);
+          continue;
+        }
+
+        const { data: createdAuth, error: createError } = await admin.auth.admin.createUser({
           email,
           password,
           email_confirm: true,
@@ -175,11 +263,20 @@ Deno.serve(async (req: Request) => {
           errors.push(`${emp.full_name}: ${createError.message}`);
           continue;
         }
+        if (createdAuth?.user?.id) authUserIdByEmail.set(email, createdAuth.user.id);
         created++;
         linked.add(emp.id);
       }
 
-      return jsonResponse({ created, skipped, errorCount: errors.length, errors: errors.slice(0, 50) });
+      return jsonResponse({
+        created,
+        linked: linkedExisting,
+        skipped,
+        totalEmployees: employees.length,
+        specialEmployees: employees.filter((e) => e.is_special).length,
+        errorCount: errors.length,
+        errors: errors.slice(0, 50),
+      });
     }
 
     // A partir de aquí, todas las acciones operan sobre un usuario concreto.

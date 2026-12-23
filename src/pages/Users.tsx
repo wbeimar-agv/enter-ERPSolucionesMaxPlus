@@ -212,11 +212,14 @@ const Users = () => {
       });
       return;
     }
-    const r = (data as { created?: number; skipped?: number; errorCount?: number }) ?? {};
+    const r = (data as { created?: number; linked?: number; skipped?: number; errorCount?: number; totalEmployees?: number; specialEmployees?: number }) ?? {};
     toast.success(
-      `Carga completada: ${r.created ?? 0} creados, ${r.skipped ?? 0} ya tenían acceso${
+      `Carga completada: ${r.created ?? 0} creados, ${r.linked ?? 0} vinculados, ${r.skipped ?? 0} ya tenían acceso${
         (r.errorCount ?? 0) > 0 ? `, ${r.errorCount} con error` : ""
-      }`
+      }`,
+      {
+        description: `${r.totalEmployees ?? 0} empleados revisados (${r.specialEmployees ?? 0} de empresa especial).`,
+      }
     );
     fetchData();
   };
