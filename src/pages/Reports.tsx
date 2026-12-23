@@ -44,6 +44,8 @@ import {
   runPdfAction,
 } from "@/lib/pdf";
 import { PdfVerButton } from "@/components/pdf-ver-button";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
+import { filterActiveEmployees } from "@/lib/employee-status";
 import { consolidatePayrollLines } from "@/lib/payroll-consolidation";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
 import { Loader2, Download, AlertTriangle, Clock, CheckCircle2, FileDown } from "lucide-react";
@@ -221,6 +223,13 @@ const Reports = () => {
   }, []);
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  // Reportes y sistemas muestran solo empleados activos; los inactivos se
+  // conservan en el histórico y se consultan mediante el "Informe de inactivos".
+  const activeEmployees = useMemo(() => filterActiveEmployees(employees), [employees]);
+  const activeEmployeesMap = useMemo(
+    () => new Map(activeEmployees.map((e) => [e.id, e])),
+    [activeEmployees]
+  );
   const eventTypeMap = useMemo(() => new Map(eventTypes.map((t) => [t.id, t.name])), [eventTypes]);
   const eventLabel = (e: PayrollEvent) =>
     (e.event_type_id && eventTypeMap.get(e.event_type_id)) ||
@@ -293,19 +302,21 @@ const Reports = () => {
   const permissionsByJobPosition = useMemo(() => {
     const grouped = new Map<string, number>();
     for (const r of permissionRequests) {
-      const employee = employeesMap.get(r.employee_id);
+      const employee = activeEmployeesMap.get(r.employee_id);
+      if (!employee) continue;
       const jobPositionId = employee?.job_position_id;
       const label = jobPositionId ? jobPositionsMap.get(jobPositionId) ?? "Sin cargo" : "Sin cargo";
       grouped.set(label, (grouped.get(label) ?? 0) + 1);
     }
     return Array.from(grouped.entries()).map(([jobPosition, count]) => ({ jobPosition, count }));
-  }, [permissionRequests, employeesMap, jobPositionsMap]);
+  }, [permissionRequests, activeEmployeesMap, jobPositionsMap]);
   const permissionStats = useMemo(() => {
-    const pendiente = permissionRequests.filter((p) => p.status === "pendiente").length;
-    const aprobado = permissionRequests.filter((p) => p.status === "aprobado").length;
-    const rechazado = permissionRequests.filter((p) => p.status === "rechazado").length;
+    const activeRequests = permissionRequests.filter((p) => activeEmployeesMap.has(p.employee_id));
+    const pendiente = activeRequests.filter((p) => p.status === "pendiente").length;
+    const aprobado = activeRequests.filter((p) => p.status === "aprobado").length;
+    const rechazado = activeRequests.filter((p) => p.status === "rechazado").length;
     return { pendiente, aprobado, rechazado };
-  }, [permissionRequests]);
+  }, [permissionRequests, activeEmployeesMap]);
   const contractServicesByContract = useMemo(() => {
     const map = new Map<string, ClientContractService[]>();
     for (const row of contractServices) {
@@ -329,13 +340,14 @@ const Reports = () => {
   const byType = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const e of events) {
+      if (!activeEmployeesMap.has(e.employee_id)) continue;
       counts[e.type] = (counts[e.type] ?? 0) + 1;
     }
     return Object.entries(counts).map(([type, count]) => ({
       type: PAYROLL_TYPE_LABELS[type as PayrollEvent["type"]],
       count,
     }));
-  }, [events]);
+  }, [events, activeEmployeesMap]);
 
   const byClient = useMemo(
     () =>
@@ -347,8 +359,8 @@ const Reports = () => {
   );
 
   const pendingDeliveries = useMemo(
-    () => deliveries.filter((d) => d.status === "pendiente"),
-    [deliveries]
+    () => deliveries.filter((d) => d.status === "pendiente" && activeEmployeesMap.has(d.employee_id)),
+    [deliveries, activeEmployeesMap]
   );
 
   const today = new Date().toISOString().slice(0, 10);
@@ -389,13 +401,14 @@ const Reports = () => {
     const labels = eventTypes.map((t) => t.name);
     const grouped = new Map<string, Record<string, number>>();
     for (const e of allEvents) {
+      if (!activeEmployeesMap.has(e.employee_id)) continue;
       const label = eventLabel(e);
       const row = grouped.get(e.employee_id) ?? {};
       row[label] = (row[label] ?? 0) + 1;
       grouped.set(e.employee_id, row);
     }
     const rows = Array.from(grouped.entries()).map(([employeeId, byLabel]) => {
-      const emp = employeesMap.get(employeeId);
+      const emp = activeEmployeesMap.get(employeeId);
       const row: Record<string, unknown> = {
         empleado: emp?.full_name ?? "—",
         documento: emp?.document_id ?? "—",
@@ -419,14 +432,16 @@ const Reports = () => {
   };
 
   const exportPayrollByType = () => {
-    const rows = allEvents.map((e) => ({
-      tipo: eventLabel(e),
-      empleado: employeesMap.get(e.employee_id)?.full_name ?? "—",
-      fecha_inicio: e.start_date,
-      fecha_fin: e.end_date ?? "",
-      horas: e.hours ?? "",
-      estado: PAYROLL_STATUS_LABELS[e.status],
-    }));
+    const rows = allEvents
+      .filter((e) => activeEmployeesMap.has(e.employee_id))
+      .map((e) => ({
+        tipo: eventLabel(e),
+        empleado: activeEmployeesMap.get(e.employee_id)?.full_name ?? "—",
+        fecha_inicio: e.start_date,
+        fecha_fin: e.end_date ?? "",
+        horas: e.hours ?? "",
+        estado: PAYROLL_STATUS_LABELS[e.status],
+      }));
     exportToExcel(
       "Novedades por tipo",
       [
@@ -669,22 +684,24 @@ const Reports = () => {
   };
 
   const exportPermissionRequests = () => {
-    const rows = permissionRequests.map((r) => {
-      const employee = employeesMap.get(r.employee_id);
-      const type = permissionTypesMap.get(r.permission_type_id);
-      return {
-        empleado: employee?.full_name ?? "—",
-        cargo: employee?.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—",
-        tipo_permiso: type?.name ?? "—",
-        de_ley: type?.is_legal ? "Sí" : "No",
-        fecha_inicio: r.start_date,
-        fecha_fin: r.end_date ?? "",
-        horas: r.hours_requested ?? "",
-        estado: PERMISSION_REQUEST_STATUS_LABELS[r.status],
-        aprobado_por: r.approver_signed_by_name ?? "",
-        fecha_aprobacion: r.approved_at ? new Date(r.approved_at).toLocaleDateString("es-CO") : "",
-      };
-    });
+    const rows = permissionRequests
+      .filter((r) => activeEmployeesMap.has(r.employee_id))
+      .map((r) => {
+        const employee = activeEmployeesMap.get(r.employee_id);
+        const type = permissionTypesMap.get(r.permission_type_id);
+        return {
+          empleado: employee?.full_name ?? "—",
+          cargo: employee?.job_position_id ? jobPositionsMap.get(employee.job_position_id) ?? "—" : "—",
+          tipo_permiso: type?.name ?? "—",
+          de_ley: type?.is_legal ? "Sí" : "No",
+          fecha_inicio: r.start_date,
+          fecha_fin: r.end_date ?? "",
+          horas: r.hours_requested ?? "",
+          estado: PERMISSION_REQUEST_STATUS_LABELS[r.status],
+          aprobado_por: r.approver_signed_by_name ?? "",
+          fecha_aprobacion: r.approved_at ? new Date(r.approved_at).toLocaleDateString("es-CO") : "",
+        };
+      });
     exportToExcel(
       "Permisos",
       [
@@ -710,7 +727,22 @@ const Reports = () => {
   const handlePrintAllContracts = async (preview = false) => {
     setGeneratingPdf("contracts");
     try {
-      await runPdfAction(() => generateAllContractsPdf(contracts, employeeContracts, clientsMap, employeesMap, companyProfile, contractServiceLabelsMap), preview);
+      const activeContracts = contracts.filter((c) => activeEmployeesMap.has(c.employee_id));
+      const activeEmployeeContracts = employeeContracts.filter((c) =>
+        activeEmployeesMap.has(c.employee_id)
+      );
+      await runPdfAction(
+        () =>
+          generateAllContractsPdf(
+            activeContracts,
+            activeEmployeeContracts,
+            clientsMap,
+            activeEmployeesMap,
+            companyProfile,
+            contractServiceLabelsMap
+          ),
+        preview
+      );
     } finally {
       setGeneratingPdf(null);
     }
@@ -719,7 +751,11 @@ const Reports = () => {
   const handlePrintAllPayroll = async (preview = false) => {
     setGeneratingPdf("payroll");
     try {
-      await runPdfAction(() => generateAllPayrollPdf(allEvents, employeesMap, companyProfile), preview);
+      const activeEvents = allEvents.filter((e) => activeEmployeesMap.has(e.employee_id));
+      await runPdfAction(
+        () => generateAllPayrollPdf(activeEvents, activeEmployeesMap, companyProfile),
+        preview
+      );
     } finally {
       setGeneratingPdf(null);
     }
@@ -728,7 +764,11 @@ const Reports = () => {
   const handlePrintAllDeliveries = async (preview = false) => {
     setGeneratingPdf("deliveries");
     try {
-      await runPdfAction(() => generateAllDeliveriesPdf(deliveries, employeesMap, companyProfile), preview);
+      const activeDeliveries = deliveries.filter((d) => activeEmployeesMap.has(d.employee_id));
+      await runPdfAction(
+        () => generateAllDeliveriesPdf(activeDeliveries, activeEmployeesMap, companyProfile),
+        preview
+      );
     } finally {
       setGeneratingPdf(null);
     }
@@ -804,7 +844,7 @@ const Reports = () => {
       const days = new Date(nomYear, nomMonth, 0).getDate();
       const [schedRes, empRes, shiftRes] = await Promise.all([
         supabase.from("monthly_shift_schedules").select("id, employee_id").eq("year", nomYear).eq("month", nomMonth),
-        supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
+        supabase.from("employees").select("*").eq("is_special", isSpecial).eq("status", "activo").order("full_name"),
         supabase.from("shift_types").select("*"),
       ]);
       const shiftMap = new Map((shiftRes.data ?? []).map((s) => [s.id as string, s as { name: string }]));
@@ -850,9 +890,9 @@ const Reports = () => {
   const exportHoursAndExtra = async () => {
     setNomLoading("hours");
     try {
-      const lines = await fetchNomLines();
+      const lines = (await fetchNomLines()).filter((l) => activeEmployeesMap.has(l.employee_id));
       const rows = lines.map((l) => ({
-        empleado: employeesMap.get(l.employee_id)?.full_name ?? "—",
+        empleado: activeEmployeesMap.get(l.employee_id)?.full_name ?? "—",
         horas_ordinarias: l.ordinary_hours,
         extra_diurna_horas: l.extra_diurna_hours,
         extra_nocturna_horas: l.extra_nocturna_hours,
@@ -889,9 +929,9 @@ const Reports = () => {
   const exportDominicalFestivo = async () => {
     setNomLoading("dominical");
     try {
-      const lines = await fetchNomLines();
+      const lines = (await fetchNomLines()).filter((l) => activeEmployeesMap.has(l.employee_id));
       const rows = lines.map((l) => ({
-        empleado: employeesMap.get(l.employee_id)?.full_name ?? "—",
+        empleado: activeEmployeesMap.get(l.employee_id)?.full_name ?? "—",
         dominical_festivo_horas: l.dominical_festivo_hours,
         dominical_festivo: l.dominical_festivo_pay,
         extra_dominical_diurna_horas: l.extra_dominical_diurna_hours,
@@ -922,14 +962,14 @@ const Reports = () => {
   const handlePrintPayrollSummary = async (preview = false) => {
     setNomLoading("summary");
     try {
-      const lines = await fetchNomLines();
+      const lines = (await fetchNomLines()).filter((l) => activeEmployeesMap.has(l.employee_id));
       if (lines.length === 0) {
         toast.error("No hay liquidación para ese mes");
         return;
       }
       await runPdfAction(() => generatePayrollRunSummaryPdf({
         lines,
-        employees,
+        employees: activeEmployees,
         year: nomYear,
         month: nomMonth,
         company: companyProfile,
@@ -943,7 +983,7 @@ const Reports = () => {
   const handlePrintAllPayslipsReport = async () => {
     setNomLoading("payslips");
     try {
-      const lines = await fetchNomLines();
+      const lines = (await fetchNomLines()).filter((l) => activeEmployeesMap.has(l.employee_id));
       if (lines.length === 0) {
         toast.error("No hay liquidación para ese mes");
         return;
@@ -956,7 +996,7 @@ const Reports = () => {
       for (const w of wageRows ?? []) wageParams[w.code] = Number(w.value);
       await runPdfAction(() => generateAllPayslipsPdf({
         lines,
-        employees,
+        employees: activeEmployees,
         year: nomYear,
         month: nomMonth,
         company: companyProfile,
@@ -976,7 +1016,7 @@ const Reports = () => {
         supabase.from("work_plan_activities").select("work_plan_id, activity_id, days_of_week, start_time, end_time"),
         supabase.from("activities").select("id, name"),
         supabase.from("clients").select("id, name").eq("is_special", isSpecial),
-        supabase.from("employees").select("id, full_name").eq("is_special", isSpecial),
+        supabase.from("employees").select("id, full_name").eq("is_special", isSpecial).eq("status", "activo"),
       ]);
       if (plansRes.data && plansRes.data.length > 0) {
         const activityNames: Record<string, string> = {};
@@ -1237,7 +1277,7 @@ const Reports = () => {
                     </Button>
                     <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("inactivo")}>
                       <Download className="h-4 w-4" />
-                      Empleados retirados
+                      Informe de inactivos (retirados)
                     </Button>
                     <Button variant="outline" className="justify-start" onClick={() => exportEmployeesList("all")}>
                       <Download className="h-4 w-4" />
@@ -1538,12 +1578,20 @@ const Reports = () => {
                       </Button>
                       <PdfVerButton onClick={() => exportWorkPlansByClient(true)} disabled={nomLoading === "workplans"} />
                     </div>
+                    <InactiveEmployeesReportButton
+                      company={companyProfile}
+                      scopeLabel="nomina"
+                      className="justify-start"
+                    />
                   </div>
                 </CardContent>
               </Card>
             </TabsContent>
 
             <TabsContent value="incidencias" className="space-y-6 pt-4">
+              <div className="flex justify-end">
+                <InactiveEmployeesReportButton company={companyProfile} scopeLabel="incidencias" />
+              </div>
               <IncidenceAnalytics />
             </TabsContent>
           </Tabs>

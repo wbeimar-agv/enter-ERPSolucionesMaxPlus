@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -57,7 +58,7 @@ const EmployeeContracts = () => {
     setLoading(true);
     const [contractsRes, employeesRes] = await Promise.all([
       supabase.from("employee_contracts").select("*").order("start_date", { ascending: false }),
-      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).eq("status", "activo").order("full_name"),
     ]);
     if (contractsRes.error) {
       toast.error("No se pudieron cargar los contratos", { description: contractsRes.error.message });
@@ -85,14 +86,17 @@ const EmployeeContracts = () => {
   const probationPending = (c: EmployeeContract) =>
     c.has_probation_period && c.probation_end_date && !c.renewal_decision;
 
-  const vigentesCount = contracts.filter((c) => vigencyOf(c) === "vigente").length;
-  const porVencerCount = contracts.filter((c) => vigencyOf(c) === "por_vencer").length;
-  const vencidosCount = contracts.filter((c) => vigencyOf(c) === "vencido").length;
-  const probationDueSoonCount = contracts.filter(
+  // Solo contratos de empleados activos (los retirados se consultan en su hoja de vida / informe de inactivos).
+  const activeContracts = contracts.filter((c) => employeesMap.has(c.employee_id));
+
+  const vigentesCount = activeContracts.filter((c) => vigencyOf(c) === "vigente").length;
+  const porVencerCount = activeContracts.filter((c) => vigencyOf(c) === "por_vencer").length;
+  const vencidosCount = activeContracts.filter((c) => vigencyOf(c) === "vencido").length;
+  const probationDueSoonCount = activeContracts.filter(
     (c) => probationPending(c) && c.probation_end_date! <= in15Days
   ).length;
 
-  const filteredContracts = contracts.filter((c) => {
+  const filteredContracts = activeContracts.filter((c) => {
     const employee = employeesMap.get(c.employee_id);
     const matchesSearch =
       !search ||
@@ -158,6 +162,7 @@ const EmployeeContracts = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <InactiveEmployeesReportButton company={companyProfile} scopeLabel="contratos" />
           <Button size="sm" variant="outline" onClick={handleExport}>
             <FileDown className="h-4 w-4" />
             Exportar Excel

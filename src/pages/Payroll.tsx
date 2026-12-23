@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmployeeAvatar } from "@/components/employees/employee-avatar";
@@ -89,7 +90,7 @@ const Payroll = () => {
     setLoading(true);
     const [eventsRes, employeesRes, eventTypesRes] = await Promise.all([
       supabase.from("payroll_events").select("*").order("created_at", { ascending: false }),
-      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).eq("status", "activo").order("full_name"),
       supabase.from("payroll_event_types").select("*").order("name"),
     ]);
     if (eventsRes.error) {
@@ -107,8 +108,13 @@ const Payroll = () => {
   }, []);
 
   const filtered = useMemo(
-    () => events.filter((e) => statusFilter === "all" || e.status === statusFilter),
-    [events, statusFilter]
+    () =>
+      events.filter(
+        (e) =>
+          (statusFilter === "all" || e.status === statusFilter) &&
+          employeesMap.has(e.employee_id)
+      ),
+    [events, statusFilter, employeesMap]
   );
 
   const handleReview = async (event: PayrollEvent, status: "aprobada" | "rechazada") => {
@@ -174,7 +180,8 @@ const Payroll = () => {
               : "Ausentismos, incapacidades, permisos, vacaciones, tardanzas y horas extra."}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <InactiveEmployeesReportButton company={companyProfile} scopeLabel="novedades" />
           {canReview && (
             <>
               <Button variant="outline" onClick={exportCsv}>

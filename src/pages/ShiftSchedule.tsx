@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -220,7 +221,7 @@ const ShiftSchedule = () => {
   const fetchData = async () => {
     setLoading(true);
     const [empRes, posRes, areaRes, shiftRes, tplRes, schedRes, wageRes, periodRes, costingRes] = await Promise.all([
-      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).eq("status", "activo").order("full_name"),
       supabase.from("job_positions").select("*").order("name"),
       supabase.from("areas").select("*").order("name"),
       supabase.from("shift_types").select("*").eq("status", "activo").order("name"),
@@ -876,6 +877,7 @@ const ShiftSchedule = () => {
             {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
             Ver
           </Button>
+          <InactiveEmployeesReportButton company={companyProfile} scopeLabel="turnos" />
         </div>
       </div>
 

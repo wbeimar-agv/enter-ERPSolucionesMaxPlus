@@ -73,7 +73,7 @@ export function AttendanceAlerts({ ownAlertsOnly = false, employeeId }: Attendan
 
       const [recRes, empRes, schedRes] = await Promise.all([
         recQuery,
-        supabase.from("employees").select("id, full_name"),
+        supabase.from("employees").select("id, full_name").eq("status", "activo"),
         supabase.from("employee_weekly_schedules").select("*"),
       ]);
 
@@ -90,6 +90,8 @@ export function AttendanceAlerts({ ownAlertsOnly = false, employeeId }: Attendan
 
       const alertList: AttendanceAlert[] = [];
       for (const rec of records) {
+        // Solo empleados activos en las alertas de marcación.
+        if (!empMap.has(rec.employee_id)) continue;
         const date = new Date(rec.marked_at);
         const jsDay = date.getDay();
         const isoDay = jsDay === 0 ? 7 : jsDay;

@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { exportToExcel } from "@/lib/excel";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import {
   buildConfigFromRow,
   buildPaymentFormatFile,
@@ -272,16 +273,19 @@ const ReportePagoBanco = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Wallet className="h-4 w-4" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Wallet className="h-4 w-4" />
+          </div>
+          <div>
+            <h1 className="font-display text-2xl font-semibold text-foreground">Reporte pago/banco</h1>
+            <p className="text-sm text-muted-foreground">
+              Reporte de pago de nómina por empleado con datos bancarios para consignación.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Reporte pago/banco</h1>
-          <p className="text-sm text-muted-foreground">
-            Reporte de pago de nómina por empleado con datos bancarios para consignación.
-          </p>
-        </div>
+        <InactiveEmployeesReportButton company={companyProfile} scopeLabel="pago-banco" />
       </div>
 
       <Card>

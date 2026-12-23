@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { can, roleAllows } from "@/lib/access";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmployeeAvatar } from "@/components/employees/employee-avatar";
@@ -88,7 +89,7 @@ const PermissionRequests = () => {
     setLoading(true);
     const [requestsRes, employeesRes, typesRes, jobPositionsRes] = await Promise.all([
       supabase.from("permission_requests").select("*").order("created_at", { ascending: false }),
-      supabase.from("employees").select("*").order("full_name"),
+      supabase.from("employees").select("*").eq("status", "activo").order("full_name"),
       supabase.from("permission_types").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*"),
     ]);
@@ -108,8 +109,13 @@ const PermissionRequests = () => {
   }, []);
 
   const filtered = useMemo(
-    () => requests.filter((r) => statusFilter === "all" || r.status === statusFilter),
-    [requests, statusFilter]
+    () =>
+      requests.filter(
+        (r) =>
+          (statusFilter === "all" || r.status === statusFilter) &&
+          employeesMap.has(r.employee_id)
+      ),
+    [requests, statusFilter, employeesMap]
   );
 
   const handleDownloadPdf = async (request: PermissionRequest, preview = false) => {
@@ -157,12 +163,15 @@ const PermissionRequests = () => {
             Radica y firma solicitudes de permiso, con aprobación y generación de PDF.
           </p>
         </div>
-        {canCreate && (
-          <Button onClick={() => setFormOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Nueva solicitud
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <InactiveEmployeesReportButton company={companyProfile} scopeLabel="permisos" />
+          {canCreate && (
+            <Button onClick={() => setFormOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Nueva solicitud
+            </Button>
+          )}
+        </div>
       </div>
 
       <Card>
@@ -171,7 +180,7 @@ const PermissionRequests = () => {
             <div>
               <CardTitle className="text-base">Solicitudes registradas</CardTitle>
               <CardDescription>
-                {filtered.length} de {requests.length} registradas
+                {filtered.length} de {requests.filter((r) => employeesMap.has(r.employee_id)).length} registradas
               </CardDescription>
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>

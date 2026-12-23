@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Loader2, FileDown, FileSpreadsheet, CheckCircle2, TrendingUp, Users, Clock, AlertTriangle } from "lucide-react";
 import { isColombianHoliday } from "@/lib/colombian-holidays";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 
 interface EntryRow {
   id: string; day: string; site_id: string | null; attendance_status: string;
@@ -22,7 +23,7 @@ interface EntryRow {
     lunch_break_minutes: number; lunch_deducts_hours: boolean;
     applies_night_surcharge: boolean; applies_sunday_holiday_surcharge: boolean;
   } | null;
-  employees: { full_name: string; document_id: string } | null;
+  employees: { full_name: string; document_id: string; status: string } | null;
   client_sites: { name: string } | null;
 }
 
@@ -77,11 +78,14 @@ export default function CierreAsistencia() {
     const { data: entriesRaw, error } = await supabase
       .from("monthly_shift_entries")
       .select(
-        "id, day, site_id, attendance_status, schedule:monthly_shift_schedules!inner(employee_id), shift_types(name, start_time, end_time, crosses_midnight, lunch_break_minutes, lunch_deducts_hours, applies_night_surcharge, applies_sunday_holiday_surcharge), employees(full_name, document_id), client_sites(name)"
+        "id, day, site_id, attendance_status, schedule:monthly_shift_schedules!inner(employee_id), shift_types(name, start_time, end_time, crosses_midnight, lunch_break_minutes, lunch_deducts_hours, applies_night_surcharge, applies_sunday_holiday_surcharge), employees(full_name, document_id, status), client_sites(name)"
       )
       .in("day", [date, yesterday]);
     if (error) { toast.error("No se pudo cargar el cierre", { description: error.message }); setLoading(false); return; }
-    const entries = (entriesRaw ?? []) as unknown as EntryRow[];
+    // Solo empleados activos en el cierre e informes.
+    const entries = ((entriesRaw ?? []) as unknown as EntryRow[]).filter(
+      (e) => e.employees?.status === "activo"
+    );
 
     // Registros y novedades para los empleados/turnos del día.
     const empIds = Array.from(new Set(entries.map((e) => e.schedule.employee_id)));
@@ -209,6 +213,7 @@ export default function CierreAsistencia() {
           <Button variant="outline" size="sm" onClick={exportPdf} disabled={rows.length === 0}>
             <FileDown className="h-4 w-4" /> Informe PDF
           </Button>
+          <InactiveEmployeesReportButton scopeLabel="cierre-asistencia" />
           {canConfirm && (
             <Button size="sm" onClick={confirmCierre} disabled={loading || confirmed}>
               <CheckCircle2 className="h-4 w-4" /> {confirmed ? "Cierre confirmado" : "Confirmar cierre"}

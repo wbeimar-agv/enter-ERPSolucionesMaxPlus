@@ -92,7 +92,7 @@ const Employees = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [jobPositionFilter, setJobPositionFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("activo");
   const [hireFrom, setHireFrom] = useState("");
   const [hireTo, setHireTo] = useState("");
   const [termFrom, setTermFrom] = useState("");

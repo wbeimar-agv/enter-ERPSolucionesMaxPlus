@@ -69,6 +69,7 @@ import {
   runPdfAction,
 } from "@/lib/pdf";
 import { exportPayrollRunExcel } from "@/lib/excel";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import { can } from "@/lib/access";
 import { Calculator, Loader2, FileDown, FileText, Eye, Trash2, Layers, Search } from "lucide-react";
 
@@ -513,6 +514,7 @@ const PayrollRuns = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
+          <InactiveEmployeesReportButton company={companyProfile} scopeLabel="liquidacion-nomina" />
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">Periodo</label>
             <Select value={payPeriod} onValueChange={(v) => setPayPeriod(v as PayPeriod)}>

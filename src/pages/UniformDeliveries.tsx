@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useSpecialMode } from "@/contexts/special-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { useCompanyProfile } from "@/hooks/use-company-profile";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -136,7 +137,7 @@ const UniformDeliveries = () => {
     setLoading(true);
     const [deliveriesRes, employeesRes, areasRes, positionsRes, issueTypesRes] = await Promise.all([
       supabase.from("uniform_deliveries").select("*").order("scheduled_date", { ascending: false }),
-      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).eq("status", "activo").order("full_name"),
       supabase.from("areas").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*").eq("status", "activo").order("name"),
       supabase.from("uniform_issue_types").select("*").order("name"),
@@ -357,7 +358,7 @@ const UniformDeliveries = () => {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">Entregas de dotación</CardTitle>
-            <CardDescription>{filtered.length} de {deliveries.length} registradas</CardDescription>
+            <CardDescription>{filtered.length} de {deliveries.filter((d) => employeesMap.has(d.employee_id)).length} registradas</CardDescription>
           </div>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-full sm:w-48">
@@ -851,7 +852,8 @@ const UniformDeliveries = () => {
           </p>
         </div>
         {canManage && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <InactiveEmployeesReportButton company={companyProfile} scopeLabel="dotacion" />
             <Button variant="outline" className="border-module-border text-module hover:bg-module-soft" onClick={() => setManualOpen(true)}>
               <Plus className="h-4 w-4" />
               Nueva entrega manual

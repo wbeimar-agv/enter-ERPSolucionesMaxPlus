@@ -68,7 +68,7 @@ export function IncidenceAnalytics({ defaultDomain = "incapacidad" }: Props) {
     const run = async () => {
       setLoading(true);
       const [empRes, areaRes, etRes, evRes, prRes, ptRes] = await Promise.all([
-        supabase.from("employees").select("*"),
+        supabase.from("employees").select("*").eq("status", "activo"),
         supabase.from("areas").select("*").order("name"),
         supabase.from("payroll_event_types").select("*"),
         supabase.from("payroll_events").select("*"),
@@ -121,12 +121,14 @@ export function IncidenceAnalytics({ defaultDomain = "incapacidad" }: Props) {
   const yearRecords = useMemo(
     () =>
       records
+        // Solo empleados activos en el reporte de incidencias.
+        .filter((r) => employeesMap.has(r.employeeId))
         .map((r) => {
           const d = new Date(r.startDate + "T00:00:00");
           return { ...r, year: d.getFullYear(), month: d.getMonth() };
         })
         .filter((r) => r.year === year),
-    [records, year]
+    [records, year, employeesMap]
   );
 
   // Matrix: rows = entidad (empleado o área), cols = 12 meses, celda = días.

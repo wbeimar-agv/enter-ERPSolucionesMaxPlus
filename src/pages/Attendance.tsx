@@ -54,6 +54,7 @@ import { QrScanButton } from "@/components/shared/qr-scan-button";
 import { AttendanceCheckpointFormDialog } from "@/components/attendance/attendance-checkpoint-form-dialog";
 import { ScheduleComparisonTab } from "@/components/attendance/schedule-comparison-tab";
 import { AttendanceAlerts } from "@/components/attendance/attendance-alerts";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import {
   ScanLine,
   Loader2,
@@ -686,6 +687,8 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
 
   const filteredEmployees = useMemo(() => {
     return employees.filter((e) => {
+      // Solo empleados activos en el reporte; los inactivos se consultan por el informe de inactivos.
+      if (e.status !== "activo") return false;
       if (areaId && e.area_id !== areaId) return false;
       if (positionId && e.job_position_id !== positionId) return false;
       if (clientEmployeeIds && !clientEmployeeIds.has(e.id)) return false;
@@ -816,6 +819,7 @@ function ReportTab({ company }: { company: CompanyProfile | null }) {
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               Excel
             </Button>
+            <InactiveEmployeesReportButton company={company} scopeLabel="asistencia" className="h-9" />
           </div>
         </div>
       </CardHeader>
@@ -1106,7 +1110,7 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
   const fetchAlerts = useCallback(async () => {
     setLoading(true);
     const [empRes, posRes, schedRes, assignRes, recRes] = await Promise.all([
-      supabase.from("employees").select("id, full_name, document_id, job_position_id, photo_url").eq("is_special", isSpecial).order("full_name"),
+      supabase.from("employees").select("id, full_name, document_id, job_position_id, photo_url").eq("is_special", isSpecial).eq("status", "activo").order("full_name"),
       supabase.from("job_positions").select("id, name"),
       supabase
         .from("monthly_shift_schedules")
@@ -1323,6 +1327,7 @@ function AlertsTab({ company }: { company: CompanyProfile | null }) {
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               Excel
             </Button>
+            <InactiveEmployeesReportButton company={company} scopeLabel="alertas-asistencia" />
           </div>
         </div>
       </CardHeader>

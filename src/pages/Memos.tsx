@@ -34,6 +34,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MemoTypesPanel } from "@/components/memos/memo-types-panel";
+import { InactiveEmployeesReportButton } from "@/components/employees/inactive-employees-report-button";
 import { CreateMemoDialog } from "@/components/memos/create-memo-dialog";
 import { SignMemoDialog } from "@/components/memos/sign-memo-dialog";
 import { MemoCommitmentDialog } from "@/components/memos/memo-commitment-dialog";
@@ -71,13 +72,18 @@ const Memos = () => {
   const isEmployee = profile?.role === "empleado";
 
   const employeesMap = useMemo(() => new Map(employees.map((e) => [e.id, e])), [employees]);
+  // Solo memorandos de empleados activos (histórico disponible en la hoja de vida del empleado).
+  const visibleMemos = useMemo(
+    () => memos.filter((m) => employeesMap.has(m.employee_id)),
+    [memos, employeesMap]
+  );
   const commitmentsByMemo = useMemo(() => new Map(commitments.map((c) => [c.memo_id, c])), [commitments]);
 
   const fetchData = async () => {
     setLoading(true);
     const [memosRes, employeesRes, typesRes, jobPositionsRes, commitmentsRes] = await Promise.all([
       supabase.from("memos").select("*").order("issued_at", { ascending: false }),
-      supabase.from("employees").select("*").eq("is_special", isSpecial).order("full_name"),
+      supabase.from("employees").select("*").eq("is_special", isSpecial).eq("status", "activo").order("full_name"),
       supabase.from("memo_types").select("*").eq("status", "activo").order("name"),
       supabase.from("job_positions").select("*"),
       supabase.from("memo_commitments").select("*"),
@@ -118,14 +124,14 @@ const Memos = () => {
         <CardTitle className="text-base">
           {isEmployee ? "Mis memorandos" : "Memorandos emitidos"}
         </CardTitle>
-        <CardDescription>{memos.length} registrados</CardDescription>
+        <CardDescription>{visibleMemos.length} registrados</CardDescription>
       </CardHeader>
       <CardContent>
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           </div>
-        ) : memos.length === 0 ? (
+        ) : visibleMemos.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted-foreground">No hay memorandos registrados.</p>
         ) : (
           <Table>
@@ -140,7 +146,7 @@ const Memos = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {memos.map((m) => (
+              {visibleMemos.map((m) => (
                 <TableRow key={m.id}>
                   {!isEmployee && (
                     <TableCell>
@@ -235,12 +241,15 @@ const Memos = () => {
             Llamados de atención con base en la normatividad colombiana, firma digital y hoja de descargos.
           </p>
         </div>
-        {canCreate && (
-          <Button onClick={() => setCreateOpen(true)} className="bg-module text-module-foreground hover:bg-module/90">
-            <Plus className="h-4 w-4" />
-            Nuevo memorando
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <InactiveEmployeesReportButton scopeLabel="memorandos" />
+          {canCreate && (
+            <Button onClick={() => setCreateOpen(true)} className="bg-module text-module-foreground hover:bg-module/90">
+              <Plus className="h-4 w-4" />
+              Nuevo memorando
+            </Button>
+          )}
+        </div>
       </div>
 
       {canManage ? (
